@@ -21,7 +21,6 @@ import type {
   RhythmPreview
 } from '../domain/preview-data.ts';
 import { isEditableRhythmId } from '../domain/rhythm-editor.ts';
-import { rhythmHealthScore } from '../domain/rhythm-scoring.ts';
 import type { RhythmScoreResult } from '../domain/rhythm-scoring.ts';
 import { ArchivedRhythmsDialog } from './ArchivedRhythmsDialog.tsx';
 import { BackButton } from './BackButton.tsx';
@@ -576,7 +575,7 @@ export function PersonProfileView({
         onOpenFoundation={onOpenFoundation}
         onOpenCategory={onOpenCategory}
         completed={displayTended}
-        healthScore={rhythmHealthScore(rhythmScores.get(rhythm.id))}
+        rhythmScores={rhythmScores}
         onHistory={event => onRhythmHistory(rhythm.id, event)}
         {...(isEditableRhythmId(rhythm.id)
           ? {
@@ -999,6 +998,7 @@ export function PersonProfileView({
       {showArchived && archivedPersonId === personId && (
         <ArchivedRhythmsDialog
           rhythms={personArchivedRhythms}
+          rhythmScores={rhythmScores}
           people={people}
           foundations={foundations}
           completedRhythms={completedRhythms}

@@ -7,9 +7,11 @@ import { peopleForRhythm } from '../domain/preview-data.ts';
 import { useScrollLock } from '../hooks/useScrollLock.ts';
 import { RhythmCard } from './Cards.tsx';
 import { RhythmDetailsDialog } from './RhythmDetailsDialog.tsx';
+import type { RhythmScoreResult } from '../domain/rhythm-scoring.ts';
 
 type ArchivedRhythmsDialogProps = {
   rhythms: readonly RhythmPreview[];
+  rhythmScores: ReadonlyMap<string, RhythmScoreResult>;
   people?: readonly PersonPreview[];
   foundations?: readonly FoundationPreview[];
   completedRhythms: ReadonlySet<string>;
@@ -22,6 +24,7 @@ type ArchivedRhythmsDialogProps = {
 
 export function ArchivedRhythmsDialog({
   rhythms,
+  rhythmScores,
   people = syntheticPeople,
   foundations,
   completedRhythms,
@@ -146,6 +149,7 @@ export function ArchivedRhythmsDialog({
             </p>
             <RhythmDetailsDialog
               rhythm={selectedRhythm}
+              rhythmScores={rhythmScores}
               {...(foundations ? { foundations } : {})}
               relatedRhythms={rhythms}
               people={people}

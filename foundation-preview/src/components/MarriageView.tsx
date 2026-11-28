@@ -28,7 +28,6 @@ import type { FoundationRhythmAssociationChange } from '../domain/foundation-rhy
 import { selectCategoryScore } from '../domain/category-scoring.ts';
 import { selectAvailableFoundationLinkedItems } from '../domain/category-availability.ts';
 import type { CategoryScoreSelection } from '../domain/category-scoring.ts';
-import { rhythmHealthScore } from '../domain/rhythm-scoring.ts';
 import { selectFoundationScore } from '../domain/foundation-scoring.ts';
 import type { FoundationScoreSelection } from '../domain/foundation-scoring.ts';
 import { isEditableRhythmId } from '../domain/rhythm-editor.ts';
@@ -663,6 +662,7 @@ export function MarriageView({
       {showArchivedRhythms && (
         <ArchivedRhythmsDialog
           rhythms={archivedRhythms}
+          rhythmScores={foundationRhythmScores}
           people={people}
           foundations={foundationCatalogue}
           completedRhythms={completedRhythms}
@@ -770,7 +770,7 @@ function TodayTogether({
                       onOpenCategory={onOpenCategory}
                       headingId={`${categoryToken}-today-rhythm-${rhythm.id}`}
                       archived={false}
-                      healthScore={rhythmHealthScore(rhythmScores.get(rhythm.id))}
+                      rhythmScores={rhythmScores}
                       onHistory={event => onRhythmHistory(rhythm.id, event)}
                       {...(isEditableRhythmId(rhythm.id)
                         ? {

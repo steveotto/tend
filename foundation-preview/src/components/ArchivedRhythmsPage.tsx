@@ -8,7 +8,6 @@ import type {
   RhythmPreview
 } from '../domain/preview-data.ts';
 import type { RhythmScoreResult } from '../domain/rhythm-scoring.ts';
-import { rhythmHealthScore } from '../domain/rhythm-scoring.ts';
 import {
   defaultAllItemsFilters,
   selectArchivedRhythms,
@@ -176,7 +175,7 @@ export function ArchivedRhythmsPage(props: ArchivedRhythmsPageProps) {
                         rhythm={rhythm}
                         inline
                         completed={props.completedRhythmIds.has(rhythm.id)}
-                        healthScore={rhythmHealthScore(props.rhythmScores.get(rhythm.id))}
+                        rhythmScores={props.rhythmScores}
                         people={props.people}
                         foundations={props.foundations}
                         relatedRhythms={props.rhythms.filter(item => archived.has(item.id))}

@@ -5,7 +5,6 @@ import type { Destination } from './AppNavigation.tsx';
 import type { RhythmScoreResult } from '../domain/rhythm-scoring.ts';
 import { isEditableRhythmId } from '../domain/rhythm-editor.ts';
 import { rhythmLastActivityLabel } from '../domain/preview-data.ts';
-import { rhythmHealthScore } from '../domain/rhythm-scoring.ts';
 import { RhythmDetailsDialog } from './RhythmDetailsDialog.tsx';
 import { ArchivedRhythmsControl } from './ArchivedRhythmsControl.tsx';
 import { RhythmScheduleGroups } from './RhythmScheduleGroups.tsx';
@@ -124,7 +123,7 @@ export function CategoryRhythmCollection({
                   onOpenCategory={onOpenCategory}
                   headingId={`${categoryToken}-active-rhythm-${rhythm.id}`}
                   archived={false}
-                  healthScore={rhythmHealthScore(rhythmScores.get(rhythm.id))}
+                  rhythmScores={rhythmScores}
                   {...(completionActionLabelFor
                     ? { completionActionLabel: completionActionLabelFor(rhythm) }
                     : {})}

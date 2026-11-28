@@ -5433,6 +5433,7 @@ function PreviewWorkspace({
               }
             : {})}
           initialView={detailsInitialView}
+          evaluationInstant={scoringInstant}
           datedCompletions={[]}
           completionHistoryAvailable={
             activeRhythmIsToday || activeRhythmIsArchived || activeRhythm.completionHistory !== undefined

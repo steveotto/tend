@@ -35,7 +35,6 @@ import { rhythmLastActivityLabel } from '../domain/preview-data.ts';
 import { isRhythmRelevantOnDate, rhythmsForSuggestionSource } from '../domain/category-rhythms.ts';
 import { effectiveRhythmSchedule, rhythmScheduleSummary, rhythmTimeLabel, rhythmTimeValueFromLabel } from '../domain/rhythm-schedule.ts';
 import type { RhythmScoreResult } from '../domain/rhythm-scoring.ts';
-import { rhythmHealthScore } from '../domain/rhythm-scoring.ts';
 import { isEditableRhythmId } from '../domain/rhythm-editor.ts';
 import { TendedRhythmList } from './TendedRhythmList.tsx';
 import { TendedRhythmItems } from './TendedRhythmItems.tsx';
@@ -663,7 +662,7 @@ export function HealthFitnessView({
                             onOpenCategory={onOpenCategory}
                             headingId={`health-today-rhythm-${rhythm.id}`}
                             archived={false}
-                            healthScore={rhythmHealthScore(rhythmScores.get(rhythm.id))}
+                            rhythmScores={rhythmScores}
                             onHistory={event => onRhythmHistory(rhythm.id, event, 'today')}
                             {...(isEditableRhythmId(rhythm.id)
                               ? {
@@ -904,6 +903,7 @@ export function HealthFitnessView({
       {showArchivedRhythms && (
         <ArchivedRhythmsDialog
           rhythms={archivedRhythms}
+          rhythmScores={rhythmScores}
           people={people}
           foundations={foundations}
           completedRhythms={completedRhythms}
