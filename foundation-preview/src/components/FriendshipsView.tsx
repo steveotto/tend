@@ -25,7 +25,6 @@ import type {
   RhythmPreview
 } from '../domain/preview-data.ts';
 import { isEditableRhythmId } from '../domain/rhythm-editor.ts';
-import { rhythmHealthScore } from '../domain/rhythm-scoring.ts';
 import type { RhythmScoreResult } from '../domain/rhythm-scoring.ts';
 import { ArchivedRhythmsDialog } from './ArchivedRhythmsDialog.tsx';
 import { RhythmDetailsDialog } from './RhythmDetailsDialog.tsx';
@@ -356,7 +355,7 @@ export function FriendshipsView({
                 onOpenFoundation={onOpenFoundation}
                 onOpenCategory={onOpenCategory}
                 completed={completedRhythms.has(rhythm.id)}
-                healthScore={rhythmHealthScore(rhythmScores.get(rhythm.id))}
+                rhythmScores={rhythmScores}
                 onHistory={event => onRhythmHistory(rhythm.id, event)}
                 {...(isEditableRhythmId(rhythm.id)
                   ? {
@@ -413,6 +412,7 @@ export function FriendshipsView({
       {showArchived && !profileOpen && (
         <ArchivedRhythmsDialog
           rhythms={archivedRhythms}
+          rhythmScores={rhythmScores}
           completedRhythms={completedRhythms}
           onPersonSelect={onPersonSelect}
           onRestore={onRestoreRhythm}

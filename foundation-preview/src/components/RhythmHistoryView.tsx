@@ -17,7 +17,6 @@ import {
   prepareCompletionHistory
 } from '../domain/rhythm-history.ts';
 import {
-  localDateInTimeZone,
   selectRhythmScore,
   selectRhythmSeasonScore
 } from '../domain/rhythm-scoring.ts';
@@ -70,6 +69,7 @@ export function RhythmHistoryView({
   people,
   onPersonSelect,
   archived = false,
+  evaluationInstant,
   onClose,
   closeButtonRef,
   datedCompletions = [],
@@ -104,6 +104,7 @@ export function RhythmHistoryView({
   onPersonSelect?: (personId: PersonId) => void;
   onOpenFoundation?: (foundationId: string, openerId: string) => void;
   archived?: boolean;
+  evaluationInstant?: Date;
   onClose?: () => void;
   closeButtonRef?: { current: HTMLButtonElement | null };
   datedCompletions?: readonly DatedRhythmCompletion[];
@@ -133,14 +134,11 @@ export function RhythmHistoryView({
   const scoringTimeZone = rhythm.scoring?.timeZone
     ?? rhythm.createdTimeZone
     ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const scoringInstant = useCurrentInstant();
+  const currentInstant = useCurrentInstant();
+  const scoringInstant = evaluationInstant ?? currentInstant;
   const asOfTimeZone = isValidTimeZone(scoringTimeZone)
     ? scoringTimeZone
     : Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const asOfDate = localDateInTimeZone(scoringInstant, asOfTimeZone);
-  const completions = prepareCompletionHistory(historyRecords, asOfDate);
-  const completionCount = completions.kind === 'recorded' ? completions.count : 0;
-  const loggedMomentsCount = completions.kind === 'unavailable' ? '—' : String(completionCount);
   const scoringRecords: RhythmCompletionRecord[] = (historyRecords ?? []).map(record => ({
     ...record,
     rhythmId: rhythm.id
@@ -157,7 +155,11 @@ export function RhythmHistoryView({
     localTimeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     timeBlockSettings
   });
-  const score = selectRhythmScore(scoringInput);
+  const score = rhythmScores?.get(rhythm.id) ?? selectRhythmScore(scoringInput);
+  const asOfDate = score.asOfDate;
+  const completions = prepareCompletionHistory(historyRecords, asOfDate);
+  const completionCount = completions.kind === 'recorded' ? completions.count : 0;
+  const loggedMomentsCount = completions.kind === 'unavailable' ? '—' : String(completionCount);
   const categoryAvailability = useCategoryAvailability();
   const availableCategoryIds = selectAvailableCategoryIds(categoryAvailability);
   const reliableCreatedLocalDate = rhythm.createdLocalDate

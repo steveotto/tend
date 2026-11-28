@@ -19,7 +19,6 @@ import {
 } from '../domain/home-sparks.ts';
 import type { PrayerRequestPreview } from '../domain/prayer-session.ts';
 import { isEditableRhythmId } from '../domain/rhythm-editor.ts';
-import { rhythmHealthScore } from '../domain/rhythm-scoring.ts';
 import type { RhythmScoreResult } from '../domain/rhythm-scoring.ts';
 import { isRhythmEligibleForToday } from '../domain/category-rhythms.ts';
 import { AreaIcon } from './AreaIcon.tsx';
@@ -444,7 +443,7 @@ export function TodayView({
                         onOpenFoundation={onOpenFoundation}
                         onOpenCategory={categoryId => onNavigate(categoryId)}
                         completed={displayedTendedIds.has(rhythm.id)}
-                        healthScore={rhythmHealthScore(rhythmScores.get(rhythm.id))}
+                        rhythmScores={rhythmScores}
                         onTend={event => onTend(rhythm.id, event)}
                         {...(rhythm.categoryIds?.includes('health')
                           ? {

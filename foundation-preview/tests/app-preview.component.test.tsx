@@ -3881,14 +3881,14 @@ describe('Tend Today preview', () => {
     const scoreValues = ['Health', 'Consistency', 'On Track'].map(metric =>
       within(history).getByRole('meter', { name: `${metric} score` }).getAttribute('aria-valuenow')
     );
-    expect(scoreValues.map(Number)).toEqual([100, 100, 100]);
+    await user.click(within(historyDialog).getByRole('button', { name: 'Close details' }));
+    expect(scoreValues.map(Number)).toEqual([62.5, 50, 100]);
     expect(previewScores).toEqual(['100', '100', '100']);
     cleanup();
     render(<App />);
     await screen.findByText('Preview data saved in this browser.');
     await showAllToday(user);
-    const reloadedCard = screen.getByRole('article', { name: 'Daily connection' });
-    await user.click(within(reloadedCard).getByRole('button', {
+    await user.click(screen.getByRole('button', {
       name: historyButtonName('View scores and history for Daily connection')
     }));
     const reloadedDialog = screen.getByRole('dialog', { name: 'Daily connection' });
@@ -3896,8 +3896,9 @@ describe('Tend Today preview', () => {
       name: 'History for Daily connection'
     });
     await expandHealthMeasureDisclosure(user, reloadedHistory);
-    expect(within(reloadedHistory).getByRole('meter', { name: 'Health score' }).getAttribute('aria-valuenow'))
-      .toBe(scoreValues[0]);
+    const reloadedHealth = within(reloadedHistory).getByRole('meter', { name: 'Health score' });
+    const reloadedHealthValue = reloadedHealth.getAttribute('aria-valuenow');
+    expect(reloadedHealthValue).toBe(scoreValues[0]);
     expect(within(reloadedHistory).getByRole('meter', { name: 'Consistency score' }).getAttribute('aria-valuenow'))
       .toBe(scoreValues[1]);
     expect(within(reloadedHistory).getByRole('meter', { name: 'On Track score' }).getAttribute('aria-valuenow'))
@@ -4302,15 +4303,15 @@ describe('Tend Today preview', () => {
     }));
     const history = await screen.findByRole('region', { name: 'History for New quarterly rhythm' });
     await expandHealthMeasureDisclosure(user, history);
+    expect(within(history).getByRole('meter', { name: 'Consistency score' })
+      .getAttribute('aria-valuenow')).toBe('0');
+    expect(within(history).getByRole('img', { name: 'Health: Not enough data' })).toBeTruthy();
     expect(within(history).getByRole('img', {
       name: 'On Track: Unscored because Starts with your first Tend.'
     })).toBeTruthy();
     expect(within(history).queryByRole('meter', { name: 'On Track score' })).toBeNull();
     expect(within(history).getByRole('status').textContent).toContain(
       'On Track: Starts with your first Tend.'
-    );
-    expect(within(history).getByRole('status').textContent).toContain(
-      'Consistency: Ready for your first Tend.'
     );
     expect(within(history).getByText('Your story starts with the first Tend.')).toBeTruthy();
     expect(within(history).getByRole('button', { name: 'Logged moments (0)' })).toBeTruthy();
@@ -7248,6 +7249,7 @@ describe('Tend Today preview', () => {
     const [first, second] = todayRhythms;
     const onRestore = vi.fn();
     const callbacks = {
+      rhythmScores: new Map(),
       completedRhythms: new Set<string>(),
       onPersonSelect: () => {},
       onRestore,

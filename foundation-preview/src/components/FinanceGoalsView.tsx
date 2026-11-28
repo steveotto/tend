@@ -790,6 +790,7 @@ export function FinanceGoalsView({
       {showArchivedRhythms && (
         <ArchivedRhythmsDialog
           rhythms={archivedCategoryRhythms}
+          rhythmScores={rhythmScores}
           people={people}
           foundations={foundations}
           completedRhythms={completedRhythms}

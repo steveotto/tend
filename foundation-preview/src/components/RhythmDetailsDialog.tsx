@@ -27,13 +27,14 @@ import { RhythmAssociationRows } from './RhythmAssociationRows.tsx';
 import { rhythmTimeLabel } from '../domain/rhythm-schedule.ts';
 import { useRhythmTimeOptions } from './TimeBlocksContext.tsx';
 import { scoreTone } from '../domain/score-tone.ts';
+import { rhythmHealthScore } from '../domain/rhythm-scoring.ts';
 import type { RhythmScoreResult } from '../domain/rhythm-scoring.ts';
 import type { StrengthMode } from '../domain/strength.ts';
 import { useScrollLock } from '../hooks/useScrollLock.ts';
 
 type RhythmDetailsDialogProps = {
   rhythm: RhythmPreview;
-  healthScore?: number | null;
+  evaluationInstant?: Date;
   healthWorkoutSetting?: { mode: StrengthMode; workoutName?: string };
   inline?: boolean;
   initialView?: 'details' | 'history';
@@ -82,7 +83,7 @@ type RhythmDetailsDialogProps = {
 
 export function RhythmDetailsDialog({
   rhythm,
-  healthScore = null,
+  evaluationInstant,
   healthWorkoutSetting,
   people,
   foundations,
@@ -192,6 +193,7 @@ export function RhythmDetailsDialog({
     ?? rhythm.createdTimeZone
     ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const asOfDate = localDateInTimeZone(new Date(), scoringTimeZone);
+  const currentHealthScore = rhythmHealthScore(rhythmScores?.get(rhythm.id));
   const timeLabel = rhythm.timeOfDay
     ? rhythmTimeLabel(rhythm.timeOfDay, timeOptions)
     : rhythm.timeLabel;
@@ -215,17 +217,17 @@ export function RhythmDetailsDialog({
     <button
       type="button"
       className="today-rhythm-details__history-button"
-      data-score-tone={inline ? scoreTone(healthScore) : undefined}
+      data-score-tone={inline ? scoreTone(currentHealthScore) : undefined}
       aria-label={inline
-        ? `View scores and history for ${rhythm.title}, Health ${healthScore === null
+        ? `View scores and history for ${rhythm.title}, Health ${currentHealthScore === null
           ? 'unavailable'
-          : `${formatScore(healthScore)} out of 100`}`
+          : `${formatScore(currentHealthScore)} out of 100`}`
         : `View scores and history for ${rhythm.title}`}
       onClick={inline ? event => onHistory?.(event) : () => setShowHistory(true)}
     >
       <span className="rhythm-card__history-content">
         <RhythmMetadataIcon kind="history" />
-        {inline && <span className="today-rhythm-details__history-score">{formatScore(healthScore)}</span>}
+        {inline && <span className="today-rhythm-details__history-score">{formatScore(currentHealthScore)}</span>}
       </span>
     </button>
   );
@@ -353,6 +355,7 @@ export function RhythmDetailsDialog({
                 onClose={onClose}
                 closeButtonRef={closeButtonRef}
                 archived={archived}
+                {...(evaluationInstant ? { evaluationInstant } : {})}
               />
             )
             : (

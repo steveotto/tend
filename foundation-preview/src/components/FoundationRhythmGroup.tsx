@@ -2,7 +2,6 @@ import type { MouseEvent } from 'react';
 import type { Destination } from './AppNavigation.tsx';
 import { isEditableRhythmId } from '../domain/rhythm-editor.ts';
 import { type FoundationPreview, type PersonId, type PersonPreview, type RhythmPreview } from '../domain/preview-data.ts';
-import { rhythmHealthScore } from '../domain/rhythm-scoring.ts';
 import type { RhythmScoreResult } from '../domain/rhythm-scoring.ts';
 import { RhythmDetailsDialog } from './RhythmDetailsDialog.tsx';
 import { RhythmScheduleGroups } from './RhythmScheduleGroups.tsx';
@@ -73,7 +72,7 @@ export function FoundationRhythmGroup({
                   {...(onOpenCategory ? { onOpenCategory } : {})}
                   archived={archived}
                   headingId={`${categoryToken}-detail-rhythm-${rhythm.id}`}
-                  healthScore={rhythmHealthScore(rhythmScores.get(rhythm.id))}
+                  rhythmScores={rhythmScores}
                   {...(completionActionLabelFor
                     ? { completionActionLabel: completionActionLabelFor(rhythm) }
                     : {})}

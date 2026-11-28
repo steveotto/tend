@@ -7,7 +7,6 @@ import {
   type RhythmPreview
 } from '../domain/preview-data.ts';
 import type { RhythmScoreResult } from '../domain/rhythm-scoring.ts';
-import { rhythmHealthScore } from '../domain/rhythm-scoring.ts';
 import { formatScore } from '../domain/score-display.ts';
 import { CategoryHealthBadge } from './Cards.tsx';
 import { PersonAvatar } from './PersonBadge.tsx';
@@ -127,7 +126,6 @@ export function FocusDialog({
             itemProps
           }) => {
           const renderRhythmCard = (rhythm: RhythmPreview) => {
-            const score = rhythmHealthScore(rhythmScores.get(rhythm.id));
             return (
               <RhythmDetailsDialog
                 rhythm={rhythm}
@@ -142,7 +140,6 @@ export function FocusDialog({
                 onOpenFoundation={onOpenFoundation}
                 onOpenCategory={onOpenCategory}
                 completed={displayedTendedIds.has(rhythm.id)}
-                healthScore={score}
                 onTend={event => onTendRhythm(rhythm.id, event)}
                 {...((rhythm.healthLogCapability || rhythm.categoryIds?.includes('health'))
                   ? {

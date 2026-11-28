@@ -18,6 +18,7 @@ import { RhythmMetadata } from '../src/components/RhythmMetadata.tsx';
 import { RhythmSuggestionPicker } from '../src/components/RhythmSuggestionPicker.tsx';
 import { formatScore } from '../src/domain/score-display.ts';
 import { createRhythmSeason } from '../src/domain/rhythm-seasons.ts';
+import { selectRhythmScore } from '../src/domain/rhythm-scoring.ts';
 import type { RhythmSchedule } from '../src/domain/rhythm-schedule.ts';
 import {
   financeFoundations,
@@ -36,6 +37,19 @@ import {
 } from '../src/domain/preview-data.ts';
 
 afterEach(cleanup);
+
+function scoreMap(rhythmId: string, healthScore: number | null) {
+  const result = selectRhythmScore({
+    rhythmId,
+    schedule: { frequency: 'daily' },
+    records: [{ id: `${rhythmId}-completion`, rhythmId, effectiveDate: '2026-10-27' }],
+    recordsAvailable: true,
+    asOfDate: '2026-10-27',
+    timeZone: 'UTC'
+  });
+  if (result.kind !== 'rhythm-score') throw new Error('Expected a scored component-test Rhythm.');
+  return new Map([[rhythmId, { ...result, healthScore }]]);
+}
 
 describe('shared preview components', () => {
   it('renders an accessible ToolZone with optional explanation and header actions', async () => {
@@ -934,19 +948,19 @@ describe('shared preview components', () => {
         <RhythmDetailsDialog
           rhythm={{ ...rhythm, id: 'scored-inline' }}
           inline
-          healthScore={42.6}
+          rhythmScores={scoreMap('scored-inline', 42.6)}
           onClose={() => undefined}
         />
         <RhythmDetailsDialog
           rhythm={{ ...rhythm, id: 'zero-inline' }}
           inline
-          healthScore={0}
+          rhythmScores={scoreMap('zero-inline', 0)}
           onClose={() => undefined}
         />
         <RhythmDetailsDialog
           rhythm={{ ...rhythm, id: 'unavailable-inline' }}
           inline
-          healthScore={null}
+          rhythmScores={scoreMap('unavailable-inline', null)}
           onClose={() => undefined}
         />
         {toneCases.map(({ score }) => (
@@ -958,7 +972,7 @@ describe('shared preview components', () => {
               title: `Score ${score ?? 'unavailable'}`
             }}
             inline
-            healthScore={score}
+            rhythmScores={scoreMap(`tone-${score ?? 'unavailable'}`, score)}
             onClose={() => undefined}
           />
         ))}
@@ -1722,7 +1736,7 @@ describe('shared preview components', () => {
       <RhythmDetailsDialog
         rhythm={{ ...rhythm, id: 'fractional-score-inline' }}
         inline
-        healthScore={49.6}
+        rhythmScores={scoreMap('fractional-score-inline', 49.6)}
         onClose={() => undefined}
       />
     );

@@ -12,7 +12,6 @@ import {
 } from '../domain/preview-data.ts';
 import type { FriendshipData } from '../domain/friendships.ts';
 import { defaultAllItemsFilters, orderAllItems, selectAllItems } from '../domain/all-items.ts';
-import { rhythmHealthScore } from '../domain/rhythm-scoring.ts';
 import type { RhythmScoreResult } from '../domain/rhythm-scoring.ts';
 import type {
   AllItemsFilters,
@@ -170,7 +169,7 @@ export function AllItemsPage(props: AllItemsPageProps) {
         rhythm={rhythm}
         inline
         completed={completed}
-        healthScore={rhythmHealthScore(props.rhythmScores.get(rhythm.id))}
+        rhythmScores={props.rhythmScores}
         people={props.people}
         foundations={props.foundations}
         relatedRhythms={activeRhythms}
