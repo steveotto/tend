@@ -4834,7 +4834,7 @@ async function verifyConnectionHistoryRowResponsiveLayout(browser: Browser): Pro
   }
 }
 
-async function verifyFocusDialogResponsiveLayout(browser: Browser): Promise<void> {
+async function verifyFocusPageResponsiveLayout(browser: Browser): Promise<void> {
   const page = await browser.newPage({ viewport: { width: 375, height: 844 } });
   try {
     const [tokens, styles] = await Promise.all([
@@ -4860,36 +4860,54 @@ async function verifyFocusDialogResponsiveLayout(browser: Browser): Promise<void
     await page.setContent(`<!doctype html>
       <html lang="en">
         <head><meta name="viewport" content="width=device-width, initial-scale=1"></head>
-        <body><dialog class="focus-dialog" open>
-          <div class="focus-dialog__surface">
-            <header class="focus-head">
-              <div class="focus-head__copy"><h2>Focus</h2></div>
-              <button class="focus-close" aria-label="Close Focus">×</button>
-            </header>
+        <body><div class="wrap tend-app-preview" data-text-size="small">
+          <header class="apphead">
+            <div class="brand">
+              <a class="brand-home" href="/" aria-label="Tend Today"><img src="/brand/tend-logo.png" alt="Tend"></a>
+              <div class="brand-copy"><div class="brand-tagline">Tend to what matters</div></div>
+            </div>
+            <div class="mobile-head-actions" aria-label="Quick controls">
+              <button class="mobile-head-button" aria-label="Open search">Search</button>
+              <button class="mobile-head-button mobile-display-toggle" aria-label="Text size">Aa</button>
+            </div>
+          </header>
+          <div class="sticky-nav">
+            <nav class="tabs" aria-label="Tools and navigation">
+              <div class="utility-primary">
+                <button class="utility-primary-button active" aria-current="page">Focus</button>
+                <button class="utility-primary-button">Today</button>
+                <button class="utility-primary-button">People</button>
+                <button class="utility-primary-button">More</button>
+              </div>
+            </nav>
+          </div>
+          <main class="focus-page" aria-labelledby="focus-title">
+            <div class="sectiontitle dashboard-greeting"><h2 id="focus-title">Focus</h2></div>
             <p class="focus-intro">Now and the next two blocks. Anytime Rhythms stay on Today.</p>
             <section class="focus-horizon"><h3>Now</h3>${blocks}</section>
             <section class="focus-horizon"><h3>Coming up</h3>${blocks}</section>
             <section class="focus-people"><div class="focus-section-heading"><h3>People who need attention</h3><span>Health below 70</span></div>
               <button class="focus-person"><span class="focus-avatar">AB</span><span class="focus-person__copy"><strong>Avery Brooks</strong><small>No connection logged</small></span><span class="focus-person__score">19</span><span class="focus-person__chevron">›</span></button>
             </section>
-          </div>
-        </dialog></body>
+          </main>
+        </div></body>
       </html>`);
     await page.addStyleTag({ content: tokens });
     await page.addStyleTag({ content: styles });
 
     for (const textScale of [1, 1.125, 1.25]) {
-      for (const viewportWidth of [375, 390, 430]) {
+      for (const viewportWidth of [320, 375, 390, 430, 768, 1280]) {
         await page.setViewportSize({ width: viewportWidth, height: 844 });
         const layout = await page.evaluate(scale => {
           document.documentElement.style.setProperty('--app-text-scale', String(scale));
-          const dialog = document.querySelector<HTMLElement>('.focus-dialog');
-          const focusHead = document.querySelector<HTMLElement>('.focus-head');
+          const focus = document.querySelector<HTMLElement>('.focus-page');
+          const focusHeading = document.querySelector<HTMLElement>('.focus-page .dashboard-greeting h2');
           const intro = document.querySelector<HTMLElement>('.focus-intro');
-          const close = document.querySelector<HTMLElement>('.focus-close');
+          const appHeader = document.querySelector<HTMLElement>('.apphead');
+          const nav = document.querySelector<HTMLElement>('.sticky-nav');
           const blockHeader = document.querySelector<HTMLElement>('.focus-block__header');
           const person = document.querySelector<HTMLElement>('.focus-person');
-          if (!dialog || !focusHead || !intro || !close || !blockHeader || !person) {
+          if (!focus || !focusHeading || !intro || !appHeader || !nav || !blockHeader || !person) {
             throw new Error('Focus layout fixture is incomplete.');
           }
           const bounds = (element: HTMLElement) => {
@@ -4899,66 +4917,64 @@ async function verifyFocusDialogResponsiveLayout(browser: Browser): Promise<void
           return {
             viewportWidth: document.documentElement.clientWidth,
             documentWidth: document.documentElement.scrollWidth,
-            dialog: bounds(dialog),
-            focusHead: bounds(focusHead),
+            focus: bounds(focus),
+            focusHeading: bounds(focusHeading),
             intro: bounds(intro),
-            close: bounds(close),
+            appHeader: bounds(appHeader),
             header: bounds(blockHeader),
             person: bounds(person),
-            stickyPosition: getComputedStyle(focusHead).position,
-            headerBackground: getComputedStyle(focusHead).backgroundColor,
-            headerZIndex: getComputedStyle(focusHead).zIndex,
+            pagePosition: getComputedStyle(focus).position,
+            pageOverflowY: getComputedStyle(focus).overflowY,
+            appHeaderBorderBottomWidth: getComputedStyle(appHeader).borderBottomWidth,
+            navPosition: getComputedStyle(nav).position,
+            navBottom: getComputedStyle(nav).bottom,
             fontSize: getComputedStyle(document.querySelector('.focus-block__copy h4')!).fontSize,
-            scrollHeight: dialog.scrollHeight,
-            clientHeight: dialog.clientHeight,
-            maxScroll: dialog.scrollHeight - dialog.clientHeight
+            documentScrollHeight: document.documentElement.scrollHeight,
+            wrapPaddingBottom: getComputedStyle(document.querySelector('.wrap')!).paddingBottom
           };
         }, textScale);
         const label = `${viewportWidth}px / ${textScale}x text`;
         assert.equal(layout.viewportWidth, viewportWidth, `${label} viewport width`);
-        assert.equal(layout.documentWidth, viewportWidth, `${label} must not overflow horizontally`);
-        assert.deepEqual(
-          { x: layout.dialog.left, y: layout.dialog.top, width: layout.dialog.width, height: layout.dialog.bottom - layout.dialog.top },
-          { x: 0, y: 0, width: viewportWidth, height: 844 },
-          `${label} Focus must fill the viewport`
-        );
-        assert.ok(layout.close.left >= 0 && layout.close.right <= viewportWidth,
-          `${label} Close control must remain in the viewport`);
+        assert.ok(layout.documentWidth <= viewportWidth,
+          `${label} must not overflow horizontally`);
+        assert.ok(layout.focus.left >= 0 && layout.focus.right <= viewportWidth,
+          `${label} Focus page must fit within the viewport`);
+        assert.ok(layout.focusHeading.top >= layout.appHeader.bottom,
+          `${label} Focus heading must follow the shared header and divider`);
         assert.ok(layout.header.left >= 0 && layout.header.right <= viewportWidth,
           `${label} long time-block header must remain in the viewport`);
         assert.ok(layout.person.left >= 0 && layout.person.right <= viewportWidth,
           `${label} Person card must remain in the viewport`);
-        assert.ok(layout.maxScroll > 0, `${label} Focus content must scroll within the full-screen surface`);
+        assert.ok(layout.documentScrollHeight > 844, `${label} Focus content must use normal document scrolling`);
+        assert.equal(layout.pagePosition, 'static', `${label} Focus must not be fixed or modal-positioned`);
+        assert.equal(layout.pageOverflowY, 'visible', `${label} Focus must not introduce a nested scroll container`);
+        assert.equal(layout.appHeaderBorderBottomWidth, '1px', `${label} shared header divider must remain visible`);
         assert.ok(Number.parseFloat(layout.fontSize) >= 16,
           `${label} time-block labels must remain readable at enlarged text sizes`);
-        await page.locator('.focus-dialog').evaluate(dialog => {
-          const element = dialog as HTMLElement;
-          element.scrollTop = element.scrollHeight;
-        });
-        const scrolled = await page.locator('.focus-dialog').evaluate(dialog => {
-          const element = dialog as HTMLElement;
-          const focusHead = element.querySelector<HTMLElement>('.focus-head');
-          const intro = element.querySelector<HTMLElement>('.focus-intro');
-          if (!focusHead || !intro) throw new Error('Focus sticky-header fixture is incomplete.');
+        if (viewportWidth <= 720) {
+          assert.equal(layout.navPosition, 'fixed', `${label} bottom navigation must stay visible`);
+          assert.equal(layout.navBottom, '0px', `${label} bottom navigation must align with the safe-area container`);
+          assert.ok(Number.parseFloat(layout.wrapPaddingBottom) >= 120,
+            `${label} page must reserve space above the fixed bottom navigation`);
+        } else {
+          assert.equal(layout.navPosition, 'sticky', `${label} desktop navigation must remain in the shared shell`);
+        }
+        const scrolled = await page.evaluate(() => {
+          window.scrollTo(0, document.documentElement.scrollHeight);
+          const focus = document.querySelector<HTMLElement>('.focus-page');
+          const nav = document.querySelector<HTMLElement>('.sticky-nav');
+          if (!focus || !nav) throw new Error('Focus page scroll fixture is incomplete.');
           return {
-            scrollTop: element.scrollTop,
-            dialogTop: element.getBoundingClientRect().top,
-            headerTop: focusHead.getBoundingClientRect().top,
-            introBottom: intro.getBoundingClientRect().bottom
+            scrollY: window.scrollY,
+            focusBottom: focus.getBoundingClientRect().bottom,
+            navTop: nav.getBoundingClientRect().top
           };
         });
-        assert.ok(scrolled.scrollTop > 0, `${label} should reach lower Focus content by scrolling`);
-        assert.ok(Math.abs(scrolled.headerTop - scrolled.dialogTop) < 1,
-          `${label} Focus heading and Close control must remain pinned after scrolling`);
-        assert.ok(scrolled.introBottom <= scrolled.dialogTop + 1,
-          `${label} supporting text should scroll out with the content`);
-        assert.equal(layout.stickyPosition, 'sticky', `${label} Focus header must use sticky positioning`);
-        assert.notEqual(layout.headerBackground, 'rgba(0, 0, 0, 0)',
-          `${label} Focus header must have an opaque background`);
-        assert.equal(layout.headerZIndex, '20', `${label} Focus header must stack above scrolling content`);
-        await page.locator('.focus-dialog').evaluate(dialog => {
-          (dialog as HTMLElement).scrollTop = 0;
-        });
+        assert.ok(scrolled.scrollY > 0, `${label} should scroll the page to lower Focus content`);
+        if (viewportWidth <= 720) {
+          assert.ok(scrolled.focusBottom <= scrolled.navTop,
+            `${label} final Focus content must clear the fixed bottom navigation`);
+        }
       }
     }
   } finally {
@@ -6871,6 +6887,15 @@ async function main() {
         }
 
         await page.setViewportSize({ width: 375, height: 812 });
+        const todayGreetingStyle = await page.locator('.home-dashboard .dashboard-greeting h2').evaluate(element => {
+          const style = getComputedStyle(element);
+          return {
+            fontFamily: style.fontFamily,
+            fontSize: style.fontSize,
+            fontWeight: style.fontWeight,
+            letterSpacing: style.letterSpacing
+          };
+        });
         await page.locator('.brand-home').focus();
         await page.keyboard.press('Tab');
         const mobileKeyboardFocus = await page.evaluate(() => {
@@ -6938,30 +6963,54 @@ async function main() {
             && getComputedStyle(current).backgroundColor === 'rgb(229, 242, 235)'
             && getComputedStyle(current).color === 'rgb(36, 107, 82)';
         });
-        await page.locator('.focus-dialog').waitFor();
-        const focusMobileLayout = await page.locator('.focus-dialog').evaluate(dialog => {
-          const rect = dialog.getBoundingClientRect();
-          const close = dialog.querySelector<HTMLButtonElement>('.focus-close');
-          const closeRect = close?.getBoundingClientRect();
+        await page.locator('.focus-page').waitFor();
+        const focusMobileLayout = await page.locator('.focus-page').evaluate(focus => {
+          const rect = focus.getBoundingClientRect();
+          const heading = focus.querySelector<HTMLElement>('.dashboard-greeting h2');
+          const headingStyle = heading ? getComputedStyle(heading) : null;
+          const appHeader = document.querySelector<HTMLElement>('.apphead');
+          const searchToggle = appHeader?.querySelector('.mobile-head-button:not(.mobile-display-toggle)');
+          const textSizeToggle = appHeader?.querySelector('.mobile-display-toggle');
+          const nav = document.querySelector<HTMLElement>('.sticky-nav');
           return {
-            width: rect.width,
-            height: rect.height,
-            borderRadius: getComputedStyle(dialog).borderRadius,
-            overflowY: getComputedStyle(dialog).overflowY,
-            closeLabel: close?.getAttribute('aria-label'),
-            closeWidth: closeRect?.width,
-            closeHeight: closeRect?.height
+            left: rect.left,
+            right: rect.right,
+            position: getComputedStyle(focus).position,
+            overflowY: getComputedStyle(focus).overflowY,
+            headingStyle: headingStyle && {
+              fontFamily: headingStyle.fontFamily,
+              fontSize: headingStyle.fontSize,
+              fontWeight: headingStyle.fontWeight,
+              letterSpacing: headingStyle.letterSpacing
+            },
+            headingFollowsHeader: Boolean(heading && appHeader
+              && heading.getBoundingClientRect().top >= appHeader.getBoundingClientRect().bottom),
+            hasCloseButton: focus.querySelector('[aria-label="Close Focus"]') !== null,
+            sharedHeader: {
+              tagline: appHeader?.querySelector('.brand-tagline')?.textContent?.trim(),
+              logoLabel: appHeader?.querySelector('.brand-home')?.getAttribute('aria-label'),
+              searchLabel: searchToggle?.getAttribute('aria-label'),
+              textSizeLabel: textSizeToggle?.getAttribute('aria-label'),
+              textSize: document.querySelector<HTMLElement>('.tend-app-preview')?.dataset.textSize
+            },
+            navPosition: nav ? getComputedStyle(nav).position : null
           };
         });
-        assert.deepEqual(focusMobileLayout, {
-          width: 375,
-          height: 812,
-          borderRadius: '0px',
-          overflowY: 'auto',
-          closeLabel: 'Close Focus',
-          closeWidth: 44,
-          closeHeight: 44
-        });
+        assert.ok(focusMobileLayout.left >= 0 && focusMobileLayout.right <= 375);
+        assert.equal(focusMobileLayout.position, 'static');
+        assert.equal(focusMobileLayout.overflowY, 'visible');
+        assert.deepEqual(focusMobileLayout.headingStyle, todayGreetingStyle);
+        assert.equal(focusMobileLayout.headingFollowsHeader, true);
+        assert.equal(focusMobileLayout.hasCloseButton, false);
+        assert.equal(focusMobileLayout.sharedHeader.tagline, 'Tend to what matters');
+        assert.equal(focusMobileLayout.sharedHeader.logoLabel, 'Tend Today');
+        assert.equal(focusMobileLayout.sharedHeader.searchLabel, 'Open search');
+        assert.ok(['small', 'medium', 'large'].includes(focusMobileLayout.sharedHeader.textSize ?? ''));
+        assert.equal(
+          focusMobileLayout.sharedHeader.textSizeLabel,
+          `Today dashboard text size: ${focusMobileLayout.sharedHeader.textSize}. Tap to increase`
+        );
+        assert.equal(focusMobileLayout.navPosition, 'fixed');
         const selectedMobileTool = await page.locator('.utility-primary-button[aria-current="page"]').evaluate(element => {
           const style = getComputedStyle(element);
           return {
@@ -6976,7 +7025,9 @@ async function main() {
           color: 'rgb(36, 107, 82)'
         });
         await page.keyboard.press('Escape');
-        await page.waitForFunction(() => document.querySelector('.focus-dialog') === null);
+        assert.equal(await page.locator('.focus-page').count(), 1,
+          'Escape must not dismiss the Focus page.');
+        assert.match((await page.locator('.utility-primary-button[aria-current="page"]').textContent()) ?? '', /Focus/);
         await page.locator('.utility-primary-button').filter({ hasText: 'Today' }).focus();
         await page.keyboard.press('Enter');
         await page.waitForFunction(() => document.querySelector('.utility-primary-button[aria-current="page"]')?.textContent?.includes('Today'));
@@ -7047,27 +7098,38 @@ async function main() {
           element => getComputedStyle(element).backgroundColor
         );
         assert.equal(selectedToolBackground, 'rgb(229, 242, 235)');
-        await page.locator('.focus-dialog').waitFor();
-        const focusDesktopLayout = await page.locator('.focus-dialog').evaluate(dialog => {
-          const rect = dialog.getBoundingClientRect();
+        await page.locator('.focus-page').waitFor();
+        const focusDesktopLayout = await page.locator('.focus-page').evaluate(focus => {
+          const rect = focus.getBoundingClientRect();
+          const heading = focus.querySelector<HTMLElement>('.dashboard-greeting h2');
+          const headingStyle = heading ? getComputedStyle(heading) : null;
           return {
             width: rect.width,
-            height: rect.height,
-            maxWidth: getComputedStyle(dialog).maxWidth,
-            borderRadius: getComputedStyle(dialog).borderRadius,
-            overflowY: getComputedStyle(dialog).overflowY
+            left: rect.left,
+            right: rect.right,
+            position: getComputedStyle(focus).position,
+            overflowY: getComputedStyle(focus).overflowY,
+            headingStyle: headingStyle && {
+              fontFamily: headingStyle.fontFamily,
+              fontSize: headingStyle.fontSize,
+              fontWeight: headingStyle.fontWeight,
+              letterSpacing: headingStyle.letterSpacing
+            },
+            navPosition: getComputedStyle(document.querySelector<HTMLElement>('.sticky-nav')!).position
           };
         });
         const desktopViewport = page.viewportSize();
         assert.ok(desktopViewport);
-        assert.equal(focusDesktopLayout.width, desktopViewport.width);
-        assert.equal(focusDesktopLayout.height, desktopViewport.height);
-        assert.equal(focusDesktopLayout.maxWidth, 'none');
-        assert.equal(focusDesktopLayout.borderRadius, '0px');
-        assert.equal(focusDesktopLayout.overflowY, 'auto');
+        assert.ok(focusDesktopLayout.width <= 920);
+        assert.ok(focusDesktopLayout.left >= 0 && focusDesktopLayout.right <= desktopViewport.width);
+        assert.equal(focusDesktopLayout.position, 'static');
+        assert.equal(focusDesktopLayout.overflowY, 'visible');
+        assert.deepEqual(focusDesktopLayout.headingStyle, todayGreetingStyle);
+        assert.equal(focusDesktopLayout.navPosition, 'sticky');
 
         await page.keyboard.press('Escape');
-        await page.waitForFunction(() => document.querySelector('.focus-dialog') === null);
+        assert.equal(await page.locator('.focus-page').count(), 1,
+          'Escape must not dismiss the desktop Focus page.');
         await page.locator('.utility-primary-button').filter({ hasText: 'Today' }).click();
         await page.locator('.home-dashboard .today-category-menu .menu-area')
           .filter({ hasText: 'Health & Fitness' })
@@ -14348,7 +14410,7 @@ async function main() {
     await verifyFoundationAlignmentAndDialogScrolling(browser, baseUrl);
     await verifyDatingSuggestionPickerResponsiveLayout(browser);
     await verifyTodayNowEmptyStateResponsiveLayout(browser);
-    await verifyFocusDialogResponsiveLayout(browser);
+    await verifyFocusPageResponsiveLayout(browser);
     await verifyRhythmConnectionIndicatorLayout(browser);
     await verifyConnectionHistoryRowResponsiveLayout(browser);
     await verifyRhythmConnectionCheckboxPalette(browser);

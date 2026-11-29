@@ -13,10 +13,9 @@ import { PersonAvatar } from './PersonBadge.tsx';
 import { RhythmDetailsDialog } from './RhythmDetailsDialog.tsx';
 import { TendedRhythmItems } from './TendedRhythmItems.tsx';
 import { TendedRhythmList } from './TendedRhythmList.tsx';
-import { useScrollLock } from '../hooks/useScrollLock.ts';
 import type { Destination } from './AppNavigation.tsx';
 
-type FocusDialogProps = {
+type FocusViewProps = {
   data: FocusData;
   people: readonly PersonPreview[];
   rhythms: readonly RhythmPreview[];
@@ -27,7 +26,6 @@ type FocusDialogProps = {
   todayDate: string;
   timeZone: string;
   initializing?: boolean;
-  onClose: () => void;
   onPersonSelect: (personId: string) => void;
   onOpenFoundation: (foundationId: string, openerId: string) => void;
   onOpenCategory: (categoryId: Destination, openerId: string) => void;
@@ -45,7 +43,7 @@ function formatClockTime(instant: number, timeZone: string): string {
   }).format(new Date(instant)).replace(':00', '');
 }
 
-export function FocusDialog({
+export function FocusView({
   data,
   people,
   rhythms,
@@ -56,7 +54,6 @@ export function FocusDialog({
   todayDate,
   timeZone,
   initializing = false,
-  onClose,
   onPersonSelect,
   onOpenFoundation,
   onOpenCategory,
@@ -64,22 +61,12 @@ export function FocusDialog({
   onEditRhythm,
   onTendRhythm,
   onUndoRhythm
-}: FocusDialogProps) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
+}: FocusViewProps) {
   const titleRef = useRef<HTMLHeadingElement>(null);
-  useScrollLock(true);
 
   useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    if (typeof dialog.showModal === 'function') dialog.showModal();
-    else dialog.setAttribute('open', '');
     titleRef.current?.focus({ preventScroll: true });
   }, []);
-
-  function closeFromBackdrop(event: MouseEvent<HTMLDialogElement>) {
-    if (event.target === event.currentTarget) onClose();
-  }
 
   const peopleById = new Map(people.map(person => [person.id, person]));
   const rhythmsById = new Map(rhythms.map(rhythm => [rhythm.id, rhythm]));
@@ -229,82 +216,60 @@ export function FocusDialog({
   }
 
   return (
-    <dialog
-      ref={dialogRef}
-      className="focus-dialog"
+    <main
+      className="focus-page"
       aria-labelledby="focus-title"
-      tabIndex={-1}
-      onClick={closeFromBackdrop}
-      onCancel={event => {
-        event.preventDefault();
-        onClose();
-      }}
-      onKeyDown={event => {
-        const target = event.target;
-        if (event.key === 'Escape'
-          && target instanceof Element
-          && target.closest('dialog') === event.currentTarget) {
-          event.preventDefault();
-          onClose();
-        }
-      }}
     >
-      <div className="focus-dialog__surface">
-        <header className="focus-head">
-          <div className="focus-head__copy">
-            <h2 id="focus-title" ref={titleRef} tabIndex={-1}>Focus</h2>
-          </div>
-          <button type="button" className="iconbtn focus-close" aria-label="Close Focus" onClick={onClose}>×</button>
-        </header>
-
-        <p className="focus-intro">Now and the next two blocks. Anytime Rhythms stay on Today.</p>
-
-        <section className="focus-horizon" aria-labelledby="focus-now-heading">
-          <h3 id="focus-now-heading">Now</h3>
-          {renderTimeBlock(data.blocks[0])}
-        </section>
-
-        <section className="focus-horizon" aria-labelledby="focus-coming-up">
-          <h3 id="focus-coming-up">Coming up</h3>
-          {data.blocks.slice(1).map(block => renderTimeBlock(block))}
-        </section>
-
-        <section className="focus-people" aria-labelledby="focus-people-heading">
-          <div className="focus-section-heading">
-            <h3 id="focus-people-heading">People who need attention</h3>
-            <span>Health below 70</span>
-          </div>
-          {data.people.length === 0
-            ? <p className="focus-empty">No one needs extra attention right now.</p>
-            : data.people.map(personNotice => {
-              const person = peopleById.get(personNotice.personId);
-              if (!person) return null;
-              const scoreLabel = formatScore(personNotice.score);
-              return (
-                <button
-                  type="button"
-                  className="focus-person"
-                  key={person.id}
-                  aria-label={`Open ${person.displayName} profile, Person Health ${scoreLabel}, ${personNotice.recencyLabel}`}
-                  onClick={() => onPersonSelect(person.id)}
-                >
-                  <span className="focus-avatar"><PersonAvatar person={person} /></span>
-                  <span className="focus-person__copy">
-                    <strong>{person.displayName}</strong>
-                    <small>{personNotice.recencyLabel}</small>
-                  </span>
-                  <CategoryHealthBadge
-                    score={personNotice.score}
-                    accessibleLabel={`Person Health ${scoreLabel} out of 100`}
-                    className="focus-person__score"
-                    appearance="rounded"
-                  />
-                  <span className="focus-person__chevron" aria-hidden="true">›</span>
-                </button>
-              );
-            })}
-        </section>
+      <div className="sectiontitle dashboard-greeting">
+        <h2 id="focus-title" ref={titleRef} tabIndex={-1}>Focus</h2>
       </div>
-    </dialog>
+      <p className="focus-intro">Now and the next two blocks. Anytime Rhythms stay on Today.</p>
+
+      <section className="focus-horizon" aria-labelledby="focus-now-heading">
+        <h3 id="focus-now-heading">Now</h3>
+        {renderTimeBlock(data.blocks[0])}
+      </section>
+
+      <section className="focus-horizon" aria-labelledby="focus-coming-up">
+        <h3 id="focus-coming-up">Coming up</h3>
+        {data.blocks.slice(1).map(block => renderTimeBlock(block))}
+      </section>
+
+      <section className="focus-people" aria-labelledby="focus-people-heading">
+        <div className="focus-section-heading">
+          <h3 id="focus-people-heading">People who need attention</h3>
+          <span>Health below 70</span>
+        </div>
+        {data.people.length === 0
+          ? <p className="focus-empty">No one needs extra attention right now.</p>
+          : data.people.map(personNotice => {
+            const person = peopleById.get(personNotice.personId);
+            if (!person) return null;
+            const scoreLabel = formatScore(personNotice.score);
+            return (
+              <button
+                type="button"
+                className="focus-person"
+                key={person.id}
+                aria-label={`Open ${person.displayName} profile, Person Health ${scoreLabel}, ${personNotice.recencyLabel}`}
+                onClick={() => onPersonSelect(person.id)}
+              >
+                <span className="focus-avatar"><PersonAvatar person={person} /></span>
+                <span className="focus-person__copy">
+                  <strong>{person.displayName}</strong>
+                  <small>{personNotice.recencyLabel}</small>
+                </span>
+                <CategoryHealthBadge
+                  score={personNotice.score}
+                  accessibleLabel={`Person Health ${scoreLabel} out of 100`}
+                  className="focus-person__score"
+                  appearance="rounded"
+                />
+                <span className="focus-person__chevron" aria-hidden="true">›</span>
+              </button>
+            );
+          })}
+      </section>
+    </main>
   );
 }

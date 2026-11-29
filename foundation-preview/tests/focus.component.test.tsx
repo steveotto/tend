@@ -2,7 +2,7 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MouseEvent } from 'react';
-import { FocusDialog } from '../src/components/FocusDialog.tsx';
+import { FocusView } from '../src/components/FocusView.tsx';
 import { RhythmDetailsDialog } from '../src/components/RhythmDetailsDialog.tsx';
 import type { FocusBlock, FocusData } from '../src/domain/focus.ts';
 import type { RhythmPreview } from '../src/domain/preview-data.ts';
@@ -64,7 +64,6 @@ const rhythm: RhythmPreview = {
 function renderFocus(
   data: FocusData,
   handlers: Partial<{
-    onClose: () => void;
     onPersonSelect: (id: string) => void;
     onOpenFoundation: (id: string, openerId: string) => void;
     onOpenCategory: (id: Destination, openerId: string) => void;
@@ -79,7 +78,7 @@ function renderFocus(
   }> = {}
 ) {
   return render(
-    <FocusDialog
+    <FocusView
       data={data}
       people={[
         { id: 'person-a', displayName: 'Avery' },
@@ -92,7 +91,6 @@ function renderFocus(
       undoableRhythmIds={extra.undoableRhythmIds ?? new Set()}
       todayDate="2026-11-22"
       timeZone="UTC"
-      onClose={handlers.onClose ?? (() => undefined)}
       onPersonSelect={handlers.onPersonSelect ?? (() => undefined)}
       onOpenFoundation={handlers.onOpenFoundation ?? (() => undefined)}
       onOpenCategory={handlers.onOpenCategory ?? (() => undefined)}
@@ -104,10 +102,9 @@ function renderFocus(
   );
 }
 
-describe('Focus dialog', () => {
+describe('Focus page', () => {
   it('renders the three-block horizon and compact people cards with profile navigation', async () => {
     const user = userEvent.setup();
-    const onClose = vi.fn();
     const onPersonSelect = vi.fn();
     const onTendRhythm = vi.fn();
     const data = focusData({
@@ -143,31 +140,29 @@ describe('Focus dialog', () => {
       }]
     });
 
-    renderFocus(data, { onClose, onPersonSelect, onTendRhythm });
+    renderFocus(data, { onPersonSelect, onTendRhythm });
 
-    const dialog = screen.getByRole('dialog', { name: 'Focus' });
-    expect(within(dialog).getByRole('heading', { name: 'Now' })).toBeTruthy();
-    expect(within(dialog).getByRole('heading', { name: 'Coming up' })).toBeTruthy();
-    expect(within(dialog).getByText('Now and the next two blocks. Anytime Rhythms stay on Today.')).toBeTruthy();
-    expect(within(dialog.querySelector('.focus-head')!).queryByText(
-      'Now and the next two blocks. Anytime Rhythms stay on Today.'
-    )).toBeNull();
-    expect(within(dialog).getByText('Custom morning block with a long label')).toBeTruthy();
-    expect(within(dialog).getByText('11:30am–1:30pm')).toBeTruthy();
-    expect(within(dialog).getByRole('heading', { name: 'People who need attention' })).toBeTruthy();
-    expect(within(dialog).getByText('No connection logged')).toBeTruthy();
-    expect(within(dialog).getByRole('img', { name: 'Person Health 19 out of 100' })).toBeTruthy();
+    const focus = screen.getByRole('main', { name: 'Focus' });
+    expect(within(focus).getByRole('heading', { name: 'Now' })).toBeTruthy();
+    expect(within(focus).getByRole('heading', { name: 'Coming up' })).toBeTruthy();
+    expect(within(focus).getByText('Now and the next two blocks. Anytime Rhythms stay on Today.')).toBeTruthy();
+    expect(within(focus).getByRole('heading', { name: 'Focus' })).toBeTruthy();
+    expect(within(focus).getByText('Custom morning block with a long label')).toBeTruthy();
+    expect(within(focus).getByText('11:30am–1:30pm')).toBeTruthy();
+    expect(within(focus).getByRole('heading', { name: 'People who need attention' })).toBeTruthy();
+    expect(within(focus).getByText('No connection logged')).toBeTruthy();
+    expect(within(focus).getByRole('img', { name: 'Person Health 19 out of 100' })).toBeTruthy();
+    expect(screen.queryByRole('dialog', { name: 'Focus' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Close Focus' })).toBeNull();
+    expect(document.activeElement).toBe(within(focus).getByRole('heading', { name: 'Focus' }));
 
-    await user.click(within(dialog).getByRole('button', { name: 'Tend Morning walk' }));
+    await user.click(within(focus).getByRole('button', { name: 'Tend Morning walk' }));
     expect(onTendRhythm).toHaveBeenCalledWith(rhythm.id, expect.objectContaining({ type: 'click' }));
 
-    await user.click(within(dialog).getByRole('button', {
+    await user.click(within(focus).getByRole('button', {
       name: /Open Avery profile, Person Health 19, No connection logged/
     }));
     expect(onPersonSelect).toHaveBeenCalledWith('person-a');
-
-    await user.click(within(dialog).getByRole('button', { name: 'Close Focus' }));
-    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('keeps completed rows expandable and routes Undo through the shared Rhythm action', async () => {
@@ -307,24 +302,12 @@ describe('Focus dialog', () => {
     );
   });
 
-  it('closes on Escape from Focus but leaves a nested dialog to handle its own Escape', async () => {
+  it('remains open as a page on Escape', async () => {
     const user = userEvent.setup();
-    const onClose = vi.fn();
-    renderFocus(focusData(), { onClose });
-    const dialog = screen.getByRole('dialog', { name: 'Focus' });
-
-    const nestedDialog = document.createElement('dialog');
-    nestedDialog.open = true;
-    const nestedButton = document.createElement('button');
-    nestedButton.textContent = 'Nested dialog action';
-    nestedDialog.append(nestedButton);
-    dialog.append(nestedDialog);
-    nestedButton.focus();
+    renderFocus(focusData());
+    const focus = screen.getByRole('main', { name: 'Focus' });
     await user.keyboard('{Escape}');
-    expect(onClose).not.toHaveBeenCalled();
-
-    screen.getByRole('heading', { name: 'Focus' }).focus();
-    await user.keyboard('{Escape}');
-    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('main', { name: 'Focus' })).toBe(focus);
+    expect(screen.queryByRole('dialog', { name: 'Focus' })).toBeNull();
   });
 });

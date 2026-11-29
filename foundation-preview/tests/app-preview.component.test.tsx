@@ -6598,7 +6598,7 @@ describe('Tend Today preview', () => {
 
     await user.click(within(screen.getByRole('navigation', { name: 'Tools and navigation' }))
       .getByRole('button', { name: 'Focus' }));
-    const focus = screen.getByRole('dialog', { name: 'Focus' });
+    const focus = screen.getByRole('main', { name: 'Focus' });
     const profileButton = screen.getByRole('button', {
       name: 'Open Avery Brooks profile, Person Health 0, No connection logged'
     });
@@ -6607,8 +6607,39 @@ describe('Tend Today preview', () => {
     const profile = await screen.findByRole('main', { name: 'Avery Brooks' });
     await user.click(within(profile).getByRole('button', { name: 'Back to Focus' }));
     await waitFor(() => expect(screen.queryByRole('main', { name: 'Avery Brooks' })).toBeNull());
-    expect(screen.getByRole('dialog', { name: 'Focus' })).toBe(focus);
+    expect(screen.getByRole('main', { name: 'Focus' })).toBe(focus);
+    expect(screen.getByRole('button', { name: 'Focus' }).getAttribute('aria-current')).toBe('page');
     await waitFor(() => expect(document.activeElement).toBe(profileButton));
+  });
+
+  it('keeps Focus inside the shared shell and navigates between pages without a modal', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    const navigation = screen.getByRole('navigation', { name: 'Tools and navigation' });
+    const appHeader = document.querySelector('.apphead');
+    const pageNavigation = document.querySelector('.sticky-nav');
+    expect(screen.getByRole('link', { name: 'Tend Today' })).toBeTruthy();
+    expect(screen.getByText('Tend to what matters')).toBeTruthy();
+    expect(screen.getByRole('combobox', { name: 'Search Tend' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Today dashboard text size/ })).toBeTruthy();
+    expect(appHeader).not.toBeNull();
+    expect(pageNavigation).not.toBeNull();
+
+    await user.click(within(navigation).getByRole('button', { name: 'Focus' }));
+    const focus = screen.getByRole('main', { name: 'Focus' });
+    expect(within(navigation).getByRole('button', { name: 'Focus' }).getAttribute('aria-current')).toBe('page');
+    expect(screen.queryByRole('dialog', { name: 'Focus' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Close Focus' })).toBeNull();
+    expect(document.querySelector('.apphead')).toBe(appHeader);
+    expect(document.querySelector('.sticky-nav')).toBe(pageNavigation);
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('main', { name: 'Focus' })).toBe(focus);
+
+    await user.click(within(navigation).getByRole('button', { name: 'Today' }));
+    await screen.findByRole('region', { name: "Today's plan" });
+    expect(within(navigation).getByRole('button', { name: 'Today' }).getAttribute('aria-current')).toBe('page');
+    expect(screen.queryByRole('main', { name: 'Focus' })).toBeNull();
   });
 
   it('uses eligible Connection Health in Focus eligibility and person ranking', async () => {
@@ -6629,7 +6660,7 @@ describe('Tend Today preview', () => {
 
     await user.click(within(screen.getByRole('navigation', { name: 'Tools and navigation' }))
       .getByRole('button', { name: 'Focus' }));
-    const focus = screen.getByRole('dialog', { name: 'Focus' });
+    const focus = screen.getByRole('main', { name: 'Focus' });
     const person = within(focus).getByRole('button', {
       name: /Open Avery Brooks profile, Person Health 25, last connected 6 days ago/i
     });

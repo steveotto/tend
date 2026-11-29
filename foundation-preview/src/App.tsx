@@ -45,7 +45,7 @@ import { PersonDetailsEditor } from './components/PersonDetailsEditor.tsx';
 import { PeopleView } from './components/PeopleView.tsx';
 import { RhythmEditor } from './components/RhythmEditor.tsx';
 import { TodayView } from './components/TodayView.tsx';
-import { FocusDialog } from './components/FocusDialog.tsx';
+import { FocusView } from './components/FocusView.tsx';
 import { TodayWeatherSettings } from './components/TodayWeatherSettings.tsx';
 import { CalendarSourcesSettings } from './components/CalendarSourcesSettings.tsx';
 import { CategorySettings } from './components/CategorySettings.tsx';
@@ -5221,7 +5221,7 @@ function PreviewWorkspace({
           ? (
             focusData
               ? (
-                <FocusDialog
+                <FocusView
                   data={focusData}
                   people={peopleWithPhotos}
                   rhythms={focusRhythms}
@@ -5232,7 +5232,6 @@ function PreviewWorkspace({
                   todayDate={currentDate}
                   timeZone={localTimeZone}
                   initializing={!hydrated}
-                  onClose={() => navigate('today')}
                   onPersonSelect={openPersonProfile}
                   onOpenFoundation={foundationId => navigateToFoundation(foundationId, 'today')}
                   onOpenCategory={categoryId => navigate(categoryId)}
