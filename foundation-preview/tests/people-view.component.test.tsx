@@ -49,13 +49,15 @@ describe('PeopleView', () => {
   it('keeps relationship filters in one row, preserves Dating access, and places Add person below them', async () => {
     const user = userEvent.setup();
     const people = [...syntheticPeople];
-    const groups = setPersonGroupMembership(
+    const groupsWithJordanInDatingAndFriends = setPersonGroupMembership(
       createPersonPickerGroups(),
       'dating',
       'sample-person-jordan',
       true
-    );
-    const onFilterChange = vi.fn();
+    ).map(group => group.id === 'friends'
+      ? { ...group, memberIds: [...group.memberIds, 'sample-person-jordan'] }
+      : group);
+    const onFiltersChange = vi.fn();
     render(
       <CategoryAvailabilityProvider preferences={{
         ...defaultCategoryPreferences,
@@ -64,11 +66,11 @@ describe('PeopleView', () => {
       }}>
         <PeopleView
           people={people}
-          groups={groups}
+          groups={groupsWithJordanInDatingAndFriends}
           friendships={createEmptyPreviewData().friendships}
           today="2026-10-19"
-          initialFilter="marriage"
-          onFilterChange={onFilterChange}
+          initialFilters={['dating']}
+          onFiltersChange={onFiltersChange}
           onOpenPerson={vi.fn()}
           onCreatePerson={() => null}
         />
@@ -88,10 +90,94 @@ describe('PeopleView', () => {
     expect(Boolean(filters.compareDocumentPosition(addPerson) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
     expect(Boolean(addPerson.compareDocumentPosition(peopleList!) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
 
-    await user.click(within(filters).getByRole('button', { name: 'Dating' }));
     expect(within(filters).getByRole('button', { name: 'Dating' }).getAttribute('aria-pressed')).toBe('true');
+    await user.click(within(filters).getByRole('button', { name: 'Friends' }));
+    expect(within(filters).getByRole('button', { name: 'Dating' }).getAttribute('aria-pressed')).toBe('true');
+    expect(within(filters).getByRole('button', { name: 'Friends' }).getAttribute('aria-pressed')).toBe('true');
     expect(screen.getAllByRole('button', { name: /^Open profile for/ })).toHaveLength(1);
-    expect(screen.getByRole('button', { name: 'Open profile for Jordan Bell' })).toBeTruthy();
-    expect(onFilterChange).toHaveBeenCalledExactlyOnceWith('dating');
+    await user.click(within(filters).getByRole('button', { name: 'Dating' }));
+    expect(within(filters).getByRole('button', { name: 'Dating' }).getAttribute('aria-pressed')).toBe('false');
+    expect(within(filters).getByRole('button', { name: 'Friends' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getAllByRole('button', { name: /^Open profile for/ })).toHaveLength(1);
+    expect(onFiltersChange).toHaveBeenLastCalledWith(['friends']);
+  });
+
+  it('unions selected groups, deduplicates people, and leaves other toggles selected when one turns off', async () => {
+    const user = userEvent.setup();
+    const groups = createPersonPickerGroups().map(group => ({
+      ...group,
+      memberIds: group.id === 'marriage'
+        ? ['sample-person-avery']
+        : group.id === 'parenting'
+          ? ['sample-person-avery', 'sample-person-morgan']
+          : group.id === 'friends'
+            ? ['sample-person-jordan']
+            : []
+    }));
+    render(
+      <PeopleView
+        people={[...syntheticPeople]}
+        groups={groups}
+        friendships={createEmptyPreviewData().friendships}
+        today="2026-10-19"
+        initialFilters={['marriage']}
+        onOpenPerson={vi.fn()}
+      />
+    );
+
+    const filters = screen.getByRole('group', { name: 'Filter People by classification' });
+    await user.click(within(filters).getByRole('button', { name: 'Parenting' }));
+    await user.click(within(filters).getByRole('button', { name: 'Friends' }));
+    expect(within(filters).getByRole('button', { name: 'Marriage' }).getAttribute('aria-pressed')).toBe('true');
+    expect(within(filters).getByRole('button', { name: 'Parenting' }).getAttribute('aria-pressed')).toBe('true');
+    expect(within(filters).getByRole('button', { name: 'Friends' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getAllByRole('button', { name: /^Open profile for/ }).map(button => button.getAttribute('aria-label')))
+      .toEqual([
+        'Open profile for Avery Brooks',
+        'Open profile for Morgan Reed',
+        'Open profile for Jordan Bell'
+      ]);
+
+    await user.click(within(filters).getByRole('button', { name: 'Parenting' }));
+    expect(within(filters).getByRole('button', { name: 'Parenting' }).getAttribute('aria-pressed')).toBe('false');
+    expect(within(filters).getByRole('button', { name: 'Marriage' }).getAttribute('aria-pressed')).toBe('true');
+    expect(within(filters).getByRole('button', { name: 'Friends' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getAllByRole('button', { name: /^Open profile for/ }).map(button => button.getAttribute('aria-label')))
+      .toEqual(['Open profile for Avery Brooks', 'Open profile for Jordan Bell']);
+  });
+
+  it('shows no people and prompts for a group when every filter is off', async () => {
+    const user = userEvent.setup();
+    render(
+      <PeopleView
+        people={[...syntheticPeople]}
+        groups={createPersonPickerGroups()}
+        friendships={createEmptyPreviewData().friendships}
+        today="2026-10-19"
+        onOpenPerson={vi.fn()}
+      />
+    );
+
+    const filters = screen.getByRole('group', { name: 'Filter People by classification' });
+    await user.click(within(filters).getByRole('button', { name: 'Marriage' }));
+    expect(within(filters).getByRole('button', { name: 'Marriage' }).getAttribute('aria-pressed')).toBe('false');
+    expect(screen.queryAllByRole('button', { name: /^Open profile for/ })).toHaveLength(0);
+    expect(screen.getByText('Select a group to show people.')).toBeTruthy();
+  });
+
+  it('keeps unclassified people accessible while a relationship filter is selected', () => {
+    const unclassifiedPerson = { id: 'unclassified-person', displayName: 'Unclassified Person' };
+    render(
+      <PeopleView
+        people={[unclassifiedPerson]}
+        groups={createPersonPickerGroups()}
+        friendships={createEmptyPreviewData().friendships}
+        today="2026-10-19"
+        initialFilters={['marriage']}
+        onOpenPerson={vi.fn()}
+      />
+    );
+
+    expect(screen.getByRole('button', { name: 'Open profile for Unclassified Person' })).toBeTruthy();
   });
 });

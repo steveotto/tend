@@ -31,6 +31,7 @@ type FitnessScoreSummaryProps = {
   scoringEvidence?: HealthAggregateEvidence;
   scoringExplanation?: ReactNode;
   scoringCard?: ReactNode;
+  statusBelowCard?: boolean;
 };
 
 const scoreExplanations = {
@@ -73,7 +74,8 @@ export function FitnessScoreSummary({
   linkedRhythmCount = 0,
   scoringEvidence,
   scoringExplanation,
-  scoringCard
+  scoringCard,
+  statusBelowCard = false
 }: FitnessScoreSummaryProps) {
   const [expanded, setExpanded] = useState(false);
   const detailsId = useId();
@@ -172,9 +174,14 @@ export function FitnessScoreSummary({
       ? noLinkedRhythmHealthMessage('Foundation')
       : statusMessage;
 
+  const summaryClassName = statusBelowCard
+    ? 'fitness-score-summary fitness-score-summary--status-below-card'
+    : `fitness-score-summary ${className}`.trim();
+
   return (
-    <section className={`fitness-score-summary ${className}`.trim()} aria-label={`${category} scores`}>
+    <section className={summaryClassName} aria-label={`${category} scores`}>
       <HealthScoreBreakdown
+        className={statusBelowCard ? className : ''}
         title={cardTitle ?? healthTitle}
         titleAriaLabel={`${category} Health`}
         measureDisclosureLabel={`${category} Health`}

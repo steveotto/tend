@@ -508,10 +508,6 @@ export function MarriageView({
             icon={<AreaIcon id={categoryId} />}
             onHome={onHome}
           />
-          {categoryConfig?.categoryAction && (
-            <div className="category-page-header-action">{categoryConfig.categoryAction}</div>
-          )}
-
           <CategoryHealthSummary
             key={categoryConfig?.categoryId ?? 'marriage'}
             score={categoryScore}
@@ -527,6 +523,10 @@ export function MarriageView({
               ? { interpretationNote: categoryConfig.scoreInterpretationNote }
               : {})}
           />
+
+          {categoryConfig?.categoryAction && (
+            <div className="category-page-header-action">{categoryConfig.categoryAction}</div>
+          )}
 
           <SegmentedTabs
             tabs={tabs.map(tab => ({

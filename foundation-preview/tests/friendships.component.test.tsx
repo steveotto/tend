@@ -308,6 +308,9 @@ describe('Friendships view', () => {
     expect(openPerson).toHaveBeenCalledWith('sample-person-avery');
 
     await user.click(screen.getByRole('button', { name: 'Marriage' }));
+    expect(screen.getByText('Select a group to show people.')).toBeTruthy();
+    expect(screen.queryAllByRole('button', { name: /^Open profile for/ })).toHaveLength(0);
+    await user.click(screen.getByRole('button', { name: 'Marriage' }));
     expect(screen.getAllByRole('button', { name: /^Open profile for/ })).toHaveLength(2);
     expect(screen.queryByRole('button', { name: 'Open profile for Jordan Bell' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Open profile for Avery Brooks' })
@@ -328,7 +331,7 @@ describe('Friendships view', () => {
         groups={groups}
         friendships={createFriendshipData()}
         today="2026-10-21"
-        initialFilter="friends"
+        initialFilters={['friends']}
         onOpenPerson={vi.fn()}
       />
     );

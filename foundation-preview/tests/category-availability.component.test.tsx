@@ -165,13 +165,13 @@ describe('category availability component behavior', () => {
     expect(within(filters).queryByRole('button', { name: 'Dating' })).toBeNull();
     expect(screen.getAllByRole('article')).toHaveLength(2);
     await user.click(within(filters).getByRole('button', { name: 'Parenting' }));
-    expect(screen.getAllByRole('article')).toHaveLength(1);
+    expect(screen.getAllByRole('article')).toHaveLength(3);
     const visiblePeople = new Set(
       screen.getAllByRole('article').map(article =>
         article.querySelector('.people-card__open')?.getAttribute('aria-label')
       )
     );
-    expect(visiblePeople.size).toBe(1);
+    expect(visiblePeople.size).toBe(3);
     expect(screen.queryByRole('group', { name: /relationship group/ })).toBeNull();
   });
 
@@ -204,7 +204,7 @@ describe('category availability component behavior', () => {
           groups={groups}
           friendships={createFriendshipData()}
           today="2026-11-14"
-          initialFilter="dating"
+          initialFilters={['dating']}
           onOpenPerson={vi.fn()}
         />
       </CategoryAvailabilityProvider>

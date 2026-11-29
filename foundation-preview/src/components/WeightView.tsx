@@ -217,6 +217,7 @@ export function WeightView({
           onTrack={healthScore?.onTrack ?? null}
           health={healthScore?.health ?? null}
           showMeasures={false}
+          statusBelowCard
           overallHealthScore={overallHealthScore}
           categoryHealthScore={categoryHealthScore}
           linkedRhythmCount={selectActiveWeightRhythms(rhythms, archivedRhythmIds).length}

@@ -384,6 +384,17 @@ function assertNaturalCompactHeroHeader(
       + `${geometry.height}px vs ${geometry.naturalHeight}px.`);
 }
 
+function assertCategoryCompactHeroHeader(
+  geometry: { height: number; minHeight: string; naturalHeight: number },
+  label: string
+): void {
+  const minimumHeight = geometry.minHeight === 'auto' ? 0 : Number.parseFloat(geometry.minHeight);
+  assert.ok(Number.isFinite(minimumHeight), `${label} should have a valid minimum height.`);
+  assert.ok(Math.abs(geometry.height - Math.max(geometry.naturalHeight, minimumHeight)) <= 1,
+    `${label} should use the compact Category baseline without clipping content: `
+      + `${geometry.height}px vs max(${geometry.naturalHeight}px, ${minimumHeight}px).`);
+}
+
 function contrastRatio(foreground: string, background: string): number {
   const luminance = (color: string) => {
     const srgbMatch = color.match(/color\(srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)/);
@@ -1671,6 +1682,109 @@ async function verifyFinanceCheckInPalette(page: Page, viewportWidth: number): P
     closeRight: '12px'
   });
   assert.equal(await dialog.getByRole('button', { name: 'Close balance check-in' }).isVisible(), true);
+}
+
+async function measureTopPageGeometry(
+  page: Page,
+  selectors: {
+    stack: string;
+    header: string;
+    health: string;
+  }
+) {
+  return page.evaluate(({ stack: stackSelector, header: headerSelector, health: healthSelector }) => {
+    const isVisible = (element: Element | null): element is HTMLElement => {
+      if (!(element instanceof HTMLElement)) return false;
+      const style = getComputedStyle(element);
+      return style.display !== 'none' && style.visibility !== 'hidden' && element.getClientRects().length > 0;
+    };
+    const lastVisible = (selector: string, root: ParentNode = document) =>
+      [...root.querySelectorAll<HTMLElement>(selector)].filter(element => isVisible(element)).at(-1) ?? null;
+    const box = (element: HTMLElement | null) => {
+      if (!element) return null;
+      const rect = element.getBoundingClientRect();
+      return {
+        left: rect.left + window.scrollX,
+        top: rect.top + window.scrollY,
+        width: rect.width,
+        height: rect.height
+      };
+    };
+    const stack = lastVisible(stackSelector);
+    const pageRoot = stack?.parentElement ?? document;
+    const back = stack?.querySelector<HTMLElement>(':scope > .tend-back-button') ?? null;
+    const header = lastVisible(headerSelector, pageRoot);
+    const healthContainer = lastVisible(healthSelector, pageRoot);
+    const health = healthContainer?.matches('.health-score-breakdown')
+      ? healthContainer
+      : healthContainer?.querySelector<HTMLElement>('.health-score-breakdown') ?? null;
+    if (!stack || !back || !header || !health) {
+      throw new Error('The active page is missing its shared back, header, or Health component.');
+    }
+
+    const nextVisibleContent = (element: HTMLElement): HTMLElement | null => {
+      let current: HTMLElement | null = element;
+      while (current && current !== document.body) {
+        let sibling = current.nextElementSibling;
+        while (sibling) {
+          if (isVisible(sibling)) return sibling;
+          sibling = sibling.nextElementSibling;
+        }
+        current = current.parentElement;
+      }
+      return null;
+    };
+
+    const healthHeader = health.querySelector<HTMLElement>('.health-score-breakdown__header');
+    const title = health.querySelector<HTMLElement>('.health-score-breakdown__header h3');
+    const score = healthHeader?.querySelector<HTMLElement>(':scope > span') ?? null;
+    const disclosure = health.querySelector<HTMLElement>('.health-score-breakdown__measure-toggle');
+    const info = health.querySelector<HTMLElement>('.rhythm-history-view__score-info');
+    const meter = health.querySelector<HTMLElement>('.health-score-meter');
+    const content = nextVisibleContent(health);
+    const style = getComputedStyle(health);
+    const titleStyle = title ? getComputedStyle(title) : null;
+    const rectOffset = (element: HTMLElement | null) => {
+      const item = box(element);
+      const card = box(health);
+      return item && card
+        ? { left: item.left - card.left, top: item.top - card.top, width: item.width, height: item.height }
+        : null;
+    };
+    return {
+      documentWidth: document.documentElement.scrollWidth,
+      viewportWidth: document.documentElement.clientWidth,
+      back: box(back),
+      header: box(header),
+      stack: box(stack),
+      health: box(health),
+      content: box(content),
+      healthStyle: {
+        padding: `${style.paddingTop} ${style.paddingRight} ${style.paddingBottom} ${style.paddingLeft}`,
+        border: `${style.borderTopWidth} ${style.borderRightWidth} ${style.borderBottomWidth} ${style.borderLeftWidth}`,
+        background: style.backgroundColor
+      },
+      title: title?.textContent?.trim() ?? '',
+      titleLines: title && titleStyle
+        ? Math.round(title.getBoundingClientRect().height / Number.parseFloat(titleStyle.lineHeight))
+        : 0,
+      titleStyle: titleStyle
+        ? { fontSize: titleStyle.fontSize, fontWeight: titleStyle.fontWeight, lineHeight: titleStyle.lineHeight }
+        : null,
+      scoreText: score?.textContent?.trim() ?? '',
+      headerHeight: healthHeader?.getBoundingClientRect().height ?? null,
+      disclosureExpanded: disclosure?.getAttribute('aria-expanded') ?? null,
+      infoExpanded: info?.getAttribute('aria-expanded') ?? null,
+      cardParts: {
+        header: rectOffset(healthHeader),
+        score: rectOffset(score),
+        disclosure: rectOffset(disclosure),
+        info: rectOffset(info),
+        meter: rectOffset(meter)
+      },
+      meterFillWidth: health.querySelector<HTMLElement>('.health-score-meter__fill')?.getBoundingClientRect().width ?? null
+    };
+  }, selectors);
 }
 
 async function verifyCardioActivityDialogLayout(page: Page, viewportWidth: number): Promise<void> {
@@ -8762,8 +8876,8 @@ async function main() {
                 };
               });
               assert.equal(measurement.viewportWidth, 375);
-              assert.ok(Math.abs(measurement.summaryToTabs - 12) < 0.5,
-                `${categoryName} summary-to-tabs gap should be 12px at ${textSize}: ${JSON.stringify(measurement)}`);
+              assert.ok(Math.abs(measurement.summaryToTabs - 16) < 0.5,
+                `${categoryName} summary-to-tabs gap should be 16px at ${textSize}: ${JSON.stringify(measurement)}`);
               assert.ok(Math.abs(measurement.tabsToFirstContent - 12) < 0.5,
                 `${categoryName} tabs-to-content gap should be 12px for ${tabName} at ${textSize}: ${JSON.stringify(measurement)}`);
               tabMeasurements.push({ tabName, ...measurement });
@@ -10669,7 +10783,7 @@ async function main() {
               `${area} should use the shared Category tagline.`);
             const geometry = await measureHeroHeader(page, '.category-header--hero:visible');
             const geometryKey = `320/${textSize}`;
-            assertNaturalCompactHeroHeader(geometry, `${area} Category header at ${geometryKey}`);
+            assertCategoryCompactHeroHeader(geometry, `${area} Category header at ${geometryKey}`);
             const reference = categoryHeaderGeometry.get(geometryKey);
             if (reference) {
               for (const key of ['left', 'top', 'width'] as const) {
@@ -10687,7 +10801,6 @@ async function main() {
               });
             }
             assert.equal(geometry.documentWidth, 320, `${area} must not overflow at 320px / ${textSize}.`);
-            assert.equal(geometry.minHeight, 'auto');
             assert.equal(geometry.contentFits, true);
             assert.equal(geometry.iconBesideCopy, true);
             if (textSize !== 'small') {
@@ -10728,7 +10841,35 @@ async function main() {
               assert.equal(await tagline.textContent(), 'Structure beats good intentions.',
                 `${area} should use the shared Category tagline.`);
               const categoryGeometry = await measureHeroHeader(page, categoryHeader);
-              assertNaturalCompactHeroHeader(categoryGeometry, `${area} Category header at ${width}px / ${textSize}`);
+              assertCategoryCompactHeroHeader(
+                categoryGeometry,
+                `${area} Category header at ${width}px / ${textSize}`
+              );
+              const categoryDisclosure = page.locator(
+                '.category-page--segmented > .category-health-summary .health-score-breakdown__measure-toggle:visible'
+              ).last();
+              if (await categoryDisclosure.getAttribute('aria-expanded') === 'true') {
+                await categoryDisclosure.click();
+              }
+              assert.equal(await categoryDisclosure.getAttribute('aria-expanded'), 'false');
+              const categoryLayout = await measureTopPageGeometry(page, {
+                stack: '.category-page--segmented > .page-hero-header-stack',
+                header: '.category-header--hero',
+                health: '.category-health-summary'
+              });
+              assert.equal(categoryLayout.documentWidth, width,
+                `${area} Category page must not overflow at ${width}px / ${textSize}.`);
+              await categoryDisclosure.click();
+              await page.waitForFunction(() =>
+                [...document.querySelectorAll('.category-page--segmented > .category-health-summary .health-score-breakdown__measure-toggle')]
+                  .filter(button => button.getClientRects().length > 0)
+                  .at(-1)?.getAttribute('aria-expanded') === 'true'
+              );
+              const categoryExpandedLayout = await measureTopPageGeometry(page, {
+                stack: '.category-page--segmented > .page-hero-header-stack',
+                header: '.category-header--hero',
+                health: '.category-health-summary'
+              });
               const geometryKey = `${width}/${textSize}`;
               const referenceCategory = categoryHeaderGeometry.get(geometryKey);
               if (referenceCategory) {
@@ -10756,6 +10897,116 @@ async function main() {
                 foundationGeometry,
                 `${area} Foundation detail header at ${width}px / ${textSize}`
               );
+              const foundationHealthSelector = area === 'Finances'
+                ? '.category-health-summary'
+                : '.foundation-health-card';
+              const foundationDisclosure = page.locator(
+                `${foundationHealthSelector} .health-score-breakdown__measure-toggle:visible`
+              ).last();
+              if (await foundationDisclosure.getAttribute('aria-expanded') === 'true') {
+                await foundationDisclosure.click();
+              }
+              assert.equal(await foundationDisclosure.getAttribute('aria-expanded'), 'false');
+              const foundationLayout = await measureTopPageGeometry(page, {
+                stack: '.marriage-foundation-detail > .page-hero-header-stack, .health-fitness-progress__detail:not([hidden]) > .page-hero-header-stack, .finance-foundation-detail > .page-hero-header-stack',
+                header: '.foundation-detail-header--hero',
+                health: foundationHealthSelector
+              });
+              assert.equal(foundationLayout.documentWidth, width,
+                `${area} Foundation page must not overflow at ${width}px / ${textSize}.`);
+              await foundationDisclosure.click();
+              await page.waitForFunction(
+                selector => [...document.querySelectorAll(`${selector} .health-score-breakdown__measure-toggle`)]
+                  .filter(button => button.getClientRects().length > 0)
+                  .at(-1)?.getAttribute('aria-expanded') === 'true',
+                foundationHealthSelector
+              );
+              const foundationExpandedLayout = await measureTopPageGeometry(page, {
+                stack: '.marriage-foundation-detail > .page-hero-header-stack, .health-fitness-progress__detail:not([hidden]) > .page-hero-header-stack, .finance-foundation-detail > .page-hero-header-stack',
+                header: '.foundation-detail-header--hero',
+                health: foundationHealthSelector
+              });
+              const hasDifferentHeaderLineCounts =
+                categoryGeometry.textLineCounts.join(',') !== foundationGeometry.textLineCounts.join(',');
+              const naturalHeaderGrowth = Boolean(longFoundation) || hasDifferentHeaderLineCounts;
+              const comparePageLayout = (
+                category: Awaited<ReturnType<typeof measureTopPageGeometry>>,
+                foundation: Awaited<ReturnType<typeof measureTopPageGeometry>>,
+                state: 'collapsed' | 'expanded'
+              ) => {
+                const context = `${area} ${state} page geometry at ${width}px / ${textSize}`;
+                const equal = (first: number, second: number, measurement: string) => {
+                  assert.ok(Math.abs(first - second) <= 1,
+                    `${context}: ${measurement} differs (${first}px vs ${second}px).`);
+                };
+                const same = (first: string, second: string, measurement: string) => {
+                  assert.equal(first, second, `${context}: ${measurement} should match.`);
+                };
+                for (const key of ['left', 'top', 'height'] as const) {
+                  equal(category.back![key], foundation.back![key], `back-control ${key}`);
+                }
+                equal(category.header!.left, foundation.header!.left, 'header left');
+                equal(category.header!.top, foundation.header!.top, 'header top');
+                equal(category.header!.width, foundation.header!.width, 'header width');
+                const sameHeaderHeight = Math.abs(category.header!.height - foundation.header!.height) <= 1;
+                if (!naturalHeaderGrowth || sameHeaderHeight) {
+                  equal(category.header!.height, foundation.header!.height, 'header height');
+                }
+                equal(
+                  category.header!.top - (category.back!.top + category.back!.height),
+                  foundation.header!.top - (foundation.back!.top + foundation.back!.height),
+                  'back-to-header spacing'
+                );
+                equal(
+                  category.health!.top - (category.header!.top + category.header!.height),
+                  foundation.health!.top - (foundation.header!.top + foundation.header!.height),
+                  'header-to-Health spacing'
+                );
+                equal(category.health!.left, foundation.health!.left, 'Health card left');
+                equal(category.health!.width, foundation.health!.width, 'Health card width');
+                same(category.healthStyle.padding, foundation.healthStyle.padding, 'Health card padding');
+                same(category.healthStyle.border, foundation.healthStyle.border, 'Health card border');
+                same(category.titleStyle!.fontSize, foundation.titleStyle!.fontSize, 'Health title font size');
+                same(category.titleStyle!.fontWeight, foundation.titleStyle!.fontWeight, 'Health title font weight');
+                same(category.titleStyle!.lineHeight, foundation.titleStyle!.lineHeight, 'Health title line height');
+                assert.equal(category.scoreText, foundation.scoreText, `${context}: score value should match.`);
+                assert.equal(category.disclosureExpanded, state === 'expanded' ? 'true' : 'false',
+                  `${context}: Category measure disclosure state.`);
+                assert.equal(foundation.disclosureExpanded, state === 'expanded' ? 'true' : 'false',
+                  `${context}: Foundation measure disclosure state.`);
+                equal(category.health!.height, foundation.health!.height, 'Health card height');
+                equal(category.meterFillWidth!, foundation.meterFillWidth!, 'progress fill width');
+                for (const part of ['header', 'score', 'disclosure', 'info', 'meter'] as const) {
+                  const categoryPart = category.cardParts[part];
+                  const foundationPart = foundation.cardParts[part];
+                  assert.ok(categoryPart && foundationPart, `${context}: ${part} should be visible.`);
+                  equal(categoryPart.width, foundationPart.width, `${part} width`);
+                  equal(categoryPart.height, foundationPart.height, `${part} height`);
+                  equal(categoryPart.left, foundationPart.left, `${part} horizontal position`);
+                  equal(categoryPart.top, foundationPart.top, `${part} vertical position`);
+                }
+                const contentGap = (layout: typeof category) =>
+                  layout.content!.top - (layout.health!.top + layout.health!.height);
+                equal(contentGap(category), contentGap(foundation), 'Health-to-content spacing');
+                equal(contentGap(category), 16, 'shared Health-to-content spacing');
+                if (sameHeaderHeight) {
+                  equal(category.health!.top, foundation.health!.top, 'Health card top');
+                  equal(category.content!.top, foundation.content!.top, 'first content top');
+                } else {
+                  equal(
+                    foundation.health!.top - category.health!.top,
+                    foundation.header!.height - category.header!.height,
+                    'content-driven Health offset'
+                  );
+                  equal(
+                    foundation.content!.top - category.content!.top,
+                    foundation.health!.top - category.health!.top,
+                    'content-driven first-section offset'
+                  );
+                }
+              };
+              comparePageLayout(categoryLayout, foundationLayout, 'collapsed');
+              comparePageLayout(categoryExpandedLayout, foundationExpandedLayout, 'expanded');
               for (const key of ['left', 'top', 'width'] as const) {
                 assert.ok(
                   Math.abs(categoryGeometry[key] - foundationGeometry[key]) <= 1,
@@ -10763,11 +11014,28 @@ async function main() {
                     + `${categoryGeometry[key]} vs ${foundationGeometry[key]}.`
                 );
               }
+              if (!naturalHeaderGrowth) {
+                assert.ok(Math.abs(categoryLayout.header!.height - foundationLayout.header!.height) <= 1,
+                  `${area} Category and Foundation header heights should match at ${width}px / ${textSize}.`);
+              }
+              if (Math.abs(categoryLayout.header!.height - foundationLayout.header!.height) > 1
+                && width === 375 && textSize === 'large') {
+                console.log(
+                  `Natural header wrap: ${area} at ${width}px / ${textSize}; `
+                  + `Category ${categoryLayout.header!.height}px, Foundation ${foundationLayout.header!.height}px, `
+                  + `Health offset ${foundationLayout.health!.top - categoryLayout.health!.top}px.`
+                );
+              }
               assert.ok(Math.abs(categoryGeometry.verticalInsets - foundationGeometry.verticalInsets) <= 1,
                 `${area} Category and Foundation headers should share the compact PR #160 vertical spacing.`);
               if (categoryGeometry.textLineCounts.join(',') === foundationGeometry.textLineCounts.join(',')) {
                 assert.ok(Math.abs(categoryGeometry.height - foundationGeometry.height) <= 1,
                   `${area} headers with the same line counts should match the compact Foundation baseline.`);
+              }
+              if (area === 'Faith') {
+                assert.ok(Math.abs(categoryGeometry.height - foundationGeometry.height) <= 1,
+                  `Faith Category and Sabbath Foundation headers should match at ${width}px / ${textSize}: `
+                    + `${categoryGeometry.height}px vs ${foundationGeometry.height}px.`);
               }
               for (const geometry of [categoryGeometry, foundationGeometry]) {
                 assert.equal(geometry.documentWidth, width);
@@ -10882,7 +11150,7 @@ async function main() {
               assert.equal(await tagline.textContent(), 'Structure beats good intentions.',
                 `${area} should use the shared Category tagline.`);
               const geometry = await measureHeroHeader(page, '.category-header--hero:visible');
-              assertNaturalCompactHeroHeader(geometry, `${area} Category header at ${width}px / ${textSize}`);
+              assertCategoryCompactHeroHeader(geometry, `${area} Category header at ${width}px / ${textSize}`);
               const reference = categoryHeaderGeometry.get(`${width}/${textSize}`);
               assert.ok(reference, `A Category header reference is needed for ${width}px / ${textSize}.`);
               for (const key of ['left', 'top', 'width'] as const) {
@@ -11375,8 +11643,8 @@ async function main() {
             assert.equal(layout.viewportWidth, viewportWidth);
             assert.equal(layout.documentWidth, viewportWidth,
               `Finance must not overflow at ${viewportWidth}px / ${textSize}.`);
-            assert.ok(Math.abs(layout.summaryAndTabs - 12) <= 1,
-              `Finance Health and tabs should use the shared 12px gap at ${viewportWidth}px / ${textSize}.`);
+            assert.ok(Math.abs(layout.summaryAndTabs - 16) <= 1,
+              `Finance Health and tabs should use the shared 16px section gap at ${viewportWidth}px / ${textSize}.`);
             assert.ok(Math.abs(layout.tabsToContent - 12) <= 1,
               `Finance tabs and content should use the shared 12px gap at ${viewportWidth}px / ${textSize}.`);
             assert.equal(layout.panelVisible, true);

@@ -1700,13 +1700,31 @@ describe('Tend Today preview', () => {
     await user.click(screen.getByRole('button', { name: 'Open People filtered to Friends · 0' }));
     expect(screen.getByRole('heading', { name: 'People' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Friends' }).getAttribute('aria-pressed')).toBe('true');
+    await user.click(within(screen.getByRole('group', { name: 'Filter People by classification' }))
+      .getByRole('button', { name: 'Marriage' }));
+    expect(within(screen.getByRole('group', { name: 'Filter People by classification' }))
+      .getByRole('button', { name: 'Marriage' }).getAttribute('aria-pressed')).toBe('true');
     await user.click(within(screen.getByRole('navigation', { name: 'Tools and navigation' }))
       .getByRole('button', { name: 'Focus' }));
     await user.click(within(screen.getByRole('navigation', { name: 'Tools and navigation' }))
       .getByRole('button', { name: 'People' }));
     expect(screen.getByRole('button', { name: 'Friends' }).getAttribute('aria-pressed')).toBe('true');
-    await user.click(within(screen.getByRole('group', { name: 'Filter People by classification' }))
-      .getByRole('button', { name: 'Marriage' }));
+    const peopleFilters = screen.getByRole('group', { name: 'Filter People by classification' });
+    expect(within(peopleFilters).getByRole('button', { name: 'Marriage' }).getAttribute('aria-pressed')).toBe('true');
+    await user.click(within(peopleFilters).getByRole('button', { name: 'Friends' }));
+    expect(within(peopleFilters).getByRole('button', { name: 'Marriage' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Open profile for Morgan Reed' })).toBeTruthy();
+    await user.click(within(peopleFilters).getByRole('button', { name: 'Marriage' }));
+    expect(screen.getByText('Select a group to show people.')).toBeTruthy();
+    await user.click(within(screen.getByRole('navigation', { name: 'Tools and navigation' }))
+      .getByRole('button', { name: 'Focus' }));
+    await user.click(within(screen.getByRole('navigation', { name: 'Tools and navigation' }))
+      .getByRole('button', { name: 'People' }));
+    const restoredPeopleFilters = screen.getByRole('group', { name: 'Filter People by classification' });
+    expect(within(restoredPeopleFilters).getByRole('button', { name: 'Friends' }).getAttribute('aria-pressed')).toBe('false');
+    expect(within(restoredPeopleFilters).getByRole('button', { name: 'Marriage' }).getAttribute('aria-pressed')).toBe('false');
+    expect(screen.getByText('Select a group to show people.')).toBeTruthy();
+    await user.click(within(restoredPeopleFilters).getByRole('button', { name: 'Marriage' }));
     await user.click(screen.getByRole('button', { name: 'Open profile for Morgan Reed' }));
     const morganProfile = screen.getByRole('main', { name: 'Morgan Reed' });
     const settingsButton = within(morganProfile).getByRole('button', { name: 'Person settings' });
@@ -5055,8 +5073,6 @@ describe('Tend Today preview', () => {
 
     await user.click(within(screen.getByRole('navigation', { name: 'Tools and navigation' }))
       .getByRole('button', { name: 'People' }));
-    await user.click(within(screen.getByRole('group', { name: 'Filter People by classification' }))
-      .getByRole('button', { name: 'Marriage' }));
     await user.click(screen.getByRole('button', { name: 'Open profile for Avery Brooks' }));
     const profileForEdit = screen.getByRole('main', { name: 'Avery Brooks' });
     const editButton = within(profileForEdit).getByRole('button', { name: 'Person settings' });
@@ -10174,7 +10190,7 @@ describe('Tend Today preview', () => {
       .getByRole('img', { name: 'Strength Health: Not enough data' })).toBeTruthy();
     expect(strengthHeader.compareDocumentPosition(strengthHealthHeading) & Node.DOCUMENT_POSITION_FOLLOWING)
       .toBeTruthy();
-    expect(strengthHealthHeading.closest('.fitness-score-summary')?.classList)
+    expect(strengthHealthHeading.closest('.health-score-breakdown')?.classList)
       .toContain('foundation-health-card');
     await user.click(screen.getByRole('tab', { name: /^Insights$/ }));
     const strengthBodyInsights = screen.getByRole('region', { name: 'Body insights' });
@@ -10220,7 +10236,7 @@ describe('Tend Today preview', () => {
     ) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getAllByRole('heading', { name: 'Cardio Health' })).toHaveLength(1);
     const cardioHealthSummary = cardioHealthHeading.closest('.fitness-score-summary') as HTMLElement;
-    expect(cardioHealthSummary.classList)
+    expect(cardioHealthHeading.closest('.health-score-breakdown')?.classList)
       .toContain('foundation-health-card');
     expect(within(cardioHealthSummary)
       .getByRole('img', { name: 'Cardio Health: Not enough data' })).toBeTruthy();
@@ -10274,7 +10290,7 @@ describe('Tend Today preview', () => {
     ) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(weightHealthHeading.closest('.fitness-score-summary')!)
       .getByRole('img', { name: 'Weight Health: Not enough data' })).toBeTruthy();
-    expect(weightHealthHeading.closest('.fitness-score-summary')?.classList)
+    expect(weightHealthHeading.closest('.health-score-breakdown')?.classList)
       .toContain('foundation-health-card');
     expect(screen.queryByRole('meter', {
       name: 'Weight progress score, separate from category and Foundation scores'

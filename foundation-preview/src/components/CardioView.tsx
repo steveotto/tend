@@ -272,6 +272,7 @@ export function CardioView({
       linkedRhythmCount={0}
       setupRequired={trackingSetupRequired}
       showSetupAction={false}
+      statusBelowCard={foundationNavigation}
       statusMessage={cardioHealthStatusMessage({
         hasTrackingStartDate: Boolean(data.trackingStartDate),
         hasWeeklyGoals: Boolean(data.targetHistory?.length)
