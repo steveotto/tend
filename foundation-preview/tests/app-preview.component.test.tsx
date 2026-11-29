@@ -9538,6 +9538,7 @@ describe('Tend Today preview', () => {
     const workoutChoice = await screen.findByRole('dialog', { name: 'Foundation workout' });
     await user.click(within(workoutChoice).getByRole('button', { name: /Full workout/ }));
     const foundationSession = await screen.findByRole('dialog', { name: 'Foundation workout' });
+    await user.click(within(foundationSession).getByRole('button', { name: 'Skip warmup' }));
     await user.click(within(foundationSession).getByRole('button', { name: 'Log set 1' }));
     await user.click(within(foundationSession).getByRole('button', { name: 'Finish & review' }));
     await user.click(within(foundationSession).getByRole('button', { name: 'Finish & save' }));
@@ -10349,6 +10350,7 @@ describe('Tend Today preview', () => {
     const now = new Date().toISOString();
     const template: StrengthSavedWorkout = {
       id: 'health-session-template',
+      includeWarmup: false,
       name: 'Continuity workout',
       muscleIds: ['chest'],
       sharedWith: [],
@@ -11035,6 +11037,7 @@ describe('Tend Today preview', () => {
 
     await user.click(screen.getByRole('button', { name: /^Log workout/ }));
     const session = await screen.findByRole('dialog', { name: 'Guided Integration' });
+    await user.click(within(session).getByRole('button', { name: 'Skip warmup' }));
     await user.click(within(session).getByRole('button', { name: 'Log set 1' }));
     await user.click(within(session).getByRole('button', { name: 'Finish & review' }));
     await user.click(within(session).getByRole('button', { name: 'Finish & save' }));
