@@ -31322,61 +31322,10 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
 
 }
 
-/* Full-screen Focus */
-.focus-dialog {
-  position: fixed;
-  inset: 0;
-  width: 100vw;
-  max-width: none;
-  height: 100vh;
-  height: 100dvh;
-  max-height: none;
-  margin: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  border: 0;
-  border-radius: 0;
-  padding: 0;
-  background: var(--tend-canvas);
-  color: var(--tend-ink);
-}
-
-.focus-dialog::backdrop {
-  background: rgba(16, 37, 29, 0.62);
-}
-
-.focus-dialog__surface {
+.focus-page {
   width: min(100%, 920px);
-  min-height: 100%;
   margin: 0 auto;
-  padding:
-    0
-    max(24px, env(safe-area-inset-right))
-    calc(32px + env(safe-area-inset-bottom))
-    max(24px, env(safe-area-inset-left));
-}
-
-.focus-head {
-  position: sticky;
-  top: 0;
-  z-index: 20;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: max(24px, env(safe-area-inset-top)) 0 12px;
-  background: var(--tend-canvas);
-}
-
-.focus-head__copy {
-  min-width: 0;
-}
-
-.focus-head h2 {
-  margin: 0;
-  font-family: var(--tend-font-ui);
-  font-size: calc(1.75rem * var(--app-text-scale, 1));
+  padding-bottom: 24px;
 }
 
 .focus-intro {
@@ -31384,20 +31333,6 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
   color: var(--tend-secondary);
   font-size: calc(0.9375rem * var(--app-text-scale, 1));
   line-height: 1.45;
-}
-
-.focus-close {
-  display: grid;
-  width: 44px;
-  min-width: 44px;
-  height: 44px;
-  padding: 0;
-  place-items: center;
-  border: 1px solid var(--tend-line);
-  border-radius: 50%;
-  background: var(--tend-surface);
-  color: var(--tend-secondary);
-  font-size: 1.125rem;
 }
 
 .focus-horizon,
@@ -31610,22 +31545,6 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
 }
 
 @media (max-width: 520px) {
-  .focus-dialog__surface {
-    padding:
-      0
-      max(16px, env(safe-area-inset-right))
-      calc(24px + env(safe-area-inset-bottom))
-      max(16px, env(safe-area-inset-left));
-  }
-
-  .focus-head {
-    padding-top: max(18px, env(safe-area-inset-top));
-  }
-
-  .focus-head h2 {
-    font-size: calc(1.625rem * var(--app-text-scale, 1));
-  }
-
   .focus-block {
     padding: 12px;
   }

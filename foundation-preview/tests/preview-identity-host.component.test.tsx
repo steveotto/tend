@@ -425,7 +425,7 @@ describe('PreviewIdentityHost', () => {
     await screen.findByRole('region', { name: "Today's plan" });
     await screen.findByText('Account A saved Rhythm');
     await user.click(screen.getByRole('button', { name: 'Focus' }));
-    const accountAFocus = await screen.findByRole('dialog', { name: 'Focus' });
+    const accountAFocus = await screen.findByRole('main', { name: 'Focus' });
     expect(within(accountAFocus).getByText('Account A saved Rhythm')).toBeTruthy();
 
     act(() => auth.emitEvent('SIGNED_IN', {
@@ -444,9 +444,9 @@ describe('PreviewIdentityHost', () => {
     expandAllTodayGroups();
     for (const fixture of todayRhythms) expect(screen.queryByText(fixture.title)).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Focus' }));
-    const accountBFocus = await screen.findByRole('dialog', { name: 'Focus' });
+    const accountBFocus = await screen.findByRole('main', { name: 'Focus' });
     for (const fixture of todayRhythms) expect(within(accountBFocus).queryByText(fixture.title)).toBeNull();
-    await user.click(within(accountBFocus).getByRole('button', { name: 'Close Focus' }));
+    await user.click(screen.getByRole('button', { name: 'Today' }));
 
     await user.click(within(screen.getByRole('navigation', { name: 'Areas' }))
       .getByRole('button', { name: 'Faith' }));
@@ -514,9 +514,9 @@ describe('PreviewIdentityHost', () => {
     expandAllTodayGroups();
     for (const fixture of todayRhythms) expect(screen.queryByText(fixture.title)).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Focus' }));
-    const focus = await screen.findByRole('dialog', { name: 'Focus' });
+    const focus = await screen.findByRole('main', { name: 'Focus' });
     for (const fixture of todayRhythms) expect(within(focus).queryByText(fixture.title)).toBeNull();
-    await user.click(within(focus).getByRole('button', { name: 'Close Focus' }));
+    await user.click(screen.getByRole('button', { name: 'Today' }));
     const initializedAccountRaw = storage.getItem(accountStorageKey);
     expect(initializedAccountRaw).not.toBeNull();
     const initializedAccount = JSON.parse(initializedAccountRaw!);
