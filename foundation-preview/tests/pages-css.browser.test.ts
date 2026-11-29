@@ -332,6 +332,11 @@ async function measureHeroHeader(page: Page, selector: string) {
       top: rect.top + window.scrollY,
       width: rect.width,
       height: rect.height,
+      minHeight: getComputedStyle(element).minHeight,
+      textLineCounts: text.map(item => {
+        const lineHeight = Number.parseFloat(getComputedStyle(item).lineHeight);
+        return Math.round(item.getBoundingClientRect().height / lineHeight);
+      }),
       contentFits: contentBounds.every(bounds =>
         bounds.left >= rect.left - 1
         && bounds.right <= rect.right + 1
@@ -4266,7 +4271,7 @@ try {
     const datingHeader = page.locator('.category-header--hero:visible');
     await datingHeader.waitFor({ state: 'visible' });
     const datingTagline = datingHeader.locator('.category-header__copy p');
-    assert.equal(await datingTagline.textContent(), 'Structure beats good intentions');
+    assert.equal(await datingTagline.textContent(), 'Structure beats good intentions.');
     const datingTaglineHeight = await datingTagline.evaluate(element => ({
       height: element.getBoundingClientRect().height,
       lineHeight: Number.parseFloat(getComputedStyle(element).lineHeight)
@@ -8433,7 +8438,7 @@ async function main() {
               const tagline = page.locator(
                 '.category-header--hero:visible .category-header__copy p'
               );
-              assert.equal(await tagline.textContent(), 'Structure beats good intentions');
+              assert.equal(await tagline.textContent(), 'Structure beats good intentions.');
               const taglineHeight = await tagline.evaluate(element => ({
                 height: element.getBoundingClientRect().height,
                 lineHeight: Number.parseFloat(getComputedStyle(element).lineHeight)
@@ -10532,6 +10537,48 @@ async function main() {
         }
 
         const categoryHeaderGeometry = new Map<string, { left: number; top: number; width: number; height: number }>();
+        const verifyCategoryAt320 = async (area: string) => {
+          for (const textSize of ['small', 'medium', 'large'] as const) {
+            await setPreviewTextSize(page, textSize);
+            await page.setViewportSize({ width: 320, height: 844 });
+            const categoryHeader = page.locator('.category-header--hero:visible');
+            await categoryHeader.waitFor({ state: 'visible' });
+            const tagline = categoryHeader.locator('.category-header__copy p');
+            assert.equal(await tagline.textContent(), 'Structure beats good intentions.',
+              `${area} should use the shared Category tagline.`);
+            const geometry = await measureHeroHeader(page, '.category-header--hero:visible');
+            const geometryKey = `320/${textSize}`;
+            const reference = categoryHeaderGeometry.get(geometryKey);
+            if (reference) {
+              for (const key of ['left', 'top', 'width'] as const) {
+                assert.ok(
+                  Math.abs(reference[key] - geometry[key]) <= 1,
+                  `${area} Category header must align ${key} at 320px / ${textSize}.`
+                );
+              }
+            } else {
+              categoryHeaderGeometry.set(geometryKey, {
+                left: geometry.left,
+                top: geometry.top,
+                width: geometry.width,
+                height: geometry.height
+              });
+            }
+            assert.equal(geometry.documentWidth, 320, `${area} must not overflow at 320px / ${textSize}.`);
+            assert.equal(geometry.minHeight, 'auto');
+            assert.equal(geometry.contentFits, true);
+            assert.equal(geometry.iconBesideCopy, true);
+            if (textSize !== 'small') {
+              const taglineHeight = await tagline.evaluate(element => ({
+                height: element.getBoundingClientRect().height,
+                lineHeight: Number.parseFloat(getComputedStyle(element).lineHeight)
+              }));
+              assert.ok(taglineHeight.height > taglineHeight.lineHeight,
+                `${area} tagline should wrap at 320px / ${textSize}.`);
+            }
+          }
+        };
+
         const verifyHeaderPair = async ({
           area,
           openDetail,
@@ -10556,9 +10603,11 @@ async function main() {
               await page.locator(categoryHeader).waitFor({ state: 'visible' });
               await prepare?.();
               const tagline = page.locator(`${categoryHeader} .category-header__copy p`);
-              assert.equal(await tagline.textContent(), 'Structure beats good intentions',
+              assert.equal(await tagline.textContent(), 'Structure beats good intentions.',
                 `${area} should use the shared Category tagline.`);
               const categoryGeometry = await measureHeroHeader(page, categoryHeader);
+              assert.equal(categoryGeometry.minHeight, 'auto',
+                `${area} Category header should size naturally to its content.`);
               const geometryKey = `${width}/${textSize}`;
               const referenceCategory = categoryHeaderGeometry.get(geometryKey);
               if (referenceCategory) {
@@ -10636,14 +10685,18 @@ async function main() {
                   longFoundationDesktopHeight = foundationGeometry.height;
                 }
               }
-              if (width === 1280 && textSize === 'medium') {
-                assert.ok(foundationGeometry.height < categoryGeometry.height,
-                  `${area} detail header should shrink naturally below the Category header on desktop.`);
+              if (categoryGeometry.textLineCounts.every((lineCount, index) =>
+                lineCount === foundationGeometry.textLineCounts[index]
+              )) {
+                assert.ok(Math.abs(foundationGeometry.height - categoryGeometry.height) <= 2,
+                  `${area} headers with matching content lines should have matching compact heights at `
+                    + `${width}px / ${textSize}: ${categoryGeometry.height}px vs ${foundationGeometry.height}px.`);
               }
               await page.getByRole('button', { name: backLabel, exact: true }).click();
               await page.locator(categoryHeader).waitFor({ state: 'visible' });
             }
           }
+          await verifyCategoryAt320(area);
           if (longFoundation) {
             await page.setViewportSize({ width: 1280, height: 900 });
             await setPreviewTextSize(page, 'medium');
@@ -10708,7 +10761,7 @@ async function main() {
               const categoryHeader = page.locator('.category-header--hero:visible');
               await categoryHeader.waitFor({ state: 'visible' });
               const tagline = categoryHeader.locator('.category-header__copy p');
-              assert.equal(await tagline.textContent(), 'Structure beats good intentions',
+              assert.equal(await tagline.textContent(), 'Structure beats good intentions.',
                 `${area} should use the shared Category tagline.`);
               const geometry = await measureHeroHeader(page, '.category-header--hero:visible');
               const reference = categoryHeaderGeometry.get(`${width}/${textSize}`);
@@ -10732,28 +10785,7 @@ async function main() {
               );
             }
           }
-        };
-
-        const verifyCategoryTaglineWrapAt320 = async (area: string) => {
-          await page.setViewportSize({ width: 1280, height: 900 });
-          await areaNavigation.getByRole('button', { name: area, exact: true }).click();
-          await setPreviewTextSize(page, 'medium');
-          await page.setViewportSize({ width: 320, height: 844 });
-          const categoryHeader = page.locator('.category-header--hero:visible');
-          await categoryHeader.waitFor({ state: 'visible' });
-          const tagline = categoryHeader.locator('.category-header__copy p');
-          assert.equal(await tagline.textContent(), 'Structure beats good intentions',
-            `${area} should use the shared Category tagline.`);
-          const taglineHeight = await tagline.evaluate(element => ({
-            height: element.getBoundingClientRect().height,
-            lineHeight: Number.parseFloat(getComputedStyle(element).lineHeight)
-          }));
-          assert.ok(taglineHeight.height > taglineHeight.lineHeight,
-            `${area} tagline should wrap at 320px.`);
-          const geometry = await measureHeroHeader(page, '.category-header--hero:visible');
-          assert.equal(geometry.documentWidth, 320, `${area} must not overflow at 320px.`);
-          assert.equal(geometry.contentFits, true);
-          assert.equal(geometry.iconBesideCopy, true);
+          await verifyCategoryAt320(area);
         };
 
         const activeFoundationBack = page.getByRole('button', { name: 'All Foundations', exact: true });
@@ -10837,15 +10869,6 @@ async function main() {
           }
         });
         await verifyCategoryOnly('Friendships');
-        for (const area of [
-          'Faith',
-          'Marriage',
-          'Health & Fitness',
-          'Finances',
-          'Friendships'
-        ]) {
-          await verifyCategoryTaglineWrapAt320(area);
-        }
       }
 
       if (identity === 'dashboard') {
@@ -10881,10 +10904,13 @@ async function main() {
             background: headerStyle.backgroundImage,
             borderRadius: headerStyle.borderRadius,
             padding: headerStyle.padding,
+            gap: headerStyle.gap,
+            minHeight: headerStyle.minHeight,
             titleFontSize: titleStyle.fontSize,
             titleFontWeight: titleStyle.fontWeight,
             titleColor: titleStyle.color,
             subtitleColor: subtitleStyle.color,
+            subtitleMarginTop: subtitleStyle.marginTop,
             subtitleMaxWidth: subtitleStyle.maxWidth,
             iconColor: iconStyle.color,
             iconWidth: iconStyle.width,
@@ -10894,11 +10920,14 @@ async function main() {
         });
         assert.match(categoryHeroStyle.background, /linear-gradient/);
         assert.equal(categoryHeroStyle.borderRadius, '20px');
-        assert.equal(categoryHeroStyle.padding, '20px 22px');
+        assert.equal(categoryHeroStyle.padding, '10px 18px');
+        assert.equal(categoryHeroStyle.gap, '12px');
+        assert.equal(categoryHeroStyle.minHeight, 'auto');
         assert.equal(categoryHeroStyle.titleFontSize, '26px');
         assert.equal(categoryHeroStyle.titleFontWeight, '800');
         assert.equal(categoryHeroStyle.titleColor, 'rgb(255, 255, 255)');
         assert.equal(categoryHeroStyle.subtitleColor, 'rgb(216, 230, 222)');
+        assert.equal(categoryHeroStyle.subtitleMarginTop, '4px');
         assert.equal(categoryHeroStyle.subtitleMaxWidth, '100%');
         assert.equal(categoryHeroStyle.iconColor, 'rgb(255, 255, 255)');
         assert.equal(categoryHeroStyle.iconWidth, '44px');

@@ -13,7 +13,7 @@ export function CategoryHeader({ title, titleId, icon, onHome }: CategoryHeaderP
     <header className="category-header category-header--hero">
       <div className="category-header__copy page-hero-header__copy">
         <h2 id={titleId}>{title}</h2>
-        <p>Structure beats good intentions</p>
+        <p>Structure beats good intentions.</p>
       </div>
       <span className="page-hero-header__icon page-hero-header__icon--category" aria-hidden="true">
         {icon}

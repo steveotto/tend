@@ -109,7 +109,7 @@ describe('shared preview components', () => {
     const home = within(stack).getByRole('button', { name: 'Home' });
     const hero = stack.querySelector('.category-header--hero');
     expect(hero?.querySelector('.category-header__copy p')?.textContent)
-      .toBe('Structure beats good intentions');
+      .toBe('Structure beats good intentions.');
     expect(home.className).toContain('tend-back-button--plain');
     expect(stack.firstElementChild).toBe(home);
     expect(home.nextElementSibling).toBe(hero);

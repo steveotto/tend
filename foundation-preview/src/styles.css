@@ -5107,7 +5107,6 @@ a:focus-visible {
   width: min(100%, 872px);
   min-width: 0;
   margin: 16px auto;
-  --page-hero-header-min-height: 120px;
 }
 
 .tend-back-stack > .page-hero-header-stack {
@@ -5142,10 +5141,9 @@ a:focus-visible {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 44px;
   align-items: center;
-  gap: 16px;
-  min-height: var(--page-hero-header-min-height, 120px);
+  gap: 12px;
   overflow: hidden;
-  padding: 20px 22px;
+  padding: 10px 18px;
   border-radius: 20px;
   background: linear-gradient(135deg, var(--tend-forest) 0%, #2a6e56 100%);
   color: #fff;
@@ -5206,6 +5204,7 @@ a:focus-visible {
 }
 
 .category-header--hero .category-header__copy p {
+  margin-top: 4px;
   color: #d8e6de;
 }
 
@@ -23401,10 +23400,6 @@ html[data-mobile-text-size="larger"] .cardio-activity-comparison__deltas {
     margin-inline: calc((100% - 100vw) / 2);
     padding: 0 max(22px, env(safe-area-inset-right, 0px)) 32px
       max(22px, env(safe-area-inset-left, 0px));
-  }
-
-  .page-hero-header-stack {
-    --page-hero-header-min-height: calc(156px * var(--app-text-scale, 1));
   }
 
   .health-fitness-page--foundation-detail .category-page-heading {
