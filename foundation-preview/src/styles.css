@@ -11571,6 +11571,12 @@ html[data-mobile-text-size="large"] .health-info-contribution-card {
   font-weight: 650;
 }
 
+.foundation-card__icon > .foundation-runner-icon {
+  display: block;
+  width: calc(22px * var(--app-text-scale, 1));
+  height: calc(22px * var(--app-text-scale, 1));
+}
+
 .rhythm-card--compact > .rhythm-icon {
   display: grid;
   flex: none;
@@ -11687,9 +11693,8 @@ html[data-mobile-text-size="large"] .health-info-contribution-card {
   position: relative;
   display: block;
   min-width: 0;
-  min-height: var(--page-hero-header-min-height, 120px);
   overflow: hidden;
-  padding: 20px 22px;
+  padding: 10px 18px;
   border: 1px solid var(--tend-line, var(--line));
   border-radius: 20px;
   background: var(--tend-cream, #f4f1e8);
@@ -11699,7 +11704,7 @@ html[data-mobile-text-size="large"] .health-info-contribution-card {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 44px;
   align-items: center;
-  gap: 16px;
+  gap: 12px;
   background: linear-gradient(135deg, #dce8de 0%, #cfe0d4 100%);
 }
 
@@ -11784,11 +11789,21 @@ html[data-mobile-text-size="large"] .health-info-contribution-card {
   color: #4a5f54;
 }
 
+.foundation-detail-header--hero .foundation-detail-header__copy p {
+  margin-top: 4px;
+}
+
 .foundation-detail-header__icon {
   color: #fff;
 }
 
 .foundation-detail-header__icon .marriage-svg-icon {
+  width: 24px;
+  height: 24px;
+}
+
+.foundation-detail-header__icon > .foundation-runner-icon {
+  display: block;
   width: 24px;
   height: 24px;
 }

@@ -46,6 +46,7 @@ import {
   financeRhythmSuggestions,
   parentingFoundations,
   friendshipFoundations,
+  foundationCatalogue,
   FINANCE_PLANNING_SPENDING_ID,
   FINANCE_SAVING_RESERVES_ID,
   createPersonPickerGroups,
@@ -1682,7 +1683,7 @@ describe('Tend Today preview', () => {
       .toEqual(['Foundations', 'Today', 'Rhythms']);
     for (const foundation of friendshipFoundations) {
       expect(screen.getByRole('heading', { name: foundation.name })).toBeTruthy();
-      expect(screen.getByText(foundation.description)).toBeTruthy();
+      expect(screen.queryByText(foundation.description)).toBeNull();
       expect(hasFoundationIcon(foundation.iconId!)).toBe(true);
     }
     await user.click(screen.getByRole('tab', { name: 'Today' }));
@@ -1976,7 +1977,7 @@ describe('Tend Today preview', () => {
     await user.click(screen.getByRole('tab', { name: 'Foundations' }));
     for (const foundation of parentingFoundations) {
       expect(screen.getByRole('heading', { name: foundation.name })).toBeTruthy();
-      expect(screen.getByText(foundation.description)).toBeTruthy();
+      expect(screen.queryByText(foundation.description)).toBeNull();
       expect(hasFoundationIcon(foundation.iconId!)).toBe(true);
     }
     expect(document.querySelectorAll('#parenting-panel-foundations .foundation-card--interactive')).toHaveLength(6);
@@ -2245,7 +2246,7 @@ describe('Tend Today preview', () => {
     await user.click(screen.getByRole('tab', { name: 'Foundations' }));
     for (const practice of faithPractices) {
       expect(screen.getByRole('heading', { name: practice.name })).toBeTruthy();
-      expect(screen.getByText(practice.description)).toBeTruthy();
+      expect(screen.queryByText(practice.description)).toBeNull();
       expect(hasFoundationIcon(practice.iconId!)).toBe(true);
     }
     expect(screen.queryByText('Other')).toBeNull();
@@ -2277,6 +2278,70 @@ describe('Tend Today preview', () => {
 
     await user.click(within(areas).getByRole('button', { name: 'Faith' }));
     expect(screen.getByRole('tab', { name: 'Foundations' }).getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('omits Foundation descriptions from every Category list and retains them on detail pages', async () => {
+    const user = userEvent.setup();
+    testingRender(<App />);
+    const categoryNames = [
+      'Marriage',
+      'Parenting',
+      'Faith',
+      'Friendships',
+      'Finances',
+      'Health & Fitness'
+    ] as const;
+
+    const verifyCategory = async (categoryName: string) => {
+      await user.click(within(screen.getByRole('navigation', { name: 'Areas' }))
+        .getByRole('button', { name: categoryName }));
+      const foundationTab = screen.getByRole('tab', { name: 'Foundations' });
+      await user.click(foundationTab);
+      const panelId = foundationTab.getAttribute('aria-controls');
+      const panel = panelId ? document.getElementById(panelId) : null;
+      if (!panel) throw new Error(`${categoryName} Foundations panel is unavailable.`);
+
+      const foundations = foundationCatalogue.filter(foundation => foundation.category === categoryName);
+      const cards = [...panel.querySelectorAll<HTMLButtonElement>('.foundation-card--interactive')];
+      expect(cards).toHaveLength(foundations.length);
+      for (const [index, foundation] of foundations.entries()) {
+        const card = cards[index];
+        if (!card) throw new Error(`${categoryName} is missing the ${foundation.name} card.`);
+        expect(card.querySelector('.foundation-card__description')).toBeNull();
+        expect(card.querySelector('.foundation-card__title')?.textContent).toBe(foundation.name);
+        expect(card.querySelector('.foundation-card__icon')).toBeTruthy();
+        expect(card.querySelector('.foundation-progress')).toBeTruthy();
+        expect(card.querySelector('.foundation-card__score')).toBeTruthy();
+        expect(card.querySelector('.foundation-card__chevron')?.textContent).toBe('›');
+        expect(card.getAttribute('aria-label')).toContain(foundation.name);
+      }
+
+      const firstFoundation = foundations[0];
+      const firstCard = cards[0];
+      if (!firstFoundation || !firstCard) throw new Error(`${categoryName} has no Foundation cards.`);
+      await user.click(firstCard);
+      const detailHeader = document.querySelector<HTMLElement>('.foundation-detail-header');
+      expect(detailHeader?.querySelector('h2')?.textContent).toBe(firstFoundation.name);
+      expect(detailHeader?.querySelector('p')?.textContent).toBe(firstFoundation.description);
+      await user.click(screen.getByRole('button', {
+        name: categoryName === 'Finances' ? 'Back to Finance Foundations' : 'All Foundations'
+      }));
+    };
+
+    for (const categoryName of categoryNames) {
+      await verifyCategory(categoryName);
+    }
+
+    await user.click(screen.getByRole('button', { name: 'More, settings' }));
+    await user.click(screen.getByRole('button', { name: 'Settings' }));
+    await user.click(screen.getByRole('button', { name: 'Categories' }));
+    const datingSwitch = screen.getByRole('switch', { name: 'Dating' }) as HTMLInputElement;
+    if (!datingSwitch.checked) await user.click(datingSwitch);
+    await user.click(screen.getByRole('button', { name: '‹ Settings' }));
+    await user.click(screen.getByRole('button', { name: '‹ More' }));
+    await user.click(within(screen.getByRole('navigation', { name: 'Tools and navigation' }))
+      .getByRole('button', { name: 'Today' }));
+    await verifyCategory('Dating');
   });
 
   it('adds a Rhythm from an empty Faith Foundation detail with Faith and Sabbath preselected', async () => {
@@ -9926,6 +9991,86 @@ describe('Tend Today preview', () => {
     expect(within(summary).queryByText('1 of 10 stretch regions tracked')).toBeNull();
   });
 
+  it('shows linked-Rhythm coverage on every Health & Fitness Foundation card without changing its score', async () => {
+    const user = userEvent.setup();
+    const todayDate = localDateString(new Date());
+    const trackingStartDate = addCalendarDays(cardioWeekStart(todayDate), -28);
+    const data = createSamplePreviewData();
+    data.cardio = {
+      ...data.cardio,
+      goals: { weeklyRunTarget: 2, weeklyMileTarget: 8 },
+      trackingStartDate,
+      targetHistory: [{
+        effectiveDate: trackingStartDate,
+        weeklyRunTarget: 2,
+        weeklyMileTarget: 8
+      }],
+      runs: []
+    };
+    const foundationLinks = [
+      ['health-strength', 'Strength link fixture', 'workout'],
+      ['health-cardio', 'Cardio link fixture', 'cardio'],
+      ['health-weight', 'Weight link fixture', 'weight'],
+      ['health-flexibility', 'Flexibility link fixture', 'flexibility']
+    ] as const;
+    data.savedRhythms = foundationLinks.map(([foundationId, title, healthLogCapability], index) => ({
+      ...savedHealthRhythm(
+        `user-rhythm-11111111-1111-4111-8111-11111111120${index + 1}`,
+        title,
+        { healthLogCapability }
+      ),
+      primaryFoundationId: foundationId,
+      secondaryFoundationIds: []
+    }));
+    window.localStorage.setItem(PREVIEW_STORAGE_KEY, JSON.stringify(createPreviewEnvelope(data)));
+    render(<App />);
+
+    await user.click(within(screen.getByRole('navigation', { name: 'Areas' }))
+      .getByRole('button', { name: 'Health & Fitness' }));
+    await user.click(screen.getByRole('tab', { name: 'Foundations' }));
+    const overview = screen.getByRole('region', { name: 'Foundations' });
+    const cards = [
+      /Open Strength foundation details/,
+      /Open Cardio foundation details/,
+      /Open Weight foundation details/,
+      /Open Flexibility foundation details/
+    ];
+    for (const name of cards) {
+      expect(within(overview).getByRole('button', { name })
+        .querySelector('.foundation-card__coverage')?.textContent)
+        .toBe('0 of 1 linked Rhythms scored');
+    }
+    expect(within(overview).getByRole('button', { name: cards[1]! })
+      .querySelector('.foundation-card__score')?.textContent).toBe('0');
+  });
+
+  it('uses the shared runner silhouette in the Cardio Foundation card and detail header', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(within(screen.getByRole('navigation', { name: 'Areas' }))
+      .getByRole('button', { name: 'Health & Fitness' }));
+    await user.click(screen.getByRole('tab', { name: 'Foundations' }));
+    const cardioCard = screen.getByRole('button', { name: /Open Cardio foundation details/ });
+    const cardioCardIcon = cardioCard.querySelector('.foundation-card__icon > svg');
+    expect(cardioCardIcon?.getAttribute('viewBox')).toBe('0 0 1167 1280');
+    expect(cardioCardIcon?.querySelectorAll('path')).toHaveLength(2);
+    expect(cardioCardIcon?.querySelector('g')?.getAttribute('fill')).toBe('currentColor');
+
+    await user.click(cardioCard);
+    const detailIcon = document.querySelector('.foundation-detail-header__icon > svg');
+    expect(detailIcon?.getAttribute('viewBox')).toBe('0 0 1167 1280');
+    expect(detailIcon?.querySelectorAll('path')).toHaveLength(2);
+    expect(detailIcon?.querySelector('g')?.getAttribute('fill')).toBe('currentColor');
+
+    const distanceIcon = document.querySelector(
+      '.cardio-weekly-summary .cardio-activity-summary__icon > svg'
+    );
+    expect(distanceIcon?.getAttribute('viewBox')).toBe('0 0 1167 1280');
+    expect(distanceIcon?.querySelectorAll('path')).toHaveLength(2);
+    expect(distanceIcon?.parentElement?.classList.contains('cardio-activity-summary__icon')).toBe(true);
+  });
+
   it('uses the Faith Foundation heading and shared Health card on Strength, Cardio, and Weight pages', async () => {
     const user = userEvent.setup();
     const todayDate = localDateString(new Date());
@@ -9958,6 +10103,15 @@ describe('Tend Today preview', () => {
       expect(card.querySelector('.foundation-progress__fill')?.getAttribute('style'))
         .toContain('width: 0%');
       expect(card.querySelector('.foundation-progress__fill')?.classList.contains('neutral')).toBe(true);
+    }
+    for (const name of [
+      /Open Strength foundation details/,
+      /Open Cardio foundation details/,
+      /Open Weight foundation details/,
+      /Open Flexibility foundation details/
+    ]) {
+      expect(within(overview).getByRole('button', { name })
+        .querySelector('.foundation-card__coverage')?.textContent).toBe('No linked Rhythms');
     }
 
     await user.click(within(overview).getByRole('button', {
@@ -10013,7 +10167,7 @@ describe('Tend Today preview', () => {
     if (!(cardioHeader instanceof HTMLElement)) throw new Error('Cardio detail header is missing.');
     expect(within(cardioHeader)
       .getByText('Your activity and weekly goals.')).toBeTruthy();
-    expect(cardioHeader.querySelector('.page-hero-header__icon--foundation .marriage-svg-icon')).toBeTruthy();
+    expect(cardioHeader.querySelector('.page-hero-header__icon--foundation .foundation-runner-icon')).toBeTruthy();
     expect(cardioHeader.querySelector('.foundation-card__progress')).toBeNull();
     const cardioHealthHeading = screen.getByRole('heading', { name: 'Cardio Health' });
     expect(cardioHealthHeading.textContent).toBe('Health');
@@ -10357,6 +10511,8 @@ describe('Tend Today preview', () => {
     await user.click(screen.getByRole('tab', { name: 'Foundations' }));
     const strengthCard = within(screen.getByRole('region', { name: 'Foundations' }))
       .getByRole('button', { name: /Open Strength foundation details/ });
+    expect(strengthCard.querySelector('.foundation-card__coverage')?.textContent)
+      .toBe('1 linked Rhythm scored');
     await user.click(strengthCard);
     const strengthDetailScore = Number(
       screen.getByRole('meter', { name: 'Strength Health score' }).getAttribute('aria-valuenow')
@@ -10984,6 +11140,8 @@ describe('Tend Today preview', () => {
       timeOfDay: 'anytime',
       personIds: [],
       categoryIds: ['health'],
+      primaryFoundationId: 'health-cardio',
+      secondaryFoundationIds: [],
       schedule: { frequency: 'daily' },
       healthLogCapability: 'cardio'
     });
@@ -10998,6 +11156,8 @@ describe('Tend Today preview', () => {
     const zeroCardioCard = within(screen.getByRole('region', { name: 'Foundations' }))
       .getByRole('button', { name: /Open Cardio foundation details/ });
     expect(zeroCardioCard.querySelector('.foundation-card__score')?.textContent).toBe('0');
+    expect(zeroCardioCard.querySelector('.foundation-card__coverage')?.textContent)
+      .toBe('0 of 1 linked Rhythms scored');
     expect(zeroCardioCard.querySelector('.foundation-progress__fill')?.getAttribute('style'))
       .toContain('width: 0%');
     await user.click(zeroCardioCard);

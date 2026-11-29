@@ -11,7 +11,7 @@ import type { CardioViewProps } from './CardioView.tsx';
 import { CategoryHealthSummary } from './CategoryHealthSummary.tsx';
 import { CategoryHeader } from './CategoryHeader.tsx';
 import { AreaIcon } from './AreaIcon.tsx';
-import { MarriageIcon } from './MarriageIcon.tsx';
+import { FoundationIcon } from './FoundationIcon.tsx';
 import { FoundationCard } from './Cards.tsx';
 import { FoundationDetailHeader } from './FoundationDetailHeader.tsx';
 import { SegmentedTabs } from './SegmentedTabs.tsx';
@@ -27,7 +27,7 @@ import type { FoundationRhythmAssociationChange } from '../domain/foundation-rhy
 import { selectUnlinkedFlexibilityRhythms } from '../domain/category-scoring.ts';
 import { selectAvailableFoundationLinkedItems, selectAvailableFoundationIds } from '../domain/category-availability.ts';
 import { foundationRhythmIds } from '../domain/foundation-rhythm-associations.ts';
-import { selectFoundationScore } from '../domain/foundation-scoring.ts';
+import { foundationScoreEvidence, selectFoundationScore } from '../domain/foundation-scoring.ts';
 import type { CategoryTabNavigationRequest, Destination } from './AppNavigation.tsx';
 import { healthFoundationDefinitions, syntheticPeople } from '../domain/preview-data.ts';
 import type { FoundationPreview, PersonId, PersonPreview, RhythmPreview } from '../domain/preview-data.ts';
@@ -232,6 +232,16 @@ export function HealthFitnessView({
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [showArchivedRhythms, setShowArchivedRhythms] = useState(false);
   const archivedRhythmIds = new Set(archivedRhythms.map(rhythm => rhythm.id));
+  const foundationRhythmPool = [...rhythms, ...archivedRhythms];
+  const foundationCoverage = new Map(healthFoundationDefinitions.map(({ id }) => [
+    id,
+    foundationScoreEvidence(selectFoundationScore(
+      id,
+      foundationRhythmPool,
+      rhythmScores,
+      [...archivedRhythmIds]
+    ))
+  ]));
   const fitnessMeasureRows = ([
     {
       id: 'strength',
@@ -760,6 +770,7 @@ export function HealthFitnessView({
               {progressDetails.map(detail => {
                 const foundation = foundations.find(item => item.id === detail.foundationId);
                 if (!foundation) return null;
+                const scoreEvidence = foundationCoverage.get(detail.foundationId);
                 const scores = {
                   strength: strength.healthScore,
                   cardio: cardioHealthScore,
@@ -773,7 +784,8 @@ export function HealthFitnessView({
                     variant="compact"
                     score={scores[detail.id]?.health ?? null}
                     scoreLabel={`${foundation.name} Health`}
-                    icon={<MarriageIcon group="foundations" id={foundation.id} />}
+                    {...(scoreEvidence === undefined ? {} : { scoreEvidence })}
+                    icon={<FoundationIcon id={foundation.iconId ?? foundation.id} />}
                     onSelect={event => {
                       progressOpenerRef.current = event.currentTarget;
                       progressScrollPositionRef.current = document.scrollingElement?.scrollTop ?? null;
