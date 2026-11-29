@@ -234,7 +234,7 @@ describe('static Health Info content', () => {
     expect(screen.getByText('How up to date you are')).toBeTruthy();
   });
 
-  it('keeps Cardio details tied to Run logs rather than generic Rhythm credit', async () => {
+  it('keeps Cardio details tied to linked Rhythm scores rather than activity records', async () => {
     const user = userEvent.setup();
     render(
       <FitnessScoreSummary
@@ -252,11 +252,11 @@ describe('static Health Info content', () => {
     expect(within(dialog).getByRole('heading', { name: 'How this Cardio Foundation contributes' })).toBeTruthy();
     await user.click(within(dialog).getByRole('button', { name: 'How this Cardio Foundation was scored' }));
     await user.click(within(dialog).getByRole('button', { name: 'How this Cardio Foundation contributes' }));
-    expect(within(dialog).getByRole('heading', { name: 'Run logs' })).toBeTruthy();
+    expect(within(dialog).getByRole('heading', { name: 'Linked Rhythms' })).toBeTruthy();
     expect(within(dialog).getByRole('img', { name: 'Cardio score 20 out of 100' })).toBeTruthy();
     expect(within(dialog).getByLabelText('75% times 0 equals 0 points')).toBeTruthy();
     expect(within(dialog).getByLabelText('25% times 80 equals 20 points')).toBeTruthy();
-    expect(within(dialog).queryByText('Linked Rhythms')).toBeNull();
+    expect(within(dialog).queryByRole('heading', { name: 'Run logs' })).toBeNull();
     expect(within(dialog).getByText('Follow-through over time')).toBeTruthy();
     expect(within(dialog).getByText('How up to date you are')).toBeTruthy();
   });
@@ -506,11 +506,11 @@ describe('static Health Info content', () => {
     expect(screen.queryByText('Faith')).toBeNull();
   });
 
-  it('shows concise, accurate run-log inputs in the Cardio Foundation flow', () => {
+  it('shows linked Rhythms as the Cardio Foundation Health input', () => {
     const config = createHealthFitnessRollup('foundations', 'cardio');
     render(<HealthInfoWhatCounts config={config} />);
 
-    expect(screen.getByRole('heading', { name: 'Run logs' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Linked Rhythms' })).toBeTruthy();
     expect(screen.getByText('Cardio')).toBeTruthy();
     expect(screen.queryByText(/Runs → Cardio/)).toBeNull();
     expect(screen.queryByText('Workouts → Strength')).toBeNull();

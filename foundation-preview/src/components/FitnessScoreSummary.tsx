@@ -40,8 +40,8 @@ const scoreExplanations = {
     onTrack: 'How recently you trained compared with your schedule.'
   },
   Cardio: {
-    consistency: 'How consistently you met both weekly run and distance goals across the four most recently completed weeks.',
-    onTrack: 'This week’s run and distance goal progress.'
+    consistency: 'The average Consistency score across active linked Cardio Rhythms.',
+    onTrack: 'The average On Track score across active linked Cardio Rhythms.'
   },
   Weight: {
     consistency: 'How consistently you completed scheduled weigh-in Rhythms.',
@@ -125,12 +125,10 @@ export function FitnessScoreSummary({
         categoryLabel: 'Health & Fitness',
         foundationIconId: `health-${category.toLowerCase()}`
       }],
-      bottomGroupLabel: category === 'Cardio' ? 'Run logs' : 'Linked Rhythms',
+      bottomGroupLabel: 'Linked Rhythms',
       bottomItem: {
-        id: category === 'Cardio' ? 'run-logs' : 'linked-rhythms',
-        label: category === 'Cardio'
-          ? 'Run logs'
-          : linkedRhythmCount > 0 ? 'Linked Rhythms' : 'No linked Rhythms',
+        id: 'linked-rhythms',
+        label: linkedRhythmCount > 0 ? 'Linked Rhythms' : 'No linked Rhythms',
         score: null,
         showScore: false
       },
@@ -170,7 +168,7 @@ export function FitnessScoreSummary({
   );
   const message = setupRequired
     ? statusMessage
-    : health === null && linkedRhythmCount === 0 && category !== 'Cardio'
+    : health === null && linkedRhythmCount === 0
       ? noLinkedRhythmHealthMessage('Foundation')
       : statusMessage;
 

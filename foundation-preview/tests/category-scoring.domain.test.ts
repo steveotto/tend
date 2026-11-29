@@ -3,7 +3,6 @@ import type { FoundationScoreSelection } from '../src/domain/foundation-scoring.
 import { selectFoundationScore } from '../src/domain/foundation-scoring.ts';
 import {
   aggregateCategoryHealthScores,
-  selectCardioCategoryScore,
   selectCategoryHealthScore,
   selectCategoryScore,
   selectFoundationCategoryScore,
@@ -13,7 +12,6 @@ import {
   selectUnlinkedFlexibilityRhythms,
   selectWeightCategoryScore
 } from '../src/domain/category-scoring.ts';
-import { createCardioData, selectCardioProgress } from '../src/domain/cardio.ts';
 import { selectRhythmScore } from '../src/domain/rhythm-scoring.ts';
 import {
   faithPractices,
@@ -108,15 +106,21 @@ function strengthRhythm(id: string, overrides: Partial<RhythmPreview> = {}): Rhy
 }
 
 describe('selecting equal-weight Marriage Category scores', () => {
-  it('uses the existing Cardio measures independently and keeps valid zero available', () => {
-    const data = {
-      ...createCardioData(),
-      goals: { weeklyRunTarget: 2, weeklyMileTarget: 8 },
-      trackingStartDate: '2026-09-01',
-      targetHistory: [{ effectiveDate: '2026-09-01', weeklyRunTarget: 2, weeklyMileTarget: 8 }],
-      runs: []
+  it('scores Cardio Health only from linked Rhythm scores and keeps valid zero available', () => {
+    const rhythm: RhythmPreview = {
+      ...todayRhythms[0]!,
+      id: 'cardio-linked-rhythm',
+      categoryIds: ['health'],
+      primaryFoundationId: 'health-cardio',
+      secondaryFoundationIds: [],
+      healthLogCapability: 'cardio'
     };
-    const score = selectCardioCategoryScore(selectCardioProgress(data, '2026-10-22'));
+    const score = selectFoundationCategoryScore(
+      'health-cardio',
+      [rhythm],
+      new Map([[rhythm.id, scoredRhythm(0, 0)]]),
+      []
+    );
 
     expect(score).toMatchObject({
       foundationIds: ['health-cardio'],
@@ -126,15 +130,17 @@ describe('selecting equal-weight Marriage Category scores', () => {
       health: 0
     });
 
-    const partial = selectCardioCategoryScore(selectCardioProgress({
-      ...createCardioData(),
-      goals: { weeklyRunTarget: 2, weeklyMileTarget: 8 },
-      runs: []
-    }, '2026-10-22'));
-    expect(partial).toMatchObject({
+    const noLinks = selectFoundationCategoryScore(
+      'health-cardio',
+      [],
+      new Map(),
+      []
+    );
+    expect(noLinks).toMatchObject({
+      foundationIds: ['health-cardio'],
       eligibleFoundationIds: [],
       consistency: null,
-      onTrack: 0,
+      onTrack: null,
       health: null
     });
   });

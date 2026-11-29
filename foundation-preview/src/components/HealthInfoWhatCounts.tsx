@@ -308,8 +308,8 @@ function flowLevels(config: HealthRollupConfig): readonly FlowLevel[] {
     const rhythmItems = selected.get(rhythmGroup.id) ?? [];
     const hasNoRhythms = rhythmItems.some(item => item.id === rhythmGroup.emptyItem?.id);
     const rhythmInputLabel = seedItem?.id === 'cardio'
-      ? 'Run logs'
-      : seedItem?.id === 'strength' || seedItem?.id === 'weight'
+      || seedItem?.id === 'strength'
+      || seedItem?.id === 'weight'
         ? 'Linked Rhythms'
         : rhythmGroupLabel(rhythmGroup);
     return [

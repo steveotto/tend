@@ -3054,7 +3054,7 @@ async function verifyFoundationAlignmentAndDialogScrolling(browser: Browser, bas
           `${label} All Activities partial calorie text should remain smaller.`);
         assert.equal(allActivitiesLayout.explanationMarginTop, '4px',
           `${label} All Activities partial calorie text should stay close to the metrics.`);
-        assert.match(allActivitiesLayout.explanationText, /^Calories available for \d+ of \d+ activities$/,
+        assert.match(allActivitiesLayout.explanationText, /^Estimated calories available for \d+ of \d+ activities$/,
           `${label} All Activities partial calorie text should show its actual counts.`);
       }
       assert.equal(allActivitiesLayout.metricCount, 3, `${label} All Activities should keep three equal columns.`);

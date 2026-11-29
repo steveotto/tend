@@ -161,7 +161,7 @@ describe('selecting equal-weight Foundation scores', () => {
     });
     expect(atEvening).toMatchObject({
       kind: 'rhythm-score',
-      consistency: { kind: 'scored', score: 0 },
+      consistency: { kind: 'unscored' },
       onTrack: { kind: 'unscored', reasonCode: 'ready-for-first-tend' },
       healthScore: null
     });
@@ -240,7 +240,7 @@ describe('selecting equal-weight Foundation scores', () => {
     expect(scores.get(weekly.id)).toMatchObject({
       kind: 'rhythm-score',
       trackingStartDate: '2026-11-24',
-      consistency: { kind: 'scored', score: 0 },
+      consistency: { kind: 'unscored' },
       onTrack: { kind: 'unscored' },
       healthScore: null
     });
@@ -286,7 +286,7 @@ describe('selecting equal-weight Foundation scores', () => {
     expect(legacyRhythm.scoring?.scheduleHistory[0]).not.toHaveProperty('timeOfDay');
     expect(beforeGraceExpiry).toMatchObject({
       trackingStartDate: '2026-11-23',
-      consistency: { kind: 'scored', score: 0 },
+      consistency: { kind: 'unscored' },
       onTrack: { kind: 'unscored' },
       healthScore: null
     });

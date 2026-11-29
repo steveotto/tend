@@ -253,8 +253,8 @@ describe('shared scoring engine Rhythm scores', () => {
     expect(beforeFirstDue.consistency).toEqual({ kind: 'unscored', reason: 'no-due-occurrences' });
     expect(beforeFirstDue.onTrack).toEqual({ kind: 'unscored', reason: 'not-due-yet' });
     expect(firstDue.scoreClockStartDate).toBe('2026-11-10');
-    expect(firstDue.occurrences).toHaveLength(1);
-    expect(firstDue.consistency).toEqual({ kind: 'scored', score: 0 });
+    expect(firstDue.occurrences).toHaveLength(0);
+    expect(firstDue.consistency).toEqual({ kind: 'unscored', reason: 'not-due-yet' });
     expect(firstDue.onTrack).toEqual({ kind: 'unscored', reason: 'not-due-yet' });
     expect(firstDue.health).toBeNull();
   });
@@ -274,7 +274,7 @@ describe('shared scoring engine Rhythm scores', () => {
     expect(beforeDue.consistency).toEqual({ kind: 'unscored', reason: 'not-due-yet' });
     expect(beforeDue.onTrack).toEqual({ kind: 'unscored', reason: 'not-due-yet' });
     expect(beforeDue.health).toBeNull();
-    expect(atDue.consistency).toEqual({ kind: 'scored', score: 0 });
+    expect(atDue.consistency).toEqual({ kind: 'unscored', reason: 'not-due-yet' });
     expect(atDue.onTrack).toEqual({ kind: 'unscored', reason: 'not-due-yet' });
     expect(atDue.health).toBeNull();
 
@@ -323,7 +323,7 @@ describe('shared scoring engine Rhythm scores', () => {
     expect(createdAfterWednesdayBlock.health).toBeNull();
     expect(beforeFridayBlock.consistency).toEqual({ kind: 'unscored', reason: 'not-due-yet' });
     expect(beforeFridayBlock.onTrack).toEqual({ kind: 'unscored', reason: 'not-due-yet' });
-    expect(atFridayBlock.consistency).toEqual({ kind: 'scored', score: 0 });
+    expect(atFridayBlock.consistency).toEqual({ kind: 'unscored', reason: 'not-due-yet' });
     expect(atFridayBlock.onTrack).toEqual({ kind: 'unscored', reason: 'not-due-yet' });
     expect(atFridayBlock.health).toBeNull();
   });
@@ -353,10 +353,10 @@ describe('shared scoring engine Rhythm scores', () => {
 
     expect(beforeBlock.health).toBeNull();
     expect(beforeBlock.consistency).toEqual({ kind: 'unscored', reason: 'not-due-yet' });
-    expect(atBlock.consistency).toEqual({ kind: 'scored', score: 0 });
+    expect(atBlock.consistency).toEqual({ kind: 'unscored', reason: 'not-due-yet' });
     expect(atBlock.onTrack).toEqual({ kind: 'unscored', reason: 'not-due-yet' });
     expect(atBlock.health).toBeNull();
-    expect(missingBoundary.consistency).toEqual({ kind: 'scored', score: 0 });
+    expect(missingBoundary.consistency).toEqual({ kind: 'unscored', reason: 'not-due-yet' });
     expect(missingBoundary.onTrack).toEqual({ kind: 'unscored', reason: 'not-due-yet' });
     expect(missingBoundary.health).toBeNull();
   });
@@ -371,7 +371,10 @@ describe('shared scoring engine Rhythm scores', () => {
     });
 
     expect(result.scoreClockStartDate).toBe('2026-11-10');
-    expect(result.consistency).toEqual({ kind: 'scored', score: 25 });
+    expect(result.consistency.kind).toBe('scored');
+    if (result.consistency.kind === 'scored') {
+      expect(result.consistency.score).toBeCloseTo(100 / 3);
+    }
     expect(result.onTrack).toEqual({ kind: 'scored', score: 80 });
   });
 
@@ -384,10 +387,10 @@ describe('shared scoring engine Rhythm scores', () => {
       asOfDate: '2026-11-14'
     });
 
-    expect(result.consistency).toEqual({ kind: 'scored', score: 1 / 3 * 100 });
+    expect(result.consistency).toEqual({ kind: 'scored', score: 50 });
     expect(result.onTrack).toEqual({ kind: 'scored', score: 90 });
-    expect(result.health).toBeCloseTo((1 / 3 * 100) * 0.75 + 90 * 0.25);
-    expect(result.occurrences.map(item => item.missed)).toEqual([false, true, false]);
+    expect(result.health).toBeCloseTo(50 * 0.75 + 90 * 0.25);
+    expect(result.occurrences.map(item => item.missed)).toEqual([false, true]);
   });
 
   it('resets On Track to 100 after a qualifying completion and floors at zero', () => {
@@ -474,8 +477,20 @@ describe('shared scoring engine Rhythm scores', () => {
     });
 
     expect(beforeDailyDeadline.onTrack).toEqual({ kind: 'unscored', reason: 'not-due-yet' });
+    expect(beforeDailyDeadline.consistency).toEqual({ kind: 'unscored', reason: 'not-due-yet' });
     expect(atDailyDeadline.onTrack).toEqual({ kind: 'scored', score: 0 });
+    expect(atDailyDeadline.consistency).toEqual({ kind: 'scored', score: 0 });
     expect(afterDailyDeadline.onTrack).toEqual({ kind: 'scored', score: 0 });
+    expect(afterDailyDeadline.consistency).toEqual({ kind: 'scored', score: 0 });
+
+    const completedToday = scoreRhythm({
+      ...daily,
+      completionDates: ['2026-11-24'],
+      asOfDate: '2026-11-24',
+      asOfTime: '09:00'
+    });
+    expect(completedToday.consistency).toEqual({ kind: 'scored', score: 100 });
+    expect(completedToday.onTrack).toEqual({ kind: 'scored', score: 100 });
 
     const selectedWeekdays = {
       rhythmId: 'three-times-weekly-afternoon-grace',
@@ -506,8 +521,37 @@ describe('shared scoring engine Rhythm scores', () => {
     });
 
     expect(beforeWeeklyDeadline.onTrack).toEqual({ kind: 'unscored', reason: 'not-due-yet' });
+    expect(beforeWeeklyDeadline.consistency).toEqual({ kind: 'unscored', reason: 'not-due-yet' });
     expect(atWeeklyDeadline.onTrack).toEqual({ kind: 'scored', score: 0 });
+    expect(atWeeklyDeadline.consistency).toEqual({ kind: 'scored', score: 0 });
     expect(afterWeeklyDeadline.onTrack).toEqual({ kind: 'scored', score: 0 });
+  });
+
+  it('immediately scores an open quarterly opportunity completed before its scheduled date', () => {
+    const schedule: RhythmSchedule = {
+      frequency: 'quarterly',
+      monthInQuarter: 3,
+      pattern: { kind: 'dayOfMonth', day: 28 }
+    };
+    const result = scoreRhythm({
+      rhythmId: 'quarterly-getaway',
+      schedule,
+      createdDate: '2026-11-28',
+      completionDates: ['2026-11-28', '2026-11-28'],
+      asOfDate: '2026-11-29'
+    });
+
+    expect(result.consistency).toEqual({ kind: 'scored', score: 100 });
+    expect(result.onTrack).toEqual({ kind: 'scored', score: 100 });
+    expect(result.health).toBe(100);
+    expect(result.occurrences).toEqual([{
+      dueDate: '2026-12-28',
+      periodStartDate: '2026-10-01',
+      periodEndDate: '2026-12-31',
+      completed: true,
+      missed: false,
+      onTrack: 100
+    }]);
   });
 
   it('counts consecutive misses from the score-clock start even outside the Consistency window', () => {
@@ -520,7 +564,7 @@ describe('shared scoring engine Rhythm scores', () => {
     });
 
     expect(result.consistencyWindow.startDate).toBe('2024-12-02');
-    expect(result.occurrences).toHaveLength(2);
+    expect(result.occurrences).toHaveLength(1);
     expect(result.onTrackOccurrences).toHaveLength(17);
     expect(result.onTrack).toEqual({ kind: 'scored', score: 0 });
     expect(result.onTrackOccurrences.slice(-2).map(item => item.onTrack)).toEqual([0, 0]);

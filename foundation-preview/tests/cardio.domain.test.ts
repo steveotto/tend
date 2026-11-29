@@ -343,7 +343,7 @@ describe('Cardio domain', () => {
     const oneRun: CardioData = { ...createCardioData(), goals, runs: [run({ distance: 3 })] };
     expect(selectCardioProgress(oneRun, today)).toMatchObject({
       runs: 1, miles: 3, runProgress: 50, mileageProgress: 37.5,
-      score: 37.5, remainingRuns: 1, remainingMiles: 5
+      goalProgress: 37.5, remainingRuns: 1, remainingMiles: 5
     });
 
     const twoRuns: CardioData = {
@@ -351,7 +351,7 @@ describe('Cardio domain', () => {
       runs: [run({ id: 'run-a', distance: 3 }), run({ id: 'run-b', distance: 5 })]
     };
     expect(selectCardioProgress(twoRuns, today)).toMatchObject({
-      runs: 2, miles: 8, runProgress: 100, mileageProgress: 100, score: 100
+      runs: 2, miles: 8, runProgress: 100, mileageProgress: 100, goalProgress: 100
     });
 
     const beyond: CardioData = {
@@ -360,11 +360,11 @@ describe('Cardio domain', () => {
     };
     expect(selectCardioProgress(beyond, today)).toMatchObject({
       runs: 3, miles: 10, runProgress: 100, mileageProgress: 100,
-      score: 100, remainingRuns: 0, remainingMiles: 0
+      goalProgress: 100, remainingRuns: 0, remainingMiles: 0
     });
   });
 
-  it('gives a qualifying Rhythm-linked run the same single Cardio credit as a direct run', () => {
+  it('keeps directly logged and Rhythm-linked activities as informational progress metrics', () => {
     const data: CardioData = {
       ...createCardioData(),
       goals: { weeklyRunTarget: 2, weeklyMileTarget: 8 }
@@ -380,15 +380,15 @@ describe('Cardio domain', () => {
     expect(direct.valid).toBe(true);
     expect(linked.valid).toBe(true);
     if (!direct.valid || !linked.valid) return;
-    expect(selectCardioProgress(direct.data, today)).toMatchObject({ runs: 1, miles: 3, score: 37.5 });
-    expect(selectCardioProgress(linked.data, today)).toMatchObject({ runs: 1, miles: 3, score: 37.5 });
+    expect(selectCardioProgress(direct.data, today)).toMatchObject({ runs: 1, miles: 3, goalProgress: 37.5 });
+    expect(selectCardioProgress(linked.data, today)).toMatchObject({ runs: 1, miles: 3, goalProgress: 37.5 });
 
     const rhythmCompletedWithoutRun = {
       ...data,
       runs: [...data.runs]
     };
     expect(selectCardioProgress(rhythmCompletedWithoutRun, today))
-      .toMatchObject({ runs: 0, miles: 0, score: 0 });
+      .toMatchObject({ runs: 0, miles: 0, goalProgress: 0 });
   });
 
   it('does not add Cardio credit for a Rhythm completion without a saved run', () => {
@@ -406,7 +406,7 @@ describe('Cardio domain', () => {
     expect(selectCardioProgress(result.cardio, today)).toEqual(before);
   });
 
-  it('blends four completed Cardio weeks with current-week progress without rounding', () => {
+  it('keeps historical Cardio activity metrics separate from current-week goal progress', () => {
     const data: CardioData = {
       ...createCardioData(),
       goals: { weeklyRunTarget: 2, weeklyMileTarget: 8 },
@@ -426,47 +426,23 @@ describe('Cardio domain', () => {
       ]
     };
 
-    expect(selectCardioProgress(data, today)).toMatchObject({
-      consistency: 62.5,
-      score: 50,
-      health: 59.375,
-      eligibleConsistencyWeeks: 4,
+    const progress = selectCardioProgress(data, today);
+    expect(progress).toMatchObject({
+      goalProgress: 50,
       weekStart: '2026-10-19',
       weekEnd: '2026-10-25'
     });
-  });
-
-  it('excludes the current partial week, pre-tracking weeks, and weeks with unknown target history', () => {
-    const untracked = {
-      ...createCardioData(),
-      goals: { weeklyRunTarget: 2, weeklyMileTarget: 8 },
-      runs: [run({ date: '2026-10-22', distance: 4 })]
-    };
-    expect(selectCardioProgress(untracked, today)).toMatchObject({
-      consistency: null,
-      score: 50,
-      health: null,
-      eligibleConsistencyWeeks: 0
-    });
-
-    const changedMidweek: CardioData = {
-      ...untracked,
-      trackingStartDate: '2026-09-01',
-      targetHistory: [
-        { effectiveDate: '2026-09-01', weeklyRunTarget: 2, weeklyMileTarget: 8 },
-        { effectiveDate: '2026-10-14', weeklyRunTarget: 3, weeklyMileTarget: 10 }
-      ]
-    };
-    expect(selectCardioProgress(changedMidweek, today).eligibleConsistencyWeeks).toBe(3);
+    expect(progress).not.toHaveProperty('health');
+    expect(progress).not.toHaveProperty('consistency');
   });
 
   it('distinguishes valid zero progress from unavailable or invalid goals', () => {
     const noRuns: CardioData = { ...createCardioData(), goals: { weeklyRunTarget: 2, weeklyMileTarget: 8 } };
     expect(selectCardioProgress(noRuns, today)).toMatchObject({
-      runs: 0, miles: 0, runProgress: 0, mileageProgress: 0, score: 0
+      runs: 0, miles: 0, runProgress: 0, mileageProgress: 0, goalProgress: 0
     });
     expect(selectCardioProgress(createCardioData(), today)).toMatchObject({
-      runs: 0, miles: 0, runProgress: null, mileageProgress: null, score: null
+      runs: 0, miles: 0, runProgress: null, mileageProgress: null, goalProgress: null
     });
     expect(validateCardioGoals({ weeklyRunTarget: 0, weeklyMileTarget: 8 })).toContain('positive weekly target');
     expect(validateCardioGoals({ weeklyRunTarget: 2, weeklyMileTarget: null })).toContain('both');
@@ -476,7 +452,7 @@ describe('Cardio domain', () => {
     expect(selectCardioProgress({
       ...noRuns,
       goals: { weeklyRunTarget: 2, weeklyMileTarget: 0 }
-    }, today).score).toBeNull();
+    }, today).goalProgress).toBeNull();
   });
 
   it('steps blank and fractional weekly targets without crossing their valid bounds', () => {

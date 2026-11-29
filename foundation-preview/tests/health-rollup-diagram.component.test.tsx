@@ -91,10 +91,10 @@ describe('Health scoring rollup diagram', () => {
     expect(fitness.groups[0]?.items.map(item => item.label)).toEqual([
       'Workouts → Strength',
       'Weigh-ins → Weight',
-      'Runs → Cardio',
+      'Cardio-linked Rhythms',
       'Stretch sessions → Flexibility'
     ]);
-    expect(fitness.groups[0]?.items[2]?.explanation).toContain('saved run logs');
+    expect(fitness.groups[0]?.items[2]?.explanation).toContain('Only active Rhythms linked to Cardio');
     expect(fitness.groups[0]?.items[3]?.explanation).toContain('body map and recommendations only');
     expect(fitness.groups[1]?.items[3]?.explanation).toContain('linked stretch Rhythms');
     expect(fitness.groups[2]?.items[0]?.categoryIconId).toBe('health');
@@ -176,22 +176,22 @@ describe('Health scoring rollup diagram', () => {
     expect(screen.getByRole('button', { name: 'Scripture' }).getAttribute('aria-pressed')).toBe('true');
   });
 
-  it('narrows Fitness log cards to the selected Foundation and retains accurate Cardio labels', async () => {
+  it('narrows Fitness input cards to the selected Foundation and retains accurate Cardio labels', async () => {
     const user = userEvent.setup();
     render(<HealthRollupDiagram config={createHealthFitnessRollup('category', 'health-fitness')} />);
 
     await user.click(screen.getByRole('button', { name: 'Strength' }));
     expect(screen.getByRole('button', { name: 'Strength' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Workouts → Strength' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Runs → Cardio' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Cardio-linked Rhythms' })).toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'Next foundations' }));
     await user.click(screen.getByRole('button', { name: 'Next foundations' }));
     expect(screen.getByRole('button', { name: 'Cardio' })).toBeTruthy();
-    const runLogs = screen.getByRole('button', { name: 'Runs → Cardio' });
-    expect(runLogs).toBeTruthy();
+    const linkedRhythms = screen.getByRole('button', { name: 'Cardio-linked Rhythms' });
+    expect(linkedRhythms).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Workouts → Strength' })).toBeNull();
-    await user.click(runLogs);
-    expect(screen.getByText(/Cardio Health uses saved run logs/)).toBeTruthy();
+    await user.click(linkedRhythms);
+    expect(screen.getByText(/Only active Rhythms linked to Cardio contribute to Health/)).toBeTruthy();
   });
 });

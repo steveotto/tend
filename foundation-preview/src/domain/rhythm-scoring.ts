@@ -15,6 +15,7 @@ import {
   calendarDaysInclusive,
   dateParts,
   daysInMonth,
+  hasRhythmOccurrenceForCompletion,
   isPeriodBasedRhythmSchedule,
   isOnceWeeklyRhythmSchedule,
   isScheduledDate,
@@ -561,20 +562,23 @@ export function selectRhythmScore(input: SelectRhythmScoreInput): RhythmScoreRes
     consistency = unscored('ready-for-first-tend', 'Ready for your first Tend.');
   } else if (trackingStartDate === input.asOfDate
     && !firstDueIsScorableToday
-    && !datedRecords.some(record => record.effectiveDate === input.asOfDate
-      && scheduleForDate(record.effectiveDate) !== undefined
-      && isScheduledDate(scheduleForDate(record.effectiveDate)!, record.effectiveDate) === true)
-    && !(scheduleForDate(input.asOfDate)
-      && isPeriodBasedRhythmSchedule(scheduleForDate(input.asOfDate)!)
-      && datedRecords.some(record => record.effectiveDate === input.asOfDate))) {
+    && !datedRecords.some(record => {
+      if (record.effectiveDate !== input.asOfDate) return false;
+      const recordSchedule = scheduleForDate(record.effectiveDate);
+      return recordSchedule !== undefined
+        && hasRhythmOccurrenceForCompletion(recordSchedule, record.effectiveDate, trackingStartDate);
+    })) {
     const todaySchedule = scheduleForDate(input.asOfDate);
     consistency = todaySchedule && isScheduledDate(todaySchedule, input.asOfDate)
       ? unscored('ready-for-first-tend', 'Ready for your first Tend.')
       : unscored('no-eligible-occurrences', 'No scheduled moments to measure yet.');
   } else {
-    const completedToday = datedRecords.some(record => record.effectiveDate === input.asOfDate
-      && scheduleForDate(record.effectiveDate) !== undefined
-      && isScheduledDate(scheduleForDate(record.effectiveDate)!, record.effectiveDate) === true);
+    const completedToday = datedRecords.some(record => {
+      if (record.effectiveDate !== input.asOfDate) return false;
+      const recordSchedule = scheduleForDate(record.effectiveDate);
+      return recordSchedule !== undefined
+        && hasRhythmOccurrenceForCompletion(recordSchedule, record.effectiveDate, trackingStartDate);
+    });
     const maxWindowStartDate = maximumWindowStart(schedule, input.asOfDate);
     const currentSchedule = scheduleForDate(input.asOfDate);
     const currentPeriod = currentSchedule
@@ -594,9 +598,7 @@ export function selectRhythmScore(input: SelectRhythmScoreInput): RhythmScoreRes
           && (recordSegment?.id ?? null) === (currentSegment?.id ?? null)
           && rhythmOccurrencePeriod(recordSchedule, record.effectiveDate).startDate === currentPeriod.startDate;
       });
-    const todayIncluded = (schedule.frequency === 'daily' || isCustomWeeksSchedule(schedule))
-      && completedToday
-      || firstDueIsScorableToday;
+    const todayIncluded = completedToday || firstDueIsScorableToday;
     const windowEndDate = todayIncluded || currentWeeklyPeriodIncluded || firstDueIsScorableToday
       ? input.asOfDate
       : yesterday;
@@ -639,11 +641,16 @@ export function selectRhythmScore(input: SelectRhythmScoreInput): RhythmScoreRes
           ...(firstDueIsScorableToday ? { includeCurrentDueDate: true } : {})
         });
         const occurrences = scoringOccurrences.filter(occurrence => {
-          if (occurrence.date !== input.asOfDate || !occurrence.recordIds.length) return true;
+          if (occurrence.status === 'completed') return true;
           const occurrenceSchedule = scheduleForDate(occurrence.date);
-          return occurrenceSchedule?.frequency === 'daily'
-            || occurrenceSchedule !== undefined && isCustomWeeksSchedule(occurrenceSchedule)
-            || occurrenceSchedule !== undefined && isPeriodBasedRhythmSchedule(occurrenceSchedule);
+          return occurrenceSchedule !== undefined
+            && rhythmOpportunityGraceExpired({
+              schedule: occurrenceSchedule,
+              opportunityEndDate: occurrence.eligibleEndDate,
+              asOfDate: input.asOfDate,
+              ...(input.asOfTime === undefined ? {} : { asOfTime: input.asOfTime }),
+              ...(input.dueTime === undefined ? {} : { dueTime: input.dueTime })
+            });
         });
         const completedCount = occurrences.filter(item => item.status === 'completed').length;
         if (occurrences.length === 0) {

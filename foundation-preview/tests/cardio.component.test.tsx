@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
 import { CardioView } from '../src/components/CardioView.tsx';
+import { WeightView } from '../src/components/WeightView.tsx';
 import {
   cardioDistanceToMiles,
   createCardioData,
@@ -47,7 +48,7 @@ it('uses the single shared filled runner silhouette with the original viewBox an
 
 function renderCardio(
   data: CardioData = createCardioData(),
-  options: { saveError?: string; weightData?: WeightData } = {}
+  options: { saveError?: string; weightData?: WeightData; rhythms?: readonly RhythmPreview[] } = {}
 ) {
   const rhythm = cardioRhythm();
   const onChange = vi.fn((_next: CardioData) => options.saveError ?? null);
@@ -56,7 +57,7 @@ function renderCardio(
       <CardioView
         data={data}
         today="2026-10-22"
-        rhythms={[rhythm]}
+        rhythms={options.rhythms ?? [rhythm]}
         archivedRhythmIds={new Set()}
         datedRhythmCompletions={[]}
         onChange={onChange}
@@ -100,6 +101,57 @@ function CardioStateHarness({ initialData }: { initialData: CardioData }) {
   );
 }
 
+function CardioWeightFlowHarness({ initialData }: { initialData: CardioData }) {
+  const [cardioData, setCardioData] = useState(initialData);
+  const [weightData, setWeightData] = useState(createWeightData());
+  const [active, setActive] = useState<'cardio' | 'weight'>('cardio');
+  const [pendingLogRequest, setPendingLogRequest] = useState<{
+    requestId: number;
+    opener: HTMLButtonElement;
+  } | null>(null);
+
+  return (
+    <>
+      <section hidden={active !== 'cardio'}>
+        <CardioView
+          data={cardioData}
+          today="2026-10-22"
+          rhythms={[]}
+          archivedRhythmIds={new Set()}
+          datedRhythmCompletions={[]}
+          onChange={next => {
+            setCardioData(next);
+            return null;
+          }}
+          weightData={weightData}
+          onAddWeightRecord={event => {
+            setPendingLogRequest({ requestId: 1, opener: event.currentTarget });
+            setActive('weight');
+          }}
+        />
+      </section>
+      <section hidden={active !== 'weight'}>
+        <WeightView
+          data={weightData}
+          today="2026-10-22"
+          rhythms={[]}
+          archivedRhythmIds={new Set()}
+          datedRhythmCompletions={[]}
+          onChange={next => {
+            setWeightData(next);
+            return null;
+          }}
+          pendingLogRequest={pendingLogRequest}
+          onLogRequestOpened={requestId => {
+            setPendingLogRequest(current => current?.requestId === requestId ? null : current);
+          }}
+          onLogRequestClosed={() => setActive('cardio')}
+        />
+      </section>
+    </>
+  );
+}
+
 describe('Cardio preview presentation', () => {
   it('organizes the Foundation into keyboard-operable Insights, Activities, and Rhythms panels', async () => {
     const user = userEvent.setup();
@@ -136,7 +188,7 @@ describe('Cardio preview presentation', () => {
     expect(screen.getByRole('tabpanel', { name: 'Insights' })).toBeTruthy();
     expect(within(insights).getByText('Explore your activity and weekly progress.')).toBeTruthy();
     expect(within(insights).getByText(
-      'Your Cardio Health comes from logged runs and weekly goals. Tending a Rhythm alone doesn’t count as a run.'
+      'Cardio activities remain informational; linked Rhythms determine Cardio Health.'
     )).toBeTruthy();
     expect(insights.contains(tabs)).toBe(false);
     expect(insights.contains(document.querySelector('.foundation-health-card'))).toBe(false);
@@ -235,8 +287,7 @@ describe('Cardio preview presentation', () => {
     expect(onSaveFoundationAssociations).not.toHaveBeenCalled();
   });
 
-  it('shows weekly totals, separate goal progress, a fixed calendar, and compact nonduplicated run history', async () => {
-    const user = userEvent.setup();
+  it('shows weekly totals, separate goal progress, a fixed calendar, and compact nonduplicated run history', () => {
     const data = saveCardioGoals({
       ...createCardioData(),
       runs: [
@@ -249,7 +300,7 @@ describe('Cardio preview presentation', () => {
     const weekSummary = screen.getByRole('region', { name: 'This week' });
     expect(within(weekSummary).getByText('Distance')).toBeTruthy();
     expect(within(weekSummary).getByText('Total time')).toBeTruthy();
-    expect(within(weekSummary).getByText('Calories')).toBeTruthy();
+    expect(within(weekSummary).getByText('Estimated calories')).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Oct 19 – Oct 25' })).toBeTruthy();
     expect(screen.getByText('Monday – Sunday')).toBeTruthy();
     expect(screen.getByText('Number of runs')).toBeTruthy();
@@ -274,15 +325,6 @@ describe('Cardio preview presentation', () => {
       && summaryElement.compareDocumentPosition(measures) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(measures && calendar
       && measures.compareDocumentPosition(calendar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    const measureToggle = screen.getByRole('button', {
-      name: 'Show Cardio Health Consistency and On Track breakdown'
-    });
-    expect(measureToggle.getAttribute('aria-expanded')).toBe('false');
-    expect(document.getElementById(measureToggle.getAttribute('aria-controls')!)?.hidden).toBe(true);
-    await user.click(measureToggle);
-    const onTrack = screen.getByRole('meter', { name: 'On Track score' });
-    expect(onTrack.getAttribute('aria-valuenow')).toBe('38');
-    expect(onTrack.querySelector('.rhythm-score-circle__progress')?.getAttribute('stroke-dashoffset')).toBeTruthy();
     expect(screen.getByRole('img', { name: 'Cardio Health: Not enough data' })).toBeTruthy();
     expect(container.querySelector('.cardio-week-day.is-today')?.textContent).toContain('Today');
     expect(screen.getAllByText('Oct 16, 2026').length).toBeGreaterThan(0);
@@ -409,7 +451,7 @@ describe('Cardio preview presentation', () => {
     expect(within(week).getByText('Partial total · duration for 1 of 2 activities')).toBeTruthy();
     expect(within(week).getByText('225')).toBeTruthy();
     expect(within(week).getByText('kcal')).toBeTruthy();
-    expect(within(week).getByText('Calories available for 1 of 2 activities')).toBeTruthy();
+    expect(within(week).getByText('Estimated calories available for 1 of 2 activities')).toBeTruthy();
 
     const allActivities = screen.getByRole('region', { name: 'All Activities' });
     expect(within(allActivities).getByText('3')).toBeTruthy();
@@ -417,7 +459,7 @@ describe('Cardio preview presentation', () => {
     expect(within(allActivities).getByText('mi')).toBeTruthy();
     expect(within(allActivities).getByText('225')).toBeTruthy();
     expect(within(allActivities).getByText('kcal')).toBeTruthy();
-    expect(within(allActivities).getByText('Calories available for 1 of 3 activities')).toBeTruthy();
+    expect(within(allActivities).getByText('Estimated calories available for 1 of 3 activities')).toBeTruthy();
     expect(within(allActivities).getByText('All-time totals.')).toBeTruthy();
   });
 
@@ -498,14 +540,16 @@ describe('Cardio preview presentation', () => {
     expect(screen.getByRole('button', { name: /Open run details for 4 miles/ })).toBeTruthy();
   });
 
-  it('names missing Cardio setup and distinguishes it from insufficient completed-week history', async () => {
+  it('keeps activity setup informational and explains linked-Rhythm Health availability', async () => {
     const user = userEvent.setup();
-    renderCardio();
+    renderCardio(createCardioData(), { rhythms: [] });
     expect(screen.getByText(
       'Set a tracking start date and weekly Run and distance goals in Activity insights settings.'
     )).toBeTruthy();
+    expect(screen.getByText('Link a Rhythm to this Foundation to start building your Health score.')).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'Cardio Health: Not enough data' })).toBeTruthy();
     expect(screen.queryByText(/Set up tracking to see your scores/)).toBeNull();
-    expect(screen.queryByText(/Set both weekly run and mileage goals/)).toBeNull();
+    expect(screen.queryByText(/Cardio Health uses your run logs/)).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Cardio tracking settings' }));
     const settings = screen.getByRole('dialog', { name: 'Cardio goals' });
     expect(settings.classList.contains('dialog--phone-fullscreen')).toBe(true);
@@ -518,10 +562,8 @@ describe('Cardio preview presentation', () => {
       weeklyRunTarget: 2,
       weeklyMileTarget: 8
     }, '2026-10-22', '2026-10-19');
-    renderCardio(data);
-    expect(screen.getByText(
-      'Complete one Monday–Sunday week with saved run and distance goals before a Cardio Health score is available. Cardio Health uses your run logs and weekly goals.'
-    )).toBeTruthy();
+    renderCardio(data, { rhythms: [] });
+    expect(screen.getByText('Link a Rhythm to this Foundation to start building your Health score.')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Show Cardio Health scoring details' }));
     const dialog = screen.getByRole('dialog', { name: 'Cardio Health details' });
     const details = screen.getByRole('region', { name: 'Cardio Health scoring details' });
@@ -536,12 +578,12 @@ describe('Cardio preview presentation', () => {
     expect(within(details).getByText('25%')).toBeTruthy();
     expect(within(details).queryByText(/training interval/i)).toBeNull();
     await user.click(within(details).getByRole('button', { name: 'How this Cardio Foundation was scored' }));
-    expect(within(details).getByText(/Monday–Sunday weeks with known targets/)).toBeTruthy();
+    expect(within(details).getByText(/Only active Rhythms linked to Cardio contribute to Foundation Health/)).toBeTruthy();
     await user.click(within(details).getByRole('button', { name: 'How this Cardio Foundation contributes' }));
     await user.click(within(dialog).getByRole('button', { name: 'About Cardio scoring' }));
     const scoringDialog = screen.getByRole('dialog', { name: 'Cardio scoring' });
     expect(within(scoringDialog).getByText(
-      'Your Cardio Health comes from logged runs and weekly goals. Tending a Rhythm alone doesn’t count as a run.'
+      'Cardio Health reflects active linked Rhythm scores. Runs, Walks, goals, calorie estimates, readiness, and trends remain informational and do not award Health points.'
     )).toBeTruthy();
   });
 
@@ -761,6 +803,38 @@ describe('Cardio preview presentation', () => {
       weightSource: 'manual'
     });
     expect(savedRun.calorieEstimate?.weightKg).toBeCloseTo(69.853, 2);
+  });
+
+  it('keeps Cardio Health unavailable when activities exist without a linked Rhythm', () => {
+    const { container } = renderCardio({
+      ...createCardioData(),
+      runs: [{ id: 'informational-run', date: '2026-10-22', distance: 5 }]
+    }, { rhythms: [] });
+
+    expect(screen.getByText('Link a Rhythm to this Foundation to start building your Health score.')).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'Cardio Health: Not enough data' })).toBeTruthy();
+    expect(container.querySelector('.cardio-latest-activity')?.textContent).toContain('5 mi');
+  });
+
+  it('opens the existing Weight entry flow without losing a Cardio activity draft', async () => {
+    const user = userEvent.setup();
+    render(<CardioWeightFlowHarness initialData={createCardioData()} />);
+
+    await user.click(screen.getByRole('button', { name: 'Add activity' }));
+    const cardioDialog = screen.getByRole('dialog', { name: 'Log activity' });
+    await user.selectOptions(within(cardioDialog).getByLabelText('Activity type'), 'run');
+    await user.type(within(cardioDialog).getByLabelText('Distance (miles)'), '5');
+    await user.type(within(cardioDialog).getByLabelText('Notes (optional)'), 'Draft stays here');
+    await user.click(within(cardioDialog).getByRole('button', { name: 'Add a weight record to calculate' }));
+
+    const weightDialog = await screen.findByRole('dialog', { name: 'Add weigh-in' });
+    expect(within(weightDialog).getByLabelText('Weight (lb)')).toBeTruthy();
+    await user.click(within(weightDialog).getByRole('button', { name: 'Cancel' }));
+
+    const restoredCardioDialog = screen.getByRole('dialog', { name: 'Log activity' });
+    expect((within(restoredCardioDialog).getByLabelText('Distance (miles)') as HTMLInputElement).value).toBe('5');
+    expect((within(restoredCardioDialog).getByLabelText('Notes (optional)') as HTMLTextAreaElement).value)
+      .toBe('Draft stays here');
   });
 
   it('compares distance with the previous run and pace only with a similar-distance run in details', async () => {

@@ -62,7 +62,7 @@ export function createHealthFitnessRollup(
       id: 'cardio',
       label: 'Cardio',
       foundationIconId: 'health-cardio',
-      explanation: 'Cardio uses saved run logs to score weekly run and distance goals; completing a Rhythm alone is not a run.',
+      explanation: 'Active Rhythms linked to Cardio determine Health; activities and weekly goals remain informational.',
       relatedItemIds: { 'rhythms-logs': ['cardio-logs'], category: ['health-fitness'] }
     },
     {
@@ -99,10 +99,10 @@ export function createHealthFitnessRollup(
     {
       foundationId: 'cardio',
       id: 'cardio-logs',
-      label: 'Runs → Cardio',
-      summary: 'Cardio uses saved run logs against weekly run and distance goals.',
+      label: 'Cardio-linked Rhythms',
+      summary: 'Active linked Rhythm scores determine Cardio Health.',
       usesStandardWeights: false,
-      explanation: 'Cardio Health uses saved run logs to calculate weekly run and distance goal progress.',
+      explanation: 'Only active Rhythms linked to Cardio contribute to Health. Run and Walk records, targets, calorie estimates, readiness, and trends remain informational.',
       relatedItemIds: { foundations: ['cardio'], category: ['health-fitness'] }
     },
     {
