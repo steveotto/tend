@@ -2199,30 +2199,30 @@ describe('Tend Today preview', () => {
     expect(screen.getByRole('heading', { name: 'Faith' })).toBeTruthy();
     const faithTabs = screen.getByRole('tablist', { name: 'Faith content' });
     expect(Array.from(faithTabs.querySelectorAll('[role="tab"]'), tab => tab.textContent))
-      .toEqual(['Practices', 'Today', 'Rhythms']);
-    expect(within(faithTabs).getByRole('tab', { name: 'Practices' }).getAttribute('aria-selected')).toBe('true');
-    expect(screen.getByRole('button', { name: /Open Sabbath practice details/ })).toBeTruthy();
+      .toEqual(['Foundations', 'Today', 'Rhythms']);
+    expect(within(faithTabs).getByRole('tab', { name: 'Foundations' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('button', { name: /Open Sabbath foundation details/ })).toBeTruthy();
     await user.click(within(faithTabs).getByRole('tab', { name: 'Today' }));
     expect(within(document.getElementById('faith-panel-today')!).getByText('No active Rhythms.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Add Rhythm' })).toBeNull();
-    expect(screen.queryByText('No scored Practices yet')).toBeNull();
+    expect(screen.queryByText('No scored Foundations yet')).toBeNull();
     expect(screen.getByRole('img', { name: 'Faith Health: Not enough data' })).toBeTruthy();
     expect(screen.queryByText('No scored Foundations yet')).toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'Show Faith Health scoring explanation' }));
     const faithDetails = screen.getByRole('dialog', { name: 'Faith Health details' });
     await expandHealthDisclosure(user, faithDetails, 'How this Category was scored');
-    const practiceEvidence = within(faithDetails).getByRole('region', { name: 'Practice scores' });
-    expect(within(practiceEvidence).getByRole('columnheader', { name: 'Practice' })).toBeTruthy();
-    expect(within(practiceEvidence).getByText('No eligible practices are available.')).toBeTruthy();
+    const practiceEvidence = within(faithDetails).getByRole('region', { name: 'Foundation scores' });
+    expect(within(practiceEvidence).getByRole('columnheader', { name: 'Foundation' })).toBeTruthy();
+    expect(within(practiceEvidence).getByText('No eligible foundations are available.')).toBeTruthy();
     await expandHealthDisclosure(user, faithDetails, 'How this Category contributes');
-    await user.click(within(faithDetails).getByRole('button', { name: 'About Practice scoring' }));
-    const explanation = screen.getByRole('dialog', { name: 'Practice scoring' });
-    expect(within(explanation).getByText(/No scored Practices yet/)).toBeTruthy();
+    await user.click(within(faithDetails).getByRole('button', { name: 'About Foundation scoring' }));
+    const explanation = screen.getByRole('dialog', { name: 'Foundation scoring' });
+    expect(within(explanation).getByText(/No scored Foundations yet/)).toBeTruthy();
     expect(within(explanation).getByText(
       'Your score reflects follow-through on your chosen practices—not the strength of your faith.'
     )).toBeTruthy();
-    expect(within(explanation).getByText(/Each eligible Practice counts equally/)).toBeTruthy();
+    expect(within(explanation).getByText(/Each eligible Foundation counts equally/)).toBeTruthy();
     expect(within(explanation).getByText(/Both Consistency and On Track must be available to count/)).toBeTruthy();
     await user.click(within(explanation).getByRole('button', { name: 'Close scoring explanation' }));
     await expandHealthDisclosure(user, faithDetails, 'How this Category was scored');
@@ -2239,10 +2239,10 @@ describe('Tend Today preview', () => {
     await user.click(screen.getByRole('button', { name: 'Add Rhythm' }));
     const editor = screen.getByRole('dialog', { name: 'Add Rhythm' });
     expect(within(editor).getByRole('button', { name: /Choose categories, Faith/ })).toBeTruthy();
-    expect(within(editor).queryByRole('button', { name: 'Choose Practices' })).toBeNull();
+    expect(within(editor).queryByRole('button', { name: 'Choose Foundations' })).toBeNull();
     await user.click(within(editor).getByRole('button', { name: 'Cancel' }));
 
-    await user.click(screen.getByRole('tab', { name: 'Practices' }));
+    await user.click(screen.getByRole('tab', { name: 'Foundations' }));
     for (const practice of faithPractices) {
       expect(screen.getByRole('heading', { name: practice.name })).toBeTruthy();
       expect(screen.getByText(practice.description)).toBeTruthy();
@@ -2259,7 +2259,7 @@ describe('Tend Today preview', () => {
     expect(window.localStorage.getItem(PREVIEW_STORAGE_KEY)).toBe(savedPreview);
   });
 
-  it('defaults every supported category to Practices or Foundations and allows normal tab selection', async () => {
+  it('defaults every supported category to Foundations and allows normal tab selection', async () => {
     const user = userEvent.setup();
     render(<App />);
     const areas = screen.getByRole('navigation', { name: 'Areas' });
@@ -2276,17 +2276,17 @@ describe('Tend Today preview', () => {
     expect(screen.getByRole('tab', { name: 'Foundations' }).getAttribute('aria-selected')).toBe('true');
 
     await user.click(within(areas).getByRole('button', { name: 'Faith' }));
-    expect(screen.getByRole('tab', { name: 'Practices' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('tab', { name: 'Foundations' }).getAttribute('aria-selected')).toBe('true');
   });
 
-  it('adds a Rhythm from an empty Faith Practice detail with Faith and Sabbath preselected', async () => {
+  it('adds a Rhythm from an empty Faith Foundation detail with Faith and Sabbath preselected', async () => {
     const user = userEvent.setup();
     render(<App />);
     await user.click(within(screen.getByRole('navigation', { name: 'Areas' }))
       .getByRole('button', { name: 'Faith' }));
-    await user.click(screen.getByRole('tab', { name: 'Practices' }));
-    expect(screen.queryByRole('heading', { name: 'Faith practices' })).toBeNull();
-    await user.click(screen.getByRole('button', { name: /Open Sabbath practice details/ }));
+    await user.click(screen.getByRole('tab', { name: 'Foundations' }));
+    expect(screen.queryByRole('heading', { name: 'Faith foundations' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: /Open Sabbath foundation details/ }));
     expect(screen.getByRole('main', { name: 'Sabbath' })).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Faith' })).toBeNull();
     expect(screen.queryByRole('tablist', { name: 'Faith content' })).toBeNull();
@@ -2298,10 +2298,10 @@ describe('Tend Today preview', () => {
     const detailHeader = document.querySelector('.foundation-detail-header') as HTMLElement;
     expect(within(detailHeader).queryByRole('img')).toBeNull();
     expect(detailHeader.querySelectorAll('.foundation-detail-header__circle')).toHaveLength(3);
-    expect(screen.getByRole('button', { name: 'All Practices' }).className).toContain('tend-back-button--plain');
+    expect(screen.getByRole('button', { name: 'All Foundations' }).className).toContain('tend-back-button--plain');
     const healthCard = screen.getByRole('region', { name: 'Sabbath Health summary' });
     expect(within(healthCard).getByRole('img', {
-      name: 'Sabbath Practice Health: Not enough data'
+      name: 'Sabbath Foundation Health: Not enough data'
     })).toBeTruthy();
     expect(within(healthCard).getByRole('button', {
       name: 'Show Sabbath Health scoring details'
@@ -2321,7 +2321,7 @@ describe('Tend Today preview', () => {
     const scoreSummary = within(healthDialog).getByRole('region', {
       name: 'Sabbath Health scoring details score summary'
     });
-    expect(within(scoreSummary).getByRole('img', { name: 'Sabbath Practice Health: Not enough data' })).toBeTruthy();
+    expect(within(scoreSummary).getByRole('img', { name: 'Sabbath Foundation Health: Not enough data' })).toBeTruthy();
     expect(within(scoreSummary).getByRole('img', { name: 'Consistency: Score unavailable' })).toBeTruthy();
     expect(within(scoreSummary).getByRole('img', { name: 'On Track: Score unavailable' })).toBeTruthy();
     await user.click(within(healthDialog).getByRole('button', { name: 'Close Health details' }));
@@ -2333,7 +2333,7 @@ describe('Tend Today preview', () => {
     await user.click(addRhythm);
     let editor = screen.getByRole('dialog', { name: 'Add Rhythm' });
     const categoryControl = within(editor).getByRole('button', { name: /^Choose categories, Faith/ });
-    expect(categoryControl.querySelector('[aria-label="Faith Practice: Sabbath"]')).toBeTruthy();
+    expect(categoryControl.querySelector('[aria-label="Faith Foundation: Sabbath"]')).toBeTruthy();
     await user.click(categoryControl);
     let picker = associationPicker('Choose categories');
     await user.click(within(picker).getByRole('button', { name: 'Faith' }));
@@ -2350,7 +2350,7 @@ describe('Tend Today preview', () => {
     await user.click(addRhythm);
     editor = screen.getByRole('dialog', { name: 'Add Rhythm' });
     expect(within(editor).getByRole('button', { name: /^Choose categories, Faith/ })
-      .querySelector('[aria-label="Faith Practice: Sabbath"]')).toBeTruthy();
+      .querySelector('[aria-label="Faith Foundation: Sabbath"]')).toBeTruthy();
     await user.type(within(editor).getByLabelText('Title'), 'Weekly Sabbath pause');
     await user.click(within(editor).getByRole('button', { name: 'Save' }));
 
@@ -2359,11 +2359,11 @@ describe('Tend Today preview', () => {
     expect(screen.getByRole('article', { name: 'Weekly Sabbath pause' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Add Rhythm' })).toBeTruthy();
     expect(screen.queryByRole('tablist', { name: 'Faith content' })).toBeNull();
-    const allPracticesButton = screen.getByRole('button', { name: 'All Practices' });
-    expect(allPracticesButton.className).toContain('tend-back-button--plain');
-    await user.click(allPracticesButton);
+    const allFoundationsButton = screen.getByRole('button', { name: 'All Foundations' });
+    expect(allFoundationsButton.className).toContain('tend-back-button--plain');
+    await user.click(allFoundationsButton);
     expect(screen.getByRole('tablist', { name: 'Faith content' })).toBeTruthy();
-    expect(screen.getByRole('tab', { name: 'Practices' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('tab', { name: 'Foundations' }).getAttribute('aria-selected')).toBe('true');
 
     const saved = parsePreviewBackup(window.localStorage.getItem(PREVIEW_STORAGE_KEY)!, localDateString(new Date()));
     expect(saved.valid).toBe(true);
@@ -2435,7 +2435,7 @@ describe('Tend Today preview', () => {
     await user.click(screen.getByRole('tab', { name: 'Rhythms' }));
     await user.click(screen.getByRole('button', { name: 'Suggestions' }));
 
-    const picker = screen.getByRole('dialog', { name: 'Faith practice suggestions' });
+    const picker = screen.getByRole('dialog', { name: 'Faith Foundation suggestions' });
     expect(picker.classList.contains('dialog--phone-fullscreen')).toBe(true);
     for (const group of faithRhythmSuggestionGroups) {
       const section = within(picker).getByRole('heading', { name: group.title, level: 3 }).closest('section')!;
@@ -2445,7 +2445,7 @@ describe('Tend Today preview', () => {
     }
 
     for (const suggestion of faithRhythmSuggestions) {
-      const row = suggestionRow(screen.getByRole('dialog', { name: 'Faith practice suggestions' }), suggestion.title);
+      const row = suggestionRow(screen.getByRole('dialog', { name: 'Faith Foundation suggestions' }), suggestion.title);
       expect(within(row).getByText(suggestion.description)).toBeTruthy();
       expect(within(row).getByText(suggestion.scheduleHint)).toBeTruthy();
       expect(row.querySelector('.rhythm-suggestion-picker__icon .marriage-svg-icon')).toBeTruthy();
@@ -2461,7 +2461,7 @@ describe('Tend Today preview', () => {
       expect(within(editor).getByRole('button', { name: /Choose categories, Faith/ })).toBeTruthy();
       const practice = faithPractices.find(item => item.id === suggestion.primaryFoundationId)!;
       expect(within(editor).getByRole('button', { name: /^Choose categories/ })
-        .querySelector(`[aria-label="Faith Practice: ${practice.name}"]`)).toBeTruthy();
+        .querySelector(`[aria-label="Faith Foundation: ${practice.name}"]`)).toBeTruthy();
 
       const expectedFrequency = suggestion.recommendedFrequency === 'daily'
         ? 'Daily'
@@ -2483,7 +2483,7 @@ describe('Tend Today preview', () => {
       await user.click(within(editor).getByRole('button', { name: 'Cancel' }));
       await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add Rhythm' })).toBeNull());
       expect(within(suggestionRow(
-        screen.getByRole('dialog', { name: 'Faith practice suggestions' }),
+        screen.getByRole('dialog', { name: 'Faith Foundation suggestions' }),
         suggestion.title
       )).getByRole('button', { name: 'Add' })).toBeTruthy();
       expect(window.localStorage.getItem(PREVIEW_STORAGE_KEY)).toBe(initialRaw);
@@ -2704,13 +2704,13 @@ describe('Tend Today preview', () => {
     await user.click(screen.getByRole('tab', { name: 'Rhythms' }));
     await user.click(screen.getByRole('button', { name: 'Suggestions' }));
 
-    let picker = screen.getByRole('dialog', { name: 'Faith practice suggestions' });
+    let picker = screen.getByRole('dialog', { name: 'Faith Foundation suggestions' });
     let row = suggestionRow(picker, 'Pray Together');
     await user.click(within(row).getByRole('button', { name: 'Add' }));
     let editor = screen.getByRole('dialog', { name: 'Add Rhythm' });
     await user.click(within(editor).getByRole('button', { name: 'Save' }));
 
-    picker = screen.getByRole('dialog', { name: 'Faith practice suggestions' });
+    picker = screen.getByRole('dialog', { name: 'Faith Foundation suggestions' });
     row = suggestionRow(picker, 'Pray Together');
     expect(within(row).getByText('Added')).toBeTruthy();
     await user.click(within(row).getByRole('button', { name: 'Add' }));
@@ -2725,7 +2725,7 @@ describe('Tend Today preview', () => {
     await user.clear(within(editor).getByLabelText('Title'));
     await user.type(within(editor).getByLabelText('Title'), 'Pray Together at Home');
     await user.click(within(editor).getByRole('button', { name: 'Save' }));
-    picker = screen.getByRole('dialog', { name: 'Faith practice suggestions' });
+    picker = screen.getByRole('dialog', { name: 'Faith Foundation suggestions' });
     expect(within(picker).getByRole('button', { name: 'Edit Pray Together at Home' })).toBeTruthy();
     await user.click(within(picker).getByRole('button', { name: '＋ Add another' }));
 
@@ -2734,12 +2734,12 @@ describe('Tend Today preview', () => {
     expect(within(editor).getByRole('button', { name: /^Choose people$/ })).toBeTruthy();
     await user.click(within(editor).getByRole('button', { name: 'Save' }));
 
-    picker = screen.getByRole('dialog', { name: 'Faith practice suggestions' });
+    picker = screen.getByRole('dialog', { name: 'Faith Foundation suggestions' });
     await user.click(within(picker).getByRole('button', { name: 'Back' }));
-    picker = screen.getByRole('dialog', { name: 'Faith practice suggestions' });
+    picker = screen.getByRole('dialog', { name: 'Faith Foundation suggestions' });
     expect(within(suggestionRow(picker, 'Pray Together')).getByText('2 added')).toBeTruthy();
     await user.click(within(suggestionRow(picker, 'Pray Together')).getByRole('button', { name: 'Add' }));
-    picker = screen.getByRole('dialog', { name: 'Faith practice suggestions' });
+    picker = screen.getByRole('dialog', { name: 'Faith Foundation suggestions' });
     expect(within(picker).getByText('Pray Together at Home')).toBeTruthy();
     expect(within(picker).getByText('Pray Together')).toBeTruthy();
     cancelNativeDialog(picker);
@@ -2769,10 +2769,10 @@ describe('Tend Today preview', () => {
       .getByRole('button', { name: 'Faith' }));
     await user.click(screen.getByRole('tab', { name: 'Rhythms' }));
     await user.click(screen.getByRole('button', { name: 'Suggestions' }));
-    picker = screen.getByRole('dialog', { name: 'Faith practice suggestions' });
+    picker = screen.getByRole('dialog', { name: 'Faith Foundation suggestions' });
     expect(within(suggestionRow(picker, 'Pray Together')).getByText('2 added')).toBeTruthy();
     await user.click(within(suggestionRow(picker, 'Pray Together')).getByRole('button', { name: 'Add' }));
-    picker = screen.getByRole('dialog', { name: 'Faith practice suggestions' });
+    picker = screen.getByRole('dialog', { name: 'Faith Foundation suggestions' });
     expect(within(picker).getByText('Pray Together at Home')).toBeTruthy();
     expect(within(picker).getByText('Pray Together')).toBeTruthy();
     cancelNativeDialog(picker);
@@ -2829,11 +2829,11 @@ describe('Tend Today preview', () => {
       primaryFoundationId: 'faith-prayer'
     }]);
 
-    await user.click(screen.getByRole('tab', { name: 'Practices' }));
-    await user.click(screen.getByRole('button', { name: /Open Prayer practice details/ }));
+    await user.click(screen.getByRole('tab', { name: 'Foundations' }));
+    await user.click(screen.getByRole('button', { name: /Open Prayer foundation details/ }));
     expect(screen.getByRole('heading', { name: 'Linked Rhythms · 1' })).toBeTruthy();
     expect(screen.getByRole('article', { name: 'Morning prayer' })).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: 'All Practices' }));
+    await user.click(screen.getByRole('button', { name: 'All Foundations' }));
     await user.click(screen.getByRole('tab', { name: 'Today' }));
     await saveCardCompletion(user, 'Morning prayer');
     let rhythmCard = getTodayRhythmArticle('Morning prayer');
@@ -2869,18 +2869,18 @@ describe('Tend Today preview', () => {
     await screen.findByText('Preview data saved in this browser.');
     await user.click(within(screen.getByRole('navigation', { name: 'Areas' }))
       .getByRole('button', { name: 'Faith' }));
-    await user.click(screen.getByRole('tab', { name: 'Practices' }));
-    await user.click(screen.getByRole('button', { name: /Open Prayer practice details/ }));
+    await user.click(screen.getByRole('tab', { name: 'Foundations' }));
+    await user.click(screen.getByRole('button', { name: /Open Prayer foundation details/ }));
     expect(screen.getByRole('article', { name: 'Morning prayer' })).toBeTruthy();
     rhythmCard = screen.getByRole('article', { name: 'Morning prayer' });
     expect(within(rhythmCard).getByRole('button', { name: /^Faith category/ })).toBeTruthy();
-    expect(within(rhythmCard).queryByRole('button', { name: 'Faith Practice: Prayer' })).toBeNull();
+    expect(within(rhythmCard).queryByRole('button', { name: 'Faith Foundation: Prayer' })).toBeNull();
     await user.click(within(rhythmCard).getByRole('button', {
       name: historyButtonName('View scores and history for Morning prayer')
     }));
     const restoredHistory = screen.getByRole('region', { name: 'History for Morning prayer' });
     expect(within(restoredHistory).getByRole('button', {
-      name: 'Faith Practice: Prayer'
+      name: 'Faith Foundation: Prayer'
     })).toBeTruthy();
     const reloaded = parsePreviewBackup(window.localStorage.getItem(PREVIEW_STORAGE_KEY)!, localDateString(new Date()));
     expect(reloaded.valid).toBe(true);
@@ -2910,14 +2910,14 @@ describe('Tend Today preview', () => {
 
     await user.click(within(screen.getByRole('navigation', { name: 'Areas' }))
       .getByRole('button', { name: 'Faith' }));
-    await user.click(screen.getByRole('tab', { name: 'Practices' }));
-    const prayerPractice = screen.getByRole('button', { name: /Open Prayer practice details/ });
+    await user.click(screen.getByRole('tab', { name: 'Foundations' }));
+    const prayerPractice = screen.getByRole('button', { name: /Open Prayer foundation details/ });
     await user.click(prayerPractice);
     expect(screen.getByRole('heading', { name: 'Linked Rhythms · 1' })).toBeTruthy();
     expect(screen.getByRole('article', { name: 'Pray together' })).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: 'All Practices' }));
+    await user.click(screen.getByRole('button', { name: 'All Foundations' }));
     await waitFor(() => expect(document.activeElement).toBe(
-      screen.getByRole('button', { name: /Open Prayer practice details/ })
+      screen.getByRole('button', { name: /Open Prayer foundation details/ })
     ));
 
     await user.click(within(screen.getByRole('navigation', { name: 'Areas' }))
@@ -5618,8 +5618,8 @@ describe('Tend Today preview', () => {
     await user.click(screen.getByRole('button', { name: 'Show Faith Health scoring explanation' }));
     const faithDetails = screen.getByRole('dialog', { name: 'Faith Health details' });
     await expandHealthDisclosure(user, faithDetails, 'How this Category contributes');
-    await user.click(within(faithDetails).getByRole('button', { name: 'About Practice scoring' }));
-    const practiceScoring = screen.getByRole('dialog', { name: 'Practice scoring' });
+    await user.click(within(faithDetails).getByRole('button', { name: 'About Foundation scoring' }));
+    const practiceScoring = screen.getByRole('dialog', { name: 'Foundation scoring' });
     expect(within(practiceScoring).getByText(/1 Rhythm isn’t included yet/)).toBeTruthy();
     await user.click(within(practiceScoring)
       .getByRole('button', { name: `Edit ${rhythm.title}` }));
@@ -5644,19 +5644,19 @@ describe('Tend Today preview', () => {
     expect(document.querySelector('.category-health-summary .health-score-breakdown__header > span')
       ?.textContent).toBe(homeScore);
 
-    await user.click(screen.getByRole('tab', { name: 'Practices' }));
+    await user.click(screen.getByRole('tab', { name: 'Foundations' }));
     const prayerPracticeCard = screen.getByRole('button', {
-      name: /Open Prayer practice details, Prayer Practice Health score \d+ out of 100, 1 linked Rhythm scored/
+      name: /Open Prayer foundation details, Prayer Foundation Health score \d+ out of 100, 1 linked Rhythm scored/
     });
     expect(prayerPracticeCard.querySelector('.foundation-card__score')?.textContent).toMatch(/^\d+$/);
     const unscoredPracticeCard = screen.getByRole('button', {
-      name: /Open Sabbath practice details, Sabbath Practice Health score unavailable, No linked Rhythms/
+      name: /Open Sabbath foundation details, Sabbath Foundation Health score unavailable, No linked Rhythms/
     });
     expect(unscoredPracticeCard.querySelector('.foundation-card__score')?.textContent).toBe('—');
-    await user.click(screen.getByRole('button', { name: /Open Prayer practice details/ }));
+    await user.click(screen.getByRole('button', { name: /Open Prayer foundation details/ }));
     const practiceHealthCard = screen.getByRole('region', { name: 'Prayer Health summary' });
     expect(within(practiceHealthCard).getByRole('meter', {
-      name: 'Prayer Practice Health score'
+      name: 'Prayer Foundation Health score'
     }).getAttribute('aria-valuetext')).toBe(`${formatScore(Number(faithCategoryScore))} out of 100`);
     const practiceMeasureToggle = within(practiceHealthCard).getByRole('button', {
       name: 'Show Prayer Health Consistency and On Track breakdown'
@@ -5669,7 +5669,7 @@ describe('Tend Today preview', () => {
       name: 'Show Prayer Health scoring details'
     }));
     let practiceDetails = screen.getByRole('dialog', { name: 'Prayer Health details' });
-    expect(within(practiceDetails).getByRole('meter', { name: 'Prayer Practice Health score' })
+    expect(within(practiceDetails).getByRole('meter', { name: 'Prayer Foundation Health score' })
       .getAttribute('aria-valuenow')).toBe(faithCategoryScore);
     await user.click(within(practiceDetails).getByRole('button', { name: 'Close Health details' }));
 
@@ -5681,14 +5681,14 @@ describe('Tend Today preview', () => {
     expect(document.querySelector('.category-health-summary .health-score-breakdown__header > span')
       ?.textContent).toBe(homeScore);
     const reloadedCategoryScore = screen.getByRole('meter', { name: 'Faith Health score' }).getAttribute('aria-valuenow');
-    await user.click(screen.getByRole('tab', { name: 'Practices' }));
-    await user.click(screen.getByRole('button', { name: /Open Prayer practice details/ }));
+    await user.click(screen.getByRole('tab', { name: 'Foundations' }));
+    await user.click(screen.getByRole('button', { name: /Open Prayer foundation details/ }));
     const reloadedPracticeCard = screen.getByRole('region', { name: 'Prayer Health summary' });
     await user.click(within(reloadedPracticeCard).getByRole('button', {
       name: 'Show Prayer Health scoring details'
     }));
     practiceDetails = screen.getByRole('dialog', { name: 'Prayer Health details' });
-    expect(within(practiceDetails).getByRole('meter', { name: 'Prayer Practice Health score' })
+    expect(within(practiceDetails).getByRole('meter', { name: 'Prayer Foundation Health score' })
       .getAttribute('aria-valuenow')).toBe(reloadedCategoryScore);
   });
 
@@ -7681,7 +7681,7 @@ describe('Tend Today preview', () => {
     expect(screen.getByRole('heading', { name: 'Faith' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Faith' }).closest('.category-header')).toBeTruthy();
     expect(screen.getByText('Structure beats good intentions').closest('.category-header')).toBeTruthy();
-    expect(screen.getByRole('tab', { name: 'Practices' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Foundations' })).toBeTruthy();
     expect(screen.queryByText('This destination is not implemented in this preview.')).toBeNull();
     await user.click(within(screen.getByRole('navigation', { name: 'Tools and navigation' }))
       .getByRole('button', { name: 'Today' }));
@@ -9181,11 +9181,11 @@ describe('Tend Today preview', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Close Health details' }));
 
     await user.click(within(areas).getByRole('button', { name: 'Faith' }));
-    await user.click(screen.getByRole('button', { name: /Open Prayer practice details/ }));
+    await user.click(screen.getByRole('button', { name: /Open Prayer foundation details/ }));
     await user.click(screen.getByRole('button', { name: 'Show Prayer Health scoring details' }));
     dialog = screen.getByRole('dialog', { name: 'Prayer Health details' });
-    await expandHealthDisclosure(user, dialog, 'How this Practice contributes');
-    expect(within(dialog).getByRole('heading', { name: 'How this Practice contributes' })).toBeTruthy();
+    await expandHealthDisclosure(user, dialog, 'How this Foundation contributes');
+    expect(within(dialog).getByRole('heading', { name: 'How this Foundation contributes' })).toBeTruthy();
     expect(within(dialog).getByRole('group', { name: 'Foundation identity: Prayer, Faith' })).toBeTruthy();
     const currentPractice = dialog.querySelector('.health-info-what-counts__contribution-item.is-current');
     expect(currentPractice?.textContent).toContain('Prayer');

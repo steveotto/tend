@@ -652,7 +652,7 @@ describe('selecting equal-weight Marriage Category scores', () => {
     expect(result).toMatchObject({ consistency: 0, onTrack: 0, health: 0 });
   });
 
-  it('extends the shared equal-weight selectors to Faith Practices without a breadth penalty', () => {
+  it('extends the shared equal-weight selectors to Faith Foundations without a breadth penalty', () => {
     const firstRhythm = {
       ...marriageRhythms[0]!,
       id: 'faith-scored-rhythm-1',

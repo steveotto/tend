@@ -34,7 +34,7 @@ const faithFlow: HealthRollupConfig = {
     },
     {
       id: 'foundations',
-      label: 'Practices',
+      label: 'Foundations',
       items: [
         {
           id: 'prayer',
@@ -58,7 +58,7 @@ const faithFlow: HealthRollupConfig = {
         id: 'faith',
         label: 'Faith',
         categoryIconId: 'faith',
-        explanation: 'Eligible Practices contribute to category Health.',
+        explanation: 'Eligible Foundations contribute to category Health.',
         relatedItemIds: { foundations: ['prayer', 'scripture'] }
       }]
     }
@@ -307,11 +307,11 @@ describe('static Health Info content', () => {
     expect(screen.queryByRole('img', { name: 'Rhythms & logs score unavailable' })).toBeNull();
   });
 
-  it('shows compact Category, Practices, and Linked Rhythms rows without individual examples', () => {
+  it('shows compact Category, Foundations, and Linked Rhythms rows without individual examples', () => {
     render(<HealthInfoWhatCounts config={faithFlow} />);
 
     expect(screen.getByRole('heading', { name: 'What counts' })).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Practices' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Foundations' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Category' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Linked Rhythms' })).toBeTruthy();
     expect(screen.getByText('Faith')).toBeTruthy();
@@ -323,12 +323,12 @@ describe('static Health Info content', () => {
     expect(document.querySelectorAll('.health-info-what-counts__arrow')).toHaveLength(2);
     expect([...document.querySelectorAll('.health-info-what-counts__group > h4')]
       .map(heading => heading.textContent))
-      .toEqual(['Category', 'Practices', 'Linked Rhythms']);
+      .toEqual(['Category', 'Foundations', 'Linked Rhythms']);
     expect(screen.queryByRole('button')).toBeNull();
     expect(document.querySelector('.health-rollup__navigation')).toBeNull();
   });
 
-  it('keeps the selected Practice identifiable and shows only its score inputs', () => {
+  it('keeps the selected Foundation identifiable and shows only its score inputs', () => {
     render(<HealthInfoWhatCounts config={{
       ...faithFlow,
       initialGroupId: 'foundations',
@@ -352,7 +352,7 @@ describe('static Health Info content', () => {
       .getAttribute('aria-expanded')).toBe('true');
     expect([...document.querySelectorAll('.health-info-what-counts__contribution-heading > h4')]
       .map(heading => heading.textContent))
-      .toEqual(['Overall Health', 'Categories', 'Practices & Foundations', 'Rhythm']);
+      .toEqual(['Overall Health', 'Categories', 'Foundations', 'Rhythm']);
     expect(screen.getByText('Your overall Health')).toBeTruthy();
     expect(screen.getAllByText('Faith')).toHaveLength(2);
     expect(screen.getAllByText('Marriage')).toHaveLength(2);

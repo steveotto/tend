@@ -114,7 +114,7 @@ describe('Marriage Foundation Rhythm associations', () => {
     expect(financeFoundations.some(foundation => foundation.id === FINANCE_SAVING_RESERVES_ID)).toBe(true);
   });
 
-  it('uses stable Faith Practice ownership and preserves a shared Rhythm across Category removal and backup', () => {
+  it('uses stable Faith Foundation ownership and preserves a shared Rhythm across Category removal and backup', () => {
     const rhythmId = 'user-rhythm-123e4567-e89b-42d3-a456-426614174099';
     const faithPractice = faithPractices[1]!;
     const rhythm: RhythmPreview = {

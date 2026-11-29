@@ -109,7 +109,7 @@ describe('synthetic Rhythm editor domain', () => {
     expect(savedExisting?.alsoLogConnection).toBeUndefined();
   });
 
-  it('requires matching Practices per Foundation-backed category while tolerating legacy records', () => {
+  it('requires matching Foundations per Foundation-backed category while tolerating legacy records', () => {
     const faithPractice = foundationCatalogue.find(foundation =>
       foundation.categoryId === 'faith'
       && foundation.lifecycle === 'active'
@@ -122,7 +122,7 @@ describe('synthetic Rhythm editor domain', () => {
       secondaryFoundationIds: []
     };
     expect(validateRhythmDraft(faithDraft).foundationIds)
-      .toBe('Choose a Practice to include this Rhythm in Faith Health.');
+      .toBe('Choose a Foundation to include this Rhythm in Faith Health.');
     expect(validateRhythmDraft({
       ...faithDraft,
       primaryFoundationId: faithPractice.id
@@ -166,7 +166,7 @@ describe('synthetic Rhythm editor domain', () => {
     expect(loaded.categoryIds).toEqual(['faith']);
     const legacyDraft = rhythmDraftFrom(loaded, legacy.categoryIds);
     expect(saveRhythmDraft([legacy], legacyDraft, legacy.id, 'edit').errors.foundationIds)
-      .toBe('Choose a Practice to include this Rhythm in Faith Health.');
+      .toBe('Choose a Foundation to include this Rhythm in Faith Health.');
     expect(saveRhythmDraft([legacy], {
       ...legacyDraft,
       primaryFoundationId: faithPractice.id
@@ -237,7 +237,7 @@ describe('synthetic Rhythm editor domain', () => {
     }, foundationCatalogue, knownPersonIds);
     expect(unavailable).toMatchObject({
       personIds: 'One or more selected people are unavailable. Open Choose people to remove or resolve these references.',
-      foundationIds: expect.stringContaining('Choose a Practice')
+      foundationIds: expect.stringContaining('Choose a Foundation')
     });
     expect(unavailable.personIds).not.toContain('at most once');
   });

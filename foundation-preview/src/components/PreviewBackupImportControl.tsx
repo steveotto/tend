@@ -338,7 +338,7 @@ export function PreviewBackupImportControl({
           </p>
           {importedRhythmsMissingLinks.length > 0 && (
             <p className="preview-data-controls__help" role="status">
-              {importedRhythmsMissingLinks.length} active {importedRhythmsMissingLinks.length === 1 ? 'Rhythm lacks' : 'Rhythms lack'} a required Practice/Foundation link. The backup will still import unchanged, with no automatic link assignments. After import, edit each Rhythm to choose a matching Practice/Foundation.
+              {importedRhythmsMissingLinks.length} active {importedRhythmsMissingLinks.length === 1 ? 'Rhythm lacks' : 'Rhythms lack'} a required Foundation link. The backup will still import unchanged, with no automatic link assignments. After import, edit each Rhythm to choose a matching Foundation.
             </p>
           )}
           {pending.resolvedPersonCategories > 0 && (

@@ -1060,7 +1060,7 @@ function validatePreviewEnvelopeInternal(value: unknown, currentDate: string): P
     return { valid: false, kind: 'invalid', message: 'Category preferences must contain one enabled or disabled value for every category.' };
   }
   if (isV47 && foundationPreferences === null) {
-    return { valid: false, kind: 'invalid', message: 'Foundation preferences must contain one enabled or disabled value for every Foundation, Principle, or Practice.' };
+    return { valid: false, kind: 'invalid', message: 'Foundation preferences must contain one enabled or disabled value for every Foundation or Principle.' };
   }
   if (isV48 && typeof value.data.prayerEnabled !== 'boolean') {
     return { valid: false, kind: 'invalid', message: 'The Prayer preference must be a boolean.' };

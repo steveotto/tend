@@ -3904,7 +3904,7 @@ describe('preview backup controls', () => {
     );
     const dialog = await screen.findByRole('dialog', { name: 'Replace preview data?' });
     expect(within(dialog).getByText(/predates archive status, so its Rhythms will be restored as active/)).toBeTruthy();
-    expect(within(dialog).getByText(/1 active Rhythm lacks a required Practice\/Foundation link/)).toBeTruthy();
+    expect(within(dialog).getByText(/1 active Rhythm lacks a required Foundation link/)).toBeTruthy();
     expect(within(dialog).getByText(/will still import unchanged, with no automatic link assignments/)).toBeTruthy();
     expect(onImport).not.toHaveBeenCalled();
     await user.click(within(dialog).getByRole('button', { name: 'Replace with backup' }));

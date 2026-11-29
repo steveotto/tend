@@ -284,7 +284,7 @@ describe('shared structured Rhythm editor', () => {
     expect(within(editor).getByRole('button', { name: 'Move Abs 1 up' })).toBeTruthy();
   });
 
-  it('uses one Category sheet for category and Practice/Foundations selection while preserving the Rhythm draft flow', async () => {
+  it('uses one Category sheet for category and Foundation selection while preserving the Rhythm draft flow', async () => {
     const user = userEvent.setup();
     const faithPractice = foundationCatalogue.find(foundation =>
       foundation.categoryId === 'faith'
@@ -313,7 +313,7 @@ describe('shared structured Rhythm editor', () => {
     const faithDetail = associationPicker('Faith');
     expect(faithDetail).toBe(picker);
     expect(document.activeElement).toBe(within(faithDetail).getByRole('heading', { name: 'Faith' }));
-    expect(within(faithDetail).getByRole('group', { name: 'Faith Practices' })).toBeTruthy();
+    expect(within(faithDetail).getByRole('group', { name: 'Faith Foundations' })).toBeTruthy();
     await user.click(within(faithDetail).getByRole('button', { name: faithPractice.name }));
     await user.click(within(faithDetail).getByRole('button', { name: 'Add Faith category' }));
     expect(within(faithDetail).getByRole('button', { name: 'Remove Faith category' }).getAttribute('aria-pressed'))
@@ -570,7 +570,7 @@ describe('shared structured Rhythm editor', () => {
     const rows = [...editor.querySelectorAll<HTMLElement>('.rhythm-editor__association-category-row')];
 
     expect(rows).toHaveLength(3);
-    const faith = rows.find(row => row.getAttribute('aria-label') === 'Faith category and linked Practices')!;
+    const faith = rows.find(row => row.getAttribute('aria-label') === 'Faith category and linked Foundations')!;
     const health = rows.find(row => row.getAttribute('aria-label') === 'Health & Fitness category and linked Foundations')!;
     const marriage = rows.find(row => row.getAttribute('aria-label') === 'Marriage category')!;
     expect(editor.querySelector('.rhythm-editor__association-category-list--labeled')).toBeTruthy();
@@ -671,12 +671,12 @@ describe('shared structured Rhythm editor', () => {
     expect(within(people!).getAllByRole('img').map(badge => badge.getAttribute('aria-label')))
       .toEqual(['Avery Brooks', 'Morgan Reed']);
     expect(within(categories!).getAllByRole('img').map(badge => badge.getAttribute('aria-label')))
-      .toEqual(['Faith', 'Faith Practice: Prayer', 'Marriage', 'Marriage: Connection', 'Marriage: Communication']);
-    expect(within(associations).queryByRole('button', { name: /Choose (a )?Foundation|Choose Practices/ })).toBeNull();
+      .toEqual(['Faith', 'Faith Foundation: Prayer', 'Marriage', 'Marriage: Connection', 'Marriage: Communication']);
+    expect(within(associations).queryByRole('button', { name: /Choose (a )?Foundation|Choose Foundations/ })).toBeNull();
     expect(associations.querySelectorAll('button button')).toHaveLength(0);
   });
 
-  it('keeps a legacy category-only draft and offers Practice remediation before saving', async () => {
+  it('keeps a legacy category-only draft and offers Foundation remediation before saving', async () => {
     const user = userEvent.setup();
     const practice = foundationCatalogue.find(foundation =>
       foundation.categoryId === 'faith'
@@ -693,10 +693,10 @@ describe('shared structured Rhythm editor', () => {
     const onSave = vi.fn((draft: RhythmDraft) => validateRhythmDraft(draft));
     const editor = renderEditorForRhythm(rhythm, onSave);
 
-    expect(within(editor).getByText(/Choose a Practice to include this Rhythm in Faith Health/)).toBeTruthy();
+    expect(within(editor).getByText(/Choose a Foundation to include this Rhythm in Faith Health/)).toBeTruthy();
     await user.click(within(editor).getByRole('button', { name: 'Save' }));
     expect(onSave.mock.calls[0]?.[0].title).toBe('Legacy Faith rhythm');
-    expect(within(editor).getByText(/Choose a Practice to include this Rhythm in Faith Health/)).toBeTruthy();
+    expect(within(editor).getByText(/Choose a Foundation to include this Rhythm in Faith Health/)).toBeTruthy();
 
     await user.click(within(editor).getByRole('button', { name: /^Choose categories/ }));
     const picker = associationPicker('Choose categories');
@@ -706,7 +706,7 @@ describe('shared structured Rhythm editor', () => {
     expect(picker.classList.contains('money-goal-dialog--category-picker')).toBe(true);
     expect(within(picker).getByRole('button', { name: 'Close category picker' })).toBeTruthy();
     let detail = await openCategory(user, picker, 'Faith');
-    expect(within(detail).getByRole('group', { name: 'Faith Practices' })).toBeTruthy();
+    expect(within(detail).getByRole('group', { name: 'Faith Foundations' })).toBeTruthy();
     expect(within(detail).getByRole('button', { name: 'Remove Faith category' }).getAttribute('aria-pressed')).toBe('true');
     const practiceChoice = within(picker).getByRole('button', { name: practice.name });
     expect(practiceChoice.getAttribute('aria-pressed')).toBe('false');
@@ -719,7 +719,7 @@ describe('shared structured Rhythm editor', () => {
     expect(onSave.mock.results[1]?.value).toEqual({});
   });
 
-  it('stages multiple Practices and category-specific Foundations in one cancelable picker transaction', async () => {
+  it('stages multiple Foundations in one cancelable picker transaction', async () => {
     const user = userEvent.setup();
     const faithPractices = foundationCatalogue.filter(foundation =>
       foundation.categoryId === 'faith'
@@ -733,7 +733,7 @@ describe('shared structured Rhythm editor', () => {
     await user.click(within(editor).getByRole('button', { name: /^Choose categories/ }));
     let picker = associationPicker('Choose categories');
     let detail = await openCategory(user, picker, 'Faith');
-    expect(within(detail).getByRole('group', { name: 'Faith Practices' })).toBeTruthy();
+    expect(within(detail).getByRole('group', { name: 'Faith Foundations' })).toBeTruthy();
     for (const practice of faithPractices.slice(0, 2)) {
       await user.click(within(detail).getByRole('button', { name: practice.name }));
     }
@@ -769,7 +769,7 @@ describe('shared structured Rhythm editor', () => {
     expect(within(categories).getAllByRole('img').map(badge => badge.getAttribute('aria-label')))
       .toEqual([
         'Faith',
-        ...faithPractices.slice(0, 2).map(practice => `Faith Practice: ${practice.name}`),
+        ...faithPractices.slice(0, 2).map(practice => `Faith Foundation: ${practice.name}`),
         'Marriage',
         'Marriage: Connection'
       ]);
@@ -2482,7 +2482,7 @@ describe('shared structured Rhythm editor', () => {
     expect(onSave.mock.calls[0]?.[0].categoryIds).toEqual(['faith']);
   });
 
-  it('highlights Add Categories after failed validation and clears it only when the Practice is applied', async () => {
+  it('highlights Add Categories after failed validation and clears it only when the Foundation is applied', async () => {
     const user = userEvent.setup();
     const onSave = vi.fn(validateRhythmDraft);
     const editor = renderEditor(onSave);
@@ -2497,7 +2497,7 @@ describe('shared structured Rhythm editor', () => {
     expect(categories.getAttribute('aria-invalid')).toBeNull();
 
     await user.click(within(editor).getByRole('button', { name: 'Save' }));
-    const error = within(editor).getByText('Choose a Practice to include this Rhythm in Faith Health.');
+    const error = within(editor).getByText('Choose a Foundation to include this Rhythm in Faith Health.');
     expect(categories.getAttribute('aria-invalid')).toBe('true');
     expect(categories.getAttribute('aria-describedby')).toBe(error.id);
     expect(editor.querySelector('.rhythm-editor__category-field--invalid')).toBeTruthy();
@@ -2522,10 +2522,10 @@ describe('shared structured Rhythm editor', () => {
 
     expect(categories.getAttribute('aria-invalid')).toBeNull();
     expect(editor.querySelector('.rhythm-editor__category-field--invalid')).toBeNull();
-    expect(within(editor).queryByText('Choose a Practice to include this Rhythm in Faith Health.')).toBeNull();
+    expect(within(editor).queryByText('Choose a Foundation to include this Rhythm in Faith Health.')).toBeNull();
     await user.click(within(editor).getByRole('button', { name: 'Save' }));
     expect(onSave.mock.calls.at(-1)?.[0].primaryFoundationId).toBe(faithPractice.id);
-    expect(within(editor).queryByText('Choose a Practice to include this Rhythm in Faith Health.')).toBeNull();
+    expect(within(editor).queryByText('Choose a Foundation to include this Rhythm in Faith Health.')).toBeNull();
   });
 
   it('highlights and recovers Edit Categories when multiple selected categories lack links', async () => {
@@ -2544,7 +2544,7 @@ describe('shared structured Rhythm editor', () => {
     const people = within(editor).getByRole('button', { name: /^Choose people/ });
 
     await user.click(within(editor).getByRole('button', { name: 'Save' }));
-    const message = 'Choose a Practice for Faith and a Foundation for Health & Fitness to include this Rhythm in each category\'s Health.';
+    const message = 'Choose a Foundation for Faith and a Foundation for Health & Fitness to include this Rhythm in each category\'s Health.';
     const error = within(editor).getByText(message);
     expect(categories.getAttribute('aria-invalid')).toBe('true');
     expect(categories.getAttribute('aria-describedby')).toBe(error.id);
@@ -2665,7 +2665,7 @@ describe('shared structured Rhythm editor', () => {
     render(<RhythmEditor rhythm={rhythm} onSave={onSave} onClose={vi.fn()} />);
     const editor = screen.getByRole('dialog', { name: 'Edit Rhythm' });
 
-    expect(within(editor).getByText(/Some existing Foundation or Practice links need their matching Category/))
+    expect(within(editor)    .getByText(/Some existing Foundation links need their matching Category/))
       .toBeTruthy();
     await user.click(within(editor).getByRole('button', { name: /^Choose categories/ }));
     const picker = associationPicker('Choose categories');
@@ -2797,7 +2797,7 @@ describe('shared structured Rhythm editor', () => {
     const marriageOption = within(picker).getByRole('button', { name: 'Marriage' });
     expect(document.activeElement).toBe(marriageOption);
     const marriageStatus = document.getElementById(marriageOption.getAttribute('aria-describedby') ?? '');
-    expect(marriageStatus?.textContent).toContain('valid Practice or Foundation');
+    expect(marriageStatus?.textContent).toContain('valid Foundation selection');
     await user.keyboard('{Escape}');
 
     expect(document.activeElement).toBe(within(editor).getByRole('button', { name: /^Choose categories/ }));

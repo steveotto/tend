@@ -54,9 +54,9 @@ describe('Rhythm category badges', () => {
       />
     );
 
-    const faith = screen.getByRole('button', { name: /Faith category and linked Practices/ });
+    const faith = screen.getByRole('button', { name: /Faith category and linked Foundations/ });
     await user.hover(faith);
-    expect(screen.getByRole('tooltip').textContent).toMatch(/^Faith · Practices: .*Prayer.*Sabbath|^Faith · Practices: .*Sabbath.*Prayer/);
+    expect(screen.getByRole('tooltip').textContent).toMatch(/^Faith · Foundations: .*Prayer.*Sabbath|^Faith · Foundations: .*Sabbath.*Prayer/);
     expect(screen.getByRole('tooltip').style.left).toBe('132px');
     expect(screen.getByRole('tooltip').style.top).toBe('56px');
 
@@ -64,7 +64,7 @@ describe('Rhythm category badges', () => {
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     await user.tab();
     expect(document.activeElement).toBe(faith);
-    expect(screen.getByRole('tooltip').textContent).toMatch(/^Faith · Practices: .*Prayer.*Sabbath|^Faith · Practices: .*Sabbath.*Prayer/);
+    expect(screen.getByRole('tooltip').textContent).toMatch(/^Faith · Foundations: .*Prayer.*Sabbath|^Faith · Foundations: .*Sabbath.*Prayer/);
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('tooltip')).toBeNull();
     expect(document.activeElement).toBe(faith);
@@ -100,7 +100,7 @@ describe('Rhythm category badges', () => {
     expect(screen.getByRole('tooltip').textContent).toBe('Faith');
   });
 
-  it('groups visible linked Practice and Foundation names by category in Rhythm details', async () => {
+  it('groups visible linked Foundation names by category in Rhythm details', async () => {
     const user = userEvent.setup();
     const rhythm = linkedMultiCategoryRhythm();
     const onOpenCategory = vi.fn();
@@ -117,21 +117,21 @@ describe('Rhythm category badges', () => {
 
     const details = screen.getByRole('region', { name: rhythm.title });
     const faithGroup = within(details).getByRole('group', {
-      name: 'Faith category and linked Practices'
+      name: 'Faith category and linked Foundations'
     });
     const healthGroup = within(details).getByRole('group', {
       name: 'Health & Fitness category and linked Foundations'
     });
-    expect(within(faithGroup).getByRole('list', { name: 'Faith linked Practices' }).textContent)
+    expect(within(faithGroup).getByRole('list', { name: 'Faith linked Foundations' }).textContent)
       .toContain('Prayer');
-    expect(within(faithGroup).getByRole('list', { name: 'Faith linked Practices' }).textContent)
+    expect(within(faithGroup).getByRole('list', { name: 'Faith linked Foundations' }).textContent)
       .toContain('Sabbath');
     expect(within(healthGroup).getByRole('list', {
       name: 'Health & Fitness linked Foundations'
     }).textContent).toContain('Cardio');
 
     await user.click(within(details).getByRole('button', {
-      name: /Faith category and linked Practices/
+      name: /Faith category and linked Foundations/
     }));
     expect(onOpenCategory).toHaveBeenCalledWith(
       'faith',

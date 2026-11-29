@@ -1224,7 +1224,7 @@ export function RhythmEditor({
           {fieldError('personIds')}
           {invalidFoundationLinks.some(id => allFoundations.some(foundation => foundation.id === id)) && (
             <p className="goal-field-error" role="status">
-              Some existing Foundation or Practice links need their matching Category selected or must be explicitly removed.
+              Some existing Foundation links need their matching Category selected or must be explicitly removed.
             </p>
           )}
         </div>

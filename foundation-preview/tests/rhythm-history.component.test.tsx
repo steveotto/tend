@@ -223,7 +223,7 @@ describe('shared Rhythm history', () => {
     const dialog = screen.getByRole('dialog', { name: 'Rhythm Health details' });
     expect(within(dialog).getByRole('heading', { name: 'Overall Health', level: 4 })).toBeTruthy();
     expect(within(dialog).getByRole('heading', { name: 'Categories' })).toBeTruthy();
-    expect(within(dialog).getByRole('heading', { name: 'Practices & Foundations' })).toBeTruthy();
+    expect(within(dialog).getByRole('heading', { name: 'Foundations' })).toBeTruthy();
     expect(within(dialog).getByRole('heading', { name: 'Rhythm' })).toBeTruthy();
     expect(within(dialog).getByRole('group', {
       name: 'Rhythm identity: Move outside, Daily · Evening'
@@ -232,7 +232,7 @@ describe('shared Rhythm history', () => {
     expect(within(dialog).queryByText('Weight')).toBeNull();
     expect(within(dialog).queryByText('Health & Fitness')).toBeNull();
     expect(within(dialog).queryByText('Date night')).toBeNull();
-    expect(within(dialog).getByText('No linked Practices or Foundations contribute to scoring.')).toBeTruthy();
+    expect(within(dialog).getByText('No linked Foundations contribute to scoring.')).toBeTruthy();
     expect(within(dialog).queryByRole('button', { name: /Next / })).toBeNull();
     expect(within(dialog).queryByRole('button', { name: /Previous / })).toBeNull();
   });

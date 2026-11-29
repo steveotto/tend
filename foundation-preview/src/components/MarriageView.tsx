@@ -1271,7 +1271,7 @@ function foundationHealthRollup({
       emptyItem: {
         id: 'no-rhythms',
         label: 'No Rhythms',
-        explanation: 'No Rhythms are linked to this Foundation or Practice.',
+        explanation: 'No Rhythms are linked to this Foundation.',
         usesStandardWeights: false
       }
     },

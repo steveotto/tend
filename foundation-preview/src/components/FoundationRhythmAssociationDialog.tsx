@@ -32,7 +32,7 @@ export function FoundationRhythmAssociationDialog({
   onClose: () => void;
 }) {
   const term = foundationTerm ?? foundationTerminologyForCategory(foundation.categoryId);
-  const isPractice = term.singular === 'Practice';
+  const isFaith = foundation.categoryId === 'faith';
   const [linkedRhythms, setLinkedRhythms] = useState(() => new Map(
     rhythms.map(({ rhythm }) => [rhythm.id, isRhythmLinkedToFoundation(rhythm, foundation.id)])
   ));
@@ -60,7 +60,7 @@ export function FoundationRhythmAssociationDialog({
     <MoneyGoalDialog
       eyebrow={foundation.name}
       title="Linked Rhythms"
-      intro={isPractice
+      intro={isFaith
         ? `Choose the Rhythms that support this ${term.singular}.`
         : `Choose the rhythms that support ${foundation.name}.`}
       closeLabel={`Close ${term.singular} associations`}
@@ -78,7 +78,7 @@ export function FoundationRhythmAssociationDialog({
                 <MarriageIcon group="foundations" id={foundation.iconId ?? foundation.id} />
               </span>
               <h3>No rhythms to link yet</h3>
-              <p>{isPractice
+              <p>{isFaith
                 ? `Add a Faith Rhythm from the Rhythms tab. Then choose it here.`
                 : `Add a ${foundation.category} rhythm from the Rhythms tab. Then choose it here.`}</p>
             </div>

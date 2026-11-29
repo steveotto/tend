@@ -73,7 +73,7 @@ export function foundationRequirementMessage(categoryIds: readonly string[]): st
   if (requirements.length === 1) {
     const { category, term } = requirements[0]!;
     return category === 'Faith'
-      ? 'Choose a Practice to include this Rhythm in Faith Health.'
+      ? 'Choose a Foundation to include this Rhythm in Faith Health.'
       : category === 'Health & Fitness'
         ? 'Choose a Foundation for Health & Fitness to include this Rhythm in Health & Fitness scoring.'
       : `Choose a ${term} for ${category} to include this Rhythm in ${category} Health.`;
@@ -185,7 +185,7 @@ export function saveFoundationRhythmAssociations(
 ): FoundationRhythmAssociationResult {
   const canonicalRequestedFoundationId = canonicalFoundationId(foundationId);
   if (!foundations.some(foundation => foundation.id === canonicalRequestedFoundationId)) {
-    return { error: 'This linked Practice or Foundation is unavailable.' };
+    return { error: 'This linked Foundation is unavailable.' };
   }
 
   const rhythmsById = new Map<string, RhythmPreview>();

@@ -26,13 +26,13 @@ const config: HealthRollupConfig = {
       emptyItem: {
         id: 'no-rhythms',
         label: 'No Rhythms',
-        explanation: 'No Rhythms are linked to this Foundation or Practice.',
+        explanation: 'No Rhythms are linked to this Foundation.',
         usesStandardWeights: false
       }
     },
     {
       id: 'foundations',
-      label: 'Practices',
+      label: 'Foundations',
       items: [
         {
           id: 'prayer',
@@ -116,7 +116,7 @@ describe('Health scoring rollup diagram', () => {
     expect(screen.getByRole('heading', { name: 'Health & Fitness' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Next categories' }).hasAttribute('disabled')).toBe(true);
     expect(screen.queryByText('Faith scoring explanation.')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Next practices' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Next foundations' })).toBeNull();
   });
 
   it('filters lower cards when a category or Foundation changes and features arrow selections', async () => {
@@ -130,7 +130,7 @@ describe('Health scoring rollup diagram', () => {
     expect(screen.getByRole('heading', { name: 'Prayer' })).toBeTruthy();
     expect(screen.getByText('75%')).toBeTruthy();
 
-    await user.click(screen.getByRole('button', { name: 'Next practices' }));
+    await user.click(screen.getByRole('button', { name: 'Next foundations' }));
     expect(screen.getByRole('button', { name: 'Scripture' }).getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByRole('button', { name: 'Scripture reading' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Morning prayer' })).toBeNull();
@@ -143,15 +143,15 @@ describe('Health scoring rollup diagram', () => {
     render(<HealthRollupDiagram config={config} />);
 
     await user.click(screen.getByRole('button', { name: 'Prayer' }));
-    await user.click(screen.getByRole('button', { name: 'Next practices' }));
-    await user.click(screen.getByRole('button', { name: 'Next practices' }));
+    await user.click(screen.getByRole('button', { name: 'Next foundations' }));
+    await user.click(screen.getByRole('button', { name: 'Next foundations' }));
     await user.click(screen.getByRole('button', { name: 'No Rhythms' }));
 
     expect(screen.getByRole('button', { name: 'Service' }).getAttribute('aria-pressed')).toBe('false');
     expect(screen.getByRole('button', { name: 'No Rhythms' }).getAttribute('aria-pressed')).toBe('true');
     expect(screen.queryByRole('button', { name: 'Previous rhythms' })).toBeNull();
     expect(document.querySelector('.health-rollup__feature .rhythm-history-view__health-weight-panels')).toBeNull();
-    expect(screen.getByText('No Rhythms are linked to this Foundation or Practice.')).toBeTruthy();
+    expect(screen.getByText('No Rhythms are linked to this Foundation.')).toBeTruthy();
   });
 
   it('supports keyboard focus and activation with selected state announced by buttons', async () => {
@@ -170,7 +170,7 @@ describe('Health scoring rollup diagram', () => {
     await user.keyboard('{Enter}');
     expect(prayer.getAttribute('aria-pressed')).toBe('true');
     await user.tab();
-    const nextPractice = screen.getByRole('button', { name: 'Next practices' });
+    const nextPractice = screen.getByRole('button', { name: 'Next foundations' });
     expect(document.activeElement).toBe(nextPractice);
     await user.keyboard('{Enter}');
     expect(screen.getByRole('button', { name: 'Scripture' }).getAttribute('aria-pressed')).toBe('true');

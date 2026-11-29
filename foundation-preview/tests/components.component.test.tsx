@@ -152,11 +152,11 @@ describe('shared preview components', () => {
     const onRestore = vi.fn();
     render(
       <RhythmSuggestionPicker
-        title="Faith practice suggestions"
+        title="Faith Foundation suggestions"
         open
         groups={[{
-          id: 'practices',
-          title: 'Practices',
+          id: 'foundations',
+          title: 'Foundations',
           subtitle: 'A synthetic fixture proving shared picker composition.',
           items: [{
             id: 'faith.prayer',
@@ -195,7 +195,7 @@ describe('shared preview components', () => {
       />
     );
 
-    const picker = screen.getByRole('dialog', { name: 'Faith practice suggestions' });
+    const picker = screen.getByRole('dialog', { name: 'Faith Foundation suggestions' });
     expect(picker.classList.contains('dialog--phone-fullscreen')).toBe(true);
     const row = within(picker).getByRole('heading', { name: 'Prayer', level: 4 }).closest('li')!;
     expect(within(row).getByText('2 added')).toBeTruthy();
@@ -1232,11 +1232,11 @@ describe('shared preview components', () => {
     const peopleGroup = within(chartAssociations).getByRole('group', {
       name: `People associated with ${rhythm.title}`
     });
-    const faithGroup = within(chartAssociations).getByRole('group', { name: 'Faith category and linked Practices' });
+    const faithGroup = within(chartAssociations).getByRole('group', { name: 'Faith category and linked Foundations' });
     const marriageGroup = within(chartAssociations).getByRole('group', { name: 'Marriage category and linked Foundations' });
     const faithCategory = within(faithGroup).getByRole('button', { name: /^Faith category/ });
     const faithFoundation = within(faithGroup).getByRole('button', {
-      name: `Faith Practice: ${faithPractice.name}`
+      name: `Faith Foundation: ${faithPractice.name}`
     });
     const marriageCategory = within(marriageGroup).getByRole('button', { name: /^Marriage category/ });
     const marriageFoundationGroup = within(marriageGroup).getByRole('group', {
@@ -1705,13 +1705,13 @@ describe('shared preview components', () => {
         <FoundationDetailHeader
           foundation={community}
           headingId="community-title"
-          backLabel="All Practices"
+          backLabel="All Foundations"
           onBack={() => undefined}
         />
         <FoundationDetailHeader
           foundation={sabbath}
           headingId="sabbath-title"
-          backLabel="All Practices"
+          backLabel="All Foundations"
           onBack={() => undefined}
         />
       </>
@@ -1723,7 +1723,7 @@ describe('shared preview components', () => {
     expect(within(sabbathHeader as HTMLElement).getByText(sabbath.description)).toBeTruthy();
     expect(communityHeader?.parentElement?.classList.contains('page-hero-header-stack')).toBe(true);
     expect(within(communityHeader?.parentElement as HTMLElement)
-      .getByRole('button', { name: 'All Practices' })).toBeTruthy();
+      .getByRole('button', { name: 'All Foundations' })).toBeTruthy();
     expect(communityHeader?.querySelectorAll('.foundation-detail-header__circle').length).toBe(3);
     expect(communityHeader?.querySelector('.foundation-detail-header__circles')?.getAttribute('aria-hidden')).toBe('true');
     expect(container.querySelector('.foundation-detail-header__actions')).toBeNull();

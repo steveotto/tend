@@ -307,7 +307,7 @@ export function RhythmFoundationBadges({
                       type="button"
                       className="rhythm-foundation-popover__item"
                       aria-label={foundation.categoryId === 'faith'
-                        ? `${foundation.category} Practice: ${foundation.name}`
+                        ? `${foundation.category} Foundation: ${foundation.name}`
                         : `${foundation.category}: ${foundation.name}`}
                       onClick={() => openFoundation(foundation.id)}
                     >
@@ -353,8 +353,5 @@ function terminologyForLinks(
     return [term.singular, term] as const;
   })).values()];
   if (terms.length === 1) return terms[0]!;
-  if (terms.some(term => term.singular === 'Practice')) {
-    return { singular: 'Practice and Foundation', plural: 'Practices and Foundations' };
-  }
   return foundationTerminologyForCategory();
 }
