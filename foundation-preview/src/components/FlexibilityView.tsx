@@ -71,7 +71,7 @@ import type {
 type DialogState = 'log' | 'settings' | 'guided' | null;
 type FlexibilityTab = 'body' | 'routines' | 'rhythms';
 const flexibilityTabs = [
-  { id: 'body', label: 'Body', tabId: 'flexibility-tab-body', panelId: 'flexibility-panel-body' },
+  { id: 'body', label: 'Insights', tabId: 'flexibility-tab-body', panelId: 'flexibility-panel-body' },
   { id: 'routines', label: 'Routines', tabId: 'flexibility-tab-routines', panelId: 'flexibility-panel-routines' },
   { id: 'rhythms', label: 'Rhythms', tabId: 'flexibility-tab-rhythms', panelId: 'flexibility-panel-rhythms' }
 ] as const satisfies readonly SegmentedTab<FlexibilityTab>[];

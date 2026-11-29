@@ -183,7 +183,7 @@ type PendingGuidedStart = {
 };
 
 const strengthTabs = [
-  { id: 'body', label: 'Body', tabId: 'strength-tab-body', panelId: 'strength-panel-body' },
+  { id: 'body', label: 'Insights', tabId: 'strength-tab-body', panelId: 'strength-panel-body' },
   { id: 'workouts', label: 'Workouts', tabId: 'strength-tab-workouts', panelId: 'strength-panel-workouts' },
   { id: 'rhythms', label: 'Rhythms', tabId: 'strength-tab-rhythms', panelId: 'strength-panel-rhythms' }
 ] as const satisfies readonly SegmentedTab<StrengthTab>[];
@@ -1422,7 +1422,6 @@ export function StrengthView({
           aria-labelledby="strength-tab-body"
           hidden={strengthTab !== 'body'}
         >
-          <FoundationSectionHeading title="Body overview" />
           {recommendedWorkout && topRecommendation && (
             <section className="card strength-recommended-workout" aria-labelledby="strength-recommended-workout-title">
               <FoundationRoutineSummary

@@ -871,14 +871,15 @@ describe('Strength preview presentation', () => {
     expect(screen.getAllByText('First log')).toHaveLength(1);
   });
 
-  it('opens the Strength foundation on Body and resets only when the foundation is reopened', async () => {
+  it('opens the Strength foundation on Insights and resets only when the foundation is reopened', async () => {
     const user = userEvent.setup();
     renderFoundationStrength();
     const tabs = screen.getByRole('tablist', { name: 'Strength sections' });
-    const body = within(tabs).getByRole('tab', { name: 'Body' });
+    const insights = within(tabs).getByRole('tab', { name: 'Insights' });
     const workouts = within(tabs).getByRole('tab', { name: 'Workouts' });
     const rhythms = within(tabs).getByRole('tab', { name: 'Rhythms' });
-    expect(body.getAttribute('aria-selected')).toBe('true');
+    expect(insights.getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('tabpanel', { name: 'Insights' }).hidden).toBe(false);
 
     await user.click(workouts);
     await user.click(screen.getByRole('button', { name: /Refresh active view/ }));
@@ -889,7 +890,7 @@ describe('Strength preview presentation', () => {
 
     await user.click(screen.getByRole('button', { name: 'Leave Strength' }));
     await user.click(screen.getByRole('button', { name: 'Reopen Strength' }));
-    expect(body.getAttribute('aria-selected')).toBe('true');
+    expect(insights.getAttribute('aria-selected')).toBe('true');
   });
 
   it('preserves an explicitly opened guided workout when Strength is reopened', async () => {
@@ -1673,7 +1674,7 @@ describe('Strength preview presentation', () => {
   it('renders the interactive body map and changes selected muscle by keyboard', async () => {
     const user = userEvent.setup();
     renderStrength();
-    await user.click(screen.getByRole('tab', { name: /^Body$/ }));
+    await user.click(screen.getByRole('tab', { name: /^Insights$/ }));
 
     expect(screen.getByRole('group', { name: 'Front muscle training status map' })).toBeTruthy();
     const map = screen.getByRole('group', { name: 'Front muscle training status map' }) as HTMLElement;
@@ -1742,7 +1743,7 @@ describe('Strength preview presentation', () => {
     const data = createStrengthData();
     data.workouts = [{ id: 'legacy-chest', date: '2026-10-21', muscleIds: ['chest'] }];
     renderStrength(data);
-    await user.click(screen.getByRole('tab', { name: /^Body$/ }));
+    await user.click(screen.getByRole('tab', { name: /^Insights$/ }));
 
     expect(screen.getByRole('heading', { name: 'Chest details' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Strength Health' })).toBeTruthy();
@@ -1831,7 +1832,7 @@ describe('Strength preview presentation', () => {
       confirmedWorkoutLog('2026-09-20', 'score-third-window')
     ];
     renderStrength(configured, 'recommended', null, undefined, false, '2026-09-28');
-    await user.click(screen.getByRole('tab', { name: /^Body$/ }));
+    await user.click(screen.getByRole('tab', { name: /^Insights$/ }));
 
     const overall = document.querySelector('.strength-page > .fitness-score-summary') as HTMLElement;
     expect(within(overall).getByRole('img', { name: 'Strength Health: Not enough data' })).toBeTruthy();
@@ -1865,7 +1866,7 @@ describe('Strength preview presentation', () => {
       health: 55
     };
     const view =     renderStrength(configured, 'recommended', null, undefined, false, '2026-09-28', healthScore);
-    await user.click(screen.getByRole('tab', { name: /^Body$/ }));
+    await user.click(screen.getByRole('tab', { name: /^Insights$/ }));
     const summary = document.querySelector('.strength-page > .fitness-score-summary') as HTMLElement;
     const healthMeter = within(summary).getByRole('meter', { name: 'Strength Health score' });
     const muscleList = screen.getByRole('group', { name: 'Muscle training status' });
@@ -1899,7 +1900,7 @@ describe('Strength preview presentation', () => {
       { id: 'legacy-back', date: '2026-10-20', muscleIds: ['back'] }
     ];
     renderStrength(data);
-    await user.click(screen.getByRole('tab', { name: /^Body$/ }));
+    await user.click(screen.getByRole('tab', { name: /^Insights$/ }));
 
     const facts = document.querySelector('.strength-muscle-facts') as HTMLElement;
     expect(screen.getByRole('heading', { name: 'Chest details' })).toBeTruthy();
@@ -1951,7 +1952,7 @@ describe('Strength preview presentation', () => {
     expect(scores.find(score => score.id === 'chest')?.consistency).toBeNull();
     expect(scores.find(score => score.id === 'chest')?.onTrack).toBe(100);
     renderStrength(configured);
-    await user.click(screen.getByRole('tab', { name: /^Body$/ }));
+    await user.click(screen.getByRole('tab', { name: /^Insights$/ }));
 
     const muscleList = screen.getByRole('group', { name: 'Muscle training status' });
     const current = within(muscleList).getByRole('button', { name: /Chest\. Training status: Current/ });
@@ -1998,7 +1999,7 @@ describe('Strength preview presentation', () => {
     data.settings.muscleIntervals.chest = 7;
     data.workouts = [{ id: 'previous-chest', date: '2026-10-15', muscleIds: ['chest'] }];
     const { changes } = renderStatefulStrength(data);
-    await user.click(screen.getByRole('tab', { name: /^Body$/ }));
+    await user.click(screen.getByRole('tab', { name: /^Insights$/ }));
     const muscleList = screen.getByRole('group', { name: 'Muscle training status' });
     const chest = within(muscleList).getByRole('button', { name: /Chest\. Training status: Due today/ });
     expect(chest.textContent).toContain('7d ago');
@@ -2012,7 +2013,7 @@ describe('Strength preview presentation', () => {
     await acknowledgeWorkoutOnly(user);
 
     expect(changes).toHaveLength(1);
-    await user.click(screen.getByRole('tab', { name: /^Body$/ }));
+    await user.click(screen.getByRole('tab', { name: /^Insights$/ }));
     const refreshedChest = within(muscleList).getByRole('button', { name: /Chest\. Training status: Current/ });
     expect(refreshedChest.textContent).toContain('Today');
     expect(refreshedChest.textContent).toContain('Next lift in 7d');
@@ -2026,7 +2027,7 @@ describe('Strength preview presentation', () => {
     data.settings.muscleIntervals.chest = 1;
     data.workouts = [{ id: 'old-chest', date: '2026-10-01', muscleIds: ['chest'] }];
     renderStrength(data);
-    await user.click(screen.getByRole('tab', { name: /^Body$/ }));
+    await user.click(screen.getByRole('tab', { name: /^Insights$/ }));
 
     expect(screen.queryByRole('meter', { name: 'Strength training status score' })).toBeNull();
     const muscleList = screen.getByRole('group', { name: 'Muscle training status' });
@@ -2037,7 +2038,7 @@ describe('Strength preview presentation', () => {
   it('saves training goals with validation and returns focus to the opener on cancel', async () => {
     const user = userEvent.setup();
     const { onChange } = renderStrength();
-    await user.click(screen.getByRole('tab', { name: /^Body$/ }));
+    await user.click(screen.getByRole('tab', { name: /^Insights$/ }));
     const opener = document.querySelector('.strength-map-card .settings-icon-button') as HTMLElement;
     await user.click(opener);
     const dialog = screen.getByRole('dialog', { name: 'Strength settings' });
@@ -2059,7 +2060,7 @@ describe('Strength preview presentation', () => {
   it('uses the same staged settings editor from the gear', async () => {
     const user = userEvent.setup();
     const { changes } = renderStatefulStrength();
-    await user.click(screen.getByRole('tab', { name: /^Body$/ }));
+    await user.click(screen.getByRole('tab', { name: /^Insights$/ }));
     const opener = document.querySelector('.strength-map-card .settings-icon-button') as HTMLElement;
 
     await user.click(opener);
@@ -2094,7 +2095,7 @@ describe('Strength preview presentation', () => {
   it('keeps muscle edits through collapse and reopen, reflects summaries, and saves the open row values', async () => {
     const user = userEvent.setup();
     const { changes } = renderStatefulStrength();
-    await user.click(screen.getByRole('tab', { name: /^Body$/ }));
+    await user.click(screen.getByRole('tab', { name: /^Insights$/ }));
     const opener = document.querySelector('.strength-map-card .settings-icon-button') as HTMLElement;
     await user.click(opener);
     const dialog = screen.getByRole('dialog', { name: 'Strength settings' });
@@ -2168,7 +2169,7 @@ describe('Strength preview presentation', () => {
     const workouts = structuredClone(data.workouts);
     const { onChange } = renderStrength(data);
 
-    await user.click(screen.getByRole('tab', { name: /^Body$/ }));
+    await user.click(screen.getByRole('tab', { name: /^Insights$/ }));
     await user.click(document.querySelector('.strength-map-card .settings-icon-button') as HTMLElement);
     const dialog = screen.getByRole('dialog', { name: 'Strength settings' });
     await user.click(getSettingsMuscleSummary(dialog, 'Chest'));
@@ -2487,15 +2488,15 @@ describe('Strength preview presentation', () => {
     expect(within(banner).getByRole('button', { name: 'Resume' })).toBeTruthy();
     const sectionTabs = screen.getByRole('tablist', { name: 'Strength sections' });
     const workoutsSection = within(sectionTabs).getByRole('tab', { name: 'Workouts' });
-    const bodySection = within(sectionTabs).getByRole('tab', { name: 'Body' });
+    const insightsSection = within(sectionTabs).getByRole('tab', { name: 'Insights' });
     const rhythmsSection = within(sectionTabs).getByRole('tab', { name: 'Rhythms' });
     expect([...sectionTabs.querySelectorAll('[role="tab"]')].map(tab => tab.textContent?.trim()))
-      .toEqual(['Body', 'Workouts', 'Rhythms']);
-    expect(bodySection.getAttribute('aria-selected')).toBe('true');
-    expect(screen.getByRole('tabpanel', { name: 'Body' }).hidden).toBe(false);
+      .toEqual(['Insights', 'Workouts', 'Rhythms']);
+    expect(insightsSection.getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('tabpanel', { name: 'Insights' }).hidden).toBe(false);
     expect(document.getElementById('strength-panel-body')?.hidden).toBe(false);
 
-    bodySection.focus();
+    insightsSection.focus();
     await user.keyboard('{ArrowRight}');
     expect(document.activeElement).toBe(workoutsSection);
     expect(workoutsSection.getAttribute('aria-selected')).toBe('true');
@@ -2503,9 +2504,9 @@ describe('Strength preview presentation', () => {
     expect(document.activeElement).toBe(rhythmsSection);
     expect(rhythmsSection.getAttribute('aria-selected')).toBe('true');
     await user.keyboard('{Home}');
-    expect(document.activeElement).toBe(bodySection);
-    expect(bodySection.getAttribute('aria-selected')).toBe('true');
-    expect(screen.getByRole('heading', { name: 'Body overview' })).toBeTruthy();
+    expect(document.activeElement).toBe(insightsSection);
+    expect(insightsSection.getAttribute('aria-selected')).toBe('true');
+    expect(screen.queryByRole('heading', { name: 'Body overview' })).toBeNull();
     const bodyInsights = screen.getByRole('region', { name: 'Body insights' });
     expect(within(bodyInsights).getByText('See which muscles you’ve trained and what’s ready next.')).toBeTruthy();
     expect(within(bodyInsights).getByText('Your linked Rhythms determine Strength Health.')).toBeTruthy();
@@ -2519,8 +2520,8 @@ describe('Strength preview presentation', () => {
     expect(rhythmsSection.getAttribute('aria-selected')).toBe('true');
     expect(screen.getByRole('tabpanel', { name: 'Rhythms' }).hidden).toBe(false);
     await user.keyboard('{Home}');
-    expect(document.activeElement).toBe(bodySection);
-    expect(bodySection.getAttribute('aria-selected')).toBe('true');
+    expect(document.activeElement).toBe(insightsSection);
+    expect(insightsSection.getAttribute('aria-selected')).toBe('true');
     await user.click(workoutsSection);
     expect(workoutsSection.getAttribute('aria-selected')).toBe('true');
 
@@ -2733,9 +2734,9 @@ describe('Strength preview presentation', () => {
       sharedWith: []
     }];
     const { onChange } = renderStrength(data);
-    await user.click(screen.getByRole('tab', { name: 'Body' }));
+    await user.click(screen.getByRole('tab', { name: 'Insights' }));
 
-    const bodyPanel = screen.getByRole('tabpanel', { name: 'Body' });
+    const bodyPanel = screen.getByRole('tabpanel', { name: 'Insights' });
     const recommendation = bodyPanel.querySelector('.strength-recommended-workout');
     const insights = bodyPanel.querySelector('.strength-map-card');
     expect(recommendation).toBeTruthy();
@@ -2758,7 +2759,7 @@ describe('Strength preview presentation', () => {
       sharedWith: []
     }];
     renderStrength(unavailable);
-    await user.click(screen.getByRole('tab', { name: 'Body' }));
+    await user.click(screen.getByRole('tab', { name: 'Insights' }));
     expect(document.querySelector('.strength-recommended-workout')).toBeNull();
   });
 

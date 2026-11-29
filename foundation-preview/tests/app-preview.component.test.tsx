@@ -9321,9 +9321,9 @@ describe('Tend Today preview', () => {
     expect(screen.queryByRole('heading', { name: 'Health & Fitness Health' })).toBeNull();
     expect(screen.queryByRole('tablist', { name: 'Health and Fitness' })).toBeNull();
     const strengthSections = screen.getByRole('tablist', { name: 'Strength sections' });
-    expect(within(strengthSections).getByRole('tab', { name: 'Body' }).getAttribute('aria-selected')).toBe('true');
+    expect(within(strengthSections).getByRole('tab', { name: 'Insights' }).getAttribute('aria-selected')).toBe('true');
     expect(screen.getByRole('region', { name: 'Body insights' })).toBeTruthy();
-    await user.click(within(strengthSections).getByRole('tab', { name: 'Body' }));
+    await user.click(within(strengthSections).getByRole('tab', { name: 'Insights' }));
     expect(screen.getByRole('region', { name: 'Body insights' })).toBeTruthy();
     await user.click(within(strengthSections).getByRole('tab', { name: 'Workouts' }));
     expect(screen.queryByRole('tablist', { name: 'Strength workouts' })).toBeNull();
@@ -9526,7 +9526,7 @@ describe('Tend Today preview', () => {
     await user.click(within(progressOverview).getByRole('button', {
       name: /Open Strength foundation details/
     }));
-    await user.click(screen.getByRole('tab', { name: /^Body$/ }));
+    await user.click(screen.getByRole('tab', { name: /^Insights$/ }));
     expect(screen.getByRole('region', { name: 'Body insights' })).toBeTruthy();
     const bodyMapControls = screen.getByRole('group', { name: 'Body map view' });
     const frontView = within(bodyMapControls).getByRole('button', { name: 'Front' });
@@ -10134,7 +10134,7 @@ describe('Tend Today preview', () => {
       .toBeTruthy();
     expect(strengthHealthHeading.closest('.fitness-score-summary')?.classList)
       .toContain('foundation-health-card');
-    await user.click(screen.getByRole('tab', { name: /^Body$/ }));
+    await user.click(screen.getByRole('tab', { name: /^Insights$/ }));
     const strengthBodyInsights = screen.getByRole('region', { name: 'Body insights' });
     expect(strengthHealthHeading.compareDocumentPosition(strengthBodyInsights)
       & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -10305,7 +10305,7 @@ describe('Tend Today preview', () => {
     await user.click(screen.getByRole('tab', { name: 'Foundations' }));
     await user.click(within(screen.getByRole('region', { name: 'Foundations' }))
       .getByRole('button', { name: /Open Strength foundation details/ }));
-    expect(screen.getByRole('tab', { name: 'Body' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('tab', { name: 'Insights' }).getAttribute('aria-selected')).toBe('true');
     expect(screen.getByRole('complementary', { name: 'Workout in progress' })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Resume' }));
     const session = screen.getByRole('dialog', { name: 'Continuity workout' });

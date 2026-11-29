@@ -2258,7 +2258,7 @@ async function verifyFoundationAlignmentAndDialogScrolling(browser: Browser, bas
     {
       name: 'Strength',
       tablist: 'Strength sections',
-      tabs: ['Body', 'Workouts', 'Rhythms'],
+      tabs: ['Insights', 'Workouts', 'Rhythms'],
       panels: ['strength-panel-body', 'strength-panel-workouts', 'strength-panel-rhythms']
     },
     {
@@ -2270,13 +2270,13 @@ async function verifyFoundationAlignmentAndDialogScrolling(browser: Browser, bas
     {
       name: 'Weight',
       tablist: 'Weight Foundation sections',
-      tabs: ['Progress', 'Weigh-Ins', 'Rhythms'],
+      tabs: ['Insights', 'Weigh-Ins', 'Rhythms'],
       panels: ['weight-panel-progress', 'weight-panel-measurements', 'weight-panel-rhythms']
     },
     {
       name: 'Flexibility',
       tablist: 'Flexibility sections',
-      tabs: ['Body', 'Routines', 'Rhythms'],
+      tabs: ['Insights', 'Routines', 'Rhythms'],
       panels: ['flexibility-panel-body', 'flexibility-panel-routines', 'flexibility-panel-rhythms']
     }
   ] as const;
@@ -2294,6 +2294,29 @@ async function verifyFoundationAlignmentAndDialogScrolling(browser: Browser, bas
         name: `Open ${foundation.name} foundation details`
       }).click();
       const tabs = page.getByRole('tablist', { name: foundation.tablist });
+
+      if (textSize === 'small') {
+        for (const viewportWidth of [320, 1280]) {
+          await page.setViewportSize({ width: viewportWidth, height: 844 });
+          for (let tabIndex = 0; tabIndex < foundation.tabs.length; tabIndex += 1) {
+            const tabName = foundation.tabs[tabIndex]!;
+            const tab = tabs.getByRole('tab', { name: tabName, exact: true });
+            await tab.click();
+            assert.equal(await tab.getAttribute('aria-selected'), 'true');
+            assert.equal(
+              await page.locator(`#${foundation.panels[tabIndex]}`).getAttribute('aria-labelledby'),
+              await tab.getAttribute('id'),
+              `${foundation.name} ${tabName} must label its panel at ${viewportWidth}px.`
+            );
+            assert.equal(await page.getByRole('tabpanel', { name: tabName }).isVisible(), true,
+              `${foundation.name} ${tabName} must expose its accessible panel at ${viewportWidth}px.`);
+            if (foundation.name === 'Strength' && tabName === 'Insights') {
+              assert.equal(await page.getByRole('heading', { name: 'Body overview' }).count(), 0,
+                `Strength Insights must not show the removed Body overview heading at ${viewportWidth}px.`);
+            }
+          }
+        }
+      }
 
       for (let tabIndex = 0; tabIndex < foundation.tabs.length; tabIndex += 1) {
         const tabName = foundation.tabs[tabIndex]!;
@@ -5565,7 +5588,7 @@ async function main() {
           saveLabel: 'Save workout',
           hasMinutes: false
         });
-        await page.getByRole('tab', { name: 'Body' }).click();
+        await page.getByRole('tab', { name: 'Insights' }).click();
 
         await page.getByRole('button', { name: 'All Foundations' }).click();
         await page.getByRole('button', { name: /Open Flexibility foundation details/ }).click();
@@ -5590,7 +5613,7 @@ async function main() {
             'Quads', 'Chest', 'Shoulders', 'Back', 'Neck'
           ]
         });
-        await page.getByRole('tab', { name: 'Body' }).click();
+        await page.getByRole('tab', { name: 'Insights' }).click();
 
         await page.getByRole('button', { name: 'All Foundations' }).click();
         await page.getByRole('button', { name: 'Home' }).click();
@@ -8586,12 +8609,15 @@ async function main() {
         const strengthTabs = page.getByRole('tablist', { name: 'Strength sections' });
         const strengthSizeToggle = page.locator('.mobile-display-toggle');
         const workoutsTab = strengthTabs.getByRole('tab', { name: 'Workouts' });
-        const bodyTab = strengthTabs.getByRole('tab', { name: 'Body' });
+        const insightsTab = strengthTabs.getByRole('tab', { name: 'Insights' });
         const rhythmsTab = strengthTabs.getByRole('tab', { name: 'Rhythms' });
         const sectionTabOrder = await strengthTabs.getByRole('tab').allTextContents();
-        assert.deepEqual(sectionTabOrder.map(label => label.trim()), ['Body', 'Workouts', 'Rhythms']);
-        assert.equal(await bodyTab.getAttribute('aria-selected'), 'true',
-          'Strength should default to Body.');
+        assert.deepEqual(sectionTabOrder.map(label => label.trim()), ['Insights', 'Workouts', 'Rhythms']);
+        await insightsTab.click();
+        assert.equal(await insightsTab.getAttribute('aria-selected'), 'true',
+          'Strength Insights must select its existing Body panel.');
+        assert.equal(await page.getByRole('tabpanel', { name: 'Insights' }).isVisible(), true);
+        assert.equal(await page.getByRole('heading', { name: 'Body overview' }).count(), 0);
         await page.evaluate(() => {
           const section = document.querySelector<HTMLElement>(
             '#strength-panel-workouts [aria-labelledby="saved-workouts-heading"]'
@@ -8642,7 +8668,7 @@ async function main() {
             await strengthSizeToggle.click();
           }
           assert.equal(await strengthSizeToggle.getAttribute('data-text-size'), textSize);
-          await bodyTab.click();
+          await insightsTab.click();
           const strengthMeasureToggle = page.getByRole('button', {
             name: /^(?:Show|Hide) Strength Health Consistency and On Track breakdown$/
           });
@@ -8695,7 +8721,7 @@ async function main() {
             assert.equal(await strengthMeasureToggle.getAttribute('aria-expanded'), 'false');
           }
           await page.setViewportSize({ width: 390, height: 390 });
-          await bodyTab.click();
+          await insightsTab.click();
           await page.getByRole('button', { name: 'Show Strength Health scoring details' }).click();
           const strengthHealthDialog = page.getByRole('dialog', { name: 'Strength Health details' });
           assert.equal((await strengthHealthDialog.getAttribute('class'))?.includes('dialog--phone-fullscreen'), true);
@@ -8725,7 +8751,7 @@ async function main() {
           );
           if (textSize === 'small') {
             await page.setViewportSize({ width: 812, height: 375 });
-            await bodyTab.click();
+            await insightsTab.click();
             await page.getByRole('button', { name: 'Show Strength Health scoring details' }).click();
             const landscapeHealth = page.getByRole('dialog', { name: 'Strength Health details' });
             const landscapeHealthBounds = await landscapeHealth.evaluate(dialog => {
@@ -8759,9 +8785,33 @@ async function main() {
           assert.equal(await page.getByRole('heading', { name: 'Quick log' }).count(), 0);
           for (const viewportWidth of [375, 390, 430]) {
             await page.setViewportSize({ width: viewportWidth, height: 844 });
+            await insightsTab.click();
+            const insightsLayout = await strengthTabs.evaluate(element => {
+              const panel = document.querySelector<HTMLElement>('#strength-panel-body');
+              const tabsRect = element.getBoundingClientRect();
+              const toolZone = panel?.querySelector<HTMLElement>('.strength-map-card');
+              const recommendation = panel?.querySelector<HTMLElement>('.strength-recommended-workout');
+              const toolRect = toolZone?.getBoundingClientRect();
+              if (!panel || !toolZone || !toolRect) throw new Error('Strength Insights is missing its body-insights ToolZone.');
+              return {
+                hasBodyOverview: [...panel.querySelectorAll('h1,h2,h3,h4')]
+                  .some(heading => heading.textContent?.trim() === 'Body overview'),
+                contentOffset: toolRect.top - tabsRect.bottom,
+                recommendationPrecedesInsights: !recommendation
+                  || Boolean(recommendation.compareDocumentPosition(toolZone) & Node.DOCUMENT_POSITION_FOLLOWING),
+                toolZoneFits: toolRect.left >= panel.getBoundingClientRect().left
+                  && toolRect.right <= panel.getBoundingClientRect().right
+              };
+            });
+            assert.equal(insightsLayout.hasBodyOverview, false);
+            assert.ok(insightsLayout.contentOffset >= 16,
+              `Strength Insights needs breathing room below the tabs at ${viewportWidth}px / ${textSize} text.`);
+            assert.equal(insightsLayout.recommendationPrecedesInsights, true,
+              'The existing recommended-workout card must remain before the Body insights ToolZone.');
+            assert.equal(insightsLayout.toolZoneFits, true);
+
             const firstHeadingPositions = [];
             for (const [tab, selector, headingName] of [
-              [bodyTab, '#strength-panel-body > .strength-section-heading', 'Body overview'],
               [workoutsTab, '#strength-panel-workouts .strength-section-heading', 'My workouts'],
               [rhythmsTab, '#strength-panel-rhythms > .strength-rhythms-panel > .strength-section-heading', 'Linked Rhythms']
             ] as const) {
@@ -8778,10 +8828,6 @@ async function main() {
                 const title = element.querySelector<HTMLElement>('.strength-section-heading__title-row');
                 const actions = element.querySelector<HTMLElement>('.strength-section-heading__actions');
                 const titleRect = title?.getBoundingClientRect();
-                const insights = element.closest<HTMLElement>('#strength-panel-body')
-                  ?.querySelector<HTMLElement>('.strength-map-card');
-                const insightsRect = insights?.getBoundingClientRect();
-                const subtitle = element.querySelector<HTMLElement>('.strength-section-heading__subtitle');
                 const action = actions?.querySelector<HTMLElement>('.btn');
                 const actionRect = action?.getBoundingClientRect();
                 const actionSharesTitleRow = Boolean(titleRect && actionRect
@@ -8791,10 +8837,7 @@ async function main() {
                   left: rect.left,
                   offset: rect.top - tabsRect.bottom,
                   height: rect.height,
-                  titleHeight: titleRect?.height ?? null,
                   titleTop: titleRect ? titleRect.top - rect.top : null,
-                  headingToInsightsGap: titleRect && insightsRect ? insightsRect.top - titleRect.bottom : null,
-                  subtitleTop: subtitle ? subtitle.getBoundingClientRect().top - rect.top : null,
                   actionTop: titleRect && actionRect ? actionRect.top - titleRect.top : null,
                   actionSharesTitleRow,
                   overlap: Boolean(titleRect && actionRect
@@ -8804,13 +8847,8 @@ async function main() {
                     && actionRect.right > titleRect.left)
                 };
               });
-              if (headingName === 'Body overview') {
-                assert.equal(position.height, position.titleHeight,
-                  `Body overview should not reserve the removed Training status row at ${viewportWidth}px / ${textSize} text.`);
-              } else {
-                assert.ok(position.height >= 44,
-                  `${headingName} heading row must retain a 44px minimum at ${viewportWidth}px / ${textSize} text.`);
-              }
+              assert.ok(position.height >= 44,
+                `${headingName} heading row must retain a 44px minimum at ${viewportWidth}px / ${textSize} text.`);
               assert.equal(position.overlap, false,
                 `${headingName} heading and action must not overlap at ${viewportWidth}px / ${textSize} text.`);
               assert.equal(position.titleTop, 0,
@@ -8819,23 +8857,15 @@ async function main() {
                 assert.equal(position.actionTop, 0,
                   `${headingName} action should align with its title when sharing the row.`);
               }
-              if (headingName === 'Body overview') {
-                assert.equal(position.subtitleTop, null,
-                  `Body overview should not reserve space for a Training status subtitle at ${viewportWidth}px / ${textSize} text.`);
-                assert.ok(position.headingToInsightsGap !== null
-                  && position.headingToInsightsGap >= 16
-                  && position.headingToInsightsGap <= 24,
-                `Body insights should follow the Body overview title by 16–24px at ${viewportWidth}px / ${textSize} text.`);
-              }
               firstHeadingPositions.push(position);
             }
             assert.ok(firstHeadingPositions[0]!.offset >= 16,
               `Strength panels need breathing room below the tabs at ${viewportWidth}px / ${textSize} text.`);
-            const bodyHeadingPosition = firstHeadingPositions[0]!;
+            const firstSectionHeadingPosition = firstHeadingPositions[0]!;
             for (const position of firstHeadingPositions.slice(1)) {
-              assert.ok(Math.abs(position.left - bodyHeadingPosition.left) < 0.5,
+              assert.ok(Math.abs(position.left - firstSectionHeadingPosition.left) < 0.5,
                 `Strength section headings should align left at ${viewportWidth}px / ${textSize} text.`);
-              assert.ok(Math.abs(position.offset - bodyHeadingPosition.offset) < 0.5,
+              assert.ok(Math.abs(position.offset - firstSectionHeadingPosition.offset) < 0.5,
                 `Strength section headings should share a tab-panel offset at ${viewportWidth}px / ${textSize} text.`);
             }
             const rhythmHeaderLayout = await rhythmsTab.evaluate(tab => {
@@ -9173,7 +9203,7 @@ async function main() {
           await page.keyboard.press('Home');
           await page.waitForFunction(() => {
             const tab = document.querySelector<HTMLElement>('.strength-page [role="tablist"][aria-label="Strength sections"] [role="tab"][aria-selected="true"]');
-            return tab?.textContent?.trim() === 'Body' && tab === document.activeElement;
+            return tab?.textContent?.trim() === 'Insights' && tab === document.activeElement;
           });
           await page.keyboard.press('End');
           await page.waitForFunction(() => {
@@ -9187,9 +9217,9 @@ async function main() {
           await page.keyboard.press('Home');
           await page.waitForFunction(() => {
             const tab = document.querySelector<HTMLElement>('.strength-page [role="tablist"][aria-label="Strength sections"] [role="tab"][aria-selected="true"]');
-            return tab?.textContent?.trim() === 'Body' && tab === document.activeElement;
+            return tab?.textContent?.trim() === 'Insights' && tab === document.activeElement;
           });
-          await bodyTab.click();
+          await insightsTab.click();
           await page.getByRole('region', { name: 'Body insights' }).waitFor();
           for (const viewportWidth of [375, 390, 430]) {
             await page.setViewportSize({ width: viewportWidth, height: 844 });
@@ -9201,7 +9231,7 @@ async function main() {
               const heading = map?.querySelector<HTMLElement>('.tool-zone__purpose');
               const mapLayout = map?.querySelector<HTMLElement>('.strength-map-layout');
               if (!strength || !score || !panel || !map || !heading || !mapLayout) {
-                throw new Error('Strength Body panel is missing its shared score, insights zone, or map.');
+                throw new Error('Strength Insights panel is missing its shared score, insights zone, or map.');
               }
               const pageRect = strength.getBoundingClientRect();
               const scoreRect = score.getBoundingClientRect();
@@ -9229,7 +9259,7 @@ async function main() {
             assert.ok(layout.scoreWidth > 0 && layout.tabsWidth > 0);
             assert.ok(layout.mapLeft >= layout.pageLeft && layout.mapRight <= layout.pageRight);
             assert.equal(layout.headingFits, true,
-              `Strength Body insights title must fit at ${viewportWidth}px / ${textSize} text.`);
+              `Strength Insights title must fit at ${viewportWidth}px / ${textSize} text.`);
             assert.equal(layout.mapFits, true,
               `Strength body map must fit at ${viewportWidth}px / ${textSize} text.`);
           }
@@ -9239,11 +9269,12 @@ async function main() {
         await page.getByRole('button', { name: /All Foundations/ }).click();
         await page.getByRole('button', { name: /Open Flexibility foundation details/ }).click();
         const flexibilityTabs = page.getByRole('tablist', { name: 'Flexibility sections' });
-        const flexibilityBodyTab = flexibilityTabs.getByRole('tab', { name: 'Body' });
+        const flexibilityInsightsTab = flexibilityTabs.getByRole('tab', { name: 'Insights' });
         const flexibilityRoutinesTab = flexibilityTabs.getByRole('tab', { name: 'Routines' });
         const flexibilityRhythmsTab = flexibilityTabs.getByRole('tab', { name: 'Rhythms' });
-        assert.equal(await flexibilityBodyTab.getAttribute('aria-selected'), 'true',
-          'Flexibility should default to Body when opened.');
+        await flexibilityInsightsTab.click();
+        assert.equal(await flexibilityInsightsTab.getAttribute('aria-selected'), 'true',
+          'Flexibility Insights must select its existing Body panel.');
         for (const textSize of ['small', 'medium', 'large'] as const) {
           await page.setViewportSize({ width: 375, height: 844 });
           for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -9253,7 +9284,7 @@ async function main() {
           assert.equal(await categorySizeToggle.getAttribute('data-text-size'), textSize);
           for (const viewportWidth of [375, 390, 430]) {
             await page.setViewportSize({ width: viewportWidth, height: 844 });
-            await flexibilityBodyTab.click();
+            await flexibilityInsightsTab.click();
             await page.getByRole('region', { name: 'Body insights' }).waitFor();
             assert.equal(
               await page.locator('#flexibility-panel-body').getByRole('button', { name: 'Log Shoulders' }).count(),
@@ -9486,7 +9517,7 @@ async function main() {
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), viewportWidth,
               `Flexibility Rhythms must not overflow at ${viewportWidth}px / ${textSize} text.`);
 
-            await flexibilityBodyTab.click();
+            await flexibilityInsightsTab.click();
             await page.getByRole('button', { name: 'Stretch interval settings' }).click();
             const intervalDialog = page.getByRole('dialog', { name: 'Stretch intervals' });
             assert.equal((await intervalDialog.getAttribute('class'))?.includes('dialog--phone-fullscreen'), true);
@@ -9658,7 +9689,7 @@ async function main() {
         }
 
         await page.setViewportSize({ width: 812, height: 375 });
-        await flexibilityBodyTab.click();
+        await flexibilityInsightsTab.click();
         await page.getByRole('button', { name: 'Stretch interval settings' }).click();
         const landscapeIntervals = page.getByRole('dialog', { name: 'Stretch intervals' });
         const landscapeBounds = await landscapeIntervals.evaluate(dialog => {
@@ -9849,7 +9880,7 @@ async function main() {
           {
             name: 'Weight',
             tablist: 'Weight Foundation sections',
-            tabs: ['Progress', 'Weigh-Ins', 'Rhythms'],
+            tabs: ['Insights', 'Weigh-Ins', 'Rhythms'],
             panels: ['weight-panel-progress', 'weight-panel-measurements', 'weight-panel-rhythms'],
             gear: 'Weight tracking settings',
             dialog: 'Weight goals',
@@ -9869,7 +9900,7 @@ async function main() {
             name: `Open ${foundation.name} foundation details`
           }).click();
           const tabs = page.getByRole('tablist', { name: foundation.tablist });
-          await tabs.getByRole('tab', { name: foundation.name === 'Cardio' ? 'Insights' : 'Progress', exact: true }).click();
+          await tabs.getByRole('tab', { name: 'Insights', exact: true }).click();
           await verifyToolZoneResponsiveLayout(page, foundation.toolZone);
           const toolZonePlacement = await page.evaluate(({ tablistName, zoneName }) => {
             const tablist = document.querySelector<HTMLElement>(
@@ -9913,7 +9944,7 @@ async function main() {
                   );
                   const zone = panelElement.querySelector<HTMLElement>('.tool-zone');
                   const heading = panelElement.querySelector<HTMLElement>('.strength-section-heading');
-                  const isProgress = tabName === 'Insights' || tabName === 'Progress';
+                  const isProgress = tabName === 'Insights';
                   const root = isProgress ? zone : heading;
                   const title = isProgress
                     ? zone?.querySelector<HTMLElement>('.tool-zone__intro')
@@ -9993,7 +10024,7 @@ async function main() {
                   assert.ok(Math.abs(sectionSpacing.headingToCard - 12) < 0.5,
                     `${foundation.name} ${tabName} content should have the same section gap as Strength Add at ${viewportWidth}px / ${textSize} text.`);
                 }
-                if (tabName === 'Insights' || tabName === 'Progress') {
+                if (tabName === 'Insights') {
                   if (foundation.name === 'Cardio') {
                     assert.ok(Number.parseFloat(panelLayout.cardPadding ?? '0') >= 16,
                       `${foundation.name} chart card must keep comfortable padding.`);

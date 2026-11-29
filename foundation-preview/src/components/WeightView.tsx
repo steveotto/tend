@@ -92,7 +92,7 @@ type DialogState = { kind: 'goals' } | { kind: 'weigh-in'; measurement?: WeightM
 type WeightTab = 'progress' | 'measurements' | 'rhythms';
 
 const weightTabs = [
-  { id: 'progress', label: 'Progress', tabId: 'weight-tab-progress', panelId: 'weight-panel-progress' },
+  { id: 'progress', label: 'Insights', tabId: 'weight-tab-progress', panelId: 'weight-panel-progress' },
   { id: 'measurements', label: 'Weigh-Ins', tabId: 'weight-tab-measurements', panelId: 'weight-panel-measurements' },
   { id: 'rhythms', label: 'Rhythms', tabId: 'weight-tab-rhythms', panelId: 'weight-panel-rhythms' }
 ] as const satisfies readonly SegmentedTab<WeightTab>[];

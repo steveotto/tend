@@ -108,20 +108,21 @@ function flexibilityRhythm(schedule: NonNullable<RhythmPreview['schedule']> = { 
 }
 
 describe('Flexibility foundation presentation', () => {
-  it('defaults to Body and uses automatic arrow, Home, and End tab activation', async () => {
+  it('defaults to Insights and uses automatic arrow, Home, and End tab activation', async () => {
     const user = userEvent.setup();
     render(<StatefulFlexibility />);
     const tablist = screen.getByRole('tablist', { name: 'Flexibility sections' });
-    const bodyTab = within(tablist).getByRole('tab', { name: 'Body' });
+    const insightsTab = within(tablist).getByRole('tab', { name: 'Insights' });
     const routinesTab = within(tablist).getByRole('tab', { name: 'Routines' });
     const rhythmsTab = within(tablist).getByRole('tab', { name: 'Rhythms' });
-    expect(bodyTab.getAttribute('aria-selected')).toBe('true');
-    expect(bodyTab.getAttribute('tabindex')).toBe('0');
+    expect(insightsTab.getAttribute('aria-selected')).toBe('true');
+    expect(insightsTab.getAttribute('tabindex')).toBe('0');
     expect(routinesTab.getAttribute('tabindex')).toBe('-1');
-    expect(document.getElementById(bodyTab.getAttribute('aria-controls')!)?.getAttribute('aria-labelledby'))
-      .toBe(bodyTab.id);
+    expect(document.getElementById(insightsTab.getAttribute('aria-controls')!)?.getAttribute('aria-labelledby'))
+      .toBe(insightsTab.id);
+    expect(screen.getByRole('tabpanel', { name: 'Insights' })).toBeTruthy();
 
-    bodyTab.focus();
+    insightsTab.focus();
     await user.keyboard('{ArrowRight}');
     expect(document.activeElement).toBe(routinesTab);
     expect(routinesTab.getAttribute('aria-selected')).toBe('true');
@@ -129,12 +130,12 @@ describe('Flexibility foundation presentation', () => {
     await user.keyboard('{ArrowRight}');
     expect(document.activeElement).toBe(rhythmsTab);
     await user.keyboard('{ArrowRight}');
-    expect(document.activeElement).toBe(bodyTab);
+    expect(document.activeElement).toBe(insightsTab);
     await user.keyboard('{ArrowLeft}');
     expect(document.activeElement).toBe(rhythmsTab);
     await user.keyboard('{Home}');
-    expect(document.activeElement).toBe(bodyTab);
-    expect(bodyTab.getAttribute('aria-selected')).toBe('true');
+    expect(document.activeElement).toBe(insightsTab);
+    expect(insightsTab.getAttribute('aria-selected')).toBe('true');
     await user.keyboard('{End}');
     expect(document.activeElement).toBe(rhythmsTab);
     expect(rhythmsTab.getAttribute('aria-selected')).toBe('true');
@@ -315,7 +316,7 @@ describe('Flexibility foundation presentation', () => {
     expect(screen.getByText('No stretches logged yet.')).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'History' })).toBeTruthy();
 
-    await user.click(screen.getByRole('tab', { name: 'Body' }));
+    await user.click(screen.getByRole('tab', { name: 'Insights' }));
     const settingsButton = screen.getByRole('button', { name: 'Stretch interval settings' });
     expect(settingsButton.getAttribute('aria-expanded')).toBe('false');
     await user.click(settingsButton);
@@ -445,7 +446,7 @@ describe('Flexibility foundation presentation', () => {
     await user.click(within(resumedDialog).getByRole('button', { name: 'Save stretch' }));
     await user.click(within(screen.getByRole('dialog', { name: 'Save without a Rhythm?' }))
       .getByRole('button', { name: 'Save stretch only' }));
-    await user.click(screen.getByRole('tab', { name: 'Body' }));
+    await user.click(screen.getByRole('tab', { name: 'Insights' }));
     await user.click(screen.getByRole('button', { name: 'Back' }));
     const hamstrings = [...container.querySelectorAll<HTMLElement>('.flexibility-region')]
       .find(row => row.textContent?.includes('Hamstrings'))!;
@@ -461,7 +462,7 @@ describe('Flexibility foundation presentation', () => {
     await user.click(within(editDialog).getByRole('button', { name: 'Save stretch' }));
     await user.click(within(screen.getByRole('dialog', { name: 'Save without a Rhythm?' }))
       .getByRole('button', { name: 'Save stretch only' }));
-    await user.click(screen.getByRole('tab', { name: 'Body' }));
+    await user.click(screen.getByRole('tab', { name: 'Insights' }));
     const updatedHamstrings = [...container.querySelectorAll<HTMLElement>('.flexibility-region')]
       .find(row => row.textContent?.includes('Hamstrings'))!;
     expect(updatedHamstrings.getAttribute('aria-label')).toContain('2 days overdue.');
@@ -470,7 +471,7 @@ describe('Flexibility foundation presentation', () => {
     await user.click(screen.getByRole('tab', { name: 'Routines' }));
     await user.click(screen.getByRole('button', { name: /Delete manual stretch on/ }));
     expect(confirm).toHaveBeenCalledOnce();
-    await user.click(screen.getByRole('tab', { name: 'Body' }));
+    await user.click(screen.getByRole('tab', { name: 'Insights' }));
     const deletedHamstrings = [...container.querySelectorAll<HTMLElement>('.flexibility-region')]
       .find(row => row.textContent?.includes('Hamstrings'))!;
     expect(deletedHamstrings.getAttribute('aria-label')).toContain('Not logged yet.');
@@ -795,7 +796,7 @@ describe('Flexibility foundation presentation', () => {
       guidedSessionDraft: draftResult.session
     }} foundationNavigation />);
 
-    expect(screen.getByRole('tab', { name: 'Body' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('tab', { name: 'Insights' }).getAttribute('aria-selected')).toBe('true');
     const banner = screen.getByRole('complementary', { name: 'Stretch session in progress' });
     expect(within(banner).getByText('Resume stretch routine')).toBeTruthy();
     expect(within(banner).getByText('Stretch session in progress')
