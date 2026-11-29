@@ -1,6 +1,6 @@
 # Tend 2 Foundation handoff
 
-## Strength workout recommendations in My workouts (release in progress)
+## Strength workout recommendations in My workouts (released)
 
 **Implementation:** Strength recommendations now appear as a small, noninteractive **Recommended today** badge on qualifying routines already saved in **My workouts**. The existing `rankStrengthWorkouts(scores, data.savedWorkouts)` selector supplies both eligibility and rank; no generated-workout gap or algorithm change was needed. Ranked routines lead the list in selector order, while all remaining saved routines retain their prior order. Every saved entry remains rendered once; the selector continues its existing ID/target-combination deduplication and top-three limit. The standalone recommendation card was removed from Insights; its Body insights panel remains. The empty-library copy and shared Add dialog distinguish **Create workout** from **Browse suggested workouts** and state that suggestions are only saved through explicit user action.
 
@@ -10,9 +10,9 @@
 
 **Validation:** Semantic typecheck passed; focused Strength component tests passed **108/108**; full components passed **1,994/1,994 across 122 files**; reader tests **7/7**; legacy tests **177/177**; browser CSS and recovery-browser contracts passed; Pages and scoring production builds passed; Pages artifact tests **10/10** passed; and `git diff --check` passed. The existing large JavaScript chunk advisory remains. No scoring, workout history, account data, persistence, associations, or sync behavior changed. `supabase/.temp/` was not touched.
 
-**Release and production verification:** Authorized release is in progress. PR, required checks, merge revision, Cloudflare deployment, and production verification will be recorded here after completion.
+**Release and production verification:** PR [#163](https://github.com/steveotto/tend/pull/163) merged on 2026-11-29 as `b184dbd44105bbcd03a5dc9f6bad5dcbaef3b69b`. Required PR checks passed, including Cloudflare Pages and [validation run 46262803675](https://github.com/steveotto/tend/actions/runs/46262803675); post-merge validation [run 46263526169](https://github.com/steveotto/tend/actions/runs/46263526169) passed. Cloudflare Pages Production deployment [`76cca048-cc76-4430-9bb8-0885c1303acf`](https://dash.cloudflare.com/5d18331b9750001e7285be2adc66708a/pages/view/tend-beta/76cca048-cc76-4430-9bb8-0885c1303acf) is on `main` for source `b184dbd`. `https://tendwhatmatters.com/` and `/app-preview` returned HTTP 200; both serve JavaScript `assets/main-B3BrP54D.js` and CSS `assets/main-DtIgCMmV.css`, each returning HTTP 200. The served JavaScript includes **Recommended today** and no standalone recommendation-card class; the CSS includes the new badge styling. No live account was accessed or changed.
 
-**Working checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`, branch `gh56-echoblocks-rhythm-account-isolation-fix`, based on merged `origin/main` revision `97325daa69282ce5429fa550af3c3ef911b24091`. `supabase/.temp/` and unrelated work remain untouched.
+**Working checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`, branch `gh56-echoblocks-rhythm-account-isolation-fix`, fast-forwarded to merged `main` revision `b184dbd44105bbcd03a5dc9f6bad5dcbaef3b69b`. `supabase/.temp/` and unrelated work remain untouched.
 
 ## Foundation card and detail layout (released)
 
