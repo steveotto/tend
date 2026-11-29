@@ -11,7 +11,7 @@ import type { CardioViewProps } from './CardioView.tsx';
 import { CategoryHealthSummary } from './CategoryHealthSummary.tsx';
 import { CategoryHeader } from './CategoryHeader.tsx';
 import { AreaIcon } from './AreaIcon.tsx';
-import { MarriageIcon } from './MarriageIcon.tsx';
+import { FoundationIcon } from './FoundationIcon.tsx';
 import { FoundationCard } from './Cards.tsx';
 import { FoundationDetailHeader } from './FoundationDetailHeader.tsx';
 import { SegmentedTabs } from './SegmentedTabs.tsx';
@@ -785,7 +785,7 @@ export function HealthFitnessView({
                     score={scores[detail.id]?.health ?? null}
                     scoreLabel={`${foundation.name} Health`}
                     {...(scoreEvidence === undefined ? {} : { scoreEvidence })}
-                    icon={<MarriageIcon group="foundations" id={foundation.id} />}
+                    icon={<FoundationIcon id={foundation.iconId ?? foundation.id} />}
                     onSelect={event => {
                       progressOpenerRef.current = event.currentTarget;
                       progressScrollPositionRef.current = document.scrollingElement?.scrollTop ?? null;

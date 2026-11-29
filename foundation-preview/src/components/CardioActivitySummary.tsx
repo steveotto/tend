@@ -62,9 +62,9 @@ export function CardioActivitySummary({
   );
 }
 
-export function CardioRunnerIcon() {
+export function CardioRunnerIcon({ className }: { className?: string } = {}) {
   return (
-    <svg viewBox="0 0 1167 1280" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
+    <svg className={className} viewBox="0 0 1167 1280" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
       <g transform="translate(0.000000,1280.000000) scale(0.100000,-0.100000)"
         fill="currentColor" stroke="none">
         <path d="M9270 12789 c-229 -29 -473 -124 -657 -256 -272 -194 -468 -494 -539

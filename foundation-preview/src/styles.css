@@ -11571,6 +11571,12 @@ html[data-mobile-text-size="large"] .health-info-contribution-card {
   font-weight: 650;
 }
 
+.foundation-card__icon > .foundation-runner-icon {
+  display: block;
+  width: calc(22px * var(--app-text-scale, 1));
+  height: calc(22px * var(--app-text-scale, 1));
+}
+
 .rhythm-card--compact > .rhythm-icon {
   display: grid;
   flex: none;
@@ -11792,6 +11798,12 @@ html[data-mobile-text-size="large"] .health-info-contribution-card {
 }
 
 .foundation-detail-header__icon .marriage-svg-icon {
+  width: 24px;
+  height: 24px;
+}
+
+.foundation-detail-header__icon > .foundation-runner-icon {
+  display: block;
   width: 24px;
   height: 24px;
 }

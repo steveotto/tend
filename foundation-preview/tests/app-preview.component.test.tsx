@@ -10044,6 +10044,33 @@ describe('Tend Today preview', () => {
       .querySelector('.foundation-card__score')?.textContent).toBe('0');
   });
 
+  it('uses the shared runner silhouette in the Cardio Foundation card and detail header', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(within(screen.getByRole('navigation', { name: 'Areas' }))
+      .getByRole('button', { name: 'Health & Fitness' }));
+    await user.click(screen.getByRole('tab', { name: 'Foundations' }));
+    const cardioCard = screen.getByRole('button', { name: /Open Cardio foundation details/ });
+    const cardioCardIcon = cardioCard.querySelector('.foundation-card__icon > svg');
+    expect(cardioCardIcon?.getAttribute('viewBox')).toBe('0 0 1167 1280');
+    expect(cardioCardIcon?.querySelectorAll('path')).toHaveLength(2);
+    expect(cardioCardIcon?.querySelector('g')?.getAttribute('fill')).toBe('currentColor');
+
+    await user.click(cardioCard);
+    const detailIcon = document.querySelector('.foundation-detail-header__icon > svg');
+    expect(detailIcon?.getAttribute('viewBox')).toBe('0 0 1167 1280');
+    expect(detailIcon?.querySelectorAll('path')).toHaveLength(2);
+    expect(detailIcon?.querySelector('g')?.getAttribute('fill')).toBe('currentColor');
+
+    const distanceIcon = document.querySelector(
+      '.cardio-weekly-summary .cardio-activity-summary__icon > svg'
+    );
+    expect(distanceIcon?.getAttribute('viewBox')).toBe('0 0 1167 1280');
+    expect(distanceIcon?.querySelectorAll('path')).toHaveLength(2);
+    expect(distanceIcon?.parentElement?.classList.contains('cardio-activity-summary__icon')).toBe(true);
+  });
+
   it('uses the Faith Foundation heading and shared Health card on Strength, Cardio, and Weight pages', async () => {
     const user = userEvent.setup();
     const todayDate = localDateString(new Date());

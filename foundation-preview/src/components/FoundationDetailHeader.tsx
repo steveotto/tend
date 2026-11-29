@@ -1,5 +1,5 @@
 import type { FoundationPreview } from '../domain/preview-data.ts';
-import { MarriageIcon } from './MarriageIcon.tsx';
+import { FoundationIcon } from './FoundationIcon.tsx';
 import { PageHeroHeaderStack } from './PageHeroHeaderStack.tsx';
 
 export function FoundationDetailHeader({
@@ -26,7 +26,7 @@ export function FoundationDetailHeader({
           <p>{foundation.description}</p>
         </div>
         <span className="page-hero-header__icon page-hero-header__icon--foundation foundation-detail-header__icon" aria-hidden="true">
-          <MarriageIcon group="foundations" id={foundation.iconId ?? foundation.id} />
+          <FoundationIcon id={foundation.iconId ?? foundation.id} />
         </span>
       </header>
     </PageHeroHeaderStack>

@@ -2202,6 +2202,58 @@ async function verifyFoundationAlignmentAndDialogScrolling(browser: Browser, bas
   await page.getByRole('button', { name: 'Health & Fitness', exact: true }).click();
   await page.getByRole('tab', { name: 'Foundations' }).click();
 
+  const cardioCard = page.getByRole('button', { name: 'Open Cardio foundation details' });
+  const cardioCardIcon = cardioCard.locator('.foundation-card__icon');
+  const cardIconStyle = await cardioCardIcon.evaluate(element => {
+    const icon = element.querySelector<SVGElement>('svg');
+    const bounds = element.getBoundingClientRect();
+    return {
+      width: bounds.width,
+      height: bounds.height,
+      iconWidth: icon ? getComputedStyle(icon).width : null,
+      iconHeight: icon ? getComputedStyle(icon).height : null,
+      iconColor: icon ? getComputedStyle(icon).color : null,
+      containerColor: getComputedStyle(element).color
+    };
+  });
+  assert.equal(cardIconStyle.width, 40);
+  assert.equal(cardIconStyle.height, 40);
+  assert.equal(cardIconStyle.iconWidth, '22px');
+  assert.equal(cardIconStyle.iconHeight, '22px');
+  assert.equal(cardIconStyle.iconColor, cardIconStyle.containerColor);
+
+  await cardioCard.click();
+  const detailIconStyle = await page.locator(
+    '.foundation-detail-header--hero:visible .foundation-detail-header__icon'
+  ).evaluate(element => {
+    const icon = element.querySelector<SVGElement>('svg');
+    const bounds = element.getBoundingClientRect();
+    return {
+      width: bounds.width,
+      height: bounds.height,
+      iconWidth: icon ? getComputedStyle(icon).width : null,
+      iconHeight: icon ? getComputedStyle(icon).height : null,
+      iconColor: icon ? getComputedStyle(icon).color : null,
+      titleColor: getComputedStyle(element.closest('.foundation-detail-header')!
+        .querySelector('.foundation-detail-header__copy h2')!).color
+    };
+  });
+  assert.equal(detailIconStyle.width, 44);
+  assert.equal(detailIconStyle.height, 44);
+  assert.equal(detailIconStyle.iconWidth, '24px');
+  assert.equal(detailIconStyle.iconHeight, '24px');
+  assert.equal(detailIconStyle.iconColor, 'rgb(255, 255, 255)');
+  assert.equal(cardIconStyle.containerColor, detailIconStyle.titleColor);
+  const distanceIconStyle = await page.locator(
+    '.cardio-weekly-summary .cardio-activity-summary__icon'
+  ).first().evaluate(element => getComputedStyle(element).color);
+  assert.notEqual(distanceIconStyle, cardIconStyle.containerColor,
+    'Activity insights Distance keeps its separate blue accent.');
+  assert.equal(await page.locator(
+    '.cardio-weekly-summary .cardio-activity-summary__icon > svg'
+  ).first().getAttribute('viewBox'), '0 0 1167 1280');
+  await page.getByRole('button', { name: 'All Foundations' }).click();
+
   const foundations = [
     {
       name: 'Strength',
