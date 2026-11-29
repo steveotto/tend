@@ -18,12 +18,11 @@ import { PersonCreationDialog } from './PersonCreationDialog.tsx';
 import { useAvailablePersonGroups, useCategoryAvailability } from './CategoryAvailabilityContext.tsx';
 import { categoryIdForPersonGroup, isCategoryEnabled } from '../domain/category-availability.ts';
 
-const classificationFilters: readonly { id: PersonPickerGroupId | 'all'; label: string }[] = [
-  { id: 'all', label: 'All' },
+const classificationFilters: readonly { id: PersonPickerGroupId; label: string }[] = [
   { id: 'marriage', label: 'Marriage' },
-  { id: 'dating', label: 'Dating' },
   { id: 'parenting', label: 'Parenting' },
-  { id: 'friends', label: 'Friends' }
+  { id: 'friends', label: 'Friends' },
+  { id: 'dating', label: 'Dating' }
 ];
 
 export function PeopleView({
@@ -33,9 +32,10 @@ export function PeopleView({
   today,
   personDetails = [],
   healthScores,
-  initialFilter = 'all',
+  initialFilter = 'marriage',
   onOpenPerson,
-  onCreatePerson
+  onCreatePerson,
+  onFilterChange
 }: {
   people?: readonly PersonPreview[];
   groups: readonly PersonPickerGroup[];
@@ -43,33 +43,37 @@ export function PeopleView({
   today: string;
   personDetails?: readonly PersonDetails[];
   healthScores?: ReadonlyMap<PersonId, number | null>;
-  initialFilter?: PersonPickerGroupId | 'all';
+  initialFilter?: PersonPickerGroupId;
   onOpenPerson: (personId: PersonId) => void;
   onCreatePerson?: (person: PersonPreview, groupIds: readonly PersonPickerGroupId[]) => string | null;
+  onFilterChange?: (filter: PersonPickerGroupId) => void;
 }) {
-  const [selectedFilter, setSelectedFilter] = useState<PersonPickerGroupId | 'all'>(initialFilter);
+  const [selectedFilter, setSelectedFilter] = useState<PersonPickerGroupId>(initialFilter);
   const categoryPreferences = useCategoryAvailability();
   const availableGroups = useAvailablePersonGroups(groups);
   const availableFilters = classificationFilters.filter(filter =>
-    filter.id === 'all'
+    filter.id !== 'dating'
     || isCategoryEnabled(categoryPreferences, categoryIdForPersonGroup(filter.id))
   );
   const [addingPerson, setAddingPerson] = useState(false);
   const addPersonButton = useRef<HTMLButtonElement>(null);
   const wasAddingPerson = useRef(false);
-  const visiblePeople = selectedFilter === 'all'
-    ? people
-    : people.filter(person =>
-        availableGroups.some(group => group.id === selectedFilter && group.memberIds.includes(person.id))
-      );
+  const isSelectedFilterAvailable = availableFilters.some(filter => filter.id === selectedFilter);
+  const filterablePersonIds = new Set(
+    groups
+      .filter(group => availableFilters.some(filter => filter.id === group.id))
+      .flatMap(group => [...group.memberIds])
+  );
+  const visiblePeople = isSelectedFilterAvailable
+    ? people.filter(person =>
+        groups.some(group => group.id === selectedFilter && group.memberIds.includes(person.id))
+        || !filterablePersonIds.has(person.id)
+      )
+    : people;
 
   useEffect(() => {
     setSelectedFilter(initialFilter);
   }, [initialFilter]);
-
-  useEffect(() => {
-    if (!availableFilters.some(filter => filter.id === selectedFilter)) setSelectedFilter('all');
-  }, [availableFilters, selectedFilter]);
 
   useEffect(() => {
     if (addingPerson) {
@@ -84,9 +88,28 @@ export function PeopleView({
 
   return (
     <main className="category-page people-view" aria-labelledby="people-view-title">
-      <header className="category-page-heading">
-        <h1 id="people-view-title">People</h1>
-        {onCreatePerson && (
+      <div className="sectiontitle dashboard-greeting">
+        <h2 id="people-view-title">People</h2>
+      </div>
+      <div className="people-view__filters" role="group" aria-label="Filter People by classification">
+        {availableFilters.map(filter => (
+          <button
+            key={filter.id}
+            type="button"
+            className={`people-view__filter people-view__filter--${filter.id}`}
+            aria-pressed={selectedFilter === filter.id}
+            onClick={() => {
+              setSelectedFilter(filter.id);
+              onFilterChange?.(filter.id);
+            }}
+          >
+            <span aria-hidden="true" />
+            {filter.label}
+          </button>
+        ))}
+      </div>
+      {onCreatePerson && (
+        <div className="people-view__actions">
           <button
             ref={addPersonButton}
             type="button"
@@ -95,22 +118,8 @@ export function PeopleView({
           >
             Add person
           </button>
-        )}
-      </header>
-      <div className="people-view__filters" role="group" aria-label="Filter People by classification">
-        {availableFilters.map(filter => (
-          <button
-            key={filter.id}
-            type="button"
-            className={`people-view__filter people-view__filter--${filter.id}`}
-            aria-pressed={selectedFilter === filter.id}
-            onClick={() => setSelectedFilter(filter.id)}
-          >
-            {filter.id !== 'all' && <span aria-hidden="true" />}
-            {filter.label}
-          </button>
-        ))}
-      </div>
+        </div>
+      )}
       {visiblePeople.length > 0 ? (
         <div className="people-view__list">
           {visiblePeople.map(person => {

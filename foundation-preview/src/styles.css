@@ -5143,7 +5143,7 @@ a:focus-visible {
   align-items: center;
   gap: 12px;
   overflow: hidden;
-  padding: 10px 18px;
+  padding: 11px 18px;
   border-radius: 20px;
   background: linear-gradient(135deg, var(--tend-forest) 0%, #2a6e56 100%);
   color: #fff;
@@ -7995,13 +7995,20 @@ html[data-mobile-text-size="large"] .health-info-contribution-card {
 
 .people-view__filters {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
   gap: 8px;
-  margin: 0 0 18px;
+  margin: 0 0 12px;
 }
 
 .people-view__filter {
   display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: 8px;
   min-height: 40px;
@@ -8013,6 +8020,11 @@ html[data-mobile-text-size="large"] .health-info-contribution-card {
   font: inherit;
   font-size: calc(0.8125rem * var(--app-text-scale, 1));
   cursor: pointer;
+}
+
+.people-view__actions {
+  display: flex;
+  margin: 0 0 18px;
 }
 
 .people-view__filter[aria-pressed="true"] {

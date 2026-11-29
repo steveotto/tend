@@ -651,7 +651,7 @@ function PreviewWorkspace({
     ? createSamplePreviewData()
     : createEmptyPreviewData();
   const [destination, setDestination] = useState<Destination>('today');
-  const [peopleInitialFilter, setPeopleInitialFilter] = useState<PersonPickerGroupId | 'all'>('all');
+  const [peopleInitialFilter, setPeopleInitialFilter] = useState<PersonPickerGroupId>('marriage');
   const [moreSettingsOpen, setMoreSettingsOpen] = useState(false);
   const [settingsDetail, setSettingsDetail] = useState<SettingsDetail | null>(null);
   const [settingsReturnTo, setSettingsReturnTo] = useState<SettingsDetail | null>(null);
@@ -1982,7 +1982,6 @@ function PreviewWorkspace({
     } else if (!categoryTabDefault) {
       setCategoryTabNavigationRequest(null);
     }
-    if (safeDestination !== 'people') setPeopleInitialFilter('all');
     setDestination(safeDestination);
     if (safeDestination === 'health') setHealthFitnessVisited(true);
     setMoreSettingsOpen(false);
@@ -5213,6 +5212,7 @@ function PreviewWorkspace({
                 personDetails={previewData.personDetails}
                 healthScores={personOverallHealthScores}
                 initialFilter={peopleInitialFilter}
+                onFilterChange={setPeopleInitialFilter}
                 onOpenPerson={openPersonProfile}
                 onCreatePerson={createPerson}
               />

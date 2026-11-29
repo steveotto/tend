@@ -1699,7 +1699,14 @@ describe('Tend Today preview', () => {
     await user.click(screen.getByRole('button', { name: 'All Foundations' }));
     await user.click(screen.getByRole('button', { name: 'Open People filtered to Friends · 0' }));
     expect(screen.getByRole('heading', { name: 'People' })).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: 'All' }));
+    expect(screen.getByRole('button', { name: 'Friends' }).getAttribute('aria-pressed')).toBe('true');
+    await user.click(within(screen.getByRole('navigation', { name: 'Tools and navigation' }))
+      .getByRole('button', { name: 'Focus' }));
+    await user.click(within(screen.getByRole('navigation', { name: 'Tools and navigation' }))
+      .getByRole('button', { name: 'People' }));
+    expect(screen.getByRole('button', { name: 'Friends' }).getAttribute('aria-pressed')).toBe('true');
+    await user.click(within(screen.getByRole('group', { name: 'Filter People by classification' }))
+      .getByRole('button', { name: 'Marriage' }));
     await user.click(screen.getByRole('button', { name: 'Open profile for Morgan Reed' }));
     const morganProfile = screen.getByRole('main', { name: 'Morgan Reed' });
     const settingsButton = within(morganProfile).getByRole('button', { name: 'Person settings' });
@@ -4988,6 +4995,7 @@ describe('Tend Today preview', () => {
 
     await user.click(within(screen.getByRole('navigation', { name: 'Tools and navigation' }))
       .getByRole('button', { name: 'People' }));
+    await user.click(screen.getByRole('button', { name: 'Friends' }));
     const peopleOpener = screen.getByRole('button', { name: 'Open profile for Avery Brooks' });
     await user.click(peopleOpener);
     let profile = screen.getByRole('main', { name: 'Avery Brooks' });
@@ -5016,9 +5024,7 @@ describe('Tend Today preview', () => {
   it('edits optional Person details from People, preserves associations, and reloads the same profile', async () => {
     const user = userEvent.setup();
     const data = createSamplePreviewData();
-    data.peopleGroups = createPersonPickerGroups().map(group => group.id === 'friends'
-      ? { ...group, memberIds: [...group.memberIds, 'sample-person-avery'] }
-      : group);
+    data.peopleGroups = createPersonPickerGroups();
     data.friendships = addOrUpdateConnection(
       setFriendCadence(data.friendships, 'sample-person-avery', 'weekly', '2026-10-01'),
       {
@@ -5049,6 +5055,8 @@ describe('Tend Today preview', () => {
 
     await user.click(within(screen.getByRole('navigation', { name: 'Tools and navigation' }))
       .getByRole('button', { name: 'People' }));
+    await user.click(within(screen.getByRole('group', { name: 'Filter People by classification' }))
+      .getByRole('button', { name: 'Marriage' }));
     await user.click(screen.getByRole('button', { name: 'Open profile for Avery Brooks' }));
     const profileForEdit = screen.getByRole('main', { name: 'Avery Brooks' });
     const editButton = within(profileForEdit).getByRole('button', { name: 'Person settings' });
@@ -5224,6 +5232,7 @@ describe('Tend Today preview', () => {
 
     await user.click(within(screen.getByRole('navigation', { name: 'Tools and navigation' }))
       .getByRole('button', { name: 'People' }));
+    await user.click(screen.getByRole('button', { name: 'Friends' }));
     await user.click(screen.getByRole('button', { name: 'Open profile for Avery Brooks' }));
     let profile = screen.getByRole('main', { name: 'Avery Brooks' });
     await user.click(within(profile).getByRole('tab', { name: 'Connections' }));
@@ -5250,6 +5259,7 @@ describe('Tend Today preview', () => {
     render(<App />);
     await user.click(within(screen.getByRole('navigation', { name: 'Tools and navigation' }))
       .getByRole('button', { name: 'People' }));
+    await user.click(screen.getByRole('button', { name: 'Friends' }));
     await user.click(screen.getByRole('button', { name: 'Open profile for Avery Brooks' }));
     profile = screen.getByRole('main', { name: 'Avery Brooks' });
     await user.click(within(profile).getByRole('tab', { name: 'Connections' }));
@@ -5363,6 +5373,7 @@ describe('Tend Today preview', () => {
     async function openAveryAndVerify(expectedScore: string) {
       await user.click(within(screen.getByRole('navigation', { name: 'Tools and navigation' }))
         .getByRole('button', { name: 'People' }));
+      await user.click(screen.getByRole('button', { name: 'Friends' }));
       await user.click(screen.getByRole('button', { name: 'Open profile for Avery Brooks' }));
       const profile = screen.getByRole('main', { name: 'Avery Brooks' });
       const overall = within(profile).getByRole('region', { name: 'Overall Health summary' });

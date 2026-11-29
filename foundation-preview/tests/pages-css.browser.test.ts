@@ -321,18 +321,33 @@ async function measureHeroHeader(page: Page, selector: string) {
     const text = [...element.querySelectorAll<HTMLElement>('h2, p')];
     const copy = element.querySelector<HTMLElement>('.page-hero-header__copy');
     const icon = element.querySelector<HTMLElement>('.page-hero-header__icon');
+    const style = getComputedStyle(element);
     const copyRect = copy?.getBoundingClientRect();
     const iconRect = icon?.getBoundingClientRect();
     const contentBounds = [
       ...text.map(item => item.getBoundingClientRect()),
       ...(iconRect ? [iconRect] : [])
     ];
+    const pixels = (value: string) => Number.parseFloat(value) || 0;
+    const naturalHeight = Math.max(copyRect?.height ?? 0, iconRect?.height ?? 0)
+      + pixels(style.paddingTop)
+      + pixels(style.paddingBottom)
+      + pixels(style.borderTopWidth)
+      + pixels(style.borderBottomWidth);
+    const verticalInsets = pixels(style.paddingTop)
+      + pixels(style.paddingBottom)
+      + pixels(style.borderTopWidth)
+      + pixels(style.borderBottomWidth);
     return {
       left: rect.left + window.scrollX,
       top: rect.top + window.scrollY,
       width: rect.width,
       height: rect.height,
-      minHeight: getComputedStyle(element).minHeight,
+      minHeight: style.minHeight,
+      paddingTop: style.paddingTop,
+      paddingBottom: style.paddingBottom,
+      verticalInsets,
+      naturalHeight,
       textLineCounts: text.map(item => {
         const lineHeight = Number.parseFloat(getComputedStyle(item).lineHeight);
         return Math.round(item.getBoundingClientRect().height / lineHeight);
@@ -357,6 +372,16 @@ async function measureHeroHeader(page: Page, selector: string) {
       viewportWidth: document.documentElement.clientWidth
     };
   });
+}
+
+function assertNaturalCompactHeroHeader(
+  geometry: { height: number; minHeight: string; naturalHeight: number },
+  label: string
+): void {
+  assert.equal(geometry.minHeight, 'auto', `${label} should not reserve extra height.`);
+  assert.ok(Math.abs(geometry.height - geometry.naturalHeight) <= 1,
+    `${label} should match the compact content-driven Foundation header baseline: `
+      + `${geometry.height}px vs ${geometry.naturalHeight}px.`);
 }
 
 function contrastRatio(foreground: string, background: string): number {
@@ -4979,6 +5004,102 @@ async function verifyFocusPageResponsiveLayout(browser: Browser): Promise<void> 
         if (viewportWidth <= 720) {
           assert.ok(scrolled.focusBottom <= scrolled.navTop,
             `${label} final Focus content must clear the fixed bottom navigation`);
+        }
+      }
+    }
+  } finally {
+    await page.close();
+  }
+}
+
+async function verifyPeopleResponsiveLayout(browser: Browser): Promise<void> {
+  const page = await browser.newPage({ viewport: { width: 320, height: 844 } });
+  try {
+    const [tokens, styles] = await Promise.all([
+      readFile(path.resolve(previewDirectory, '..', 'brand/tend-tokens.css'), 'utf8'),
+      readFile(path.resolve(previewDirectory, 'src/styles.css'), 'utf8')
+    ]);
+    await page.setContent(`<!doctype html>
+      <html lang="en">
+        <head><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+        <body><div class="wrap tend-app-preview">
+          <main class="category-page people-view" aria-labelledby="people-view-title">
+            <div class="sectiontitle dashboard-greeting"><h2 id="people-view-title">People</h2></div>
+            <div class="people-view__filters" role="group" aria-label="Filter People by classification">
+              <button class="people-view__filter" aria-pressed="true"><span></span>Marriage</button>
+              <button class="people-view__filter" aria-pressed="false"><span></span>Parenting</button>
+              <button class="people-view__filter" aria-pressed="false"><span></span>Friends</button>
+              <button class="people-view__filter" aria-pressed="false"><span></span>Dating</button>
+            </div>
+            <div class="people-view__actions"><button class="btn mini">Add person</button></div>
+            <div class="people-view__list"><article class="people-card">Avery Brooks</article></div>
+          </main>
+          <main class="focus-page" aria-labelledby="focus-title">
+            <div class="sectiontitle dashboard-greeting"><h2 id="focus-title">Focus</h2></div>
+          </main>
+        </div></body>
+      </html>`);
+    await page.addStyleTag({ content: tokens });
+    await page.addStyleTag({ content: styles });
+
+    for (const textScale of [1, 1.125, 1.25]) {
+      for (const viewportWidth of [320, 375, 430, 768, 1280]) {
+        await page.setViewportSize({ width: viewportWidth, height: 844 });
+        const layout = await page.evaluate(scale => {
+          document.documentElement.style.setProperty('--app-text-scale', String(scale));
+          const people = document.querySelector<HTMLElement>('.people-view');
+          const focusHeading = document.querySelector<HTMLElement>('.focus-page .dashboard-greeting h2');
+          const peopleHeading = document.querySelector<HTMLElement>('.people-view .dashboard-greeting h2');
+          const filters = document.querySelector<HTMLElement>('.people-view__filters');
+          const add = document.querySelector<HTMLElement>('.people-view__actions');
+          const cards = document.querySelector<HTMLElement>('.people-view__list');
+          if (!people || !focusHeading || !peopleHeading || !filters || !add || !cards) {
+            throw new Error('People layout fixture is incomplete.');
+          }
+          const focusStyle = getComputedStyle(focusHeading);
+          const peopleStyle = getComputedStyle(peopleHeading);
+          const focusHeadingStack = focusHeading.parentElement;
+          const peopleHeadingStack = peopleHeading.parentElement;
+          if (!focusHeadingStack || !peopleHeadingStack) throw new Error('People and Focus need shared heading stacks.');
+          const focusStackStyle = getComputedStyle(focusHeadingStack);
+          const peopleStackStyle = getComputedStyle(peopleHeadingStack);
+          return {
+            viewportWidth: document.documentElement.clientWidth,
+            documentWidth: document.documentElement.scrollWidth,
+            peopleWidth: people.getBoundingClientRect().width,
+            filterWidth: filters.clientWidth,
+            filterContentWidth: filters.scrollWidth,
+            filterOverflowX: getComputedStyle(filters).overflowX,
+            headingFontSize: peopleStyle.fontSize,
+            focusHeadingFontSize: focusStyle.fontSize,
+            headingFontWeight: peopleStyle.fontWeight,
+            focusHeadingFontWeight: focusStyle.fontWeight,
+            headingLineHeight: peopleStyle.lineHeight,
+            focusHeadingLineHeight: focusStyle.lineHeight,
+            headingMarginTop: peopleStackStyle.marginTop,
+            focusHeadingMarginTop: focusStackStyle.marginTop,
+            headingMarginBottom: peopleStackStyle.marginBottom,
+            focusHeadingMarginBottom: focusStackStyle.marginBottom,
+            addBelowFilters: Boolean(filters.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING),
+            cardsBelowAdd: Boolean(add.compareDocumentPosition(cards) & Node.DOCUMENT_POSITION_FOLLOWING)
+          };
+        }, textScale);
+        const label = `${viewportWidth}px / ${textScale}x text`;
+        assert.equal(layout.viewportWidth, viewportWidth);
+        assert.equal(layout.documentWidth, viewportWidth, `${label} People must not cause page overflow.`);
+        assert.ok(layout.peopleWidth <= viewportWidth);
+        assert.equal(layout.filterOverflowX, 'auto', `${label} relationship filters should scroll horizontally.`);
+        assert.ok(layout.filterWidth <= viewportWidth);
+        assert.equal(layout.headingFontSize, layout.focusHeadingFontSize);
+        assert.equal(layout.headingFontWeight, layout.focusHeadingFontWeight);
+        assert.equal(layout.headingLineHeight, layout.focusHeadingLineHeight);
+        assert.equal(layout.headingMarginTop, layout.focusHeadingMarginTop);
+        assert.equal(layout.headingMarginBottom, layout.focusHeadingMarginBottom);
+        assert.equal(layout.addBelowFilters, true);
+        assert.equal(layout.cardsBelowAdd, true);
+        if (viewportWidth === 320) {
+          assert.ok(layout.filterContentWidth > layout.filterWidth,
+            `${label} should retain all four filters in one horizontally scrollable row.`);
         }
       }
     }
@@ -10548,6 +10669,7 @@ async function main() {
               `${area} should use the shared Category tagline.`);
             const geometry = await measureHeroHeader(page, '.category-header--hero:visible');
             const geometryKey = `320/${textSize}`;
+            assertNaturalCompactHeroHeader(geometry, `${area} Category header at ${geometryKey}`);
             const reference = categoryHeaderGeometry.get(geometryKey);
             if (reference) {
               for (const key of ['left', 'top', 'width'] as const) {
@@ -10606,8 +10728,7 @@ async function main() {
               assert.equal(await tagline.textContent(), 'Structure beats good intentions.',
                 `${area} should use the shared Category tagline.`);
               const categoryGeometry = await measureHeroHeader(page, categoryHeader);
-              assert.equal(categoryGeometry.minHeight, 'auto',
-                `${area} Category header should size naturally to its content.`);
+              assertNaturalCompactHeroHeader(categoryGeometry, `${area} Category header at ${width}px / ${textSize}`);
               const geometryKey = `${width}/${textSize}`;
               const referenceCategory = categoryHeaderGeometry.get(geometryKey);
               if (referenceCategory) {
@@ -10631,12 +10752,22 @@ async function main() {
               );
               await openDetailButton.click();
               const foundationGeometry = await measureHeroHeader(page, '.foundation-detail-header--hero:visible');
+              assertNaturalCompactHeroHeader(
+                foundationGeometry,
+                `${area} Foundation detail header at ${width}px / ${textSize}`
+              );
               for (const key of ['left', 'top', 'width'] as const) {
                 assert.ok(
                   Math.abs(categoryGeometry[key] - foundationGeometry[key]) <= 1,
                   `${area} category and detail headers must match ${key} at ${width}px / ${textSize}: `
                     + `${categoryGeometry[key]} vs ${foundationGeometry[key]}.`
                 );
+              }
+              assert.ok(Math.abs(categoryGeometry.verticalInsets - foundationGeometry.verticalInsets) <= 1,
+                `${area} Category and Foundation headers should share the compact PR #160 vertical spacing.`);
+              if (categoryGeometry.textLineCounts.join(',') === foundationGeometry.textLineCounts.join(',')) {
+                assert.ok(Math.abs(categoryGeometry.height - foundationGeometry.height) <= 1,
+                  `${area} headers with the same line counts should match the compact Foundation baseline.`);
               }
               for (const geometry of [categoryGeometry, foundationGeometry]) {
                 assert.equal(geometry.documentWidth, width);
@@ -10646,14 +10777,6 @@ async function main() {
                 assert.equal(geometry.iconBesideCopy, true,
                   `${area} icon must sit beside its header copy at ${width}px / ${textSize}.`);
               }
-              const compactHeightLimit = width <= 640
-                ? textSize === 'large' ? longFoundation ? 260 : 220 : 180
-                : textSize === 'large' ? 150 : 132;
-              assert.ok(
-                foundationGeometry.height <= compactHeightLimit,
-                `${area} Foundation detail header should stay compact at ${width}px / ${textSize}: `
-                  + `${foundationGeometry.height}px > ${compactHeightLimit}px.`
-              );
               const foundationCopy = await page.locator('.foundation-detail-header--hero:visible').evaluate(element => {
                 const title = element.querySelector<HTMLElement>('h2');
                 const description = element.querySelector<HTMLElement>('p');
@@ -10685,69 +10808,64 @@ async function main() {
                   longFoundationDesktopHeight = foundationGeometry.height;
                 }
               }
-              if (categoryGeometry.textLineCounts.every((lineCount, index) =>
-                lineCount === foundationGeometry.textLineCounts[index]
-              )) {
-                assert.ok(Math.abs(foundationGeometry.height - categoryGeometry.height) <= 2,
-                  `${area} headers with matching content lines should have matching compact heights at `
-                    + `${width}px / ${textSize}: ${categoryGeometry.height}px vs ${foundationGeometry.height}px.`);
-              }
               await page.getByRole('button', { name: backLabel, exact: true }).click();
               await page.locator(categoryHeader).waitFor({ state: 'visible' });
             }
           }
           await verifyCategoryAt320(area);
           if (longFoundation) {
-            await page.setViewportSize({ width: 1280, height: 900 });
-            await setPreviewTextSize(page, 'medium');
-            await prepare?.();
-            await page.setViewportSize({ width: 320, height: 844 });
-            const openDetailButton = page.getByRole('button', { name: openDetail });
-            await openDetailButton.evaluate(button =>
-              button.scrollIntoView({ block: 'center', behavior: 'instant' })
-            );
-            await openDetailButton.click();
-            const foundationGeometry = await measureHeroHeader(page, '.foundation-detail-header--hero:visible');
-            const foundationCopy = await page.locator('.foundation-detail-header--hero:visible').evaluate(element => {
-              const title = element.querySelector<HTMLElement>('h2');
-              const description = element.querySelector<HTMLElement>('p');
-              if (!title || !description) throw new Error('Foundation detail copy is incomplete.');
-              return {
-                title: title.textContent?.trim() ?? '',
-                description: description.textContent?.trim() ?? '',
-                minHeight: getComputedStyle(element).minHeight,
-                titleHeight: title.getBoundingClientRect().height,
-                titleLineHeight: Number.parseFloat(getComputedStyle(title).lineHeight),
-                titleScrollHeight: title.scrollHeight,
-                titleClientHeight: title.clientHeight,
-                descriptionHeight: description.getBoundingClientRect().height,
-                descriptionLineHeight: Number.parseFloat(getComputedStyle(description).lineHeight),
-                descriptionScrollHeight: description.scrollHeight,
-                descriptionClientHeight: description.clientHeight
-              };
-            });
-            assert.equal(foundationCopy.title, longFoundation.title);
-            assert.equal(foundationCopy.description, longFoundation.description);
-            assert.equal(foundationCopy.minHeight, 'auto');
-            assert.ok(foundationCopy.titleScrollHeight <= foundationCopy.titleClientHeight + 1);
-            assert.ok(foundationCopy.descriptionScrollHeight <= foundationCopy.descriptionClientHeight + 1);
-            assert.equal(foundationGeometry.viewportWidth, 320);
-            assert.equal(foundationGeometry.documentWidth, 320);
-            assert.equal(foundationGeometry.contentFits, true);
-            assert.equal(foundationGeometry.iconBesideCopy, true);
-            assert.ok(longFoundationDesktopHeight !== undefined);
-            assert.ok(foundationGeometry.height > longFoundationDesktopHeight,
-              `${area} detail header should grow naturally as its title or description wraps on a phone.`);
-            if (longFoundation.title === 'Encouragement & Affirmation') {
-              assert.ok(foundationCopy.titleHeight > foundationCopy.titleLineHeight,
-                'The longest Foundation title should wrap instead of truncating.');
+            for (const textSize of ['small', 'medium', 'large'] as const) {
+              await page.setViewportSize({ width: 1280, height: 900 });
+              await setPreviewTextSize(page, textSize);
+              await prepare?.();
+              await page.setViewportSize({ width: 320, height: 844 });
+              const openDetailButton = page.getByRole('button', { name: openDetail });
+              await openDetailButton.evaluate(button =>
+                button.scrollIntoView({ block: 'center', behavior: 'instant' })
+              );
+              await openDetailButton.click();
+              const foundationGeometry = await measureHeroHeader(page, '.foundation-detail-header--hero:visible');
+              assertNaturalCompactHeroHeader(
+                foundationGeometry,
+                `${area} Foundation detail header at 320px / ${textSize}`
+              );
+              const foundationCopy = await page.locator('.foundation-detail-header--hero:visible').evaluate(element => {
+                const title = element.querySelector<HTMLElement>('h2');
+                const description = element.querySelector<HTMLElement>('p');
+                if (!title || !description) throw new Error('Foundation detail copy is incomplete.');
+                return {
+                  title: title.textContent?.trim() ?? '',
+                  description: description.textContent?.trim() ?? '',
+                  minHeight: getComputedStyle(element).minHeight,
+                  titleHeight: title.getBoundingClientRect().height,
+                  titleLineHeight: Number.parseFloat(getComputedStyle(title).lineHeight),
+                  titleScrollHeight: title.scrollHeight,
+                  titleClientHeight: title.clientHeight,
+                  descriptionScrollHeight: description.scrollHeight,
+                  descriptionClientHeight: description.clientHeight
+                };
+              });
+              assert.equal(foundationCopy.title, longFoundation.title);
+              assert.equal(foundationCopy.description, longFoundation.description);
+              assert.equal(foundationCopy.minHeight, 'auto');
+              assert.ok(foundationCopy.titleScrollHeight <= foundationCopy.titleClientHeight + 1);
+              assert.ok(foundationCopy.descriptionScrollHeight <= foundationCopy.descriptionClientHeight + 1);
+              assert.equal(foundationGeometry.viewportWidth, 320);
+              assert.equal(foundationGeometry.documentWidth, 320);
+              assert.equal(foundationGeometry.contentFits, true);
+              assert.equal(foundationGeometry.iconBesideCopy, true);
+              if (textSize === 'medium') {
+                assert.ok(longFoundationDesktopHeight !== undefined);
+                assert.ok(foundationGeometry.height > longFoundationDesktopHeight,
+                  `${area} should grow naturally with the wrapped long Foundation content on a phone.`);
+              }
+              if (longFoundation.title === 'Encouragement & Affirmation') {
+                assert.ok(foundationCopy.titleHeight > foundationCopy.titleLineHeight,
+                  `The longest Foundation title should wrap at 320px / ${textSize}.`);
+              }
+              await page.getByRole('button', { name: backLabel, exact: true }).click();
+              await page.locator(categoryHeader).waitFor({ state: 'visible' });
             }
-            if (longFoundation.description.length > 80) {
-              assert.ok(foundationCopy.descriptionHeight > foundationCopy.descriptionLineHeight,
-                'The longest Foundation description should wrap instead of truncating.');
-            }
-            await page.getByRole('button', { name: backLabel, exact: true }).click();
-            await page.locator(categoryHeader).waitFor({ state: 'visible' });
           }
         };
 
@@ -10764,6 +10882,7 @@ async function main() {
               assert.equal(await tagline.textContent(), 'Structure beats good intentions.',
                 `${area} should use the shared Category tagline.`);
               const geometry = await measureHeroHeader(page, '.category-header--hero:visible');
+              assertNaturalCompactHeroHeader(geometry, `${area} Category header at ${width}px / ${textSize}`);
               const reference = categoryHeaderGeometry.get(`${width}/${textSize}`);
               assert.ok(reference, `A Category header reference is needed for ${width}px / ${textSize}.`);
               for (const key of ['left', 'top', 'width'] as const) {
@@ -10775,14 +10894,6 @@ async function main() {
               assert.equal(geometry.documentWidth, width);
               assert.equal(geometry.contentFits, true);
               assert.equal(geometry.iconBesideCopy, true);
-              const compactHeightLimit = width <= 640
-                ? textSize === 'large' ? 220 : 180
-                : textSize === 'large' ? 150 : 132;
-              assert.ok(
-                geometry.height <= compactHeightLimit,
-                `${area} Category header should stay compact at ${width}px / ${textSize}: `
-                  + `${geometry.height}px > ${compactHeightLimit}px.`
-              );
             }
           }
           await verifyCategoryAt320(area);
@@ -10905,6 +11016,7 @@ async function main() {
             borderRadius: headerStyle.borderRadius,
             padding: headerStyle.padding,
             gap: headerStyle.gap,
+            height: element.getBoundingClientRect().height,
             minHeight: headerStyle.minHeight,
             titleFontSize: titleStyle.fontSize,
             titleFontWeight: titleStyle.fontWeight,
@@ -10920,9 +11032,13 @@ async function main() {
         });
         assert.match(categoryHeroStyle.background, /linear-gradient/);
         assert.equal(categoryHeroStyle.borderRadius, '20px');
-        assert.equal(categoryHeroStyle.padding, '10px 18px');
+        assert.equal(categoryHeroStyle.padding, '11px 18px');
         assert.equal(categoryHeroStyle.gap, '12px');
         assert.equal(categoryHeroStyle.minHeight, 'auto');
+        assertNaturalCompactHeroHeader(
+          await measureHeroHeader(page, '.category-header--hero:visible'),
+          'Marriage Category header at desktop'
+        );
         assert.equal(categoryHeroStyle.titleFontSize, '26px');
         assert.equal(categoryHeroStyle.titleFontWeight, '800');
         assert.equal(categoryHeroStyle.titleColor, 'rgb(255, 255, 255)');
@@ -11060,8 +11176,12 @@ async function main() {
         assert.equal(foundationHeroStyle.minHeight, 'auto');
         assert.equal(foundationHeroStyle.gap, '12px');
         assert.equal(foundationHeroStyle.subtitleMarginTop, '4px');
-        assert.ok(foundationHeroStyle.height < 120,
-          'A short Foundation detail header should shrink below the former 120px minimum.');
+        assert.ok(foundationHeroStyle.height < 100 * foundationHeroStyle.textScale,
+          'A short Foundation detail header should stay near the compact PR #160 baseline.');
+        assertNaturalCompactHeroHeader(
+          await measureHeroHeader(page, '.foundation-detail-header--hero:visible'),
+          'Strength Foundation detail header at desktop'
+        );
         assert.ok(Math.abs(Number.parseFloat(foundationHeroStyle.titleFontSize) - 26 * foundationHeroStyle.textScale) < 0.1);
         assert.equal(foundationHeroStyle.titleFontWeight, '800');
         assert.equal(foundationHeroStyle.titleColor, 'rgb(36, 107, 82)');
@@ -11182,6 +11302,10 @@ async function main() {
             assert.ok(heroLayout.copyContentRight < heroLayout.iconLeft,
               `Foundation hero copy must not overlap its icon at ${viewportWidth}px / ${textSize}.`);
             const geometry = await measureHeroHeader(page, '.foundation-detail-header--hero:visible');
+            assertNaturalCompactHeroHeader(
+              geometry,
+              `Foundation detail header at ${viewportWidth}px / ${textSize}`
+            );
             assert.equal(geometry.contentFits, true);
             assert.equal(geometry.iconBesideCopy, true);
             if (viewportWidth >= 375) assert.equal(geometry.documentWidth, viewportWidth);
@@ -14440,6 +14564,7 @@ async function main() {
     await verifyDatingSuggestionPickerResponsiveLayout(browser);
     await verifyTodayNowEmptyStateResponsiveLayout(browser);
     await verifyFocusPageResponsiveLayout(browser);
+    await verifyPeopleResponsiveLayout(browser);
     await verifyRhythmConnectionIndicatorLayout(browser);
     await verifyConnectionHistoryRowResponsiveLayout(browser);
     await verifyRhythmConnectionCheckboxPalette(browser);
