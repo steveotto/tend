@@ -10,7 +10,9 @@
 
 **Validation:** semantic typecheck passed; full component suite passed **1,990/1,990 across 122 files**; reader **7/7**, legacy **177/177**, browser CSS, and recovery-browser suites passed; production build(s) and Pages artifact tests passed **10/10**; `git diff --check` passed. No scoring, data, association, history, navigation, sync, or stored-ID behavior changed. `supabase/.temp/` was not touched.
 
-**Working checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`, branch `gh56-echoblocks-rhythm-account-isolation-fix`, based on current `origin/main` at `8fe62aa402f8afe9c521b9e1c71f33fe0306bf9`. PR and production deployment are pending.
+**Release status:** Implementation commit `b098b3e57d4080dd103c0d6625d588fb78e3799b` is in PR [#160](https://github.com/steveotto/tend/pull/160). Cloudflare Pages preview passed, but the required `Validate preview and production artifacts` gate failed to start twice (GitHub Actions conclusion `startup_failure`, zero jobs created) and also failed identically when manually dispatched against the same commit (run `46219474274`). Local semantic typecheck, component/browser/reader/legacy/recovery tests, production builds, and Pages artifact tests all passed. PR remains open and blocked; it has not been merged or deployed. Do not start the queued Focus/People work until this release is merged and production-verified.
+
+**Working checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`, branch `gh56-echoblocks-rhythm-account-isolation-fix`, based on current `origin/main` at `8fe62aa402f8afe9c521b9e1c71f33fe0306bf9`. `supabase/.temp/` and unrelated work were not touched.
 
 ## Rhythm card and detail Health parity (released)
 
