@@ -76,7 +76,7 @@ describe('Weight preview presentation', () => {
     expect(onAddLinkedRhythm).not.toHaveBeenCalled();
   });
 
-  it('uses keyboard-operable Progress, Weigh-Ins, and Rhythms Foundation panels', async () => {
+  it('uses keyboard-operable Insights, Weigh-Ins, and Rhythms Foundation panels', async () => {
     const user = userEvent.setup();
     const data: WeightData = {
       ...createWeightData(),
@@ -91,11 +91,11 @@ describe('Weight preview presentation', () => {
     const { onChange } = renderWeight(data, '2026-10-22', undefined, true);
     const tabs = screen.getByRole('tablist', { name: 'Weight Foundation sections' });
     const insights = screen.getByRole('region', { name: 'Weight insights' });
-    const progress = within(tabs).getByRole('tab', { name: 'Progress' });
+    const insightsTab = within(tabs).getByRole('tab', { name: 'Insights' });
     const measurements = within(tabs).getByRole('tab', { name: 'Weigh-Ins' });
     const rhythms = within(tabs).getByRole('tab', { name: 'Rhythms' });
-    expect(progress.getAttribute('aria-selected')).toBe('true');
-    expect(screen.getByRole('tabpanel', { name: 'Progress' })).toBeTruthy();
+    expect(insightsTab.getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('tabpanel', { name: 'Insights' })).toBeTruthy();
     expect(within(insights).getByText('Explore your weight and progress toward your goal.')).toBeTruthy();
     expect(within(insights).getByText(
       'Weight Health reflects scheduled weigh-in Rhythms. Recorded weight, distance from the goal path, and the separate Goal Progress score do not affect it.'
@@ -104,12 +104,12 @@ describe('Weight preview presentation', () => {
     expect(insights.contains(document.querySelector('.foundation-health-card'))).toBe(false);
     expect(screen.getByRole('button', { name: 'Weight tracking settings' })).toBeTruthy();
 
-    progress.focus();
+    insightsTab.focus();
     await user.keyboard('{End}');
     expect(rhythms.getAttribute('aria-selected')).toBe('true');
     expect(screen.getByText('No Rhythms are linked to Weight yet.')).toBeTruthy();
     await user.keyboard('{Home}');
-    expect(progress.getAttribute('aria-selected')).toBe('true');
+    expect(insightsTab.getAttribute('aria-selected')).toBe('true');
     await user.keyboard('{ArrowRight}');
     expect(measurements.getAttribute('aria-selected')).toBe('true');
     expect(within(screen.getByRole('tabpanel', { name: 'Weigh-Ins' }))
