@@ -299,6 +299,24 @@ export function StrengthView({
   const draftLogIdRef = useRef<string | null>(null);
   const scores = useMemo(() => selectStrengthMuscleScores(data, evaluationDate), [data, evaluationDate]);
   const recommendations = useMemo(() => rankStrengthWorkouts(scores, data.savedWorkouts), [data.savedWorkouts, scores]);
+  const recommendationIndexByWorkoutId = useMemo(
+    () => new Map(recommendations.map((recommendation, index) => [recommendation.id, index] as const)),
+    [recommendations]
+  );
+  const orderedSavedWorkouts = useMemo(() => data.savedWorkouts
+    .map((workout, index) => ({
+      workout,
+      index,
+      recommendationIndex: recommendationIndexByWorkoutId.get(workout.id)
+    }))
+    .sort((left, right) => {
+      if (left.recommendationIndex === undefined) {
+        return right.recommendationIndex === undefined ? left.index - right.index : 1;
+      }
+      if (right.recommendationIndex === undefined) return -1;
+      return left.recommendationIndex - right.recommendationIndex || left.index - right.index;
+    })
+    .map(item => item.workout), [data.savedWorkouts, recommendationIndexByWorkoutId]);
   const selected = scores.find(item => item.id === selectedMuscleId)!;
   const visibleMuscles = visibleStrengthMuscles(bodyView);
   const history = useMemo(
@@ -321,10 +339,6 @@ export function StrengthView({
   );
   const strengthFoundation = foundations.find(foundation => foundation.id === 'health-strength');
   const detailLog = dialog?.kind === 'history' ? dialog.log : undefined;
-  const topRecommendation = recommendations[0];
-  const recommendedWorkout = topRecommendation
-    ? data.savedWorkouts.find(workout => workout.id === topRecommendation.id)
-    : undefined;
   const detailRhythm = detailLog?.rhythmId
     ? rhythms.find(item => item.rhythm.id === detailLog.rhythmId)?.rhythm
       ?? archivedRhythms.find(item => item.id === detailLog.rhythmId)
@@ -1422,24 +1436,6 @@ export function StrengthView({
           aria-labelledby="strength-tab-body"
           hidden={strengthTab !== 'body'}
         >
-          {recommendedWorkout && topRecommendation && (
-            <section className="card strength-recommended-workout" aria-labelledby="strength-recommended-workout-title">
-              <FoundationRoutineSummary
-                title={recommendedWorkout.name}
-                titleId="strength-recommended-workout-title"
-                description={topRecommendation.reason}
-                metadata={topRecommendation.muscles.map(muscle => muscle.name).join(' · ')}
-                className="strength-recommended-workout__summary"
-              />
-              <button
-                type="button"
-                className="btn mini strength-recommended-workout__action"
-                onClick={event => openWorkoutChoice(recommendedWorkout, event)}
-              >
-                Workout
-              </button>
-            </section>
-          )}
           <ToolZone
             className="strength-map-card"
             icon={<RhythmMetadataIcon kind="history" />}
@@ -1551,7 +1547,7 @@ export function StrengthView({
             )}
             {data.savedWorkouts.length ? (
               <div className="strength-template-list">
-                {data.savedWorkouts.map(workout => (
+                {orderedSavedWorkouts.map(workout => (
                   <article key={workout.id} className="strength-template">
                     <FoundationRoutineSummary
                       className="strength-template__content"
@@ -1565,6 +1561,9 @@ export function StrengthView({
                         metadataClassName: 'strength-template__exercise-summary'
                       } : {})}
                     >
+                      {recommendationIndexByWorkoutId.has(workout.id) && (
+                        <span className="strength-template__recommendation-badge">Recommended today</span>
+                      )}
                       {workout.sharedWith.length > 0 && (
                         <div className="strength-template__people" role="group" aria-label={`People associated with ${workout.name}`}>
                           {workout.sharedWith.map(id => <PersonBadge key={id} person={personById(people, id)} presentation="static" />)}
@@ -1594,7 +1593,12 @@ export function StrengthView({
                   </article>
                 ))}
               </div>
-            ) : <p className="strength-empty">No workouts saved yet.</p>}
+            ) : (
+              <p className="strength-empty">
+                No workouts saved yet. Use + Add to create a workout or browse suggested workouts.
+                Suggested routines are only saved when you choose to add them.
+              </p>
+            )}
           </section>
           <section className="strength-workout-section strength-history-page" aria-labelledby="strength-history-heading">
             <FoundationSectionHeading

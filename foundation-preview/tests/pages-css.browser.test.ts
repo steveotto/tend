@@ -8642,7 +8642,10 @@ async function main() {
           const summary = document.createElement('p');
           summary.className = 'strength-template__exercise-summary';
           summary.textContent = '5 exercises · 18 planned sets';
-          content.append(title, groups, summary);
+          const recommendationBadge = document.createElement('span');
+          recommendationBadge.className = 'strength-template__recommendation-badge';
+          recommendationBadge.textContent = 'Recommended today';
+          content.append(title, groups, summary, recommendationBadge);
 
           const menu = document.createElement('details');
           menu.className = 'strength-template__menu';
@@ -8790,24 +8793,22 @@ async function main() {
               const panel = document.querySelector<HTMLElement>('#strength-panel-body');
               const tabsRect = element.getBoundingClientRect();
               const toolZone = panel?.querySelector<HTMLElement>('.strength-map-card');
-              const recommendation = panel?.querySelector<HTMLElement>('.strength-recommended-workout');
               const toolRect = toolZone?.getBoundingClientRect();
               if (!panel || !toolZone || !toolRect) throw new Error('Strength Insights is missing its body-insights ToolZone.');
               return {
                 hasBodyOverview: [...panel.querySelectorAll('h1,h2,h3,h4')]
                   .some(heading => heading.textContent?.trim() === 'Body overview'),
+                hasStandaloneRecommendation: Boolean(panel.querySelector('.strength-recommended-workout')),
                 contentOffset: toolRect.top - tabsRect.bottom,
-                recommendationPrecedesInsights: !recommendation
-                  || Boolean(recommendation.compareDocumentPosition(toolZone) & Node.DOCUMENT_POSITION_FOLLOWING),
                 toolZoneFits: toolRect.left >= panel.getBoundingClientRect().left
                   && toolRect.right <= panel.getBoundingClientRect().right
               };
             });
             assert.equal(insightsLayout.hasBodyOverview, false);
+            assert.equal(insightsLayout.hasStandaloneRecommendation, false,
+              'Recommended saved workouts now appear in My workouts, not as a separate Insights card.');
             assert.ok(insightsLayout.contentOffset >= 16,
               `Strength Insights needs breathing room below the tabs at ${viewportWidth}px / ${textSize} text.`);
-            assert.equal(insightsLayout.recommendationPrecedesInsights, true,
-              'The existing recommended-workout card must remain before the Body insights ToolZone.');
             assert.equal(insightsLayout.toolZoneFits, true);
 
             const firstHeadingPositions = [];
@@ -8903,15 +8904,17 @@ async function main() {
               const content = card.querySelector<HTMLElement>('.strength-template__content');
               const title = content?.querySelector<HTMLElement>('h3');
               const description = content?.querySelector<HTMLElement>('p');
+              const badge = content?.querySelector<HTMLElement>('.strength-template__recommendation-badge');
               const menu = card.querySelector<HTMLElement>('.strength-template__menu > summary');
               const action = card.querySelector<HTMLButtonElement>('.strength-template__actions .btn');
-              if (!content || !title || !description || !menu || !action) {
-                throw new Error('Saved workout layout fixture is missing its title, summary, menu, or action.');
+              if (!content || !title || !description || !badge || !menu || !action) {
+                throw new Error('Saved workout layout fixture is missing its title, summary, badge, menu, or action.');
               }
               const cardRect = card.getBoundingClientRect();
               const contentRect = content.getBoundingClientRect();
               const titleRect = title.getBoundingClientRect();
               const descriptionRect = description.getBoundingClientRect();
+              const badgeRect = badge.getBoundingClientRect();
               const menuRect = menu.getBoundingClientRect();
               const actionRect = action.getBoundingClientRect();
               const overlaps = (a: DOMRect, b: DOMRect) =>
@@ -8925,6 +8928,15 @@ async function main() {
                 titleWidth: title.clientWidth,
                 titleScrollWidth: title.scrollWidth,
                 descriptionLeft: descriptionRect.left,
+                badgeText: badge.textContent?.trim(),
+                badgeTag: badge.tagName,
+                badgeWidth: badgeRect.width,
+                badgeHeight: badgeRect.height,
+                badgeFontSize: Number.parseFloat(getComputedStyle(badge).fontSize),
+                summaryFontSize: Number.parseFloat(getComputedStyle(description).fontSize),
+                badgeFitsContent: badgeRect.left >= contentRect.left
+                  && badgeRect.right <= contentRect.right,
+                badgeInteractiveAncestor: Boolean(badge.closest('button, a')),
                 menuRight: menuRect.right,
                 menuBottom: menuRect.bottom,
                 actionRight: actionRect.right,
@@ -8944,6 +8956,14 @@ async function main() {
             `Saved workout title must wrap inside its column at ${viewportWidth}px / ${textSize} text.`);
             assert.equal(savedWorkoutLayout.descriptionLeft, savedWorkoutLayout.titleLeft,
               `Saved workout title and muscle groups must remain left-aligned at ${viewportWidth}px / ${textSize} text.`);
+            assert.equal(savedWorkoutLayout.badgeText, 'Recommended today');
+            assert.equal(savedWorkoutLayout.badgeTag, 'SPAN');
+            assert.ok(savedWorkoutLayout.badgeWidth > 0 && savedWorkoutLayout.badgeHeight > 0);
+            assert.ok(savedWorkoutLayout.badgeFontSize < savedWorkoutLayout.summaryFontSize,
+              `Recommendation badge should stay visually secondary at ${viewportWidth}px / ${textSize} text.`);
+            assert.equal(savedWorkoutLayout.badgeFitsContent, true,
+              `Recommendation badge must fit the workout content column at ${viewportWidth}px / ${textSize} text.`);
+            assert.equal(savedWorkoutLayout.badgeInteractiveAncestor, false);
             assert.ok(Math.abs(savedWorkoutLayout.menuRight - savedWorkoutLayout.actionRight) <= 1,
               `Workout must align beneath the menu at ${viewportWidth}px / ${textSize} text.`);
             assert.ok(savedWorkoutLayout.actionTop >= savedWorkoutLayout.menuBottom,
@@ -8986,7 +9006,8 @@ async function main() {
           await page.getByRole('button', { name: 'Add workout' }).click();
           const routines = page.getByRole('dialog', { name: 'Add workout' });
           assert.equal((await routines.getAttribute('class'))?.includes('dialog--phone-fullscreen'), true);
-          assert.equal(await routines.getByRole('heading', { name: 'Create your own' }).isVisible(), true);
+          assert.equal(await routines.getByRole('heading', { name: 'Create workout' }).isVisible(), true);
+          assert.equal(await routines.getByRole('heading', { name: 'Browse suggested workouts' }).isVisible(), true);
           assert.equal(await routines.getByText('Choose exercises, sets, and reps.').isVisible(), true);
           const createCardLayout = await routines.evaluate(dialog => {
             const createCard = dialog.querySelector<HTMLElement>('.strength-workout-suggestions__create');

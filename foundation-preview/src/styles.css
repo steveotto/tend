@@ -15250,42 +15250,6 @@ html[data-mobile-text-size="larger"] .tend-app-preview .calendar-event__relative
   border-radius: 4px;
 }
 
-.strength-recommended-workout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-  padding: 14px;
-}
-
-.strength-recommended-workout__summary {
-  display: grid;
-  min-width: 0;
-  gap: 4px;
-}
-
-.strength-recommended-workout__summary h3,
-.strength-recommended-workout__summary p {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.strength-recommended-workout__summary h3 {
-  color: var(--tend-ink);
-  font-size: calc(0.9375rem * var(--app-text-scale, 1));
-}
-
-.strength-recommended-workout__summary p {
-  color: var(--tend-ink-soft, var(--tend-secondary));
-  font-size: calc(0.8125rem * var(--app-text-scale, 1));
-  line-height: 1.4;
-}
-
-.strength-recommended-workout__action {
-  justify-self: end;
-}
-
 .segmented-tabs--compact {
   width: min(100%, 340px);
   margin-inline: auto;
@@ -18366,6 +18330,21 @@ button.strength-guided__performance:focus-visible {
   font-size: calc(.82rem * var(--app-text-scale, 1));
 }
 
+.strength-template__recommendation-badge {
+  display: inline-flex;
+  width: fit-content;
+  max-width: 100%;
+  margin-top: 8px;
+  padding: 3px 8px;
+  border: 1px solid var(--tend-line);
+  border-radius: 999px;
+  background: var(--tend-mist);
+  color: var(--tend-forest);
+  font-size: calc(.7rem * var(--app-text-scale, 1));
+  font-weight: 600;
+  line-height: 1.25;
+}
+
 .strength-template__menu {
   position: relative;
   grid-area: menu;
@@ -19589,6 +19568,13 @@ button.strength-guided__performance:focus-visible {
   gap: 9px;
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+
+.strength-workout-suggestions__list > h3 {
+  margin: 0;
+  color: var(--tend-ink);
+  font-size: calc(.875rem * var(--app-text-scale, 1));
+  line-height: 1.35;
 }
 
 .strength-workout-suggestions__create {
