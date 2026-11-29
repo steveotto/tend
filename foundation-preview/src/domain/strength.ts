@@ -74,6 +74,8 @@ export type StrengthSavedWorkout = {
   sharedWith: PersonId[];
   invalidMuscleIds?: boolean;
   suggestionSourceId?: string;
+  includeWarmup?: boolean;
+  warmupDurationMinutes?: number;
   exercises?: StrengthWorkoutExercise[];
   supersetGroups?: StrengthSupersetGroup[];
 };
@@ -134,6 +136,13 @@ export type StrengthSessionRestTimer =
   | { status: 'paused'; durationSeconds: number; remainingMilliseconds: number }
   | { status: 'complete'; durationSeconds: number };
 
+export type StrengthWarmupTimer =
+  | { status: 'idle' }
+  | { status: 'running'; deadlineAt: string }
+  | { status: 'paused'; remainingMilliseconds: number }
+  | { status: 'complete' }
+  | { status: 'skipped' };
+
 export type StrengthExerciseTimer =
   | { status: 'idle'; elapsedMilliseconds: 0 }
   | { status: 'running'; elapsedMilliseconds: number; startedAt: string; exerciseId: string; setId: string }
@@ -150,6 +159,9 @@ export type StrengthGuidedSessionDraft = {
   sharedWith: PersonId[];
   currentExerciseIndex: number;
   currentSetId: string;
+  currentItem?: 'warmup' | 'exercise';
+  includeWarmup?: boolean;
+  warmupDurationMinutes?: number;
   autoStartRest?: boolean;
   restTimer?: StrengthSessionRestTimer;
   notes?: string;
@@ -158,6 +170,7 @@ export type StrengthGuidedSessionDraft = {
   completionId?: string;
   supersetGroups?: StrengthSupersetGroup[];
   exerciseTimer?: StrengthExerciseTimer;
+  warmupTimer?: StrengthWarmupTimer;
   exercises: StrengthWorkoutExerciseSnapshot[];
 };
 
@@ -195,6 +208,19 @@ export const defaultStrengthBetweenSetRestSeconds: Readonly<Record<StrengthMuscl
   calves: 120
 };
 
+export const defaultStrengthWarmupDurationMinutes = 10;
+export const maxStrengthWarmupDurationMinutes = 60;
+
+export function resolveStrengthWarmupConfiguration(configuration: {
+  includeWarmup?: boolean;
+  warmupDurationMinutes?: number;
+}): { includeWarmup: boolean; warmupDurationMinutes: number } {
+  return {
+    includeWarmup: configuration.includeWarmup ?? true,
+    warmupDurationMinutes: configuration.warmupDurationMinutes ?? defaultStrengthWarmupDurationMinutes
+  };
+}
+
 export function resolveStrengthBetweenSetRestSeconds(
   muscleIds: readonly StrengthMuscleId[],
   settings: Pick<StrengthSettings, 'betweenSetRestSeconds'>,
@@ -205,6 +231,65 @@ export function resolveStrengthBetweenSetRestSeconds(
     .filter(Number.isInteger);
   return resolved.length ? Math.max(...resolved) : fallbackSeconds;
 }
+
+export function estimateStrengthWorkoutDurationMinutes(
+  plan: {
+    exercises?: readonly {
+      id?: string;
+      muscleIds: readonly StrengthMuscleId[];
+      sets?: readonly unknown[];
+      restDurationSeconds?: number;
+    }[];
+    restDurationSeconds?: number;
+    supersetGroups?: readonly StrengthSupersetGroup[];
+    includeWarmup?: boolean;
+    warmupDurationMinutes?: number;
+  },
+  settings: Pick<StrengthSettings, 'betweenSetRestSeconds'>
+): number | null {
+  const exercises = plan.exercises;
+  if (!exercises?.length) return null;
+  if (plan.includeWarmup !== undefined && typeof plan.includeWarmup !== 'boolean'
+    || plan.warmupDurationMinutes !== undefined
+      && !isPositiveInteger(plan.warmupDurationMinutes, maxStrengthWarmupDurationMinutes)) return null;
+  const warmup = resolveStrengthWarmupConfiguration(plan);
+
+  let totalSeconds = (warmup.includeWarmup ? warmup.warmupDurationMinutes * 60 : 0)
+    + Math.max(0, exercises.length - 1) * 2 * 60;
+  for (const exercise of exercises) {
+    if (!Array.isArray(exercise.muscleIds) || exercise.muscleIds.length === 0
+      || !exercise.muscleIds.every(isStrengthMuscleId)
+      || !Array.isArray(exercise.sets) || exercise.sets.length === 0
+      || !exercise.sets.every(set => {
+        if (!isRecord(set)) return false;
+        if (set.targetDurationSeconds !== undefined) {
+          return isPositiveInteger(set.targetDurationSeconds, 86_400)
+            && set.targetReps === undefined;
+        }
+        const measurement = set.measurement;
+        if (isRecord(measurement) && measurement.kind === 'duration') {
+          return isPositiveInteger(measurement.targetDurationSeconds, 86_400)
+            && set.targetReps === undefined;
+        }
+        return (measurement === undefined || isRecord(measurement) && measurement.kind === 'reps')
+          && isPositiveInteger(set.targetReps, 1000);
+      })) return null;
+
+    const exerciseId = exercise.id;
+    const superset = exerciseId
+      ? plan.supersetGroups?.find(group => group.exerciseIds.includes(exerciseId))
+      : undefined;
+    const restDurationSeconds = superset?.restDurationSeconds
+      ?? exercise.restDurationSeconds
+      ?? plan.restDurationSeconds
+      ?? resolveStrengthBetweenSetRestSeconds(exercise.muscleIds, settings);
+    if (!isNonNegativeInteger(restDurationSeconds, 3600)) return null;
+    totalSeconds += exercise.sets.length * (60 + restDurationSeconds);
+  }
+  return Math.round(totalSeconds / 60);
+}
+
+export const strengthWarmupDurationMilliseconds = defaultStrengthWarmupDurationMinutes * 60 * 1000;
 
 export const strengthWorkoutSuggestions: readonly StrengthWorkoutSuggestion[] = [
   {
@@ -1431,6 +1516,8 @@ export function createStrengthGuidedSession(
     || !isCanonicalInstant(session.startedAt) || !isValidTimeZone(session.timeZone)) {
     return { valid: false, error: 'The guided workout session metadata is invalid.' };
   }
+  const warmup = resolveStrengthWarmupConfiguration(template);
+  const { includeWarmup, warmupDurationMinutes } = warmup;
   const created: StrengthGuidedSessionDraft = {
     id: session.id,
     templateId: template.id,
@@ -1442,8 +1529,12 @@ export function createStrengthGuidedSession(
     sharedWith: [...template.sharedWith],
     currentExerciseIndex: 0,
     currentSetId: template.exercises[0]!.sets[0]!.id,
+    currentItem: includeWarmup ? 'warmup' : 'exercise',
+    includeWarmup,
+    warmupDurationMinutes,
     autoStartRest: template.exercises.some(exercise => exercise.restDurationSeconds > 0),
     restTimer: { status: 'idle', durationSeconds: template.exercises[0]!.restDurationSeconds },
+    ...(includeWarmup ? { warmupTimer: { status: 'idle' as const } } : {}),
     ...(session.rhythmId === undefined ? {} : {
       rhythmId: session.rhythmId,
       rhythmOccurrence: session.date,
@@ -1478,8 +1569,9 @@ export function validateStrengthGuidedSessionDraft(
   return isRecord(value)
     && hasOnlyKeys(value, [
       'id', 'templateId', 'workoutName', 'date', 'startedAt', 'timeZone', 'muscleIds',
-      'sharedWith', 'currentExerciseIndex', 'currentSetId', 'autoStartRest', 'restTimer',
-      'notes', 'rhythmId', 'supersetGroups', 'exerciseTimer',
+      'sharedWith', 'currentExerciseIndex', 'currentSetId', 'currentItem', 'includeWarmup',
+      'warmupDurationMinutes', 'autoStartRest', 'restTimer',
+      'notes', 'rhythmId', 'supersetGroups', 'exerciseTimer', 'warmupTimer',
       'rhythmOccurrence', 'completionId', 'exercises'
     ])
     && isNonEmptyText(value.id, 160)
@@ -1500,10 +1592,27 @@ export function validateStrengthGuidedSessionDraft(
     && Number(value.currentExerciseIndex) >= 0
     && Number(value.currentExerciseIndex) < value.exercises.length
     && isNonEmptyText(value.currentSetId, 160)
+    && (value.currentItem === undefined || value.currentItem === 'warmup' || value.currentItem === 'exercise')
+    && (value.includeWarmup === undefined || typeof value.includeWarmup === 'boolean')
+    && (value.warmupDurationMinutes === undefined
+      || isPositiveInteger(value.warmupDurationMinutes, maxStrengthWarmupDurationMinutes))
+    && (value.currentItem !== 'warmup' || value.includeWarmup === true)
+    && (value.includeWarmup !== true
+      || value.currentItem !== undefined
+        && value.warmupDurationMinutes !== undefined
+        && value.warmupTimer !== undefined)
     && (value.autoStartRest === undefined || typeof value.autoStartRest === 'boolean')
     && (!requireV25 || value.restTimer !== undefined && value.exerciseTimer !== undefined
       && Array.isArray(value.supersetGroups))
     && (value.restTimer === undefined || validateStrengthSessionRestTimer(value.restTimer))
+    && (value.warmupTimer === undefined || validateStrengthWarmupTimer(value.warmupTimer))
+    && (value.warmupTimer?.status !== 'paused'
+      || isRecord(value.warmupTimer)
+        && value.warmupDurationMinutes !== undefined
+        && isPositiveInteger(
+          value.warmupTimer.remainingMilliseconds,
+          Number(value.warmupDurationMinutes) * 60 * 1000
+        ))
     && (value.exerciseTimer === undefined || validateStrengthExerciseTimer(value.exerciseTimer))
     && (value.exerciseTimer === undefined
       || exerciseTimerReferencesTimedSet(value.exerciseTimer, value.exercises))
@@ -1543,6 +1652,24 @@ function validateStrengthSessionRestTimer(value: unknown): value is StrengthSess
   }
 }
 
+function validateStrengthWarmupTimer(value: unknown): value is StrengthWarmupTimer {
+  if (!isRecord(value)) return false;
+  switch (value.status) {
+    case 'idle':
+    case 'complete':
+    case 'skipped':
+      return hasOnlyKeys(value, ['status']);
+    case 'running':
+      return hasOnlyKeys(value, ['status', 'deadlineAt'])
+        && isCanonicalInstant(value.deadlineAt);
+    case 'paused':
+      return hasOnlyKeys(value, ['status', 'remainingMilliseconds'])
+        && isPositiveInteger(value.remainingMilliseconds, maxStrengthWarmupDurationMinutes * 60 * 1000);
+    default:
+      return false;
+  }
+}
+
 function isNonNegativeInteger(value: unknown, maximum: number): value is number {
   return Number.isInteger(value) && Number(value) >= 0 && Number(value) <= maximum;
 }
@@ -1565,6 +1692,7 @@ export function confirmStrengthSessionSet(
   actualLoad?: StrengthLoad
 ): { valid: true; session: StrengthGuidedSessionDraft } | { valid: false; error: string } {
   if (!validateStrengthGuidedSessionDraft(session)
+    || session.currentItem === 'warmup'
     || !isPositiveInteger(actualReps, 1000)
     || !isCanonicalInstant(confirmedAt)
     || Date.parse(confirmedAt) < Date.parse(session.startedAt)
@@ -1652,6 +1780,7 @@ export function confirmStrengthSessionDuration(
   confirmedAt: string
 ): { valid: true; session: StrengthGuidedSessionDraft } | { valid: false; error: string } {
   if (!validateStrengthGuidedSessionDraft(session)
+    || session.currentItem === 'warmup'
     || !isPositiveInteger(actualDurationSeconds, 86_400)
     || !isCanonicalInstant(confirmedAt)
     || Date.parse(confirmedAt) < Date.parse(session.startedAt)) {
@@ -1705,7 +1834,8 @@ export function correctStrengthSessionDuration(
   setId: string,
   actualDurationSeconds: number
 ): { valid: true; session: StrengthGuidedSessionDraft } | { valid: false; error: string } {
-  if (!validateStrengthGuidedSessionDraft(session) || !isPositiveInteger(actualDurationSeconds, 86_400)) {
+  if (!validateStrengthGuidedSessionDraft(session) || session.currentItem === 'warmup'
+    || !isPositiveInteger(actualDurationSeconds, 86_400)) {
     return { valid: false, error: 'Enter an actual duration from 1 to 86,400 seconds.' };
   }
   let corrected = false;
@@ -1732,6 +1862,170 @@ export function selectStrengthExerciseTimerElapsedMilliseconds(
   return timer.status === 'running'
     ? timer.elapsedMilliseconds + Math.max(0, Date.parse(now) - Date.parse(timer.startedAt))
     : timer.elapsedMilliseconds;
+}
+
+export function selectStrengthWarmupRemainingMilliseconds(
+  timer: StrengthWarmupTimer,
+  now: string,
+  durationMilliseconds = strengthWarmupDurationMilliseconds
+): number | null {
+  if (!validateStrengthWarmupTimer(timer) || !isCanonicalInstant(now)
+    || !isPositiveInteger(durationMilliseconds, maxStrengthWarmupDurationMinutes * 60 * 1000)) return null;
+  switch (timer.status) {
+    case 'idle':
+      return durationMilliseconds;
+    case 'running':
+      return Math.min(
+        durationMilliseconds,
+        Math.max(0, Date.parse(timer.deadlineAt) - Date.parse(now))
+      );
+    case 'paused':
+      return timer.remainingMilliseconds;
+    case 'complete':
+    case 'skipped':
+      return 0;
+  }
+}
+
+function strengthSessionAfterWarmup(
+  session: StrengthGuidedSessionDraft,
+  warmupTimer: StrengthWarmupTimer
+): StrengthGuidedSessionDraft {
+  const firstExercise = session.exercises[0]!;
+  const firstPendingSet = firstExercise.sets.find(set => set.status === 'pending')
+    ?? firstExercise.sets[0]!;
+  return {
+    ...session,
+    currentItem: 'exercise',
+    currentExerciseIndex: 0,
+    currentSetId: firstPendingSet.id,
+    warmupTimer,
+    ...(session.restTimer?.status === 'idle' || session.restTimer?.status === 'complete'
+      ? {
+          restTimer: {
+            status: 'idle' as const,
+            durationSeconds: firstExercise.restDurationSeconds
+          }
+        }
+      : {})
+  };
+}
+
+export function startStrengthWarmupTimer(
+  session: StrengthGuidedSessionDraft,
+  startedAt: string
+): { valid: true; session: StrengthGuidedSessionDraft } | { valid: false; error: string } {
+  if (!validateStrengthGuidedSessionDraft(session) || !isCanonicalInstant(startedAt)) {
+    return { valid: false, error: 'The warmup timer start time is invalid.' };
+  }
+  if (session.includeWarmup !== true || session.currentItem !== 'warmup'
+    || session.warmupDurationMinutes === undefined) {
+    return { valid: false, error: 'Warmup is not the current workout item.' };
+  }
+  if ((session.warmupTimer ?? { status: 'idle' }).status !== 'idle') {
+    return { valid: false, error: 'The warmup timer has already been resolved.' };
+  }
+  const durationMilliseconds = session.warmupDurationMinutes * 60 * 1000;
+  const next = {
+    ...session,
+    warmupTimer: {
+      status: 'running' as const,
+      deadlineAt: new Date(Date.parse(startedAt) + durationMilliseconds).toISOString()
+    }
+  };
+  return validateStrengthGuidedSessionDraft(next)
+    ? { valid: true, session: next }
+    : { valid: false, error: 'The warmup timer could not be started.' };
+}
+
+export function pauseStrengthWarmupTimer(
+  session: StrengthGuidedSessionDraft,
+  pausedAt: string
+): { valid: true; session: StrengthGuidedSessionDraft } | { valid: false; error: string } {
+  if (!validateStrengthGuidedSessionDraft(session) || !isCanonicalInstant(pausedAt)) {
+    return { valid: false, error: 'The warmup timer pause time is invalid.' };
+  }
+  const timer = session.warmupTimer ?? { status: 'idle' as const };
+  if (timer.status !== 'running') {
+    return { valid: false, error: 'Only a running warmup can be paused.' };
+  }
+  const durationMilliseconds = (session.warmupDurationMinutes ?? defaultStrengthWarmupDurationMinutes) * 60 * 1000;
+  const remainingMilliseconds = Math.min(
+    durationMilliseconds,
+    Math.max(0, Date.parse(timer.deadlineAt) - Date.parse(pausedAt))
+  );
+  const next = {
+    ...(remainingMilliseconds === 0
+      ? strengthSessionAfterWarmup(session, { status: 'complete' })
+      : {
+          ...session,
+          warmupTimer: { status: 'paused' as const, remainingMilliseconds }
+        })
+  };
+  return validateStrengthGuidedSessionDraft(next)
+    ? { valid: true, session: next }
+    : { valid: false, error: 'The warmup timer could not be paused.' };
+}
+
+export function resumeStrengthWarmupTimer(
+  session: StrengthGuidedSessionDraft,
+  resumedAt: string
+): { valid: true; session: StrengthGuidedSessionDraft } | { valid: false; error: string } {
+  if (!validateStrengthGuidedSessionDraft(session) || !isCanonicalInstant(resumedAt)) {
+    return { valid: false, error: 'The warmup timer resume time is invalid.' };
+  }
+  const timer = session.warmupTimer;
+  if (timer?.status !== 'paused') {
+    return { valid: false, error: 'Only a paused warmup can be resumed.' };
+  }
+  const next = timer.remainingMilliseconds === 0
+    ? strengthSessionAfterWarmup(session, { status: 'complete' })
+    : {
+        ...session,
+        warmupTimer: {
+          status: 'running' as const,
+          deadlineAt: new Date(Date.parse(resumedAt) + timer.remainingMilliseconds).toISOString()
+        }
+      };
+  return validateStrengthGuidedSessionDraft(next)
+    ? { valid: true, session: next }
+    : { valid: false, error: 'The warmup timer could not be resumed.' };
+}
+
+export function finishStrengthWarmupTimer(
+  session: StrengthGuidedSessionDraft
+): { valid: true; session: StrengthGuidedSessionDraft } | { valid: false; error: string } {
+  if (!validateStrengthGuidedSessionDraft(session)
+    || !['running', 'paused'].includes((session.warmupTimer ?? { status: 'idle' }).status)) {
+    return { valid: false, error: 'Only a started warmup can be finished.' };
+  }
+  if (session.includeWarmup !== true) {
+    return { valid: false, error: 'This workout does not include warmup.' };
+  }
+  const next = {
+    ...strengthSessionAfterWarmup(session, { status: 'complete' })
+  };
+  return validateStrengthGuidedSessionDraft(next)
+    ? { valid: true, session: next }
+    : { valid: false, error: 'The warmup timer could not be finished.' };
+}
+
+export function skipStrengthWarmupTimer(
+  session: StrengthGuidedSessionDraft
+): { valid: true; session: StrengthGuidedSessionDraft } | { valid: false; error: string } {
+  if (!validateStrengthGuidedSessionDraft(session)
+    || !['idle', 'running', 'paused'].includes((session.warmupTimer ?? { status: 'idle' }).status)) {
+    return { valid: false, error: 'Only an unfinished warmup can be skipped.' };
+  }
+  if (session.includeWarmup !== true) {
+    return { valid: false, error: 'This workout does not include warmup.' };
+  }
+  const next = {
+    ...strengthSessionAfterWarmup(session, { status: 'skipped' })
+  };
+  return validateStrengthGuidedSessionDraft(next)
+    ? { valid: true, session: next }
+    : { valid: false, error: 'The warmup timer could not be skipped.' };
 }
 
 export function startStrengthExerciseTimer(
@@ -1800,7 +2094,7 @@ export function pauseStrengthExerciseTimer(
 export function resetStrengthExerciseTimer(
   session: StrengthGuidedSessionDraft
 ): { valid: true; session: StrengthGuidedSessionDraft } | { valid: false; error: string } {
-  if (!validateStrengthGuidedSessionDraft(session)) {
+  if (!validateStrengthGuidedSessionDraft(session) || session.currentItem === 'warmup') {
     return { valid: false, error: 'The guided workout session is invalid.' };
   }
   return {
@@ -2012,7 +2306,7 @@ export function skipStrengthSessionSet(
   exerciseId: string,
   setId: string
 ): { valid: true; session: StrengthGuidedSessionDraft } | { valid: false; error: string } {
-  if (!validateStrengthGuidedSessionDraft(session)) {
+  if (!validateStrengthGuidedSessionDraft(session) || session.currentItem === 'warmup') {
     return { valid: false, error: 'The guided workout session is invalid.' };
   }
   let found = false;
@@ -2156,6 +2450,7 @@ export function moveStrengthSessionToSet(
     valid: true,
     session: {
       ...session,
+      currentItem: 'exercise',
       currentExerciseIndex: exerciseIndex,
       currentSetId: setId,
       ...(exerciseIndex !== session.currentExerciseIndex
@@ -2168,6 +2463,19 @@ export function moveStrengthSessionToSet(
           }
         : {})
     }
+  };
+}
+
+export function moveStrengthSessionToWarmup(
+  session: StrengthGuidedSessionDraft
+): { valid: true; session: StrengthGuidedSessionDraft } | { valid: false; error: string } {
+  if (!validateStrengthGuidedSessionDraft(session) || session.includeWarmup !== true
+    || session.warmupTimer === undefined) {
+    return { valid: false, error: 'This workout does not include warmup.' };
+  }
+  return {
+    valid: true,
+    session: { ...session, currentItem: 'warmup' }
   };
 }
 
@@ -2262,7 +2570,7 @@ export function addStrengthSessionSet(
   exerciseId: string,
   set: StrengthPlannedSet
 ): { valid: true; session: StrengthGuidedSessionDraft } | { valid: false; error: string } {
-  if (!validateStrengthGuidedSessionDraft(session)) {
+  if (!validateStrengthGuidedSessionDraft(session) || session.currentItem === 'warmup') {
     return { valid: false, error: 'The current guided workout is invalid.' };
   }
   const exerciseIndex = session.exercises.findIndex(exercise => exercise.id === exerciseId);
@@ -2281,6 +2589,7 @@ export function addStrengthSessionSet(
     session: {
       ...session,
       exercises,
+      currentItem: 'exercise',
       currentExerciseIndex: exerciseIndex,
       currentSetId: set.id
     }
@@ -2295,6 +2604,7 @@ export function correctStrengthSessionSet(
   actualLoad?: StrengthLoad
 ): { valid: true; session: StrengthGuidedSessionDraft } | { valid: false; error: string } {
   if (!validateStrengthGuidedSessionDraft(session) || !isPositiveInteger(actualReps, 1000)
+    || session.currentItem === 'warmup'
     || actualLoad !== undefined && !validateStrengthLoad(actualLoad)) {
     return { valid: false, error: 'The corrected set values are invalid.' };
   }
@@ -2425,6 +2735,9 @@ function validateStrengthWorkout(value: StrengthSavedWorkout): boolean {
     && value.muscleIds.every(isStrengthMuscleId)
     && Array.isArray(value.sharedWith) && value.sharedWith.every(isPersonId)
     && (value.suggestionSourceId === undefined || isNonEmptyText(value.suggestionSourceId, 160))
+    && (value.includeWarmup === undefined || typeof value.includeWarmup === 'boolean')
+    && (value.warmupDurationMinutes === undefined
+      || isPositiveInteger(value.warmupDurationMinutes, maxStrengthWarmupDurationMinutes))
     && (value.exercises === undefined || validateExercises(value.exercises, false))
     && (value.supersetGroups === undefined
       || validateSupersetGroups(value.supersetGroups, value.exercises ?? []));
@@ -2470,6 +2783,7 @@ export function cloneStrengthGuidedSessionDraft(
     muscleIds: [...session.muscleIds],
     sharedWith: [...session.sharedWith],
     ...(session.restTimer === undefined ? {} : { restTimer: { ...session.restTimer } }),
+    ...(session.warmupTimer === undefined ? {} : { warmupTimer: { ...session.warmupTimer } }),
     ...(session.exerciseTimer === undefined ? {} : { exerciseTimer: { ...session.exerciseTimer } }),
     ...(session.supersetGroups === undefined ? {} : {
       supersetGroups: cloneSupersetGroups(session.supersetGroups)

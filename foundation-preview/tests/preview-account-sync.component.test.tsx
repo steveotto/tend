@@ -16,7 +16,11 @@ import {
 } from '../src/domain/preview-state.ts';
 import type { PreviewData } from '../src/domain/preview-state.ts';
 import { prepareDatedRhythmCompletion } from '../src/domain/rhythm-completion.ts';
-import { saveStrengthWorkoutLog } from '../src/domain/strength.ts';
+import {
+  createStrengthGuidedSession,
+  saveStrengthWorkoutLog,
+  startStrengthWarmupTimer
+} from '../src/domain/strength.ts';
 import { rhythmTimeValueFromLabel } from '../src/domain/rhythm-schedule.ts';
 import { selectStrengthCategoryScore } from '../src/domain/category-scoring.ts';
 import { selectRhythmScore } from '../src/domain/rhythm-scoring.ts';
@@ -280,6 +284,26 @@ function Browser({
     setRaw(result.raw);
   }
 
+  function editStrengthWarmup() {
+    const savedWorkout = data.strength.savedWorkouts[0];
+    if (!savedWorkout) throw new Error('Synthetic account fixture needs a Strength routine.');
+    const next = {
+      ...data,
+      strength: {
+        ...data.strength,
+        savedWorkouts: data.strength.savedWorkouts.map(workout =>
+          workout.id === savedWorkout.id
+            ? { ...workout, includeWarmup: true, warmupDurationMinutes: 15 }
+            : workout
+        )
+      }
+    };
+    const result = writePreview(storage, next, raw, { currentDate });
+    if (result.kind !== 'saved') throw new Error('Synthetic Strength edit did not save.');
+    setData(next);
+    setRaw(result.raw);
+  }
+
   function restore(
     next: PreviewData,
     expectedRaw: string | null,
@@ -328,9 +352,20 @@ function Browser({
     <>
       <output data-testid="person-name">{data.people[0]?.displayName ?? 'No Person'}</output>
       <output data-testid="prayer-title">{data.prayerRequests[0]?.title ?? 'No Prayer'}</output>
+      <output data-testid="strength-warmup">
+        {data.strength.savedWorkouts[0]
+          ? `${data.strength.savedWorkouts[0].includeWarmup ?? 'legacy'}:${data.strength.savedWorkouts[0].warmupDurationMinutes ?? 'default'}`
+          : 'No Strength routine'}
+      </output>
+      <output data-testid="guided-warmup">
+        {data.strength.guidedSessionDraft
+          ? `${data.strength.guidedSessionDraft.currentItem ?? 'legacy'}:${data.strength.guidedSessionDraft.warmupTimer?.status ?? 'none'}:${data.strength.guidedSessionDraft.warmupTimer?.status === 'running' ? data.strength.guidedSessionDraft.warmupTimer.deadlineAt : ''}`
+          : 'No active session'}
+      </output>
       <button type="button" onClick={() => editPerson('Device edit')}>Edit this device</button>
       <button type="button" onClick={() => editPerson('Second device edit')}>Edit second device</button>
       <button type="button" onClick={editPrayer}>Edit Prayer on this device</button>
+      <button type="button" onClick={editStrengthWarmup}>Edit warmup configuration</button>
       <div ref={setSyncTarget} />
       <div hidden={!recoveryOpen} ref={setRecoveryTarget} />
       <PreviewAccountSync
@@ -2104,6 +2139,70 @@ describe('Preview account sync', () => {
     expect(destinationStorage.values.get(PREVIEW_STORAGE_KEY)).toContain('Device edit');
     expect(service.saveCalls, `CAS revisions: ${service.expectedRevisions.join(', ')}; people: ${service.savedPeople.join(' | ')}`).toBe(2);
     expect(service.record?.revision).toBe(2);
+    destination.unmount();
+    source.unmount();
+  });
+
+  it('round-trips saved warmup preferences through account sync and a second browser', async () => {
+    const data = createSamplePreviewData();
+    data.strength = {
+      ...data.strength,
+      savedWorkouts: [{
+        id: 'synthetic-warmup-account-routine',
+        name: 'Synthetic account routine',
+        muscleIds: ['chest'],
+        sharedWith: [],
+        includeWarmup: false,
+        warmupDurationMinutes: 10,
+        exercises: [{
+          id: 'synthetic-warmup-account-exercise',
+          name: 'Bench Press',
+          muscleIds: ['chest'],
+          equipment: 'Barbell',
+          loadMeaning: 'total',
+          restDurationSeconds: 60,
+          sets: [{ id: 'synthetic-warmup-account-set', targetReps: 8 }]
+        }]
+      }]
+    };
+    const savedWorkout = data.strength.savedWorkouts[0]!;
+    const session = createStrengthGuidedSession({ ...savedWorkout, includeWarmup: true }, {
+      id: 'synthetic-active-warmup-session',
+      date: currentDate,
+      startedAt: '2026-11-06T12:00:00.000Z',
+      timeZone: 'UTC'
+    });
+    if (!session.valid) throw new Error(session.error);
+    const runningSession = startStrengthWarmupTimer(session.session, '2026-11-06T12:00:00.000Z');
+    if (!runningSession.valid) throw new Error(runningSession.error);
+    data.strength = { ...data.strength, guidedSessionDraft: runningSession.session };
+    const service = backend(cloudRecord(data));
+    const sourceStorage = makeStorage(data);
+    const destinationStorage = makeStorage();
+    const source = render(<Browser api={service.api} storage={sourceStorage.storage} initialData={data} />);
+    await waitFor(() => expect(screen.getByTestId('strength-warmup').textContent).toBe('false:10'));
+
+    fireEvent.click(within(source.container).getByRole('button', { name: 'Edit warmup configuration' }));
+    await waitForRevision(service, 2);
+    const savedData = (service.record?.document as { data: PreviewData }).data;
+    expect(savedData.strength.savedWorkouts[0]).toMatchObject({
+      includeWarmup: true,
+      warmupDurationMinutes: 15
+    });
+    expect(savedData.strength.guidedSessionDraft).toMatchObject({
+      currentItem: 'warmup',
+      warmupDurationMinutes: 10,
+      warmupTimer: { status: 'running', deadlineAt: '2026-11-06T12:10:00.000Z' }
+    });
+
+    const destination = render(
+      <Browser api={service.api} storage={destinationStorage.storage} initialData={createEmptyPreviewData()} />
+    );
+    await waitFor(() => expect(destination.container.querySelector('[data-testid="strength-warmup"]')
+      ?.textContent).toBe('true:15'));
+    expect(destination.container.querySelector('[data-testid="guided-warmup"]')?.textContent)
+      .toBe('warmup:running:2026-11-06T12:10:00.000Z');
+    expect(destinationStorage.values.get(PREVIEW_STORAGE_KEY)).toContain('"warmupDurationMinutes":15');
     destination.unmount();
     source.unmount();
   });

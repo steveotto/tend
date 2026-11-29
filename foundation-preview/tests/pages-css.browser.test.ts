@@ -8943,7 +8943,12 @@ async function main() {
           groups.textContent = 'Chest · Back · Biceps · Triceps · Shoulders · Abs · Quads · Hamstrings · Calves';
           const summary = document.createElement('p');
           summary.className = 'strength-template__exercise-summary';
-          summary.textContent = '5 exercises · 18 planned sets';
+          summary.append(document.createTextNode('5 exercises · 18 sets'));
+          const duration = document.createElement('span');
+          duration.className = 'rhythm-card__details-summary-badge strength-workout-duration-badge';
+          duration.setAttribute('aria-label', 'Estimated duration: 30 minutes');
+          duration.textContent = '30 min';
+          summary.append(duration);
           const recommendationBadge = document.createElement('span');
           recommendationBadge.className = 'strength-template__recommendation-badge';
           recommendationBadge.textContent = 'Recommended today';

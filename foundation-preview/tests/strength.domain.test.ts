@@ -6,6 +6,7 @@ import {
   createStrengthData,
   defaultStrengthBetweenSetRestSeconds,
   createStrengthGuidedSession,
+  estimateStrengthWorkoutDurationMinutes,
   createStrengthWorkoutSuggestionExercises,
   createStrengthWorkoutSuggestionSupersetGroups,
   addStrengthSessionSet,
@@ -19,13 +20,17 @@ import {
   correctStrengthSessionDuration,
   hasPerformedStrengthSessionSet,
   moveStrengthSessionToSet,
+  moveStrengthSessionToWarmup,
   pauseStrengthSessionRestTimer,
+  pauseStrengthWarmupTimer,
   resetStrengthSessionRestTimer,
   resumeStrengthSessionRestTimer,
+  resumeStrengthWarmupTimer,
   deleteStrengthWorkout,
   deleteStrengthWorkoutLog,
   editStrengthWorkout,
   finishStrengthGuidedSession,
+  finishStrengthWarmupTimer,
   rankStrengthWorkouts,
   resolveStrengthBetweenSetRestSeconds,
   saveStrengthWorkoutLog,
@@ -40,11 +45,14 @@ import {
   selectNextStrengthSessionSet,
   selectStrengthSessionExecutionOrder,
   selectStrengthExerciseTimerElapsedMilliseconds,
+  selectStrengthWarmupRemainingMilliseconds,
   selectStrengthScore,
   setStrengthSessionAutoStartRest,
   setStrengthGuidedSessionRestPreference,
   setStrengthSessionRestDuration,
   skipStrengthSessionSet,
+  skipStrengthWarmupTimer,
+  startStrengthWarmupTimer,
   startStrengthSessionRestTimer,
   startStrengthExerciseTimer,
   pauseStrengthExerciseTimer,
@@ -111,6 +119,468 @@ function suggestedReps(set: { targetReps: number } | { targetDurationSeconds: nu
   return 'targetReps' in set ? set.targetReps : undefined;
 }
 
+describe('Strength workout duration estimate and warmup', () => {
+  const settings = createStrengthData().settings;
+
+  function durationExercise(
+    id: string,
+    setCount: number,
+    restDurationSeconds?: number,
+    muscleIds: StrengthSavedWorkout['muscleIds'] = ['chest']
+  ) {
+    return {
+      id,
+      muscleIds,
+      ...(restDurationSeconds === undefined ? {} : { restDurationSeconds }),
+      sets: Array.from({ length: setCount }, (_, index) => ({
+        id: `${id}-set-${index + 1}`,
+        targetReps: 8
+      }))
+    };
+  }
+
+  function warmupSession() {
+    const result = createStrengthGuidedSession({
+      id: 'warmup-template',
+      name: 'Warmup test',
+      muscleIds: ['chest'],
+      sharedWith: [],
+      includeWarmup: true,
+      warmupDurationMinutes: 10,
+      exercises: [{
+        id: 'warmup-exercise',
+        name: 'Bench Press',
+        muscleIds: ['chest'],
+        equipment: 'Barbell',
+        loadMeaning: 'total',
+        restDurationSeconds: 180,
+        sets: [{ id: 'warmup-set', targetReps: 8 }]
+      }]
+    }, {
+      id: 'warmup-session',
+      date: '2026-10-22',
+      startedAt: '2026-10-22T09:00:00.000Z',
+      timeZone: 'UTC',
+      rhythmId: 'warmup-rhythm',
+      completionId: 'warmup-completion'
+    });
+    if (!result.valid) throw new Error(result.error);
+    return result.session;
+  }
+
+  it('estimates one or multiple exercises from sets, per-set rests, warmup, and transitions', () => {
+    const single = {
+      exercises: [durationExercise('one', 3, 180)],
+      includeWarmup: true,
+      warmupDurationMinutes: 10
+    };
+    expect(estimateStrengthWorkoutDurationMinutes(single, settings)).toBe(22);
+    expect(estimateStrengthWorkoutDurationMinutes({
+      exercises: [
+        durationExercise('first', 3, 180),
+        durationExercise('second', 3, 180)
+      ],
+      includeWarmup: true,
+      warmupDurationMinutes: 10
+    }, settings)).toBe(36);
+    expect(estimateStrengthWorkoutDurationMinutes({
+      exercises: [
+        durationExercise('short-rest', 1, 60),
+        durationExercise('long-rest', 1, 180)
+      ],
+      includeWarmup: true,
+      warmupDurationMinutes: 10
+    }, settings)).toBe(18);
+    expect(estimateStrengthWorkoutDurationMinutes({
+      exercises: [durationExercise('custom-warmup', 3, 180)],
+      includeWarmup: true,
+      warmupDurationMinutes: 5
+    }, settings)).toBe(17);
+    expect(estimateStrengthWorkoutDurationMinutes({
+      exercises: [durationExercise('disabled-warmup', 3, 180)],
+      includeWarmup: false,
+      warmupDurationMinutes: 5
+    }, settings)).toBe(12);
+  });
+
+  it('uses configured defaults, rounds to the nearest minute, and returns no estimate for incomplete plans', () => {
+    const configured = {
+      ...settings,
+      betweenSetRestSeconds: { ...settings.betweenSetRestSeconds, chest: 60 }
+    };
+    expect(estimateStrengthWorkoutDurationMinutes({
+      exercises: [durationExercise('configured-rest', 1)],
+      includeWarmup: false
+    }, configured)).toBe(2);
+    expect(estimateStrengthWorkoutDurationMinutes({
+      exercises: [durationExercise('round-up', 1, 30)],
+      includeWarmup: false
+    }, settings)).toBe(2);
+    expect(estimateStrengthWorkoutDurationMinutes({
+      exercises: [durationExercise('round-up-with-warmup', 1, 30)],
+      includeWarmup: true,
+      warmupDurationMinutes: 10
+    }, settings)).toBe(12);
+    expect(estimateStrengthWorkoutDurationMinutes({
+      exercises: [durationExercise('legacy-template', 1, 60)]
+    }, settings)).toBe(12);
+    expect(estimateStrengthWorkoutDurationMinutes({
+      exercises: [durationExercise('legacy-custom-template', 1, 60)],
+      warmupDurationMinutes: 7
+    }, settings)).toBe(9);
+    expect(estimateStrengthWorkoutDurationMinutes({ exercises: [] }, settings)).toBeNull();
+    expect(estimateStrengthWorkoutDurationMinutes({
+      exercises: [durationExercise('empty', 0, 60)]
+    }, settings)).toBeNull();
+    expect(estimateStrengthWorkoutDurationMinutes({
+      exercises: [durationExercise('invalid-rest', 1, -1)]
+    }, settings)).toBeNull();
+    expect(estimateStrengthWorkoutDurationMinutes({
+      exercises: [{
+        id: 'missing-target',
+        muscleIds: ['chest'],
+        restDurationSeconds: 60,
+        sets: [{ id: 'missing-target-set' }]
+      }]
+    }, settings)).toBeNull();
+  });
+
+  it('recomputes after planned sets, exercises, and rest values change', () => {
+    const original = {
+      exercises: [durationExercise('edited', 3, 180)],
+      includeWarmup: true,
+      warmupDurationMinutes: 10
+    };
+    const afterSetEdit = {
+      ...original,
+      exercises: [durationExercise('edited', 4, 180)]
+    };
+    const afterExerciseEdit = {
+      ...afterSetEdit,
+      exercises: [durationExercise('edited', 4, 180), durationExercise('added', 2, 60)]
+    };
+    const afterRestEdit = {
+      ...afterExerciseEdit,
+      exercises: [durationExercise('edited', 4, 60), durationExercise('added', 2, 60)]
+    };
+    expect(estimateStrengthWorkoutDurationMinutes(original, settings)).toBe(22);
+    expect(estimateStrengthWorkoutDurationMinutes(afterSetEdit, settings)).toBe(26);
+    expect(estimateStrengthWorkoutDurationMinutes(afterExerciseEdit, settings)).toBe(32);
+    expect(estimateStrengthWorkoutDurationMinutes(afterRestEdit, settings)).toBe(24);
+  });
+
+  it('keeps warmup idle until started and derives running time from its deadline after backgrounding', () => {
+    const session = warmupSession();
+    expect(session.warmupTimer).toEqual({ status: 'idle' });
+    expect(selectStrengthWarmupRemainingMilliseconds(session.warmupTimer!, '2026-10-22T09:00:00.000Z'))
+      .toBe(600_000);
+    const started = startStrengthWarmupTimer(session, '2026-10-22T09:00:00.000Z');
+    expect(started.valid).toBe(true);
+    if (!started.valid) return;
+    expect(started.session.warmupTimer).toEqual({
+      status: 'running',
+      deadlineAt: '2026-10-22T09:10:00.000Z'
+    });
+    expect(selectStrengthWarmupRemainingMilliseconds(started.session.warmupTimer!, '2026-10-22T09:03:00.000Z'))
+      .toBe(420_000);
+    expect(selectStrengthWarmupRemainingMilliseconds(started.session.warmupTimer!, '2026-10-22T09:12:00.000Z'))
+      .toBe(0);
+    expect(started.session.currentExerciseIndex).toBe(session.currentExerciseIndex);
+    expect(started.session.currentSetId).toBe(session.currentSetId);
+    expect(started.session.exercises[0]?.sets).toEqual(session.exercises[0]?.sets);
+  });
+
+  it('pauses and resumes elapsed time without changing exercise progress', () => {
+    const initial = warmupSession();
+    const started = startStrengthWarmupTimer(initial, '2026-10-22T09:00:00.000Z');
+    expect(started.valid).toBe(true);
+    if (!started.valid) return;
+    const paused = pauseStrengthWarmupTimer(started.session, '2026-10-22T09:02:00.000Z');
+    expect(paused.valid).toBe(true);
+    if (!paused.valid) return;
+    expect(paused.session.warmupTimer).toEqual({ status: 'paused', remainingMilliseconds: 480_000 });
+    expect(selectStrengthWarmupRemainingMilliseconds(paused.session.warmupTimer!, '2026-10-22T09:20:00.000Z'))
+      .toBe(480_000);
+    const resumed = resumeStrengthWarmupTimer(paused.session, '2026-10-22T09:20:00.000Z');
+    expect(resumed.valid).toBe(true);
+    if (!resumed.valid) return;
+    expect(resumed.session.warmupTimer).toEqual({
+      status: 'running',
+      deadlineAt: '2026-10-22T09:28:00.000Z'
+    });
+    expect(selectStrengthWarmupRemainingMilliseconds(resumed.session.warmupTimer!, '2026-10-22T09:22:00.000Z'))
+      .toBe(360_000);
+    expect(resumed.session.exercises).toEqual(initial.exercises);
+  });
+
+  it('allows skipping warmup and saving a real set without recording warmup as workout credit', () => {
+    const session = warmupSession();
+    const skipped = skipStrengthWarmupTimer(session);
+    expect(skipped.valid).toBe(true);
+    if (!skipped.valid) return;
+    expect(skipped.session.warmupTimer).toEqual({ status: 'skipped' });
+    expect(skipped.session.currentItem).toBe('exercise');
+    expect(validateStrengthGuidedSessionDraft(skipped.session)).toBe(true);
+
+    const finishedWarmup = startStrengthWarmupTimer(session, '2026-10-22T09:00:00.000Z');
+    expect(finishedWarmup.valid).toBe(true);
+    if (!finishedWarmup.valid) return;
+    const completedWarmup = finishStrengthWarmupTimer(finishedWarmup.session);
+    expect(completedWarmup.valid).toBe(true);
+    if (!completedWarmup.valid) return;
+    const emptyLog = finishStrengthGuidedSession(
+      completedWarmup.session, 'warmup-only-log', '2026-10-22T09:10:00.000Z'
+    );
+    expect(emptyLog.valid).toBe(true);
+    if (!emptyLog.valid) return;
+    expect(saveStrengthWorkoutLog([], emptyLog.log)).toMatchObject({
+      valid: false,
+      error: 'Confirm at least one set before saving completed workout activity.'
+    });
+
+    const performed = confirmStrengthSessionSet(
+      skipped.session,
+      'warmup-exercise',
+      'warmup-set',
+      8,
+      '2026-10-22T09:05:00.000Z'
+    );
+    expect(performed.valid).toBe(true);
+    if (!performed.valid) return;
+    const completed = finishStrengthGuidedSession(
+      performed.session, 'warmup-skipped-log', '2026-10-22T09:06:00.000Z'
+    );
+    expect(completed.valid).toBe(true);
+    if (!completed.valid) return;
+    expect(completed.log).not.toHaveProperty('warmupTimer');
+    expect(completed.log.exercises?.[0]?.sets).toHaveLength(1);
+    expect(saveStrengthWorkoutLog([], completed.log).valid).toBe(true);
+  });
+
+  it('defaults legacy routines to a 10-minute warmup without mutating their saved configuration', () => {
+    const template: StrengthSavedWorkout = {
+      id: 'legacy-no-warmup',
+      name: 'Legacy routine',
+      muscleIds: ['chest'],
+      sharedWith: [],
+      exercises: [{
+        id: 'legacy-exercise',
+        name: 'Bench Press',
+        muscleIds: ['chest'],
+        equipment: 'Barbell',
+        loadMeaning: 'total',
+        restDurationSeconds: 60,
+        sets: [{ id: 'legacy-set', targetReps: 8 }]
+      }]
+    };
+    const original = structuredClone(template);
+    const created = createStrengthGuidedSession(template, {
+      id: 'legacy-session',
+      date: '2026-10-22',
+      startedAt: '2026-10-22T09:00:00.000Z',
+      timeZone: 'UTC'
+    });
+    expect(created.valid).toBe(true);
+    expect(template).toEqual(original);
+    if (!created.valid) return;
+    expect(created.session).toMatchObject({
+      includeWarmup: true,
+      warmupDurationMinutes: 10,
+      currentItem: 'warmup',
+      warmupTimer: { status: 'idle' }
+    });
+    expect(startStrengthWarmupTimer(created.session, '2026-10-22T09:00:00.000Z'))
+      .toMatchObject({ valid: true });
+  });
+
+  it('defaults a missing legacy preference on while preserving its custom warmup duration', () => {
+    const template: StrengthSavedWorkout = {
+      id: 'legacy-custom-warmup',
+      name: 'Legacy custom warmup',
+      muscleIds: ['chest'],
+      sharedWith: [],
+      warmupDurationMinutes: 7,
+      exercises: [{
+        id: 'legacy-custom-exercise',
+        name: 'Bench Press',
+        muscleIds: ['chest'],
+        equipment: 'Barbell',
+        loadMeaning: 'total',
+        restDurationSeconds: 60,
+        sets: [{ id: 'legacy-custom-set', targetReps: 8 }]
+      }]
+    };
+    const original = structuredClone(template);
+    const created = createStrengthGuidedSession(template, {
+      id: 'legacy-custom-session',
+      date: '2026-10-22',
+      startedAt: '2026-10-22T09:00:00.000Z',
+      timeZone: 'UTC'
+    });
+    expect(created.valid).toBe(true);
+    expect(template).toEqual(original);
+    if (!created.valid) return;
+    expect(created.session).toMatchObject({
+      includeWarmup: true,
+      warmupDurationMinutes: 7,
+      currentItem: 'warmup'
+    });
+  });
+
+  it('uses custom warmup durations in estimates, session sequence, timer deadlines, and round trips', () => {
+    const template: StrengthSavedWorkout = {
+      id: 'custom-warmup-routine',
+      name: 'Custom warmup routine',
+      muscleIds: ['chest'],
+      sharedWith: [],
+      includeWarmup: true,
+      warmupDurationMinutes: 7,
+      exercises: [{
+        id: 'custom-warmup-exercise',
+        name: 'Bench Press',
+        muscleIds: ['chest'],
+        equipment: 'Barbell',
+        loadMeaning: 'total',
+        restDurationSeconds: 60,
+        sets: [{ id: 'custom-warmup-set', targetReps: 8 }]
+      }]
+    };
+    expect(estimateStrengthWorkoutDurationMinutes(template, settings)).toBe(9);
+    const created = createStrengthGuidedSession(template, {
+      id: 'custom-warmup-session',
+      date: '2026-10-22',
+      startedAt: '2026-10-22T09:00:00.000Z',
+      timeZone: 'UTC'
+    });
+    expect(created.valid).toBe(true);
+    if (!created.valid) return;
+    expect(created.session).toMatchObject({
+      currentItem: 'warmup',
+      includeWarmup: true,
+      warmupDurationMinutes: 7,
+      warmupTimer: { status: 'idle' }
+    });
+    const started = startStrengthWarmupTimer(created.session, '2026-10-22T09:00:00.000Z');
+    expect(started.valid).toBe(true);
+    if (!started.valid) return;
+    expect(started.session.warmupTimer).toEqual({
+      status: 'running',
+      deadlineAt: '2026-10-22T09:07:00.000Z'
+    });
+    expect(selectStrengthWarmupRemainingMilliseconds(
+      started.session.warmupTimer!, '2026-10-22T09:03:00.000Z', 7 * 60 * 1000
+    )).toBe(4 * 60 * 1000);
+    const completed = finishStrengthWarmupTimer(started.session);
+    expect(completed.valid).toBe(true);
+    if (!completed.valid) return;
+    expect(completed.session.currentItem).toBe('exercise');
+    expect(completed.session.exercises).toHaveLength(1);
+
+    const previewData = createSamplePreviewData();
+    previewData.strength = {
+      ...createStrengthData(),
+      savedWorkouts: [template],
+      guidedSessionDraft: started.session
+    };
+    const imported = parsePreviewBackup(
+      JSON.stringify(createPreviewEnvelope(previewData)),
+      '2026-10-22'
+    );
+    expect(imported.valid).toBe(true);
+    if (!imported.valid) return;
+    expect(imported.envelope.data.strength.savedWorkouts[0]).toMatchObject({
+      includeWarmup: true,
+      warmupDurationMinutes: 7
+    });
+    expect(imported.envelope.data.strength.guidedSessionDraft).toMatchObject({
+      currentItem: 'warmup',
+      includeWarmup: true,
+      warmupDurationMinutes: 7,
+      warmupTimer: { status: 'running', deadlineAt: '2026-10-22T09:07:00.000Z' }
+    });
+  });
+
+  it('prevents set logging while Warmup is the current sequence item', () => {
+    const session = warmupSession();
+    expect(confirmStrengthSessionSet(
+      session, 'warmup-exercise', 'warmup-set', 8, '2026-10-22T09:05:00.000Z'
+    ).valid).toBe(false);
+    expect(skipStrengthSessionSet(session, 'warmup-exercise', 'warmup-set').valid).toBe(false);
+    expect(addStrengthSessionSet(session, 'warmup-exercise', {
+      id: 'extra-warmup-set',
+      targetReps: 8
+    }).valid).toBe(false);
+  });
+
+  it('returns to the first pending strength exercise after warmup from another sequence item', () => {
+    const created = createStrengthGuidedSession({
+      id: 'multi-warmup-routine',
+      name: 'Multi exercise',
+      muscleIds: ['chest', 'back'],
+      sharedWith: [],
+      includeWarmup: true,
+      warmupDurationMinutes: 5,
+      exercises: [
+        {
+          id: 'first-strength-exercise',
+          name: 'Bench Press',
+          muscleIds: ['chest'],
+          equipment: 'Barbell',
+          loadMeaning: 'total',
+          restDurationSeconds: 60,
+          sets: [
+            { id: 'first-strength-set', targetReps: 8 },
+            { id: 'second-strength-set', targetReps: 8 }
+          ]
+        },
+        {
+          id: 'second-strength-exercise',
+          name: 'Row',
+          muscleIds: ['back'],
+          equipment: 'Cable',
+          loadMeaning: 'total',
+          restDurationSeconds: 60,
+          sets: [{ id: 'row-set', targetReps: 8 }]
+        }
+      ]
+    }, {
+      id: 'multi-warmup-session',
+      date: '2026-10-22',
+      startedAt: '2026-10-22T09:00:00.000Z',
+      timeZone: 'UTC'
+    });
+    expect(created.valid).toBe(true);
+    if (!created.valid) return;
+    const second = moveStrengthSessionToSet(created.session, 1, 'row-set');
+    expect(second.valid).toBe(true);
+    if (!second.valid) return;
+    const warmup = moveStrengthSessionToWarmup(second.session);
+    expect(warmup.valid).toBe(true);
+    if (!warmup.valid) return;
+
+    const skipped = skipStrengthWarmupTimer(warmup.session);
+    expect(skipped.valid).toBe(true);
+    if (!skipped.valid) return;
+    expect(skipped.session).toMatchObject({
+      currentItem: 'exercise',
+      currentExerciseIndex: 0,
+      currentSetId: 'first-strength-set'
+    });
+
+    const started = startStrengthWarmupTimer(warmup.session, '2026-10-22T09:00:00.000Z');
+    expect(started.valid).toBe(true);
+    if (!started.valid) return;
+    const finished = finishStrengthWarmupTimer(started.session);
+    expect(finished.valid).toBe(true);
+    if (!finished.valid) return;
+    expect(finished.session).toMatchObject({
+      currentItem: 'exercise',
+      currentExerciseIndex: 0,
+      currentSetId: 'first-strength-set'
+    });
+  });
+});
+
 describe('Strength selector and command behavior', () => {
   it('keeps stable exercise and set order, explicit load meaning, and immutable history snapshots', () => {
     const template: StrengthSavedWorkout = {
@@ -118,6 +588,7 @@ describe('Strength selector and command behavior', () => {
       name: 'Upper body',
       muscleIds: ['chest', 'triceps'],
       sharedWith: ['sample-person-avery'],
+      includeWarmup: false,
       exercises: [
         {
           id: 'exercise-bench-stable',
@@ -246,6 +717,7 @@ describe('Strength selector and command behavior', () => {
         name: 'Timer workout',
         muscleIds: ['chest'],
         sharedWith: [],
+        includeWarmup: false,
         exercises: [
           {
             id: 'timer-bench',
@@ -436,6 +908,7 @@ describe('Strength selector and command behavior', () => {
       name: 'Upper body',
       muscleIds: ['chest'],
       sharedWith: ['sample-person-avery'],
+      includeWarmup: false,
       exercises: [{
         id: 'exercise-stable-bench',
         name: 'Bench Press',
@@ -611,6 +1084,7 @@ describe('Strength selector and command behavior', () => {
       name: 'Plan',
       muscleIds: ['chest'],
       sharedWith: [],
+      includeWarmup: false,
       exercises: [{
         id: 'exercise-one',
         name: 'Push-up',
@@ -1154,6 +1628,7 @@ describe('Strength selector and command behavior', () => {
       muscleIds: [...suggestion.muscleIds],
       sharedWith: [],
       suggestionSourceId: suggestion.sourceId,
+      includeWarmup: false,
       exercises: createStrengthWorkoutSuggestionExercises(suggestion, () => `p90x-${++id}`)
     };
     const created = createStrengthWorkout([], template);
@@ -1344,6 +1819,7 @@ describe('Strength selector and command behavior', () => {
       name: suggestion.name,
       muscleIds: ['abs'],
       sharedWith: [],
+      includeWarmup: false,
       exercises,
       supersetGroups: groups
     };
@@ -1396,7 +1872,8 @@ describe('Strength selector and command behavior', () => {
     exercises[0]!.sets = [exercises[0]!.sets[0]!];
     const groups = createStrengthWorkoutSuggestionSupersetGroups(suggestion, exercises, () => 'unequal-group');
     const created = createStrengthGuidedSession({
-      id: 'unequal-template', name: 'Power Abs', muscleIds: ['abs'], sharedWith: [], exercises, supersetGroups: groups
+      id: 'unequal-template', name: 'Power Abs', muscleIds: ['abs'], sharedWith: [], includeWarmup: false,
+      exercises, supersetGroups: groups
     }, {
       id: 'unequal-session', date: '2026-10-22', startedAt: '2026-10-22T09:00:00.000Z', timeZone: 'UTC'
     });
@@ -1432,7 +1909,7 @@ describe('Strength selector and command behavior', () => {
       return () => `plank-${++id}`;
     })());
     const created = createStrengthGuidedSession({
-      id: 'plank-template', name: suggestion.name, muscleIds: ['abs'], sharedWith: [], exercises
+      id: 'plank-template', name: suggestion.name, muscleIds: ['abs'], sharedWith: [], includeWarmup: false, exercises
     }, {
       id: 'plank-session', date: '2026-10-22', startedAt: '2026-10-22T09:00:00.000Z', timeZone: 'UTC'
     });

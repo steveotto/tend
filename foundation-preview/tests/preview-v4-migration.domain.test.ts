@@ -306,6 +306,7 @@ describe('v4 migration and recovery domain', () => {
     );
     const powerWorkout: StrengthSavedWorkout = {
       id: 'backup-power-template',
+      includeWarmup: false,
       name: powerSuggestion.name,
       muscleIds: ['abs'],
       sharedWith: [],
@@ -343,6 +344,7 @@ describe('v4 migration and recovery domain', () => {
     })());
     const plankWorkout: StrengthSavedWorkout = {
       id: 'backup-plank-template',
+      includeWarmup: false,
       name: plankSuggestion.name,
       muscleIds: ['abs'],
       sharedWith: [],

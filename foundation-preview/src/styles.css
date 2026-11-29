@@ -14928,6 +14928,11 @@ html[data-mobile-text-size="larger"] .tend-app-preview .calendar-event__relative
     background: #f7faf8;
   }
 
+.time-dial--disabled .time-dial__viewport {
+    pointer-events: none;
+    opacity: .55;
+  }
+
 .time-dial__viewport::-webkit-scrollbar {
     display: none;
   }
@@ -18146,6 +18151,15 @@ button.strength-guided__performance:focus-visible {
   box-shadow: 0 2px 8px #2e5c4312;
 }
 
+.strength-workout-choice__duration,
+.strength-workout-editor__duration,
+.strength-guided__duration {
+  margin: 0;
+  color: var(--tend-secondary);
+  font-size: calc(.9rem * var(--app-text-scale, 1));
+  font-weight: 600;
+}
+
 .strength-workout-choice__option:focus-visible,
 .strength-workout-choice__cancel:focus-visible {
   outline: 3px solid #2e5c43;
@@ -18363,7 +18377,18 @@ button.strength-guided__performance:focus-visible {
 }
 
 .strength-template__content > .strength-template__exercise-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
   font-size: calc(.82rem * var(--app-text-scale, 1));
+}
+
+.strength-workout-duration-badge {
+  border: 1px solid var(--tend-line);
+  background: var(--tend-surface);
+  color: var(--tend-secondary);
+  font-weight: 600;
 }
 
 .strength-template__recommendation-badge {
@@ -19707,6 +19732,13 @@ button.strength-guided__performance:focus-visible {
   overflow-wrap: anywhere;
 }
 
+.strength-workout-suggestion__metadata {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 .strength-workout-suggestion__preview {
   margin-top: 8px;
   color: var(--tend-secondary);
@@ -19865,6 +19897,44 @@ button.strength-guided__performance:focus-visible {
 
 .strength-dialog-body form.strength-workout-editor {
   gap: 13px;
+}
+
+.strength-workout-editor__warmup {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+  padding: 11px 12px;
+  border: 1px solid var(--tend-line);
+  border-radius: 11px;
+  background: var(--tend-surface);
+}
+
+.strength-workout-editor__warmup legend {
+  padding: 0 5px;
+  color: var(--tend-ink);
+  font-weight: 650;
+}
+
+.strength-workout-editor__warmup-toggle {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  color: var(--tend-ink);
+}
+
+.strength-workout-editor__warmup-toggle input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--tend-forest);
+}
+
+.strength-workout-editor__warmup-duration {
+  width: min(100%, 220px);
+}
+
+.strength-workout-editor__warmup-duration .time-dial__viewport {
+  width: 100%;
 }
 
 .strength-muscle-disclosure,
