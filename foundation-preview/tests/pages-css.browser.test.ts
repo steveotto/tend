@@ -10861,10 +10861,10 @@ async function main() {
         assert.ok(foundationHeroStyle.background.includes('rgb(207, 224, 212)'));
         assert.equal(foundationHeroStyle.borderColor, 'rgb(220, 228, 222)');
         assert.equal(foundationHeroStyle.borderRadius, '20px');
-        assert.equal(foundationHeroStyle.padding, '16px 18px');
+        assert.equal(foundationHeroStyle.padding, '10px 18px');
         assert.equal(foundationHeroStyle.minHeight, 'auto');
         assert.equal(foundationHeroStyle.gap, '12px');
-        assert.equal(foundationHeroStyle.subtitleMarginTop, '6px');
+        assert.equal(foundationHeroStyle.subtitleMarginTop, '4px');
         assert.ok(foundationHeroStyle.height < 120,
           'A short Foundation detail header should shrink below the former 120px minimum.');
         assert.ok(Math.abs(Number.parseFloat(foundationHeroStyle.titleFontSize) - 26 * foundationHeroStyle.textScale) < 0.1);

@@ -11688,7 +11688,7 @@ html[data-mobile-text-size="large"] .health-info-contribution-card {
   display: block;
   min-width: 0;
   overflow: hidden;
-  padding: 16px 18px;
+  padding: 10px 18px;
   border: 1px solid var(--tend-line, var(--line));
   border-radius: 20px;
   background: var(--tend-cream, #f4f1e8);
@@ -11784,7 +11784,7 @@ html[data-mobile-text-size="large"] .health-info-contribution-card {
 }
 
 .foundation-detail-header--hero .foundation-detail-header__copy p {
-  margin-top: 6px;
+  margin-top: 4px;
 }
 
 .foundation-detail-header__icon {
