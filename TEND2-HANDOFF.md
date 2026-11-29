@@ -1,5 +1,17 @@
 # Tend 2 Foundation handoff
 
+## Foundation card and detail layout (release in progress)
+
+**Implementation:** Category-page Foundation cards now omit only their descriptions in the shared compact interactive `FoundationCard` mode, while catalogue/detail cards retain descriptions. Cards still preserve icon, title, linked-Rhythm coverage, progress bar, top-right score, arrow, and navigation. Shared Foundation detail headers now use natural height with tighter 16px/18px padding, 12px grid gap, and 6px description spacing; the former 120px minimum and card reserved-description height are removed. Category headers and unrelated cards are unchanged.
+
+**Component reuse map:** `FoundationCard` remains the shared implementation for Marriage/Dating/Parenting/Faith/Friendships, Finances, and Health & Fitness Foundation lists. `FoundationDetailHeader` remains the shared detail implementation across those views. The compact interactive card mode removes descriptions; catalogue and detail-navigation modes retain descriptions. No category-specific card or detail-header implementation was added.
+
+**Regression coverage:** component/App coverage verifies every Category Foundation list omits descriptions while detail headers retain full text, including synthetic Dating enablement and detail navigation. Browser CSS coverage checks 320-1280px widths, small/medium/large text sizes, all Category/Foundation list alignment, full title/description readability, natural wrapping, and the longer Shared Faith and Encouragement & Affirmation cases.
+
+**Validation:** semantic typecheck passed; full component suite passed **1,990/1,990 across 122 files**; reader **7/7**, legacy **177/177**, browser CSS, and recovery-browser suites passed; production build(s) and Pages artifact tests passed **10/10**; `git diff --check` passed. No scoring, data, association, history, navigation, sync, or stored-ID behavior changed. `supabase/.temp/` was not touched.
+
+**Working checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`, branch `gh56-echoblocks-rhythm-account-isolation-fix`, based on current `origin/main` at `8fe62aa402f8afe9c521b9e1c71f33fe0306bf9`. PR and production deployment are pending.
+
 ## Rhythm card and detail Health parity (released)
 
 **Confirmed cause:** Rhythm cards displayed the current result from `selectFoundationRhythmScores` / `selectSharedEngineRhythmScore`, while `RhythmHistoryView` independently recalculated current overall Health with `selectRhythmScore` and a separate clock controller. Synthetic daily data reproduced a Health mismatch (shared card result 7.5 versus independently selected detail result 7.7586); no private or live account data was inspected. The mismatch is a selector/evaluation-path inconsistency, not evidence of persisted-data corruption.

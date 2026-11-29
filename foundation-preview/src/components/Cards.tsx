@@ -61,6 +61,7 @@ function CompactCardBody({
   headingId,
   interactive,
   reserveDescriptionSpace,
+  showDescription = true,
   children
 }: {
   title: string;
@@ -69,6 +70,7 @@ function CompactCardBody({
   headingId?: string;
   interactive: boolean;
   reserveDescriptionSpace: boolean;
+  showDescription?: boolean;
   children?: ReactNode;
 }) {
   return (
@@ -78,11 +80,13 @@ function CompactCardBody({
         {interactive
           ? <span className="foundation-card__title" id={headingId} role="heading" aria-level={3}>{title}</span>
           : <h3 className="foundation-card__title" id={headingId} tabIndex={-1}>{title}</h3>}
-        <span className={`foundation-card__description${interactive || reserveDescriptionSpace
-          ? ' foundation-card__description--reserved'
-          : ''}`}>
-          {description}
-        </span>
+        {showDescription && (
+          <span className={`foundation-card__description${interactive || reserveDescriptionSpace
+            ? ' foundation-card__description--reserved'
+            : ''}`}>
+            {description}
+          </span>
+        )}
         {children}
       </span>
     </>
@@ -162,6 +166,7 @@ export function FoundationCard({
             : { headingId: resolvedHeadingId })}
           interactive={Boolean(onSelect)}
           reserveDescriptionSpace={reserveDescriptionSpace}
+          showDescription={!onSelect}
         >
           {displayScore !== undefined && (
             <>

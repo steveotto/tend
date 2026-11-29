@@ -46,6 +46,7 @@ import {
   financeRhythmSuggestions,
   parentingFoundations,
   friendshipFoundations,
+  foundationCatalogue,
   FINANCE_PLANNING_SPENDING_ID,
   FINANCE_SAVING_RESERVES_ID,
   createPersonPickerGroups,
@@ -1682,7 +1683,7 @@ describe('Tend Today preview', () => {
       .toEqual(['Foundations', 'Today', 'Rhythms']);
     for (const foundation of friendshipFoundations) {
       expect(screen.getByRole('heading', { name: foundation.name })).toBeTruthy();
-      expect(screen.getByText(foundation.description)).toBeTruthy();
+      expect(screen.queryByText(foundation.description)).toBeNull();
       expect(hasFoundationIcon(foundation.iconId!)).toBe(true);
     }
     await user.click(screen.getByRole('tab', { name: 'Today' }));
@@ -1976,7 +1977,7 @@ describe('Tend Today preview', () => {
     await user.click(screen.getByRole('tab', { name: 'Foundations' }));
     for (const foundation of parentingFoundations) {
       expect(screen.getByRole('heading', { name: foundation.name })).toBeTruthy();
-      expect(screen.getByText(foundation.description)).toBeTruthy();
+      expect(screen.queryByText(foundation.description)).toBeNull();
       expect(hasFoundationIcon(foundation.iconId!)).toBe(true);
     }
     expect(document.querySelectorAll('#parenting-panel-foundations .foundation-card--interactive')).toHaveLength(6);
@@ -2245,7 +2246,7 @@ describe('Tend Today preview', () => {
     await user.click(screen.getByRole('tab', { name: 'Foundations' }));
     for (const practice of faithPractices) {
       expect(screen.getByRole('heading', { name: practice.name })).toBeTruthy();
-      expect(screen.getByText(practice.description)).toBeTruthy();
+      expect(screen.queryByText(practice.description)).toBeNull();
       expect(hasFoundationIcon(practice.iconId!)).toBe(true);
     }
     expect(screen.queryByText('Other')).toBeNull();
@@ -2277,6 +2278,70 @@ describe('Tend Today preview', () => {
 
     await user.click(within(areas).getByRole('button', { name: 'Faith' }));
     expect(screen.getByRole('tab', { name: 'Foundations' }).getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('omits Foundation descriptions from every Category list and retains them on detail pages', async () => {
+    const user = userEvent.setup();
+    testingRender(<App />);
+    const categoryNames = [
+      'Marriage',
+      'Parenting',
+      'Faith',
+      'Friendships',
+      'Finances',
+      'Health & Fitness'
+    ] as const;
+
+    const verifyCategory = async (categoryName: string) => {
+      await user.click(within(screen.getByRole('navigation', { name: 'Areas' }))
+        .getByRole('button', { name: categoryName }));
+      const foundationTab = screen.getByRole('tab', { name: 'Foundations' });
+      await user.click(foundationTab);
+      const panelId = foundationTab.getAttribute('aria-controls');
+      const panel = panelId ? document.getElementById(panelId) : null;
+      if (!panel) throw new Error(`${categoryName} Foundations panel is unavailable.`);
+
+      const foundations = foundationCatalogue.filter(foundation => foundation.category === categoryName);
+      const cards = [...panel.querySelectorAll<HTMLButtonElement>('.foundation-card--interactive')];
+      expect(cards).toHaveLength(foundations.length);
+      for (const [index, foundation] of foundations.entries()) {
+        const card = cards[index];
+        if (!card) throw new Error(`${categoryName} is missing the ${foundation.name} card.`);
+        expect(card.querySelector('.foundation-card__description')).toBeNull();
+        expect(card.querySelector('.foundation-card__title')?.textContent).toBe(foundation.name);
+        expect(card.querySelector('.foundation-card__icon')).toBeTruthy();
+        expect(card.querySelector('.foundation-progress')).toBeTruthy();
+        expect(card.querySelector('.foundation-card__score')).toBeTruthy();
+        expect(card.querySelector('.foundation-card__chevron')?.textContent).toBe('›');
+        expect(card.getAttribute('aria-label')).toContain(foundation.name);
+      }
+
+      const firstFoundation = foundations[0];
+      const firstCard = cards[0];
+      if (!firstFoundation || !firstCard) throw new Error(`${categoryName} has no Foundation cards.`);
+      await user.click(firstCard);
+      const detailHeader = document.querySelector<HTMLElement>('.foundation-detail-header');
+      expect(detailHeader?.querySelector('h2')?.textContent).toBe(firstFoundation.name);
+      expect(detailHeader?.querySelector('p')?.textContent).toBe(firstFoundation.description);
+      await user.click(screen.getByRole('button', {
+        name: categoryName === 'Finances' ? 'Back to Finance Foundations' : 'All Foundations'
+      }));
+    };
+
+    for (const categoryName of categoryNames) {
+      await verifyCategory(categoryName);
+    }
+
+    await user.click(screen.getByRole('button', { name: 'More, settings' }));
+    await user.click(screen.getByRole('button', { name: 'Settings' }));
+    await user.click(screen.getByRole('button', { name: 'Categories' }));
+    const datingSwitch = screen.getByRole('switch', { name: 'Dating' }) as HTMLInputElement;
+    if (!datingSwitch.checked) await user.click(datingSwitch);
+    await user.click(screen.getByRole('button', { name: '‹ Settings' }));
+    await user.click(screen.getByRole('button', { name: '‹ More' }));
+    await user.click(within(screen.getByRole('navigation', { name: 'Tools and navigation' }))
+      .getByRole('button', { name: 'Today' }));
+    await verifyCategory('Dating');
   });
 
   it('adds a Rhythm from an empty Faith Foundation detail with Faith and Sabbath preselected', async () => {

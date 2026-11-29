@@ -534,7 +534,7 @@ describe('shared preview components', () => {
     expect(screen.queryByRole('button', { name: /mark milestone complete/i })).toBeNull();
   });
 
-  it('reserves two description lines on overview and selected detail summaries only', () => {
+  it('omits descriptions from Category Foundation cards while preserving non-Category copy', () => {
     const oneLineFoundation = {
       ...marriageFoundation,
       id: 'foundation-one-line-description',
@@ -577,19 +577,16 @@ describe('shared preview components', () => {
     const overviewCards = container.querySelectorAll('.foundation-card--interactive');
     expect(overviewCards).toHaveLength(2);
     for (const card of overviewCards) {
-      expect(card.querySelector('.foundation-card__description')?.classList.contains(
-        'foundation-card__description--reserved'
-      )).toBe(true);
+      expect(card.querySelector('.foundation-card__description')).toBeNull();
     }
-    expect(overviewCards[0]?.querySelector('.foundation-card__description')?.textContent)
-      .toBe(oneLineFoundation.description);
-    expect(overviewCards[1]?.querySelector('.foundation-card__description')?.textContent)
-      .toBe(twoLineFoundation.description);
     const catalogueDescription = container.querySelectorAll(
       '.foundation-card--compact:not(.foundation-card--interactive) .foundation-card__description'
-    ).item(1);
+    ).item(0);
+    expect(catalogueDescription?.textContent).toBe(oneLineFoundation.description);
     expect(catalogueDescription?.classList.contains('foundation-card__description--reserved')).toBe(false);
     const detailCard = container.querySelector('.foundation-detail-linked-rhythms')?.parentElement;
+    expect(detailCard?.querySelector('.foundation-card__description')?.textContent)
+      .toBe(oneLineFoundation.description);
     expect(detailCard?.querySelector('.foundation-card__description')?.classList.contains(
       'foundation-card__description--reserved'
     )).toBe(false);

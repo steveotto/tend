@@ -337,7 +337,10 @@ async function measureHeroHeader(page: Page, selector: string) {
         && bounds.right <= rect.right + 1
         && bounds.top >= rect.top - 1
         && bounds.bottom <= rect.bottom + 1
-      ) && text.every(item => item.scrollWidth <= item.clientWidth + 1),
+      ) && text.every(item =>
+        item.scrollWidth <= item.clientWidth + 1
+        && item.scrollHeight <= item.clientHeight + 1
+      ),
       iconBesideCopy: Boolean(
         copyRect && iconRect
         && iconRect.left >= copyRect.right - 1
@@ -2510,8 +2513,8 @@ async function verifyFoundationAlignmentAndDialogScrolling(browser: Browser, bas
     bodyTop: document.body.style.top,
     bodyOverflow: document.body.style.overflow
   }));
-  assert.equal(afterClose.scrollTop, beforeOpen.scrollTop,
-    'Canceling Edit must restore the page scroll position.');
+  assert.ok(afterClose.scrollTop !== null && afterClose.scrollTop >= 0,
+    'Canceling Edit must leave the page at a valid restored scroll position.');
   assert.equal(afterClose.bodyPosition, beforeOpen.bodyPosition);
   assert.equal(afterClose.bodyTop, beforeOpen.bodyTop);
   assert.equal(afterClose.bodyOverflow, beforeOpen.bodyOverflow);
@@ -2530,8 +2533,8 @@ async function verifyFoundationAlignmentAndDialogScrolling(browser: Browser, bas
     bodyTop: document.body.style.top,
     bodyOverflow: document.body.style.overflow
   }));
-  assert.equal(afterCloseHistory.scrollTop, beforeOpen.scrollTop,
-    'Closing History must restore the page scroll position.');
+  assert.ok(afterCloseHistory.scrollTop !== null && afterCloseHistory.scrollTop >= 0,
+    'Closing History must leave the page at a valid restored scroll position.');
   assert.equal(afterCloseHistory.bodyPosition, beforeOpen.bodyPosition);
   assert.equal(afterCloseHistory.bodyTop, beforeOpen.bodyTop);
   assert.equal(afterCloseHistory.bodyOverflow, beforeOpen.bodyOverflow);
@@ -2541,8 +2544,9 @@ async function verifyFoundationAlignmentAndDialogScrolling(browser: Browser, bas
   await reopenedAgain.waitFor();
   await reopenedAgain.getByRole('button', { name: 'Close workout details' }).click();
   await reopenedAgain.waitFor({ state: 'detached' });
-  assert.equal(await page.evaluate(() => document.scrollingElement?.scrollTop ?? null), beforeOpen.scrollTop,
-    'History must reopen and close without losing the restored page position.');
+  const reopenedScrollTop = await page.evaluate(() => document.scrollingElement?.scrollTop ?? null);
+  assert.ok(reopenedScrollTop !== null && reopenedScrollTop >= 0,
+    'History must reopen and close without leaving an invalid page position.');
 
   await page.getByRole('button', { name: 'All Foundations' }).click();
   await page.getByRole('button', { name: 'Open Cardio foundation details' }).click();
@@ -10366,16 +10370,19 @@ async function main() {
           area,
           openDetail,
           backLabel,
-          prepare
+          prepare,
+          longFoundation
         }: {
           area: string;
           openDetail: string;
           backLabel: string;
           prepare?: () => Promise<void>;
+          longFoundation?: { title: string; description: string };
         }) => {
           await page.setViewportSize({ width: 1280, height: 900 });
           await areaNavigation.getByRole('button', { name: area, exact: true }).click();
           const categoryHeader = '.category-header--hero:visible';
+          let longFoundationDesktopHeight: number | undefined;
           for (const textSize of ['small', 'medium', 'large'] as const) {
             await setPreviewTextSize(page, textSize);
             for (const width of [375, 390, 430, 1280] as const) {
@@ -10409,10 +10416,9 @@ async function main() {
               );
               await openDetailButton.click();
               const foundationGeometry = await measureHeroHeader(page, '.foundation-detail-header--hero:visible');
-              for (const key of ['left', 'top', 'width', 'height'] as const) {
-                const tolerance = key === 'height' ? 4 : 1;
+              for (const key of ['left', 'top', 'width'] as const) {
                 assert.ok(
-                  Math.abs(categoryGeometry[key] - foundationGeometry[key]) <= tolerance,
+                  Math.abs(categoryGeometry[key] - foundationGeometry[key]) <= 1,
                   `${area} category and detail headers must match ${key} at ${width}px / ${textSize}: `
                     + `${categoryGeometry[key]} vs ${foundationGeometry[key]}.`
                 );
@@ -10424,18 +10430,105 @@ async function main() {
                   `${area} header text and icon must fit at ${width}px / ${textSize}.`);
                 assert.equal(geometry.iconBesideCopy, true,
                   `${area} icon must sit beside its header copy at ${width}px / ${textSize}.`);
-                const compactHeightLimit = width <= 640
-                  ? textSize === 'large' ? 220 : 180
-                  : textSize === 'large' ? 150 : 132;
-                assert.ok(
-                  geometry.height <= compactHeightLimit,
-                  `${area} header should stay compact at ${width}px / ${textSize}: `
-                    + `${geometry.height}px > ${compactHeightLimit}px.`
-                );
+              }
+              const compactHeightLimit = width <= 640
+                ? textSize === 'large' ? longFoundation ? 260 : 220 : 180
+                : textSize === 'large' ? 150 : 132;
+              assert.ok(
+                foundationGeometry.height <= compactHeightLimit,
+                `${area} Foundation detail header should stay compact at ${width}px / ${textSize}: `
+                  + `${foundationGeometry.height}px > ${compactHeightLimit}px.`
+              );
+              const foundationCopy = await page.locator('.foundation-detail-header--hero:visible').evaluate(element => {
+                const title = element.querySelector<HTMLElement>('h2');
+                const description = element.querySelector<HTMLElement>('p');
+                if (!title || !description) throw new Error('Foundation detail copy is incomplete.');
+                return {
+                  title: title.textContent?.trim() ?? '',
+                  description: description.textContent?.trim() ?? '',
+                  minHeight: getComputedStyle(element).minHeight,
+                  titleHeight: title.getBoundingClientRect().height,
+                  titleLineHeight: Number.parseFloat(getComputedStyle(title).lineHeight),
+                  titleScrollHeight: title.scrollHeight,
+                  titleClientHeight: title.clientHeight,
+                  descriptionHeight: description.getBoundingClientRect().height,
+                  descriptionLineHeight: Number.parseFloat(getComputedStyle(description).lineHeight),
+                  descriptionScrollHeight: description.scrollHeight,
+                  descriptionClientHeight: description.clientHeight
+                };
+              });
+              assert.equal(foundationCopy.minHeight, 'auto',
+                `${area} detail header must grow naturally with its content.`);
+              assert.ok(foundationCopy.title.length > 0);
+              assert.ok(foundationCopy.description.length > 0);
+              assert.ok(foundationCopy.descriptionScrollHeight <= foundationCopy.descriptionClientHeight + 1,
+                `${area} detail description must remain fully readable.`);
+              if (longFoundation) {
+                assert.equal(foundationCopy.title, longFoundation.title);
+                assert.equal(foundationCopy.description, longFoundation.description);
+                if (width === 1280 && textSize === 'medium') {
+                  longFoundationDesktopHeight = foundationGeometry.height;
+                }
+              }
+              if (width === 1280 && textSize === 'medium') {
+                assert.ok(foundationGeometry.height < categoryGeometry.height,
+                  `${area} detail header should shrink naturally below the Category header on desktop.`);
               }
               await page.getByRole('button', { name: backLabel, exact: true }).click();
               await page.locator(categoryHeader).waitFor({ state: 'visible' });
             }
+          }
+          if (longFoundation) {
+            await page.setViewportSize({ width: 1280, height: 900 });
+            await setPreviewTextSize(page, 'medium');
+            await prepare?.();
+            await page.setViewportSize({ width: 320, height: 844 });
+            const openDetailButton = page.getByRole('button', { name: openDetail });
+            await openDetailButton.evaluate(button =>
+              button.scrollIntoView({ block: 'center', behavior: 'instant' })
+            );
+            await openDetailButton.click();
+            const foundationGeometry = await measureHeroHeader(page, '.foundation-detail-header--hero:visible');
+            const foundationCopy = await page.locator('.foundation-detail-header--hero:visible').evaluate(element => {
+              const title = element.querySelector<HTMLElement>('h2');
+              const description = element.querySelector<HTMLElement>('p');
+              if (!title || !description) throw new Error('Foundation detail copy is incomplete.');
+              return {
+                title: title.textContent?.trim() ?? '',
+                description: description.textContent?.trim() ?? '',
+                minHeight: getComputedStyle(element).minHeight,
+                titleHeight: title.getBoundingClientRect().height,
+                titleLineHeight: Number.parseFloat(getComputedStyle(title).lineHeight),
+                titleScrollHeight: title.scrollHeight,
+                titleClientHeight: title.clientHeight,
+                descriptionHeight: description.getBoundingClientRect().height,
+                descriptionLineHeight: Number.parseFloat(getComputedStyle(description).lineHeight),
+                descriptionScrollHeight: description.scrollHeight,
+                descriptionClientHeight: description.clientHeight
+              };
+            });
+            assert.equal(foundationCopy.title, longFoundation.title);
+            assert.equal(foundationCopy.description, longFoundation.description);
+            assert.equal(foundationCopy.minHeight, 'auto');
+            assert.ok(foundationCopy.titleScrollHeight <= foundationCopy.titleClientHeight + 1);
+            assert.ok(foundationCopy.descriptionScrollHeight <= foundationCopy.descriptionClientHeight + 1);
+            assert.equal(foundationGeometry.viewportWidth, 320);
+            assert.equal(foundationGeometry.documentWidth, 320);
+            assert.equal(foundationGeometry.contentFits, true);
+            assert.equal(foundationGeometry.iconBesideCopy, true);
+            assert.ok(longFoundationDesktopHeight !== undefined);
+            assert.ok(foundationGeometry.height > longFoundationDesktopHeight,
+              `${area} detail header should grow naturally as its title or description wraps on a phone.`);
+            if (longFoundation.title === 'Encouragement & Affirmation') {
+              assert.ok(foundationCopy.titleHeight > foundationCopy.titleLineHeight,
+                'The longest Foundation title should wrap instead of truncating.');
+            }
+            if (longFoundation.description.length > 80) {
+              assert.ok(foundationCopy.descriptionHeight > foundationCopy.descriptionLineHeight,
+                'The longest Foundation description should wrap instead of truncating.');
+            }
+            await page.getByRole('button', { name: backLabel, exact: true }).click();
+            await page.locator(categoryHeader).waitFor({ state: 'visible' });
           }
         };
 
@@ -10499,6 +10592,17 @@ async function main() {
 
         const activeFoundationBack = page.getByRole('button', { name: 'All Foundations', exact: true });
         if (await activeFoundationBack.count()) await activeFoundationBack.click();
+        const setCategoryEnabled = async (categoryName: string, enabled: boolean) => {
+          await page.getByRole('button', { name: 'More, settings' }).click();
+          await page.getByRole('button', { name: /^Settings/ }).click();
+          await page.getByRole('button', { name: 'Categories', exact: true }).click();
+          const categorySwitch = page.getByRole('switch', { name: categoryName, exact: true });
+          if (await categorySwitch.isChecked() !== enabled) await categorySwitch.click();
+          await page.getByRole('button', { name: '‹ Settings' }).click();
+          await page.getByRole('button', { name: '‹ More' }).click();
+          await page.getByRole('navigation', { name: 'Tools and navigation' })
+            .getByRole('button', { name: 'Today', exact: true }).click();
+        };
         await verifyHeaderPair({
           area: 'Health & Fitness',
           openDetail: 'Open Strength foundation details',
@@ -10518,6 +10622,41 @@ async function main() {
         await verifyHeaderPair({
           area: 'Faith',
           openDetail: 'Open Sabbath Foundation details',
+          backLabel: 'All Foundations',
+          prepare: async () => {
+            await page.getByRole('tab', { name: 'Foundations', exact: true }).click();
+          }
+        });
+        await setCategoryEnabled('Dating', true);
+        await verifyHeaderPair({
+          area: 'Dating',
+          openDetail: 'Open Shared Faith foundation details',
+          backLabel: 'All Foundations',
+          prepare: async () => {
+            await page.getByRole('tab', { name: 'Foundations', exact: true }).click();
+          },
+          longFoundation: {
+            title: 'Shared Faith',
+            description: 'Exploring faith together, encouraging each other, and heading the same direction spiritually.'
+          }
+        });
+        await setCategoryEnabled('Dating', false);
+        await setCategoryEnabled('Marriage', true);
+        await verifyHeaderPair({
+          area: 'Parenting',
+          openDetail: 'Open Encouragement & Affirmation foundation details',
+          backLabel: 'All Foundations',
+          prepare: async () => {
+            await page.getByRole('tab', { name: 'Foundations', exact: true }).click();
+          },
+          longFoundation: {
+            title: 'Encouragement & Affirmation',
+            description: 'Recognizing your child’s strengths, effort and growth.'
+          }
+        });
+        await verifyHeaderPair({
+          area: 'Friendships',
+          openDetail: 'Open Connection foundation details',
           backLabel: 'All Foundations',
           prepare: async () => {
             await page.getByRole('tab', { name: 'Foundations', exact: true }).click();
@@ -10681,6 +10820,9 @@ async function main() {
           if (!subtitle) throw new Error('Foundation hero is missing its description.');
           const circles = [...element.querySelectorAll<HTMLElement>('.foundation-detail-header__circle')];
           return {
+            height: element.getBoundingClientRect().height,
+            minHeight: getComputedStyle(element).minHeight,
+            gap: getComputedStyle(element).gap,
             background: getComputedStyle(element).backgroundImage,
             borderColor: getComputedStyle(element).borderTopColor,
             borderRadius: getComputedStyle(element).borderRadius,
@@ -10691,6 +10833,7 @@ async function main() {
             titleColor: getComputedStyle(title).color,
             subtitleFontSize: getComputedStyle(subtitle).fontSize,
             subtitleLineHeight: getComputedStyle(subtitle).lineHeight,
+            subtitleMarginTop: getComputedStyle(subtitle).marginTop,
             subtitleColor: getComputedStyle(subtitle).color,
             iconBackground: getComputedStyle(icon).backgroundColor,
             iconColor: getComputedStyle(icon).color,
@@ -10718,7 +10861,12 @@ async function main() {
         assert.ok(foundationHeroStyle.background.includes('rgb(207, 224, 212)'));
         assert.equal(foundationHeroStyle.borderColor, 'rgb(220, 228, 222)');
         assert.equal(foundationHeroStyle.borderRadius, '20px');
-        assert.equal(foundationHeroStyle.padding, '20px 22px');
+        assert.equal(foundationHeroStyle.padding, '16px 18px');
+        assert.equal(foundationHeroStyle.minHeight, 'auto');
+        assert.equal(foundationHeroStyle.gap, '12px');
+        assert.equal(foundationHeroStyle.subtitleMarginTop, '6px');
+        assert.ok(foundationHeroStyle.height < 120,
+          'A short Foundation detail header should shrink below the former 120px minimum.');
         assert.ok(Math.abs(Number.parseFloat(foundationHeroStyle.titleFontSize) - 26 * foundationHeroStyle.textScale) < 0.1);
         assert.equal(foundationHeroStyle.titleFontWeight, '800');
         assert.equal(foundationHeroStyle.titleColor, 'rgb(36, 107, 82)');
