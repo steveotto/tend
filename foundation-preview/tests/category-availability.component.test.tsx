@@ -19,6 +19,7 @@ import {
   createPersonPickerGroups,
   createSamplePeople,
   foundationCatalogue,
+  setPersonGroupMembership,
   todayRhythms
 } from '../src/domain/preview-data.ts';
 import { createFriendshipData } from '../src/domain/friendships.ts';
@@ -135,7 +136,8 @@ describe('category availability component behavior', () => {
     expect(screen.getByRole('img', { name: 'Faith' })).toBeTruthy();
   });
 
-  it('hides disabled People filters and relationship badges without hiding People', () => {
+  it('keeps core People filters available while hiding disabled relationship badges', async () => {
+    const user = userEvent.setup();
     const preferences = {
       ...defaultCategoryPreferences,
       marriage: false,
@@ -156,18 +158,31 @@ describe('category availability component behavior', () => {
     );
 
     const filters = screen.getByRole('group', { name: 'Filter People by classification' });
-    expect(within(filters).getByRole('button', { name: 'All' })).toBeTruthy();
-    expect(within(filters).queryByRole('button', { name: 'Marriage' })).toBeNull();
-    expect(within(filters).queryByRole('button', { name: 'Parenting' })).toBeNull();
-    expect(within(filters).queryByRole('button', { name: 'Friends' })).toBeNull();
+    expect(within(filters).queryByRole('button', { name: 'All' })).toBeNull();
+    expect(within(filters).getByRole('button', { name: 'Marriage' })).toBeTruthy();
+    expect(within(filters).getByRole('button', { name: 'Parenting' })).toBeTruthy();
+    expect(within(filters).getByRole('button', { name: 'Friends' })).toBeTruthy();
     expect(within(filters).queryByRole('button', { name: 'Dating' })).toBeNull();
-    expect(screen.getAllByRole('article')).toHaveLength(people.length);
+    expect(screen.getAllByRole('article')).toHaveLength(2);
+    await user.click(within(filters).getByRole('button', { name: 'Parenting' }));
+    expect(screen.getAllByRole('article')).toHaveLength(1);
+    const visiblePeople = new Set(
+      screen.getAllByRole('article').map(article =>
+        article.querySelector('.people-card__open')?.getAttribute('aria-label')
+      )
+    );
+    expect(visiblePeople.size).toBe(1);
     expect(screen.queryByRole('group', { name: /relationship group/ })).toBeNull();
   });
 
   it('shows Dating as an optional People classification only after enabling the Category', () => {
     const people = createSamplePeople();
-    const groups = createPersonPickerGroups();
+    const groups = setPersonGroupMembership(
+      createPersonPickerGroups(),
+      'dating',
+      people[0]!.id,
+      true
+    );
     const view = render(
       <CategoryAvailabilityProvider preferences={defaultCategoryPreferences}>
         <PeopleView
@@ -180,7 +195,7 @@ describe('category availability component behavior', () => {
       </CategoryAvailabilityProvider>
     );
     expect(screen.queryByRole('button', { name: 'Dating' })).toBeNull();
-    expect(groups.find(group => group.id === 'dating')?.memberIds).toEqual([]);
+    expect(groups.find(group => group.id === 'dating')?.memberIds).toEqual(['sample-person-avery']);
 
     view.rerender(
       <CategoryAvailabilityProvider preferences={{ ...defaultCategoryPreferences, marriage: false, dating: true }}>
@@ -189,12 +204,15 @@ describe('category availability component behavior', () => {
           groups={groups}
           friendships={createFriendshipData()}
           today="2026-11-14"
+          initialFilter="dating"
           onOpenPerson={vi.fn()}
         />
       </CategoryAvailabilityProvider>
     );
     expect(screen.getByRole('button', { name: 'Dating' })).toBeTruthy();
-    expect(groups.find(group => group.id === 'dating')?.memberIds).toEqual([]);
+    expect(screen.getByRole('button', { name: 'Dating' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Open profile for Avery Brooks' })).toBeTruthy();
+    expect(groups.find(group => group.id === 'dating')?.memberIds).toEqual(['sample-person-avery']);
   });
 
   it('keeps hidden category and Foundation links when saving another Rhythm field', async () => {

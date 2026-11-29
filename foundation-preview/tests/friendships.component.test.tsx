@@ -291,7 +291,9 @@ describe('Friendships view', () => {
       />
     );
 
-    expect(screen.getAllByRole('button', { name: /^Open profile for/ })).toHaveLength(3);
+    expect(screen.getAllByRole('button', { name: /^Open profile for/ })).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'Marriage' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.queryByRole('button', { name: 'All' })).toBeNull();
     const avery = screen.getByRole('button', { name: 'Open profile for Avery Brooks' });
     const averyGroup = within(avery).getByRole('group', { name: 'Avery Brooks relationship group' });
     expect(averyGroup.textContent).toBe('Marriage');
@@ -312,8 +314,6 @@ describe('Friendships view', () => {
       .querySelector('.people-card__score')?.textContent).toBe('35');
     expect(screen.getByRole('button', { name: 'Open profile for Morgan Reed' })
       .querySelector('.people-card__score')?.textContent).toBe('0');
-    await user.click(screen.getByRole('button', { name: 'All' }));
-    expect(screen.getAllByRole('button', { name: /^Open profile for/ })).toHaveLength(3);
   });
 
   it('opens the shared People list with the Friends classification selected', () => {
