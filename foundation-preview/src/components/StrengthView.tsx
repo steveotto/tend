@@ -1403,6 +1403,7 @@ export function StrengthView({
         linkedRhythmCount={healthScoringEvidence
           ? healthScoringEvidence.rows.length + (healthScoringEvidence.otherCount ?? 0)
           : rhythms.filter(item => foundationRhythmIds(item.rhythm).includes('health-strength')).length}
+        statusBelowCard={foundationNavigation}
         {...(healthScoringEvidence ? { scoringEvidence: healthScoringEvidence } : {})}
         compact
         summaryExplanation="Strength Health reflects eligible Strength-linked Rhythm scores. Your body, at a glance and its muscle scores and readiness remain training feedback and do not contribute."

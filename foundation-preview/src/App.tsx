@@ -651,7 +651,7 @@ function PreviewWorkspace({
     ? createSamplePreviewData()
     : createEmptyPreviewData();
   const [destination, setDestination] = useState<Destination>('today');
-  const [peopleInitialFilter, setPeopleInitialFilter] = useState<PersonPickerGroupId>('marriage');
+  const [peopleSelectedGroups, setPeopleSelectedGroups] = useState<readonly PersonPickerGroupId[]>(['marriage']);
   const [moreSettingsOpen, setMoreSettingsOpen] = useState(false);
   const [settingsDetail, setSettingsDetail] = useState<SettingsDetail | null>(null);
   const [settingsReturnTo, setSettingsReturnTo] = useState<SettingsDetail | null>(null);
@@ -4938,7 +4938,7 @@ function PreviewWorkspace({
                       className="btn mini ghost"
                       aria-label={`Open People filtered to Dating partners · ${resolvedPeopleGroups.find(group => group.id === 'dating')?.memberIds.length ?? 0}`}
                       onClick={() => {
-                        setPeopleInitialFilter('dating');
+                        setPeopleSelectedGroups(['dating']);
                         navigate('people');
                       }}
                     >
@@ -5111,7 +5111,7 @@ function PreviewWorkspace({
                       className="btn mini ghost friendships-friends-navigation"
                       aria-label={`Open People filtered to Friends · ${resolvedPeopleGroups.find(group => group.id === 'friends')?.memberIds.length ?? 0}`}
                       onClick={() => {
-                        setPeopleInitialFilter('friends');
+                        setPeopleSelectedGroups(['friends']);
                         navigate('people');
                       }}
                     >
@@ -5211,8 +5211,8 @@ function PreviewWorkspace({
                 today={currentDate}
                 personDetails={previewData.personDetails}
                 healthScores={personOverallHealthScores}
-                initialFilter={peopleInitialFilter}
-                onFilterChange={setPeopleInitialFilter}
+                initialFilters={peopleSelectedGroups}
+                onFiltersChange={setPeopleSelectedGroups}
                 onOpenPerson={openPersonProfile}
                 onCreatePerson={createPerson}
               />

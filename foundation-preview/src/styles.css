@@ -5087,7 +5087,9 @@ a:focus-visible {
 
 .tend-app-preview .category-page--segmented {
   display: grid;
-  gap: 12px;
+  --tend-page-section-gap: calc(var(--tend-space-unit, 8px) * 2);
+  --tend-page-item-gap: calc(var(--tend-space-unit, 8px) * 1.5);
+  gap: var(--tend-page-item-gap);
 }
 
 .tend-app-preview.wrap > #view > .category-page:not(.health-fitness-page--foundation-detail):not(.marriage-page--foundation-detail) {
@@ -5109,16 +5111,27 @@ a:focus-visible {
   margin: 16px auto;
 }
 
-.tend-back-stack > .page-hero-header-stack {
+.tend-back-stack > .page-hero-header-stack,
+.finance-foundation-detail > .page-hero-header-stack {
   margin-bottom: 0;
 }
 
-.marriage-foundation-detail > .page-hero-header-stack {
-  margin-bottom: 16px;
+.category-page--segmented > .page-hero-header-stack {
+  margin-bottom: calc(var(--tend-page-section-gap) - var(--tend-page-item-gap));
 }
 
-.category-page--segmented > .page-hero-header-stack {
-  margin-bottom: 4px;
+.category-page--segmented > .category-health-summary {
+  box-sizing: border-box;
+  width: min(100%, 872px);
+  justify-self: center;
+  margin-bottom: calc(var(--tend-page-section-gap) - var(--tend-page-item-gap));
+}
+
+.finance-foundation-detail > .category-health-summary {
+  box-sizing: border-box;
+  width: min(100%, 872px);
+  justify-self: center;
+  margin: 0;
 }
 
 .page-hero-header-stack > .category-header {
@@ -5143,10 +5156,17 @@ a:focus-visible {
   align-items: center;
   gap: 12px;
   overflow: hidden;
+  /* Match the bordered Foundation header's 10px padding plus 1px borders. */
   padding: 11px 18px;
   border-radius: 20px;
   background: linear-gradient(135deg, var(--tend-forest) 0%, #2a6e56 100%);
   color: #fff;
+}
+
+@media (max-width: 430px) {
+  .category-header--hero {
+    min-height: calc(26px + (73.2px * var(--app-text-scale, 1)));
+  }
 }
 
 .category-header--hero::before,
@@ -6552,9 +6572,13 @@ html[data-mobile-text-size="large"] .health-info-contribution-card {
 
 .fitness-score-summary {
   display: grid;
-  gap: 8px;
+  gap: var(--tend-page-section-gap, calc(var(--tend-space-unit, 8px) * 1));
   min-width: 0;
   margin: 12px 0;
+}
+
+.fitness-score-summary--status-below-card {
+  margin: 0;
 }
 
 .fitness-score-summary__info {
@@ -11688,13 +11712,14 @@ html[data-mobile-text-size="large"] .health-info-contribution-card {
 
 .tend-back-stack {
   display: grid;
-  gap: calc(var(--tend-space-unit, 8px) * 2);
+  --tend-page-section-gap: calc(var(--tend-space-unit, 8px) * 2);
+  gap: var(--tend-page-section-gap);
   min-width: 0;
 }
 
 .marriage-foundation-detail {
   display: grid;
-  gap: 0;
+  gap: var(--tend-page-section-gap, calc(var(--tend-space-unit, 8px) * 2));
   min-width: 0;
   background: var(--tend-surface, #fff);
 }
@@ -14518,7 +14543,7 @@ html[data-mobile-text-size="larger"] .tend-app-preview .calendar-event__relative
 }
 
 .foundation-health-card {
-  margin: 14px 0;
+  margin: 0;
 }
 
 .disclosure-chevron {
@@ -15176,7 +15201,7 @@ html[data-mobile-text-size="larger"] .tend-app-preview .calendar-event__relative
 
 .strength-page {
   display: grid;
-  gap: calc(var(--tend-space-unit, 8px) * 1.5);
+  gap: var(--tend-page-section-gap, calc(var(--tend-space-unit, 8px) * 1.5));
 }
 
 .strength-section-panels {
@@ -20476,7 +20501,7 @@ button.strength-guided__performance:focus-visible {
 
 .health-fitness-page--foundation-detail .cardio-page,
 .health-fitness-page--foundation-detail .weight-page {
-  gap: calc(var(--tend-space-unit, 8px) * 1.5);
+  gap: var(--tend-page-section-gap, calc(var(--tend-space-unit, 8px) * 1.5));
 }
 
 .health-fitness-progress__detail > .category-page {

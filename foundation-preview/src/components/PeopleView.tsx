@@ -24,6 +24,7 @@ const classificationFilters: readonly { id: PersonPickerGroupId; label: string }
   { id: 'friends', label: 'Friends' },
   { id: 'dating', label: 'Dating' }
 ];
+const defaultPeopleFilters: readonly PersonPickerGroupId[] = ['marriage'];
 
 export function PeopleView({
   people = createSamplePeople(),
@@ -32,10 +33,10 @@ export function PeopleView({
   today,
   personDetails = [],
   healthScores,
-  initialFilter = 'marriage',
+  initialFilters = defaultPeopleFilters,
   onOpenPerson,
   onCreatePerson,
-  onFilterChange
+  onFiltersChange
 }: {
   people?: readonly PersonPreview[];
   groups: readonly PersonPickerGroup[];
@@ -43,12 +44,12 @@ export function PeopleView({
   today: string;
   personDetails?: readonly PersonDetails[];
   healthScores?: ReadonlyMap<PersonId, number | null>;
-  initialFilter?: PersonPickerGroupId;
+  initialFilters?: readonly PersonPickerGroupId[];
   onOpenPerson: (personId: PersonId) => void;
   onCreatePerson?: (person: PersonPreview, groupIds: readonly PersonPickerGroupId[]) => string | null;
-  onFilterChange?: (filter: PersonPickerGroupId) => void;
+  onFiltersChange?: (filters: readonly PersonPickerGroupId[]) => void;
 }) {
-  const [selectedFilter, setSelectedFilter] = useState<PersonPickerGroupId>(initialFilter);
+  const [selectedFilters, setSelectedFilters] = useState<readonly PersonPickerGroupId[]>(initialFilters);
   const categoryPreferences = useCategoryAvailability();
   const availableGroups = useAvailablePersonGroups(groups);
   const availableFilters = classificationFilters.filter(filter =>
@@ -58,22 +59,25 @@ export function PeopleView({
   const [addingPerson, setAddingPerson] = useState(false);
   const addPersonButton = useRef<HTMLButtonElement>(null);
   const wasAddingPerson = useRef(false);
-  const isSelectedFilterAvailable = availableFilters.some(filter => filter.id === selectedFilter);
+  const selectedAvailableGroups = selectedFilters.filter(groupId =>
+    availableFilters.some(filter => filter.id === groupId)
+  );
   const filterablePersonIds = new Set(
     groups
       .filter(group => availableFilters.some(filter => filter.id === group.id))
-      .flatMap(group => [...group.memberIds])
+      .flatMap(group => group.memberIds)
   );
-  const visiblePeople = isSelectedFilterAvailable
+  const visiblePeople = selectedAvailableGroups.length > 0
     ? people.filter(person =>
-        groups.some(group => group.id === selectedFilter && group.memberIds.includes(person.id))
-        || !filterablePersonIds.has(person.id)
+        groups.some(group =>
+          selectedAvailableGroups.includes(group.id) && group.memberIds.includes(person.id)
+        ) || !filterablePersonIds.has(person.id)
       )
-    : people;
+    : [];
 
   useEffect(() => {
-    setSelectedFilter(initialFilter);
-  }, [initialFilter]);
+    setSelectedFilters(initialFilters);
+  }, [initialFilters]);
 
   useEffect(() => {
     if (addingPerson) {
@@ -97,10 +101,13 @@ export function PeopleView({
             key={filter.id}
             type="button"
             className={`people-view__filter people-view__filter--${filter.id}`}
-            aria-pressed={selectedFilter === filter.id}
+            aria-pressed={selectedFilters.includes(filter.id)}
             onClick={() => {
-              setSelectedFilter(filter.id);
-              onFilterChange?.(filter.id);
+              const nextFilters = selectedFilters.includes(filter.id)
+                ? selectedFilters.filter(groupId => groupId !== filter.id)
+                : [...selectedFilters, filter.id];
+              setSelectedFilters(nextFilters);
+              onFiltersChange?.(nextFilters);
             }}
           >
             <span aria-hidden="true" />
@@ -156,7 +163,11 @@ export function PeopleView({
           })}
         </div>
       ) : (
-        <p className="people-view__empty">No people match these classifications.</p>
+        <p className="people-view__empty">
+          {selectedAvailableGroups.length === 0
+            ? 'Select a group to show people.'
+            : 'No people match the selected groups.'}
+        </p>
       )}
       {addingPerson && onCreatePerson && (
         <PersonCreationDialog

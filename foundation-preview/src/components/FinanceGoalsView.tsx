@@ -496,11 +496,6 @@ export function FinanceGoalsView({
           onHome={onToday}
         />
       )}
-      {!selectedFoundation && (
-        <div className="category-page-header-action">
-          <span className="hint">Synthetic preview · no account connection</span>
-        </div>
-      )}
       {selectedFoundation ? (
         <section className="marriage-foundation-detail finance-foundation-detail" aria-labelledby={`finance-foundation-${selectedFoundation.id}-heading`}>
           <FoundationDetailHeader
@@ -721,6 +716,9 @@ export function FinanceGoalsView({
             onUndo={onUndoRhythm}
           />
         </section>
+      </div>
+      <div className="category-page-header-action">
+        <span className="hint">Synthetic preview · no account connection</span>
       </div>
         </>
       )}
