@@ -14,7 +14,7 @@
 
 **Working checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`, branch `gh56-echoblocks-rhythm-account-isolation-fix`, synchronized with current `origin/main` at `75a614b7d42a0c7bf01040608b233372c5c3df09` via local merge commit `6448c4db41262bb16a72305805244d80ace89437`. `supabase/.temp/` and unrelated work were not touched.
 
-## Health & Fitness Foundation tab labels (release in progress)
+## Health & Fitness Foundation tab labels (released)
 
 **Implementation:** Strength, Weight, and Flexibility now label their existing first tab **Insights**; Cardio was already labeled **Insights** and remains unchanged. The tab IDs, panel IDs, tab order, panel content, icons, styling, navigation, and selection state are unchanged. Strength's **Body overview** heading is removed; the Body insights ToolZone, its controls, and the existing recommended-workout card remain in place, with the recommendation still preceding the insights panel. No workout recommendation reorganization, scoring, account data, association, history, persistence, or sync behavior changed.
 
@@ -24,9 +24,11 @@
 
 **Validation:** Semantic typecheck passed; focused component tests passed **330/330 across four files**; full components passed **1,993/1,993 across 122 files**; reader tests **7/7**; legacy tests **177/177**; browser CSS and recovery-browser contracts passed; Pages and scoring production builds passed; Pages artifact tests **10/10** passed. `git diff --check` passed.
 
-**Release status and future workout terminology:** PR [#161](https://github.com/steveotto/tend/pull/161) is open for the authorized merge and Cloudflare production release; no local review or additional approval is required. The previously queued Focus/People layout task remains behind this release. For future workout work, **Suggested workouts** are premade routines users can explicitly add to My workouts; **Recommended workouts** are qualifying routines already saved in My workouts. The future plan to mark and float qualifying saved workouts in that library remains deferred and must not be implemented in this release.
+**Release and production verification:** PR [#161](https://github.com/steveotto/tend/pull/161) merged on 2026-11-29 as `6fdfb87b48b7bf1fcae8d426dbc27df82b1b5870`; required checks passed on PR head `297e54a808faa4c4fc6094c2d2c33c70cf79409a`. Cloudflare Pages Production deployment `73493f76-a525-4a75-af90-9fc6495004ad` records source `6fdfb87` on `main`. `https://tendwhatmatters.com/` and `/app-preview` returned HTTP 200 and serve `assets/main-BFc_O0ld.js` and `assets/main-BAKf6XbH.css`; the deployed JavaScript contains the four Foundation Insights labels and no **Body overview** heading.
 
-**Working checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`, branch `gh56-echoblocks-rhythm-account-isolation-fix`, based on current `origin/main` at `75a614b7d42a0c7bf01040608b233372c5c3df09`. `supabase/.temp/` and unrelated work remain untouched.
+**Future workout terminology:** The previously queued Focus/People layout task remains behind this release. **Suggested workouts** are premade routines users can explicitly add to My workouts; **Recommended workouts** are qualifying routines already saved in My workouts. The future plan to mark and float qualifying saved workouts in that library remains deferred and was not implemented.
+
+**Working checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`, branch `gh56-echoblocks-rhythm-account-isolation-fix`, fast-forwarded to merged `main` revision `6fdfb87b48b7bf1fcae8d426dbc27df82b1b5870`. `supabase/.temp/` and unrelated work remain untouched.
 
 ## Rhythm card and detail Health parity (released)
 
