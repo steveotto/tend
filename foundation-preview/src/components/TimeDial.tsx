@@ -17,6 +17,7 @@ export function TimeDial<Value extends string | number>({
   shortcuts,
   shortcutAriaLabel,
   compactToggle = false,
+  disabled = false,
   className = ''
 }: {
   label: string;
@@ -27,6 +28,7 @@ export function TimeDial<Value extends string | number>({
   shortcuts?: readonly Value[];
   shortcutAriaLabel?: (value: Value) => string;
   compactToggle?: boolean;
+  disabled?: boolean;
   className?: string;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -68,6 +70,7 @@ export function TimeDial<Value extends string | number>({
   }, [selectedIndex, compactToggle]);
 
   function moveTo(index: number) {
+    if (disabled) return;
     const boundedIndex = Math.max(0, Math.min(values.length - 1, index));
     const next = values[boundedIndex];
     if (next !== undefined) onChange(next);
@@ -77,6 +80,7 @@ export function TimeDial<Value extends string | number>({
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (disabled) return;
     if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
       event.preventDefault();
       moveTo(selectedIndex + (event.key === 'ArrowDown' ? 1 : -1));
@@ -93,7 +97,7 @@ export function TimeDial<Value extends string | number>({
   }
 
   return (
-    <div className={['time-dial', className, compactToggle ? 'time-dial--compact-toggle' : ''].filter(Boolean).join(' ')}>
+    <div className={['time-dial', className, compactToggle ? 'time-dial--compact-toggle' : '', disabled ? 'time-dial--disabled' : ''].filter(Boolean).join(' ')}>
       <span
         className="time-dial__label"
         id={`time-dial-${label.toLowerCase().replaceAll(/[^a-z0-9]+/g, '-')}`}
@@ -113,6 +117,7 @@ export function TimeDial<Value extends string | number>({
               type="button"
               className="time-dial__period-option"
               aria-pressed={option === value}
+              disabled={disabled}
               onClick={() => onChange(option)}
             >
               {formatValue(option)}
@@ -129,9 +134,14 @@ export function TimeDial<Value extends string | number>({
           aria-valuemax={maximum}
           aria-valuenow={current}
           aria-valuetext={formatValue(value)}
-          tabIndex={0}
+          aria-disabled={disabled || undefined}
+          tabIndex={disabled ? -1 : 0}
           onKeyDown={handleKeyDown}
           onScroll={event => {
+            if (disabled) {
+              event.currentTarget.scrollTop = selectedIndex * getRowHeight(event.currentTarget);
+              return;
+            }
             if (!initializedRef.current) return;
             if (scrollSettleTimerRef.current !== null) {
               window.clearTimeout(scrollSettleTimerRef.current);
@@ -171,6 +181,7 @@ export function TimeDial<Value extends string | number>({
               className="time-dial__shortcut"
               aria-label={shortcutAriaLabel?.(shortcut) ?? formatValue(shortcut)}
               aria-pressed={shortcut === value}
+              disabled={disabled}
               onClick={() => {
                 const index = values.indexOf(shortcut);
                 if (index >= 0) moveTo(index);

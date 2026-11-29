@@ -14,22 +14,31 @@ import {
   correctStrengthSessionSet,
   correctStrengthSessionDuration,
   finishStrengthGuidedSession,
+  finishStrengthWarmupTimer,
   hasPerformedStrengthSessionSet,
   isStrengthAddedLoadExercise,
   moveStrengthSessionToSet,
+  moveStrengthSessionToWarmup,
+  estimateStrengthWorkoutDurationMinutes,
   completeStrengthSessionRestTimer,
   confirmStrengthSessionDuration,
   pauseStrengthSessionRestTimer,
   pauseStrengthExerciseTimer,
+  pauseStrengthWarmupTimer,
   resetStrengthSessionRestTimer,
   resumeStrengthSessionRestTimer,
+  resumeStrengthWarmupTimer,
   selectPreviousStrengthSetValues,
   selectNextStrengthSessionSet,
   selectStrengthExerciseTimerElapsedMilliseconds,
+  selectStrengthWarmupRemainingMilliseconds,
   setStrengthSessionAutoStartRest,
   setStrengthGuidedSessionRestPreference,
   setStrengthSessionRestDuration,
+  skipStrengthWarmupTimer,
   skipStrengthSessionSet,
+  defaultStrengthWarmupDurationMinutes,
+  startStrengthWarmupTimer,
   startStrengthSessionRestTimer,
   startStrengthExerciseTimer,
   resetStrengthExerciseTimer,
@@ -44,6 +53,8 @@ import type {
   StrengthPlannedSet,
   StrengthSessionRestTimer,
   StrengthSavedWorkout,
+  StrengthSettings,
+  StrengthWarmupTimer,
   StrengthWorkoutLog
 } from '../domain/strength.ts';
 import { localDateTimeInZone } from '../domain/rhythm-completion.ts';
@@ -63,6 +74,7 @@ type Props = {
   session: StrengthGuidedSessionDraft;
   workouts: readonly StrengthWorkoutLog[];
   savedWorkouts?: readonly StrengthSavedWorkout[];
+  settings: Pick<StrengthSettings, 'betweenSetRestSeconds'>;
   preferredWeightUnit?: 'lb' | 'kg';
   onChange: (session: StrengthGuidedSessionDraft) => string | null;
   onFinish: (log: StrengthWorkoutLog) => string | null;
@@ -98,6 +110,7 @@ export function StrengthGuidedSessionDialog({
   session,
   workouts,
   savedWorkouts = [],
+  settings,
   preferredWeightUnit = 'lb',
   onChange,
   onFinish,
@@ -126,6 +139,11 @@ export function StrengthGuidedSessionDialog({
   const workoutRhythmSelectionRef = useRef<HTMLFieldSetElement | null>(null);
   const finishingRef = useRef(false);
   const exercise = session.exercises[session.currentExerciseIndex]!;
+  const isWarmup = session.includeWarmup === true && session.currentItem === 'warmup';
+  const warmupDurationMinutes = session.warmupDurationMinutes ?? defaultStrengthWarmupDurationMinutes;
+  const warmupDurationMilliseconds = warmupDurationMinutes * 60 * 1000;
+  const sequenceLength = session.exercises.length + (session.includeWarmup === true ? 1 : 0);
+  const sequenceIndex = isWarmup ? 0 : session.currentExerciseIndex + (session.includeWarmup === true ? 1 : 0);
   const setIndex = exercise.sets.findIndex(set => set.id === session.currentSetId);
   const set = exercise.sets[setIndex]!;
   const isTimedSet = set.measurement?.kind === 'duration';
@@ -164,8 +182,21 @@ export function StrengthGuidedSessionDialog({
   const [input, setInput] = useState<SetInput>(initialInput);
   const restTimer: StrengthSessionRestTimer = session.restTimer
     ?? { status: 'idle', durationSeconds: exercise.restDurationSeconds };
+  const warmupTimer = useMemo<StrengthWarmupTimer>(
+    () => session.warmupTimer ?? { status: 'idle' },
+    [session.warmupTimer]
+  );
+  const estimatedDuration = estimateStrengthWorkoutDurationMinutes({
+    ...session,
+    includeWarmup: session.includeWarmup ?? false
+  }, settings);
   const runningDeadline = restTimer.status === 'running' ? restTimer.deadlineAt : null;
   const [remainingMilliseconds, setRemainingMilliseconds] = useState(() => restTimerMilliseconds(restTimer));
+  const [warmupRemainingMilliseconds, setWarmupRemainingMilliseconds] = useState(() =>
+    selectStrengthWarmupRemainingMilliseconds(
+      warmupTimer, new Date().toISOString(), warmupDurationMilliseconds
+    ) ?? warmupDurationMilliseconds
+  );
   const [exerciseElapsedMilliseconds, setExerciseElapsedMilliseconds] = useState(() =>
     selectStrengthExerciseTimerElapsedMilliseconds(exerciseTimer, new Date().toISOString()) ?? 0
   );
@@ -184,6 +215,7 @@ export function StrengthGuidedSessionDialog({
   const alertIntervalRef = useRef<number | null>(null);
   const alertableDeadlineRef = useRef<string | null>(null);
   const expiryHandledRef = useRef<string | null>(null);
+  const warmupExpiryHandledRef = useRef<string | null>(null);
   const timerWasHiddenRef = useRef(document.visibilityState === 'hidden');
 
   useEffect(() => {
@@ -271,6 +303,36 @@ export function StrengthGuidedSessionDialog({
     };
   }, [runningDeadline, session, onChange, soundEnabled]);
 
+  useEffect(() => {
+    const refresh = () => {
+      const now = new Date().toISOString();
+      const remaining = selectStrengthWarmupRemainingMilliseconds(
+        warmupTimer, now, warmupDurationMilliseconds
+      );
+      setWarmupRemainingMilliseconds(remaining ?? 0);
+      if (warmupTimer.status !== 'running' || remaining !== 0
+        || warmupExpiryHandledRef.current === warmupTimer.deadlineAt) return;
+      warmupExpiryHandledRef.current = warmupTimer.deadlineAt;
+      const result = finishStrengthWarmupTimer(session);
+      if (!result.valid) {
+        setError(result.error);
+        return;
+      }
+      const saveError = onChange(result.session);
+      if (saveError) setError(saveError);
+    };
+    refresh();
+    if (warmupTimer.status !== 'running') return;
+    const interval = window.setInterval(refresh, 200);
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('focus', refresh);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [session, warmupTimer, warmupDurationMilliseconds, onChange]);
+
   useEffect(() => () => {
     if (alertIntervalRef.current !== null) window.clearInterval(alertIntervalRef.current);
     alertIntervalRef.current = null;
@@ -292,6 +354,32 @@ export function StrengthGuidedSessionDialog({
       afterRestTimerChange(next);
     }
     return !saveError;
+  }
+
+  function startWarmup() {
+    const result = startStrengthWarmupTimer(session, new Date().toISOString());
+    if (!result.valid) setError(result.error);
+    else apply(result.session);
+  }
+
+  function pauseOrResumeWarmup() {
+    const result = warmupTimer.status === 'paused'
+      ? resumeStrengthWarmupTimer(session, new Date().toISOString())
+      : pauseStrengthWarmupTimer(session, new Date().toISOString());
+    if (!result.valid) setError(result.error);
+    else apply(result.session);
+  }
+
+  function finishWarmup() {
+    const result = finishStrengthWarmupTimer(session);
+    if (!result.valid) setError(result.error);
+    else apply(result.session);
+  }
+
+  function skipWarmup() {
+    const result = skipStrengthWarmupTimer(session);
+    if (!result.valid) setError(result.error);
+    else apply(result.session);
   }
 
   function selectWorkoutRhythm(rhythmId?: string) {
@@ -713,6 +801,12 @@ export function StrengthGuidedSessionDialog({
     else setError(result.error);
   }
 
+  function selectWarmup() {
+    const result = moveStrengthSessionToWarmup(session);
+    if (result.valid) apply(result.session);
+    else setError(result.error);
+  }
+
   function addSet() {
     const last = exercise.sets.at(-1)!;
     const extra: StrengthPlannedSet = {
@@ -1015,19 +1109,24 @@ export function StrengthGuidedSessionDialog({
               {previousWorkout && <p>Previous matching workout: {formatDate(previousWorkout.date)}</p>}
             </div>
           </div>
+          {estimatedDuration === null ? null : (
+            <p className="strength-guided__duration">
+              Estimated duration: {estimatedDuration} {estimatedDuration === 1 ? 'minute' : 'minutes'}
+            </p>
+          )}
           <section className="strength-guided__exercise" aria-labelledby="strength-guided-exercise-heading">
             <div className="strength-guided__exercise-heading">
               <div>
-                <h3 id="strength-guided-exercise-heading">{exercise.name}</h3>
-                <p className="strength-guided__equipment">
-                  {exercise.loadMeaning === 'bodyweight'
+                <h3 id="strength-guided-exercise-heading">{isWarmup ? 'Warmup' : exercise.name}</h3>
+                <p className="strength-guided__equipment">{isWarmup
+                  ? `${warmupDurationMinutes} ${warmupDurationMinutes === 1 ? 'minute' : 'minutes'}`
+                  : exercise.loadMeaning === 'bodyweight'
                     ? 'Bodyweight'
                     : `${exercise.equipment}${exercise.loadMeaning
                       ? ` · ${loadMeaningName(exercise.loadMeaning)} · ${exerciseExternalLoad?.unit ?? preferredWeightUnit}`
-                      : ' · Load meaning not set'}`}
-                </p>
+                      : ' · Load meaning not set'}`}</p>
               </div>
-              <nav className="strength-guided__exercise-nav" aria-label="Workout exercises">
+              <nav className="strength-guided__exercise-nav" aria-label="Workout items">
                 <button
                   ref={exerciseMenuButtonRef}
                   type="button"
@@ -1036,7 +1135,7 @@ export function StrengthGuidedSessionDialog({
                   aria-expanded={exerciseMenuOpen}
                   onClick={() => setExerciseMenuOpen(true)}
                 >
-                  {session.currentExerciseIndex + 1} of {session.exercises.length}
+                  {sequenceIndex + 1} of {sequenceLength}
                   <span aria-hidden="true">⌄</span>
                 </button>
               </nav>
@@ -1049,12 +1148,26 @@ export function StrengthGuidedSessionDialog({
                 className="strength-guided__exercise-menu"
                 onClose={() => setExerciseMenuOpen(false)}
               >
+                {session.includeWarmup === true && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    aria-current={isWarmup ? 'true' : undefined}
+                    onClick={() => {
+                      selectWarmup();
+                      setExerciseMenuOpen(false);
+                    }}
+                  >
+                    <span>Warmup · {warmupDurationMinutes} min</span>
+                    {isWarmup && <span aria-hidden="true">✓</span>}
+                  </button>
+                )}
                 {session.exercises.map((item, index) => (
                   <button
                     key={item.id}
                     type="button"
                     role="menuitem"
-                    aria-current={index === session.currentExerciseIndex ? 'true' : undefined}
+                    aria-current={!isWarmup && index === session.currentExerciseIndex ? 'true' : undefined}
                     onClick={() => {
                       const target = item.sets.find(candidate => candidate.status === 'pending') ?? item.sets[0]!;
                       selectSet(index, target.id);
@@ -1062,7 +1175,7 @@ export function StrengthGuidedSessionDialog({
                     }}
                   >
                     <span>{item.name}</span>
-                    {index === session.currentExerciseIndex && <span aria-hidden="true">✓</span>}
+                    {!isWarmup && index === session.currentExerciseIndex && <span aria-hidden="true">✓</span>}
                   </button>
                 ))}
                 <div className="strength-guided__exercise-menu-separator" role="separator" />
@@ -1074,50 +1187,83 @@ export function StrengthGuidedSessionDialog({
                   setExerciseMenuOpen(false);
                   setConfirmingDiscard(true);
                 }} className="strength-guided__exercise-menu-destructive">Discard workout</button>
-                <button type="button" role="menuitem" onClick={() => {
+                {!isWarmup && <button type="button" role="menuitem" onClick={() => {
                   setExerciseMenuOpen(false);
                   if (exerciseMenuButtonRef.current) onEditExerciseDetails(exercise.id, exerciseMenuButtonRef.current);
-                }}>Edit exercise details</button>
+                }}>Edit exercise details</button>}
               </AnchoredPopover>
             )}
-            {superset && (
+            {!isWarmup && superset && (
               <p className="strength-guided__superset-context">
                 Superset · Round {setIndex + 1} of {supersetRoundCount}
                 {nextExecutionExercise && <span> · Next: {nextExecutionExercise.name}</span>}
               </p>
             )}
-            <div className="strength-guided__set-strip" role="group" aria-label={`${exercise.name} set progress`}>
-              {exercise.sets.map((item, index) => (
-                <Fragment key={item.id}>
-                  {index > 0 && <span className="strength-guided__set-connector" aria-hidden="true" />}
+            {isWarmup ? (
+              <section className="strength-guided__exercise-timer" aria-label="Warmup timer">
+                <p>
+                  Warmup · {warmupDurationMinutes} {warmupDurationMinutes === 1 ? 'minute' : 'minutes'} ·{' '}
+                  <span role="status" aria-live="polite">
+                    {warmupTimer.status === 'idle' ? 'Not started'
+                      : warmupTimer.status === 'running' ? 'In progress'
+                        : warmupTimer.status === 'paused' ? 'Paused'
+                          : warmupTimer.status === 'complete' ? 'Complete' : 'Skipped'}
+                  </span>
+                </p>
+                <strong role="timer" aria-label="Warmup countdown">
+                  {formatRestClock(warmupRemainingMilliseconds)}
+                </strong>
+                <div className="strength-guided__timer-actions">
+                  {warmupTimer.status === 'idle' ? (
+                    <button type="button" className="btn mini" onClick={startWarmup}>Start warmup</button>
+                  ) : warmupTimer.status === 'running' || warmupTimer.status === 'paused' ? (
+                    <>
+                      <button type="button" className="btn mini" onClick={pauseOrResumeWarmup}>
+                        {warmupTimer.status === 'paused' ? 'Resume warmup' : 'Pause warmup'}
+                      </button>
+                      <button type="button" className="btn mini ghost" onClick={finishWarmup}>Finish warmup</button>
+                    </>
+                  ) : null}
+                  {(warmupTimer.status === 'idle' || warmupTimer.status === 'running' || warmupTimer.status === 'paused')
+                    && <button type="button" className="btn mini ghost" onClick={skipWarmup}>Skip warmup</button>}
+                </div>
+              </section>
+            ) : (
+              <>
+                <div className="strength-guided__set-strip" role="group" aria-label={`${exercise.name} set progress`}>
+                  {exercise.sets.map((item, index) => (
+                    <Fragment key={item.id}>
+                      {index > 0 && <span className="strength-guided__set-connector" aria-hidden="true" />}
+                      <button
+                        type="button"
+                        className={`strength-guided__set strength-guided__set--${item.status}`}
+                        aria-label={`Set ${index + 1}${item.label ? `, ${item.label}` : ''}, ${item.status}${item.status === 'performed' ? `, ${formatSet(item, preferredWeightUnit)}` : ''}`}
+                        aria-current={item.id === session.currentSetId ? 'step' : undefined}
+                        onClick={() => selectSet(session.currentExerciseIndex, item.id)}
+                      >
+                        <span aria-hidden="true">
+                          {item.status === 'performed' ? '✓' : item.status === 'skipped' ? '×' : index + 1}
+                        </span>
+                      </button>
+                    </Fragment>
+                  ))}
+                  <span className="strength-guided__set-connector" aria-hidden="true" />
                   <button
                     type="button"
-                    className={`strength-guided__set strength-guided__set--${item.status}`}
-                    aria-label={`Set ${index + 1}${item.label ? `, ${item.label}` : ''}, ${item.status}${item.status === 'performed' ? `, ${formatSet(item, preferredWeightUnit)}` : ''}`}
-                    aria-current={item.id === session.currentSetId ? 'step' : undefined}
-                    onClick={() => selectSet(session.currentExerciseIndex, item.id)}
+                    className="strength-guided__set strength-guided__set--add"
+                    aria-label="Add set"
+                    onClick={addSet}
                   >
-                    <span aria-hidden="true">
-                      {item.status === 'performed' ? '✓' : item.status === 'skipped' ? '×' : index + 1}
-                    </span>
+                    <span aria-hidden="true">+</span>
                   </button>
-                </Fragment>
-              ))}
-              <span className="strength-guided__set-connector" aria-hidden="true" />
-              <button
-                type="button"
-                className="strength-guided__set strength-guided__set--add"
-                aria-label="Add set"
-                onClick={addSet}
-              >
-                <span aria-hidden="true">+</span>
-              </button>
-            </div>
-            {set.label && (
-              <p className="strength-guided__side-indicator" aria-live="polite">{set.label}</p>
+                </div>
+                {set.label && (
+                  <p className="strength-guided__side-indicator" aria-live="polite">{set.label}</p>
+                )}
+              </>
             )}
           </section>
-          <section className="strength-rest-timer" aria-label="Rest timer">
+          {!isWarmup && <section className="strength-rest-timer" aria-label="Rest timer">
             <div className={`strength-rest-timer__clock-wrap${restTimer.status === 'complete' && alertPlaying ? ' strength-rest-timer__clock-wrap--silence' : ''}`}>
               <button
                 type="button"
@@ -1160,8 +1306,8 @@ export function StrengthGuidedSessionDialog({
             <p className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">
               {[timerAnnouncement, soundMessage].filter(Boolean).join(' ')}
             </p>
-          </section>
-          {timerOptionsOpen && (
+          </section>}
+          {!isWarmup && timerOptionsOpen && (
             <MoneyGoalDialog
               title="Rest settings"
               labelledBy="strength-rest-settings-title"
@@ -1259,7 +1405,7 @@ export function StrengthGuidedSessionDialog({
               </div>
             </MoneyGoalDialog>
           )}
-          <section className="strength-guided__entry"
+          {!isWarmup && <section className="strength-guided__entry"
             aria-label={`Set ${setIndex + 1}${set.label ? `, ${set.label}` : ''} entry`}>
             <div className="strength-guided__performance-references">
               <PerformanceReference
@@ -1412,7 +1558,7 @@ export function StrengthGuidedSessionDialog({
                 )}
               </div>
             </div>
-          </section>
+          </section>}
           <div className="strength-guided__footer">
             <div className="strength-guided__footer-actions">
               <button ref={notesButtonRef} type="button" className="btn mini ghost strength-guided__notes-button"

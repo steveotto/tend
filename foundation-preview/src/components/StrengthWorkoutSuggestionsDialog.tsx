@@ -1,10 +1,17 @@
 import { useState } from 'react';
 import type { MouseEvent } from 'react';
-import { strengthMuscleName, strengthWorkoutSuggestions } from '../domain/strength.ts';
-import type { StrengthSavedWorkout, StrengthWorkoutSuggestion } from '../domain/strength.ts';
+import {
+  estimateStrengthWorkoutDurationMinutes,
+  defaultStrengthWarmupDurationMinutes,
+  strengthMuscleName,
+  strengthWorkoutSuggestions
+} from '../domain/strength.ts';
+import type { StrengthSavedWorkout, StrengthSettings, StrengthWorkoutSuggestion } from '../domain/strength.ts';
+import { StrengthWorkoutDurationBadge } from './StrengthWorkoutDurationBadge.tsx';
 
 type StrengthWorkoutSuggestionsDialogProps = {
   savedWorkouts: readonly StrengthSavedWorkout[];
+  settings: Pick<StrengthSettings, 'betweenSetRestSeconds'>;
   hasDraft?: boolean;
   onCreate: (event: MouseEvent<HTMLButtonElement>) => void;
   onContinueEditing?: () => void;
@@ -18,6 +25,7 @@ type StrengthWorkoutSuggestionsDialogProps = {
 
 export function StrengthWorkoutSuggestionsDialog({
   savedWorkouts,
+  settings,
   hasDraft = false,
   onCreate,
   onContinueEditing,
@@ -48,6 +56,11 @@ export function StrengthWorkoutSuggestionsDialog({
             );
             const timedSetCount = suggestion.exercises.reduce((count, exercise) =>
               count + exercise.sets.filter(set => 'targetDurationSeconds' in set).length, 0);
+            const estimatedDuration = estimateStrengthWorkoutDurationMinutes({
+              ...suggestion,
+              includeWarmup: true,
+              warmupDurationMinutes: defaultStrengthWarmupDurationMinutes
+            }, settings);
             const planMarkers = [
               ...(suggestion.supersetExerciseIndexes ? ['Superset'] : []),
               ...(timedSetCount ? [`${timedSetCount} timed ${timedSetCount === 1 ? 'set' : 'sets'}`] : [])
@@ -67,7 +80,13 @@ export function StrengthWorkoutSuggestionsDialog({
                     )}
                   </div>
                   <p>{suggestion.muscleIds.map(strengthMuscleName).join(' · ')}</p>
-                  <p>{suggestion.exercises.length} exercises · {suggestion.exercises.reduce((total, exercise) => total + exercise.sets.length, 0)} planned sets{planMarkers.length ? ` · ${planMarkers.join(' · ')}` : ''}</p>
+                  <p className="strength-workout-suggestion__metadata">
+                    <span>
+                      {suggestion.exercises.length} exercises · {suggestion.exercises.reduce((total, exercise) =>
+                        total + exercise.sets.length, 0)} sets{planMarkers.length ? ` · ${planMarkers.join(' · ')}` : ''}
+                    </span>
+                    {estimatedDuration === null ? null : <StrengthWorkoutDurationBadge minutes={estimatedDuration} />}
+                  </p>
                   <details className="strength-workout-suggestion__preview">
                     <summary>Preview routine</summary>
                     <ol>

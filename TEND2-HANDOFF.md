@@ -1,5 +1,16 @@
 # Tend 2 Foundation handoff
 
+## Strength duration and warmup release in progress (2026-11-29)
+
+**Active checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`, branch `gh56-echoblocks-rhythm-account-isolation-fix`. Codex is continuing the existing uncommitted Strength work under the owner's explicit authorization. No new checkout or duplicate implementation was created. The historical Prayer-only AGENTS.md text remains unchanged; it must not be mistaken for evidence of a platform capability restriction. Actual platform/tool restrictions still apply.
+
+**Feature/reuse:** One pure duration estimator feeds existing saved/suggested cards, workout editor, and start/session views. Estimates add optional warmup (default enabled, 10 minutes when absent), one minute plus configured rest per set, and two minutes between strength exercises. StrengthWorkoutDurationBadge supplies concise metadata; existing TimeDial supplies the 1–60 minute picker. StrengthGuidedSessionDialog presents warmup in its exercise sequence using deadline-based pause/resume/skip/finish state without logging exercise sets or awarding Health. Explicit opt-outs/custom durations survive synthetic account round trips. No duplicate workout editor, card, or storage was introduced.
+
+**Checks so far:** Typecheck, reader 7/7, legacy 177/177, and production builds passed. The backup-history fixture now explicitly opts out of warmup before directly logging sets; all 50 tests in that file pass. Full validation is pending. macOS blocks local Chromium MachPortRendezvous registration and local Workerd startup; required CI browser/recovery/artifact gates remain unchanged and must pass before merge. Runtime tests do not establish physical-device or live-account behavior.
+
+**Continuation:** Before editing, verify the actual checkout, branch, main and working diff. Keep one active task at a time and do not recreate preserved changes in stale session checkouts. Preserve the existing deferred legacy-Rhythm note, unrelated work and supabase/.temp/. No live-account records were accessed.
+
+
 ## Current workspace and release state (2026-11-29)
 
 **Primary checkout/session:** Continue in Copilot session [Standardize Health & Fitness Foundation Insights tabs](ghapp://sessions/8a3ac0ef-d54e-4d5c-b562-7100829e3e42) at `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`, branch `gh56-echoblocks-rhythm-account-isolation-fix`. The checkout includes latest `origin/main` (`efc9400efd6a0dee6c6102e17ba276d04d22ca79`) through local merge commit `22c445b1784cc91141fc029a44372f7b5076058c`; the branch retains the merged PR #169 implementation and PR #170 handoff commit. Keep using this checkout and verify current `origin/main` before future changes. Do not use the older `/Users/ice/dev/steveotto_tend` checkout as the base for new work.

@@ -11,6 +11,8 @@ import { StrengthWorkoutSuggestionsDialog } from './StrengthWorkoutSuggestionsDi
 import { StrengthExerciseEditor } from './StrengthExerciseEditor.tsx';
 import { StrengthExerciseResults } from './StrengthExerciseResults.tsx';
 import { StrengthGuidedSessionDialog } from './StrengthGuidedSessionDialog.tsx';
+import { StrengthWorkoutDurationBadge } from './StrengthWorkoutDurationBadge.tsx';
+import { TimeDial } from './TimeDial.tsx';
 import { StrengthRhythmCompletionPicker } from './StrengthRhythmCompletionPicker.tsx';
 import { StrengthWorkoutOnlyConfirmationDialog } from './StrengthWorkoutOnlyConfirmationDialog.tsx';
 import { FitnessScoreSummary } from './FitnessScoreSummary.tsx';
@@ -52,9 +54,13 @@ import {
   createStrengthWorkout,
   deleteStrengthWorkout,
   deleteStrengthWorkoutLog,
+  estimateStrengthWorkoutDurationMinutes,
   editStrengthWorkout,
   rankStrengthWorkouts,
   defaultStrengthBetweenSetRestSeconds,
+  defaultStrengthWarmupDurationMinutes,
+  maxStrengthWarmupDurationMinutes,
+  resolveStrengthWarmupConfiguration,
   resolveStrengthBetweenSetRestSeconds,
   saveStrengthWorkoutLog,
   selectStrengthWorkoutHistory,
@@ -263,6 +269,8 @@ export function StrengthView({
   const [draftWorkoutMuscles, setDraftWorkoutMuscles] = useState<StrengthMuscleId[]>([]);
   const [draftExercises, setDraftExercises] = useState<StrengthWorkoutExercise[]>([]);
   const [draftSupersetGroups, setDraftSupersetGroups] = useState<StrengthSupersetGroup[]>([]);
+  const [draftIncludeWarmup, setDraftIncludeWarmup] = useState(true);
+  const [draftWarmupDurationMinutes, setDraftWarmupDurationMinutes] = useState(defaultStrengthWarmupDurationMinutes);
   const [exerciseEditor, setExerciseEditor] = useState<ExerciseEditorState | null>(null);
   const [pickerPeople, setPickerPeople] = useState<PersonId[]>([]);
   const [peoplePickerOpen, setPeoplePickerOpen] = useState(false);
@@ -298,6 +306,15 @@ export function StrengthView({
   const draftWorkoutIdRef = useRef<string | null>(null);
   const draftLogIdRef = useRef<string | null>(null);
   const scores = useMemo(() => selectStrengthMuscleScores(data, evaluationDate), [data, evaluationDate]);
+  const draftWorkoutDuration = estimateStrengthWorkoutDurationMinutes({
+    exercises: draftExercises,
+    supersetGroups: draftSupersetGroups,
+    includeWarmup: draftIncludeWarmup,
+    warmupDurationMinutes: draftWarmupDurationMinutes
+  }, data.settings);
+  const workoutChoiceDuration = dialog?.kind === 'workout-choice'
+    ? estimateStrengthWorkoutDurationMinutes(dialog.workout, data.settings)
+    : null;
   const recommendations = useMemo(() => rankStrengthWorkouts(scores, data.savedWorkouts), [data.savedWorkouts, scores]);
   const recommendationIndexByWorkoutId = useMemo(
     () => new Map(recommendations.map((recommendation, index) => [recommendation.id, index] as const)),
@@ -854,6 +871,11 @@ export function StrengthView({
     setDraftWorkoutName(next.kind === 'workout'
       ? next.workout?.name ?? next.suggestion?.name ?? ''
       : '');
+    const warmup = resolveStrengthWarmupConfiguration(
+      next.kind === 'workout' ? next.workout ?? {} : {}
+    );
+    setDraftIncludeWarmup(warmup.includeWarmup);
+    setDraftWarmupDurationMinutes(warmup.warmupDurationMinutes);
     setWorkoutEditorReturn(next.kind === 'workout' && next.returnToBrowser
       ? {
           ...(next.workout ? { workout: next.workout } : {}),
@@ -1168,6 +1190,8 @@ export function StrengthView({
       name: String(form.get('name') ?? '').trim(),
       muscleIds,
       sharedWith: [...workoutPeople],
+      includeWarmup: draftIncludeWarmup,
+      warmupDurationMinutes: draftWarmupDurationMinutes,
       ...(draftExercises.length ? { exercises: draftExercises } : {}),
       supersetGroups: draftSupersetGroups,
       ...(suggestionSourceId === undefined ? {} : { suggestionSourceId })
@@ -1548,7 +1572,9 @@ export function StrengthView({
             )}
             {data.savedWorkouts.length ? (
               <div className="strength-template-list">
-                {orderedSavedWorkouts.map(workout => (
+                {orderedSavedWorkouts.map(workout => {
+                  const estimatedDuration = estimateStrengthWorkoutDurationMinutes(workout, data.settings);
+                  return (
                   <article key={workout.id} className="strength-template">
                     <FoundationRoutineSummary
                       className="strength-template__content"
@@ -1556,9 +1582,16 @@ export function StrengthView({
                       description={workout.muscleIds.map(id => muscleName(id)).join(' · ')
                         || 'Muscle selection unavailable'}
                       {...(workout.exercises && workout.exercises.length > 0 ? {
-                        metadata: `${workout.exercises.length} ${
-                          workout.exercises.length === 1 ? 'exercise' : 'exercises'
-                        } · ${workout.exercises.reduce((total, exercise) => total + exercise.sets.length, 0)} planned sets`,
+                        metadata: (
+                          <>
+                            <span>{workout.exercises.length} {
+                              workout.exercises.length === 1 ? 'exercise' : 'exercises'
+                            } · {workout.exercises.reduce((total, exercise) => total + exercise.sets.length, 0)} sets</span>
+                            {estimatedDuration === null
+                              ? null
+                              : <StrengthWorkoutDurationBadge minutes={estimatedDuration} />}
+                          </>
+                        ),
                         metadataClassName: 'strength-template__exercise-summary'
                       } : {})}
                     >
@@ -1592,7 +1625,8 @@ export function StrengthView({
                       <button type="button" className="btn mini" onClick={event => openWorkoutChoice(workout, event)}>Workout</button>
                     </div>
                   </article>
-                ))}
+                  );
+                })}
               </div>
             ) : (
               <p className="strength-empty">
@@ -1986,6 +2020,7 @@ export function StrengthView({
         >
           <StrengthWorkoutSuggestionsDialog
             savedWorkouts={data.savedWorkouts}
+            settings={data.settings}
             hasDraft={workoutEditorReturn !== null}
             onCreate={() => {
               setSuggestionFocusSourceId(undefined);
@@ -2030,6 +2065,26 @@ export function StrengthView({
               value={draftWorkoutName}
               onChange={event => setDraftWorkoutName(event.currentTarget.value)}
             /></label>
+            <fieldset className="strength-workout-editor__warmup">
+              <legend>Warmup</legend>
+              <label className="strength-workout-editor__warmup-toggle">
+                <input
+                  type="checkbox"
+                  checked={draftIncludeWarmup}
+                  onChange={event => setDraftIncludeWarmup(event.currentTarget.checked)}
+                />
+                Include warmup
+              </label>
+              <TimeDial
+                label="Minutes"
+                values={Array.from({ length: maxStrengthWarmupDurationMinutes }, (_, index) => index + 1)}
+                value={draftWarmupDurationMinutes}
+                formatValue={minutes => `${minutes} min`}
+                onChange={setDraftWarmupDurationMinutes}
+                disabled={!draftIncludeWarmup}
+                className="strength-workout-editor__warmup-duration"
+              />
+            </fieldset>
             <StrengthMuscleGroupsDisclosure
               selectedMuscleIds={draftWorkoutMuscles}
               onToggle={muscleId => setDraftWorkoutMuscles(current => current.includes(muscleId)
@@ -2156,6 +2211,11 @@ export function StrengthView({
                   </ol>
                 )}
             </section>
+            {draftWorkoutDuration === null ? null : (
+              <p className="strength-workout-editor__duration">
+                Estimated duration: {draftWorkoutDuration} {draftWorkoutDuration === 1 ? 'minute' : 'minutes'}
+              </p>
+            )}
             {error && <p className="strength-form-error" role="alert">{error}</p>}
             <div className="money-goal-dialog__actions"><button type="submit" className="btn mini">Save workout</button><button type="button" className="btn mini ghost" onClick={closeDialog}>Cancel</button></div>
           </form>
@@ -2301,6 +2361,11 @@ export function StrengthView({
           bodyClassName="strength-dialog-body"
           onClose={closeDialog}
         >
+          {workoutChoiceDuration === null ? null : (
+            <p className="strength-workout-choice__duration">
+              Estimated duration: {workoutChoiceDuration} {workoutChoiceDuration === 1 ? 'minute' : 'minutes'}
+            </p>
+          )}
           <div className="strength-workout-choice">
             <button type="button" className="strength-workout-choice__option strength-workout-choice__option--guided"
               onClick={chooseGuidedWorkout}>
@@ -2658,6 +2723,7 @@ export function StrengthView({
           savedWorkouts={data.savedWorkouts}
           session={data.guidedSessionDraft}
           workouts={data.workouts}
+          settings={data.settings}
           preferredWeightUnit={data.settings.weightUnit}
           onChange={updateGuidedSession}
           onFinish={saveGuidedWorkout}
