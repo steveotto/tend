@@ -30,17 +30,18 @@ export function StrengthWorkoutSuggestionsDialog({
       <div className="strength-workout-suggestions" aria-labelledby="strength-workout-suggestions-title">
         <section className="strength-workout-suggestions__create" aria-label="Create a workout">
           <div>
-            <h3>Create your own</h3>
+            <h3>Create workout</h3>
             <p>Choose exercises, sets, and reps.</p>
           </div>
-          <button type="button" className="btn mini ghost" onClick={onCreate}>Create</button>
+          <button type="button" className="btn mini ghost" onClick={onCreate}>Create workout</button>
           {hasDraft && onContinueEditing && (
             <button type="button" className="strength-workout-suggestions__continue" onClick={onContinueEditing}>
               Continue editing
             </button>
           )}
         </section>
-        <section className="strength-workout-suggestions__list" aria-label="Starter routines">
+        <section className="strength-workout-suggestions__list" aria-label="Browse suggested workouts">
+          <h3>Browse suggested workouts</h3>
           {strengthWorkoutSuggestions.map(suggestion => {
             const linkedWorkouts = savedWorkouts.filter(workout =>
               workout.suggestionSourceId === suggestion.sourceId

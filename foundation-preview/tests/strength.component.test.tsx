@@ -332,7 +332,7 @@ async function openCreateWorkout(user: ReturnType<typeof userEvent.setup>) {
   const addButton = screen.getByRole('button', { name: 'Add workout' });
   await user.click(addButton);
   const browser = screen.getByRole('dialog', { name: 'Add workout' });
-  await user.click(within(browser).getByRole('button', { name: /^Create$/ }));
+  await user.click(within(browser).getByRole('button', { name: 'Create workout' }));
   return screen.getByRole('dialog', { name: 'Create workout' });
 }
 
@@ -939,7 +939,10 @@ describe('Strength preview presentation', () => {
     const empty = renderStrength();
     const savedWorkouts = screen.getByRole('region', { name: 'My workouts' });
     expect(savedWorkouts.querySelector(':scope > .card')).toBeNull();
-    expect(within(savedWorkouts).getByText('No workouts saved yet.'))
+    expect(within(savedWorkouts).getByText(/No workouts saved yet\./)).toBeTruthy();
+    expect(within(savedWorkouts).getByText(/Use \+ Add to create a workout or browse suggested workouts\./))
+      .toBeTruthy();
+    expect(within(savedWorkouts).getByText(/Suggested routines are only saved when you choose to add them\./))
       .toBeTruthy();
     expect(within(savedWorkouts).queryByText('Tap Workout to choose how to record it.')).toBeNull();
     const historyRegion = screen.getByRole('region', { name: 'History' });
@@ -959,10 +962,11 @@ describe('Strength preview presentation', () => {
     await user.click(addButton);
     let browser = screen.getByRole('dialog', { name: 'Add workout' });
     expect(browser.classList.contains('dialog--phone-fullscreen')).toBe(true);
-    expect(within(browser).getByRole('heading', { name: 'Create your own' })).toBeTruthy();
+    expect(within(browser).getByRole('heading', { name: 'Create workout' })).toBeTruthy();
     expect(within(browser).getByText('Choose exercises, sets, and reps.')).toBeTruthy();
-    expect(within(browser).getByRole('region', { name: 'Starter routines' })).toBeTruthy();
-    const createButton = within(browser).getByRole('button', { name: /^Create$/ });
+    expect(within(browser).getByRole('region', { name: 'Browse suggested workouts' })).toBeTruthy();
+    expect(within(browser).getByRole('heading', { name: 'Browse suggested workouts' })).toBeTruthy();
+    const createButton = within(browser).getByRole('button', { name: 'Create workout' });
     expect(createButton.className).toContain('mini');
     expect(createButton.className).toContain('ghost');
     await user.click(createButton);
@@ -994,8 +998,7 @@ describe('Strength preview presentation', () => {
     expect(populatedWorkouts.querySelector(':scope > .card')).toBeNull();
     expect(within(populatedWorkouts).getByRole('button', { name: 'Add workout' })).toBeTruthy();
     expect(within(populatedWorkouts).getByRole('heading', { name: 'Synthetic upper body' })).toBeTruthy();
-    expect(within(populatedWorkouts).queryByText('No workouts saved yet.'))
-      .toBeNull();
+    expect(within(populatedWorkouts).queryByText(/No workouts saved yet\./)).toBeNull();
   });
 
   it('resumes or cancels an in-progress workout using its actual session name', async () => {
@@ -2724,7 +2727,83 @@ describe('Strength preview presentation', () => {
     expect(within(details).getByText('Oct 22, 2026 · 9:15 AM–10:00 AM')).toBeTruthy();
   });
 
-  it('shows the top eligible workout recommendation above Body insights without saving on open', async () => {
+  it('keeps recommendations in My workouts, preserves Body insights, and starts the selected routine', async () => {
+    const data = createStrengthData();
+    const guidedWorkout = guidedCopyFixtureData().savedWorkouts[0]!;
+    if (!guidedWorkout.exercises) throw new Error('Guided workout fixture must include exercises.');
+    data.savedWorkouts = [
+      { id: 'no-target-before', name: 'Saved routine without targets', muscleIds: [], sharedWith: [] },
+      { id: 'duplicate-core', name: 'Duplicate core backup', muscleIds: ['abs'], sharedWith: [] },
+      { id: 'zulu-back', name: 'Zulu back', muscleIds: ['back'], sharedWith: [] },
+      {
+        ...guidedWorkout,
+        id: 'recommended-arms',
+        name: 'Bravo arms',
+        muscleIds: ['biceps'],
+        exercises: guidedWorkout.exercises.map(exercise => ({ ...exercise, muscleIds: ['biceps'] }))
+      },
+      { id: 'alpha-core', name: 'Alpha core', muscleIds: ['abs'], sharedWith: [] },
+      { id: 'no-target-after', name: 'Saved routine without targets after', muscleIds: [], sharedWith: [] }
+    ];
+    const { changes } = renderStatefulStrength(data);
+    fireEvent.click(screen.getByRole('tab', { name: 'Workouts' }));
+
+    const library = screen.getByRole('region', { name: 'My workouts' });
+    const cards = [...library.querySelectorAll<HTMLElement>('.strength-template')];
+    expect(cards.map(card => card.querySelector('h3')?.textContent)).toEqual([
+      'Alpha core',
+      'Bravo arms',
+      'Zulu back',
+      'Saved routine without targets',
+      'Duplicate core backup',
+      'Saved routine without targets after'
+    ]);
+    const recommendedCards = cards.filter(card =>
+      card.querySelector('.strength-template__recommendation-badge')
+    );
+    expect(recommendedCards.map(card => card.querySelector('h3')?.textContent))
+      .toEqual(['Alpha core', 'Bravo arms', 'Zulu back']);
+    for (const card of cards) {
+      expect(within(card).getAllByRole('heading').length).toBe(1);
+    }
+    const badge = within(recommendedCards[1]!).getByText('Recommended today');
+    expect(badge.tagName).toBe('SPAN');
+    expect(badge.closest('button, a')).toBeNull();
+    expect(library.querySelectorAll('.strength-template__recommendation-badge')).toHaveLength(3);
+    expect(library.querySelectorAll('.strength-template')).toHaveLength(6);
+    expect(document.querySelector('.strength-recommended-workout')).toBeNull();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Insights' }));
+    const bodyPanel = screen.getByRole('tabpanel', { name: 'Insights' });
+    expect(bodyPanel.querySelector('.strength-map-card')).not.toBeNull();
+    expect(bodyPanel.querySelector('.strength-recommended-workout')).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: 'Workouts' }));
+
+    const selectedCard = within(library).getByRole('heading', { name: 'Bravo arms' }).closest('article')!;
+    startGuidedWorkoutFromChoice(within(selectedCard).getByRole('button', { name: 'Workout' }));
+    expect(screen.getByRole('dialog', { name: 'Bravo arms' })).toBeTruthy();
+    expect(changes.at(-1)?.guidedSessionDraft).toMatchObject({
+      templateId: 'recommended-arms',
+      workoutName: 'Bravo arms'
+    });
+
+    cleanup();
+    const noRecommendation = createStrengthData();
+    noRecommendation.savedWorkouts = [{
+      id: 'non-recommended',
+      name: 'Saved routine',
+      muscleIds: [],
+      sharedWith: []
+    }];
+    renderStrength(noRecommendation);
+    const normalLibrary = screen.getByRole('region', { name: 'My workouts' });
+    const normalCard = within(normalLibrary).getByRole('heading', { name: 'Saved routine' }).closest('article')!;
+    expect(within(normalCard).queryByText('Recommended today')).toBeNull();
+    expect(within(normalCard).getByRole('button', { name: 'Workout' }).hasAttribute('disabled')).toBe(false);
+    expect(normalLibrary.textContent?.toLowerCase()).not.toMatch(/prohibited|not allowed|can't work out/);
+  });
+
+  it('removes the standalone recommendation while retaining the unchanged Body insights panel', async () => {
     const user = userEvent.setup();
     const data = createStrengthData();
     data.savedWorkouts = [{
@@ -2737,18 +2816,11 @@ describe('Strength preview presentation', () => {
     await user.click(screen.getByRole('tab', { name: 'Insights' }));
 
     const bodyPanel = screen.getByRole('tabpanel', { name: 'Insights' });
-    const recommendation = bodyPanel.querySelector('.strength-recommended-workout');
     const insights = bodyPanel.querySelector('.strength-map-card');
-    expect(recommendation).toBeTruthy();
     expect(insights).toBeTruthy();
-    expect(Boolean(recommendation!.compareDocumentPosition(insights!) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
-    expect(within(recommendation as HTMLElement).getByRole('heading', { name: 'Chest routine' })).toBeTruthy();
-    const opener = within(recommendation as HTMLElement).getByRole('button', { name: 'Workout' });
-    await user.click(opener);
-    expect(screen.getByRole('dialog', { name: 'Chest routine' })).toBeTruthy();
+    expect(bodyPanel.querySelector('.strength-recommended-workout')).toBeNull();
+    expect(within(bodyPanel).getByText('Body insights')).toBeTruthy();
     expect(onChange).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: 'Close workout choices' }));
-    expect(document.activeElement).toBe(opener);
 
     cleanup();
     const unavailable = createStrengthData();
@@ -3067,7 +3139,7 @@ describe('Strength preview presentation', () => {
     const { changes } = renderStatefulStrength(data);
     await user.click(screen.getByRole('button', { name: 'Add workout' }));
     const picker = screen.getByRole('dialog', { name: 'Add workout' });
-    expect(within(picker).getByRole('heading', { name: 'Create your own' })).toBeTruthy();
+    expect(within(picker).getByRole('heading', { name: 'Create workout' })).toBeTruthy();
     expect(within(picker).getByText('Choose exercises, sets, and reps.')).toBeTruthy();
     for (const suggestion of strengthWorkoutSuggestions) {
       const row = within(picker).getByRole('heading', { name: suggestion.name }).closest('article');
