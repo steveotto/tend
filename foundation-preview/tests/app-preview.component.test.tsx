@@ -1939,7 +1939,7 @@ describe('Tend Today preview', () => {
       .getByRole('button', { name: 'Parenting' }));
 
     expect(screen.getByRole('heading', { name: 'Parenting' })).toBeTruthy();
-    expect(screen.getByText('Structure beats good intentions')).toBeTruthy();
+    expect(screen.getByText('Structure beats good intentions.')).toBeTruthy();
     const parentingTabs = screen.getByRole('tablist', { name: 'Parenting content' });
     expect(Array.from(parentingTabs.querySelectorAll('[role="tab"]'), tab => tab.textContent))
       .toEqual(['Foundations', 'Today', 'Rhythms']);
@@ -7776,7 +7776,7 @@ describe('Tend Today preview', () => {
     await user.click(within(screen.getByRole('navigation', { name: 'Areas' })).getByRole('button', { name: 'Faith' }));
     expect(screen.getByRole('heading', { name: 'Faith' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Faith' }).closest('.category-header')).toBeTruthy();
-    expect(screen.getByText('Structure beats good intentions').closest('.category-header')).toBeTruthy();
+    expect(screen.getByText('Structure beats good intentions.').closest('.category-header')).toBeTruthy();
     expect(screen.getByRole('tab', { name: 'Foundations' })).toBeTruthy();
     expect(screen.queryByText('This destination is not implemented in this preview.')).toBeNull();
     await user.click(within(screen.getByRole('navigation', { name: 'Tools and navigation' }))
@@ -9206,12 +9206,12 @@ describe('Tend Today preview', () => {
     );
 
     expect(screen.getByRole('heading', { name: 'Health & Fitness' })).toBeTruthy();
-    expect(screen.getByText('Structure beats good intentions')).toBeTruthy();
+    expect(screen.getByText('Structure beats good intentions.')).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Health' })).toBeTruthy();
     const categoryHeader = screen.getByRole('heading', { name: 'Health & Fitness' }).closest('.category-header');
     expect(categoryHeader).toBeTruthy();
     expect(categoryHeader?.querySelector('h2')).toBe(screen.getByRole('heading', { name: 'Health & Fitness' }));
-    expect(categoryHeader?.querySelector('p')?.textContent).toBe('Structure beats good intentions');
+    expect(categoryHeader?.querySelector('p')?.textContent).toBe('Structure beats good intentions.');
     const categoryHeaderStack = categoryHeader?.parentElement;
     expect(categoryHeaderStack?.classList.contains('category-header-stack')).toBe(true);
     expect(categoryHeaderStack?.querySelector('.tend-back-button--plain')?.textContent?.trim()).toBe('Home');
@@ -11626,7 +11626,7 @@ describe('Tend Today preview', () => {
     await user.click(within(screen.getByRole('navigation', { name: 'Areas' }))
       .getByRole('button', { name: 'Dating' }));
     expect(screen.getByRole('heading', { name: 'Dating' })).toBeTruthy();
-    expect(screen.getByText('Structure beats good intentions').closest('.category-header')).toBeTruthy();
+    expect(screen.getByText('Structure beats good intentions.').closest('.category-header')).toBeTruthy();
     expect(screen.getAllByText('No active Rhythms.').length).toBeGreaterThan(0);
     expect(screen.getByText('0 of 0 Rhythms tended')).toBeTruthy();
     await user.click(screen.getByRole('tab', { name: 'Rhythms' }));

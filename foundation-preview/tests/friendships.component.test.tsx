@@ -96,7 +96,7 @@ describe('Friendships view', () => {
     render(<FriendshipsHarness />);
 
     const header = screen.getByRole('heading', { name: 'Friendships' }).closest('.category-header');
-    expect(header?.querySelector('p')?.textContent).toBe('Structure beats good intentions');
+    expect(header?.querySelector('p')?.textContent).toBe('Structure beats good intentions.');
   });
 
   it('uses one card-wide keyboard target and keeps quick actions outside profile navigation', async () => {
