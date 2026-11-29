@@ -10167,7 +10167,7 @@ describe('Tend Today preview', () => {
     if (!(cardioHeader instanceof HTMLElement)) throw new Error('Cardio detail header is missing.');
     expect(within(cardioHeader)
       .getByText('Your activity and weekly goals.')).toBeTruthy();
-    expect(cardioHeader.querySelector('.page-hero-header__icon--foundation .marriage-svg-icon')).toBeTruthy();
+    expect(cardioHeader.querySelector('.page-hero-header__icon--foundation .foundation-runner-icon')).toBeTruthy();
     expect(cardioHeader.querySelector('.foundation-card__progress')).toBeNull();
     const cardioHealthHeading = screen.getByRole('heading', { name: 'Cardio Health' });
     expect(cardioHealthHeading.textContent).toBe('Health');

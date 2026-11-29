@@ -7,6 +7,7 @@ import { CategoryHeader } from '../src/components/CategoryHeader.tsx';
 import marriageCategorySvg from '../src/assets/tend-approved-icons/categories/marriage.svg?raw';
 import healthFlexibilitySvg from '../src/assets/tend-approved-icons/foundations/health-flexibility.svg?raw';
 import { CategoryHealthBadge, FoundationCard, FoundationProgress, GoalCard, RhythmCard, ScoreMeter } from '../src/components/Cards.tsx';
+import { FoundationIcon } from '../src/components/FoundationIcon.tsx';
 import { FoundationDetailHeader } from '../src/components/FoundationDetailHeader.tsx';
 import { MarriageIcon } from '../src/components/MarriageIcon.tsx';
 import { RhythmCategoryBadges } from '../src/components/RhythmCategoryBadges.tsx';
@@ -1811,6 +1812,27 @@ describe('shared preview components', () => {
     expect(healthFlexibilitySvg).toContain('cx="27" cy="12" r="2.7"');
     expect(flexibilityIconSource).toContain("viewBox='0 0 32 32'");
     expect(flexibilityIconSource).toContain("stroke-width='3.7'");
+  });
+
+  it('preserves the existing ID-specific icons for representative non-Cardio Foundations', () => {
+    const foundationIds = ['health-strength', 'faith-sabbath', 'finance-planning-spending', 'connection'];
+    const { container } = render(
+      <>
+        <div data-testid="foundation-icons">
+          {foundationIds.map(id => <FoundationIcon key={id} id={id} />)}
+        </div>
+        <div data-testid="existing-icons">
+          {foundationIds.map(id => <MarriageIcon key={id} group="foundations" id={id} />)}
+        </div>
+      </>
+    );
+    const readIconSources = (selector: string) => [...container.querySelectorAll<HTMLElement>(selector)]
+      .map(icon => icon.style.getPropertyValue('--marriage-icon'));
+    const foundationSources = readIconSources('[data-testid="foundation-icons"] .marriage-svg-icon');
+    const existingSources = readIconSources('[data-testid="existing-icons"] .marriage-svg-icon');
+
+    expect(foundationSources).toEqual(existingSources);
+    expect(new Set(foundationSources).size).toBe(foundationIds.length);
   });
 
   it('provides approved icon mappings for each retained Marriage Foundation and populated Rhythm', () => {
