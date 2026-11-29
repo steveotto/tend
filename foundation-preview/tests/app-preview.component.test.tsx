@@ -9991,6 +9991,59 @@ describe('Tend Today preview', () => {
     expect(within(summary).queryByText('1 of 10 stretch regions tracked')).toBeNull();
   });
 
+  it('shows linked-Rhythm coverage on every Health & Fitness Foundation card without changing its score', async () => {
+    const user = userEvent.setup();
+    const todayDate = localDateString(new Date());
+    const trackingStartDate = addCalendarDays(cardioWeekStart(todayDate), -28);
+    const data = createSamplePreviewData();
+    data.cardio = {
+      ...data.cardio,
+      goals: { weeklyRunTarget: 2, weeklyMileTarget: 8 },
+      trackingStartDate,
+      targetHistory: [{
+        effectiveDate: trackingStartDate,
+        weeklyRunTarget: 2,
+        weeklyMileTarget: 8
+      }],
+      runs: []
+    };
+    const foundationLinks = [
+      ['health-strength', 'Strength link fixture', 'workout'],
+      ['health-cardio', 'Cardio link fixture', 'cardio'],
+      ['health-weight', 'Weight link fixture', 'weight'],
+      ['health-flexibility', 'Flexibility link fixture', 'flexibility']
+    ] as const;
+    data.savedRhythms = foundationLinks.map(([foundationId, title, healthLogCapability], index) => ({
+      ...savedHealthRhythm(
+        `user-rhythm-11111111-1111-4111-8111-11111111120${index + 1}`,
+        title,
+        { healthLogCapability }
+      ),
+      primaryFoundationId: foundationId,
+      secondaryFoundationIds: []
+    }));
+    window.localStorage.setItem(PREVIEW_STORAGE_KEY, JSON.stringify(createPreviewEnvelope(data)));
+    render(<App />);
+
+    await user.click(within(screen.getByRole('navigation', { name: 'Areas' }))
+      .getByRole('button', { name: 'Health & Fitness' }));
+    await user.click(screen.getByRole('tab', { name: 'Foundations' }));
+    const overview = screen.getByRole('region', { name: 'Foundations' });
+    const cards = [
+      /Open Strength foundation details/,
+      /Open Cardio foundation details/,
+      /Open Weight foundation details/,
+      /Open Flexibility foundation details/
+    ];
+    for (const name of cards) {
+      expect(within(overview).getByRole('button', { name })
+        .querySelector('.foundation-card__coverage')?.textContent)
+        .toBe('0 of 1 linked Rhythms scored');
+    }
+    expect(within(overview).getByRole('button', { name: cards[1]! })
+      .querySelector('.foundation-card__score')?.textContent).toBe('0');
+  });
+
   it('uses the Faith Foundation heading and shared Health card on Strength, Cardio, and Weight pages', async () => {
     const user = userEvent.setup();
     const todayDate = localDateString(new Date());
@@ -10023,6 +10076,15 @@ describe('Tend Today preview', () => {
       expect(card.querySelector('.foundation-progress__fill')?.getAttribute('style'))
         .toContain('width: 0%');
       expect(card.querySelector('.foundation-progress__fill')?.classList.contains('neutral')).toBe(true);
+    }
+    for (const name of [
+      /Open Strength foundation details/,
+      /Open Cardio foundation details/,
+      /Open Weight foundation details/,
+      /Open Flexibility foundation details/
+    ]) {
+      expect(within(overview).getByRole('button', { name })
+        .querySelector('.foundation-card__coverage')?.textContent).toBe('No linked Rhythms');
     }
 
     await user.click(within(overview).getByRole('button', {
@@ -10422,6 +10484,8 @@ describe('Tend Today preview', () => {
     await user.click(screen.getByRole('tab', { name: 'Foundations' }));
     const strengthCard = within(screen.getByRole('region', { name: 'Foundations' }))
       .getByRole('button', { name: /Open Strength foundation details/ });
+    expect(strengthCard.querySelector('.foundation-card__coverage')?.textContent)
+      .toBe('1 linked Rhythm scored');
     await user.click(strengthCard);
     const strengthDetailScore = Number(
       screen.getByRole('meter', { name: 'Strength Health score' }).getAttribute('aria-valuenow')
@@ -11049,6 +11113,8 @@ describe('Tend Today preview', () => {
       timeOfDay: 'anytime',
       personIds: [],
       categoryIds: ['health'],
+      primaryFoundationId: 'health-cardio',
+      secondaryFoundationIds: [],
       schedule: { frequency: 'daily' },
       healthLogCapability: 'cardio'
     });
@@ -11063,6 +11129,8 @@ describe('Tend Today preview', () => {
     const zeroCardioCard = within(screen.getByRole('region', { name: 'Foundations' }))
       .getByRole('button', { name: /Open Cardio foundation details/ });
     expect(zeroCardioCard.querySelector('.foundation-card__score')?.textContent).toBe('0');
+    expect(zeroCardioCard.querySelector('.foundation-card__coverage')?.textContent)
+      .toBe('0 of 1 linked Rhythms scored');
     expect(zeroCardioCard.querySelector('.foundation-progress__fill')?.getAttribute('style'))
       .toContain('width: 0%');
     await user.click(zeroCardioCard);

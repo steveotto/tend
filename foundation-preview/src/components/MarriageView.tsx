@@ -28,7 +28,7 @@ import type { FoundationRhythmAssociationChange } from '../domain/foundation-rhy
 import { selectCategoryScore } from '../domain/category-scoring.ts';
 import { selectAvailableFoundationLinkedItems } from '../domain/category-availability.ts';
 import type { CategoryScoreSelection } from '../domain/category-scoring.ts';
-import { selectFoundationScore } from '../domain/foundation-scoring.ts';
+import { foundationScoreEvidence, selectFoundationScore } from '../domain/foundation-scoring.ts';
 import type { FoundationScoreSelection } from '../domain/foundation-scoring.ts';
 import { isEditableRhythmId } from '../domain/rhythm-editor.ts';
 import type { RhythmScoreResult } from '../domain/rhythm-scoring.ts';
@@ -1289,13 +1289,4 @@ function foundationHealthRollup({
     }
   ];
   return { groups, initialGroupId, initialItemId, healthContribution };
-}
-
-function foundationScoreEvidence(score: FoundationScoreSelection): string | undefined {
-  if (score.linkedRhythmIds.length === 0) return 'No linked Rhythms';
-  if (score.activeLinkedRhythmIds.length === 0) return 'No active linked Rhythms';
-  if (score.eligibleRhythmIds.length < score.activeLinkedRhythmIds.length) {
-    return `${score.eligibleRhythmIds.length} of ${score.activeLinkedRhythmIds.length} linked Rhythms scored`;
-  }
-  return `${score.eligibleRhythmIds.length} linked Rhythm${score.eligibleRhythmIds.length === 1 ? '' : 's'} scored`;
 }

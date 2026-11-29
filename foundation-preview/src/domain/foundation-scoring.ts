@@ -209,3 +209,12 @@ export function selectFoundationScore(
     health: averages.health
   };
 }
+
+export function foundationScoreEvidence(score: FoundationScoreSelection): string {
+  if (score.linkedRhythmIds.length === 0) return 'No linked Rhythms';
+  if (score.activeLinkedRhythmIds.length === 0) return 'No active linked Rhythms';
+  if (score.eligibleRhythmIds.length < score.activeLinkedRhythmIds.length) {
+    return `${score.eligibleRhythmIds.length} of ${score.activeLinkedRhythmIds.length} linked Rhythms scored`;
+  }
+  return `${score.eligibleRhythmIds.length} linked Rhythm${score.eligibleRhythmIds.length === 1 ? '' : 's'} scored`;
+}
