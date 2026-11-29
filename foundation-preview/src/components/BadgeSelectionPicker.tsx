@@ -337,7 +337,7 @@ export function BadgeSelectionPicker<Item extends IdentifiedItem>({
                       const valid = navigation.hasValidSelection(item);
                       const summaryText = summary.length > 0
                         ? summary.join(', ')
-                        : selected ? 'Choose a Practice or Foundation' : '';
+                        : selected ? 'Choose a Foundation' : '';
                       const statusId = `rhythm-category-status-${item.id}`;
                       return (
                         <button
@@ -376,10 +376,10 @@ export function BadgeSelectionPicker<Item extends IdentifiedItem>({
                           </span>
                           <span className="visually-hidden" id={statusId}>
                             {`${valid
-                              ? 'This category has a valid Practice or Foundation selection.'
+                              ? 'This category has a valid Foundation selection.'
                               : selected
-                                ? 'This selected category still needs a valid Practice or Foundation selection.'
-                                : 'Open to choose this category and its Practices or Foundations.'}${
+                                ? 'This selected category still needs a valid Foundation selection.'
+                                : 'Open to choose this category and its Foundations.'}${
                                   summary.length > 0 ? ` Selected: ${summary.join(', ')}.` : ''
                                 }`}
                           </span>

@@ -110,36 +110,36 @@ describe('shared Health scoring details card', () => {
   it('preserves valid zero and unavailable inputs and has a clear no-input state', async () => {
     const user = userEvent.setup();
     const mixedEvidence: HealthAggregateEvidence = {
-      heading: 'Practice scores',
-      description: 'Each eligible Practice counts equally.',
-      itemLabel: 'Practice',
+      heading: 'Foundation scores',
+      description: 'Each eligible Foundation counts equally.',
+      itemLabel: 'Foundation',
       rows: [{ id: 'prayer', label: 'Prayer', consistency: 0, onTrack: null }],
       consistencyAverage: 0,
       consistencyCount: 1,
       onTrackAverage: null,
       onTrackCount: 0,
-      coverage: '1 of 1 linked Practices has a Consistency score.',
+      coverage: '1 of 1 linked Foundations has a Consistency score.',
       emptyState: 'No eligible linked Rhythms have both scores available.'
     };
     const { rerender } = render(
       <HealthScoringDetailsCard
-        title="How this Practice was scored"
+        title="How this Foundation was scored"
         healthScore={null}
         consistencyScore={0}
         onTrackScore={null}
         evidence={mixedEvidence}
       />
     );
-    await user.click(screen.getByRole('button', { name: 'How this Practice was scored' }));
-    const evidence = screen.getByRole('region', { name: 'Practice scores' });
+    await user.click(screen.getByRole('button', { name: 'How this Foundation was scored' }));
+    const evidence = screen.getByRole('region', { name: 'Foundation scores' });
     expect(within(evidence).getByRole('row', { name: /Prayer 0 —/ })).toBeTruthy();
     expect(within(evidence).getByText('0 ÷ 1 = 0')).toBeTruthy();
-    expect(within(evidence).getByText('1 of 1 linked Practices has a Consistency score.')).toBeTruthy();
+    expect(within(evidence).getByText('1 of 1 linked Foundations has a Consistency score.')).toBeTruthy();
     expect(screen.getByText('One or both component scores are unavailable.')).toBeTruthy();
 
     rerender(
       <HealthScoringDetailsCard
-        title="How this Practice was scored"
+        title="How this Foundation was scored"
         healthScore={null}
         consistencyScore={null}
         onTrackScore={null}
@@ -156,7 +156,7 @@ describe('shared Health scoring details card', () => {
         }}
       />
     );
-    expect(screen.getByRole('button', { name: 'How this Practice was scored' }).getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('button', { name: 'How this Foundation was scored' }).getAttribute('aria-expanded')).toBe('true');
     expect(screen.getByText('No eligible linked Rhythms have both scores available.')).toBeTruthy();
     expect(screen.getByText('0 of 0 linked Rhythms scored.')).toBeTruthy();
   });

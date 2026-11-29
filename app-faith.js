@@ -1,5 +1,5 @@
 "use strict";
-/* ============ Faith practice page ============ */
+/* ============ Faith Foundations page ============ */
 var FAITH_GROUPS=["Sabbath","Prayer","Fasting","Solitude","Generosity","Community","Service","Witness","Scripture","Other"];
 var faithRhythmDraft=null,faithSparkDraft=null,faithSparkEditId=null,faithSparkOwnerId="faith",faithNotesExpanded=false,faithNotesDestinationOpen=false,faithPrayerDraftOpen=false,faithPrayerExpanded=false,faithTodayExpanded=false,faithMainView="practices",faithMainViewInitialized=false,faithShowAllRhythms=false,faithPrayerSession=null,dashboardPrayerPeople=null,dashboardPrayerTimeMode="now",personDashboardPrayerTimeModes={},personDashboardPrayerPeople={},prayerSelectionDraft=null,prayerPageTimeMode="now",prayerPagePeople=null,faithRequestPrayerTimeMode=null;
 var FAITH_MAIN_VIEWS=["practices","today","prayer"];
@@ -180,7 +180,7 @@ function faithShowPracticeView(showAll,group,headingId){
  requestAnimationFrame(function(){requestAnimationFrame(function(){faithScrollToHeading(document.getElementById(headingId||(faithShowAllRhythms?"faithAllRhythmsTitle":"faithPracticeTitle")));});});
 }
 function faithViewNavHTML(){
- var labels={today:"Today",prayer:"Prayer",practices:"Practices"};
+ var labels={today:"Today",prayer:"Prayer",practices:"Foundations"};
  return '<div class="faith-view-nav" role="tablist" aria-label="Faith views">'+FAITH_MAIN_VIEWS.map(function(view){var selected=faithMainView===view;return '<button type="button" role="tab" id="faith-view-tab-'+view+'" aria-controls="faith-view-panel-'+view+'" aria-selected="'+selected+'" tabindex="'+(selected?"0":"-1")+'" data-faith-view-select="'+view+'">'+labels[view]+'</button>';}).join("")+'</div>';
 }
 function faithViewHeaderHTML(title,description,trailingHTML,titleId,focusable){
@@ -241,17 +241,17 @@ function faithHealthHTML(){
  return tendCategoryHealthSummaryHTML({title:"Overall Faith health",titleId:"faithHealthTitle",score:overall,status:overall===null?"No active Faith health scores":scoreLabel(overall),className:"faith-health-card",breakdownHTML:summaries});
 }
 function faithSettingsHTML(){
- return '<section class="faith-sections-settings" aria-labelledby="faithSectionsTitle"><div class="faith-settings-heading"><div><h2 id="faithSectionsTitle">Faith sections</h2><p>Choose which practice sections appear on the Faith page.</p></div></div><div class="faith-settings-list">'+FAITH_GROUPS.map(function(group){return '<label><input type="checkbox" data-faith-enabled="'+esc(group)+'"'+(faithGroupEnabled(group)?" checked":"")+'><span>'+esc(group)+'</span></label>';}).join("")+'</div><details class="faith-settings-notes"'+(faithNotesDestinationOpen?" open":"")+'><summary id="faithNotesTitle">View Faith notes</summary>'+faithNotesHTML()+'</details></section>';
+ return '<section class="faith-sections-settings" aria-labelledby="faithSectionsTitle"><div class="faith-settings-heading"><div><h2 id="faithSectionsTitle">Faith Foundations</h2><p>Choose which Foundations appear on the Faith page.</p></div></div><div class="faith-settings-list">'+FAITH_GROUPS.map(function(group){return '<label><input type="checkbox" data-faith-enabled="'+esc(group)+'"'+(faithGroupEnabled(group)?" checked":"")+'><span>'+esc(group)+'</span></label>';}).join("")+'</div><details class="faith-settings-notes"'+(faithNotesDestinationOpen?" open":"")+'><summary id="faithNotesTitle">View Faith notes</summary>'+faithNotesHTML()+'</details></section>';
 }
 function faithSectionNavHTML(selected){
- return '<nav class="faith-section-nav" aria-label="Faith practices">'+FAITH_GROUPS.map(function(group){
+ return '<nav class="faith-section-nav" aria-label="Faith Foundations">'+FAITH_GROUPS.map(function(group){
   var score=faithPracticeHealth(group);
   return '<button type="button" data-faith-select="'+esc(group)+'" aria-pressed="'+(group===selected)+'"><span>'+esc(group)+'</span><span class="faith-nav-meta"><span class="faith-count">'+faithPracticeCount(group)+'</span>'+faithNavScoreHTML(score)+'</span></button>';
  }).join("")+'</nav>';
 }
 function faithRhythmEditorHTML(r){
  var isNew=!r.id,idf="faith|"+(r.id||"draft");
- var groupPicker=r.aggregateCategoryRequired&&isNew?'<label>Faith practice<select required data-faith-rhythm-group><option value="">Choose a practice</option>'+FAITH_GROUPS.map(function(group){return '<option value="'+esc(group)+'"'+(r.faithGroup===group?' selected':'')+'>'+esc(group)+'</option>';}).join("")+'</select></label>':"";
+ var groupPicker=r.aggregateCategoryRequired&&isNew?'<label>Faith Foundation<select required data-faith-rhythm-group><option value="">Choose a Foundation</option>'+FAITH_GROUPS.map(function(group){return '<option value="'+esc(group)+'"'+(r.faithGroup===group?' selected':'')+'>'+esc(group)+'</option>';}).join("")+'</select></label>':"";
  return '<dialog class="profile-editor-dialog" data-editor-modal aria-labelledby="faith-rhythm-editor-title"><div class="profile-editor-body faith-item-editor" data-faith-rhythm-editor><h3 id="faith-rhythm-editor-title">'+(isNew?"Add Rhythm":"Edit Rhythm")+'</h3><label>Title<input data-faith-title value="'+esc(r.text||"")+'" placeholder="Practice title"></label><label>Description<textarea data-faith-description placeholder="Why this practice matters (optional)">'+esc(r.description||"")+'</textarea></label><label class="me-personal-toggle"><input type="checkbox" data-faith-personal'+(r.personal?' checked':'')+'> <span>Personal rhythm</span></label>'+groupPicker+personRhythmScheduleHTML(r,idf)+rhythmPickerControlsHTML("faith",r,idf,true)+'<div class="faith-item-actions"><button type="button" class="btn mini" data-faith-rhythm-save="'+(isNew?"new":esc(r.id))+'">Save Rhythm</button><button type="button" class="btn mini ghost" data-faith-rhythm-cancel="1" data-editor-cancel>Cancel</button>'+(isNew?"":'<button type="button" class="btn mini danger" data-faith-rhythm-delete="'+esc(r.id)+'">Delete</button>')+'</div></div></dialog>'+rhythmPickerModalHTML();
 }
 function faithRhythmRowHTML(r){
@@ -276,7 +276,7 @@ function faithRhythmsHTML(group){
  }).join("");
  var out="";
  if(rows)out+=tendRhythmOrderToolbar(orderContext,entries.length,"faith-practice-rhythm-order-toolbar")+'<div class="faith-practice-rhythm-list"'+tendRhythmOrderListAttributes(orderContext,allIds)+'>'+rows+'</div>';
- else out+='<div class="empty">No rhythms in this practice yet.</div>';
+ else out+='<div class="empty">No rhythms in this Foundation yet.</div>';
  if(faithRhythmDraft&&!faithRhythmDraft.id&&faithRhythmDraft.faithGroup===group)out+=faithRhythmEditorHTML(faithRhythmDraft);
  return out;
 }
@@ -287,7 +287,7 @@ function faithAllRhythmsHTML(){
  var groups=faithPracticeGroups().filter(function(group){return faithPracticeRhythmRecords(group).length>0;});
  var content=groups.map(function(group){return '<section class="faith-all-rhythm-group" aria-labelledby="faith-all-rhythm-group-'+FAITH_GROUPS.indexOf(group)+'"><h4 id="faith-all-rhythm-group-'+FAITH_GROUPS.indexOf(group)+'">'+esc(group)+'</h4>'+faithRhythmsHTML(group)+'</section>';}).join("");
  var selected=faithSelectedGroup(),addAction=faithRhythmDraft?"":'<button type="button" class="btn mini ghost faith-practice-add" data-faith-all-rhythm-add="1">+ Add rhythm</button>';
- return '<section class="faith-practice-panel faith-all-rhythms-panel" aria-labelledby="faithAllRhythmsTitle">'+faithPracticeHeadingHTML("All Faith rhythms","Rhythms across every Faith practice.",'<button type="button" class="faith-all-rhythms-link" data-faith-all-rhythms-back="1">Back to '+esc(selected)+'</button>',"faithAllRhythmsTitle")+'<div class="faith-practice-toolbar faith-all-rhythms-toolbar">'+addAction+'</div><div class="faith-all-rhythms">'+(content||'<div class="profile-empty-state">No active rhythms in the enabled Faith sections.</div>')+'</div></section>';
+ return '<section class="faith-practice-panel faith-all-rhythms-panel" aria-labelledby="faithAllRhythmsTitle">'+faithPracticeHeadingHTML("All Faith rhythms","Rhythms across all Faith Foundations.",'<button type="button" class="faith-all-rhythms-link" data-faith-all-rhythms-back="1">Back to '+esc(selected)+'</button>',"faithAllRhythmsTitle")+'<div class="faith-practice-toolbar faith-all-rhythms-toolbar">'+addAction+'</div><div class="faith-all-rhythms">'+(content||'<div class="profile-empty-state">No active rhythms in the enabled Faith Foundations.</div>')+'</div></section>';
 }
 function faithPrayerIdentity(p){
  if(p.personId){var person=S.people.find(function(item){return item.id===p.personId;});return person?'<span class="faith-prayer-person">'+personAvatar(person,24)+esc(person.name)+'</span>':'<span class="faith-prayer-person">Person</span>';}
@@ -501,7 +501,7 @@ function faithPracticeContent(group){
  return '<section class="faith-practice-panel" id="faith-practice-panel" aria-labelledby="faithPracticeTitle">'+faithPracticeHeadingHTML(group,description,'<button type="button" class="faith-all-rhythms-link" data-faith-all-rhythms-open="1">All Faith rhythms →</button>',"faithPracticeTitle")+'<div class="faith-practice-toolbar"><nav class="faith-practice-tabs" role="tablist" aria-label="'+esc(group)+' content">'+tabs.map(function(tab){var tabId="faith-practice-tab-"+tab;return '<button type="button" id="'+tabId+'" role="tab" data-faith-practice-tab="'+esc(group)+'|'+tab+'" aria-controls="faith-practice-tabpanel" aria-selected="'+(tab===selected)+'" tabindex="'+(tab===selected?"0":"-1")+'">'+labels[tab]+'</button>';}).join("")+'</nav>'+addAction+'</div><div class="faith-tab-content" id="faith-practice-tabpanel" role="tabpanel" aria-labelledby="faith-practice-tab-'+selected+'">'+content+'</div></section>';
 }
 function faithPracticeOverviewHTML(selected){
- return '<section class="faith-practices-overview" aria-labelledby="faithPracticesTitle">'+faithViewHeaderHTML("Your practices","Choose an area to tend.","","faithPracticesTitle")+'<div class="faith-section-nav-wrap">'+faithSectionNavHTML(selected)+'</div></section>';
+ return '<section class="faith-practices-overview" aria-labelledby="faithPracticesTitle">'+faithViewHeaderHTML("Your Foundations","Choose an area to tend.","","faithPracticesTitle")+'<div class="faith-section-nav-wrap">'+faithSectionNavHTML(selected)+'</div></section>';
 }
 function faithSparkEditorHTML(item){
  var ownerId=faithSparkOwnerId||"faith";
@@ -532,7 +532,7 @@ function faithSparksHTML(group){
    topMetaHTML:sparkBadges?'<div class="plan-item-top-meta">'+sparkBadges+'</div>':'<div class="plan-item-top-meta"></div>',
    footerHTML:'<span class="dashboard-spark-deadline">'+esc((item.time?fmtHM12(item.time)+" · ":"")+(item.by?sparkDueTxt(item):"Flexible · no date"))+'</span><button type="button" class="iconbtn" data-faith-spark-delete="'+esc(ownerId+"|"+item.id)+'" aria-label="Delete '+esc(item.text)+'">×</button>',
    className:"faith-practice-spark"});
- }).join("")+'</div>':'<div class="empty">No Sparks in this practice yet.</div>';
+ }).join("")+'</div>':'<div class="empty">No Sparks in this Foundation yet.</div>';
  if(faithSparkDraft&&!faithSparkEditId&&(faithSparkDraft.faithSection||"Other")===group)out+=faithSparkEditorHTML(faithSparkDraft);
  var history=faithSparkRecords().filter(function(item){return item.done&&(item.faithSection||item.faithGroup||(item.profileOwnerId!=="faith"?"Prayer":"Other"))===group;}).sort(function(a,b){return (b.completedTs||0)-(a.completedTs||0);});
  if(history.length)out+='<details class="faith-history-list"><summary>Completed Sparks ('+history.length+')</summary>'+history.map(function(item){return '<div class="faith-history-row"><span>'+esc(item.text)+'</span><time>'+(item.completedDate?esc(prayerDate(item.completedDate)):"Completed")+'</time><button type="button" class="btn mini ghost" data-faith-spark-reopen="'+esc(item.profileOwnerId+"|"+item.id)+'">Reopen</button></div>';}).join("")+'</details>';
@@ -590,7 +590,7 @@ function faithCompleteSpark(item){
 function faithSaveRhythm(){
  var draft=faithRhythmDraft;if(!draft)return;
  if(!String(draft.text||"").trim()){flash("Give the rhythm a title");var title=document.querySelector("[data-faith-title]");if(title)title.focus();return;}
- if(draft.aggregateCategoryRequired&&FAITH_GROUPS.indexOf(draft.faithGroup)<0){flash("Choose a Faith practice");var group=document.querySelector("[data-faith-rhythm-group]");if(group)group.focus();return;}
+ if(draft.aggregateCategoryRequired&&FAITH_GROUPS.indexOf(draft.faithGroup)<0){flash("Choose a Faith Foundation");var group=document.querySelector("[data-faith-rhythm-group]");if(group)group.focus();return;}
  if(draft.endDateEnabled&&!draft.until){flash("Choose an end date");var until=document.querySelector('[data-rfield$="|until"]');if(until)until.focus();return;}
  var record=JSON.parse(JSON.stringify(draft));delete record.aggregateCategoryRequired;record.text=record.text.trim();record.faithGroup=draft.faithGroup;record.category="faith";record.disabled=false;record.faithUserCreated=true;record.added=record.added||todayStr();record.sharedWith=(record.sharedWith||[]).filter(function(id){return S.people.some(function(person){return person.id===id;});});record.areas=(record.areas||[]).filter(function(id){return id!=="faith";});
  if(record.freq==="weekly"&&!Array.isArray(record.weekdays))record.weekdays=record.scheduleDow==null?[]:[+record.scheduleDow];

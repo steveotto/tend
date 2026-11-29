@@ -1003,6 +1003,8 @@ test("Faith Prayer requests use shared selection for cards, counts, and sessions
   assert.match(faithSource, /faithViewPanelHTML\("today",faithTodayHTML\(\)\)/);
   assert.match(faithSource, /faithSetMainView\("prayer",false\)/);
   assert.match(settingsHTML, /FAITH_GROUPS\.map/);
+  assert.match(settingsHTML, /Faith Foundations/);
+  assert.match(settingsHTML, /Choose which Foundations appear on the Faith page/);
   assert.doesNotMatch(settingsHTML, /Prayer requests/);
   assert.match(styles, /\.faith-prayer-expand\{display:flex;align-items:center;justify-content:center;width:max-content/);
   assert.match(styles, /\.faith-prayer-hub\{height:auto;min-height:0;padding:0\}/);
@@ -1535,11 +1537,11 @@ test("Faith health shows bright-score navigation areas and an all-rhythm destina
   assert.doesNotMatch(practiceOverview, /faith-all-rhythms|data-faith-all-rhythms/);
   assert.match(practiceContent, /faithPracticeHeadingHTML\(group,description,[\s\S]*data-faith-all-rhythms-open[\s\S]*"faithPracticeTitle"\)/);
   assert.match(practiceContent, /faith-practice-toolbar[\s\S]*?faith-practice-tabs[\s\S]*?\+addAction/);
-  assert.match(allRhythmsContent, /faithPracticeHeadingHTML\("All Faith rhythms","Rhythms across every Faith practice\.",[\s\S]*Back to '\+esc\(selected\)[\s\S]*"faithAllRhythmsTitle"\)/);
+  assert.match(allRhythmsContent, /faithPracticeHeadingHTML\("All Faith rhythms","Rhythms across all Faith Foundations\.",[\s\S]*Back to '\+esc\(selected\)[\s\S]*"faithAllRhythmsTitle"\)/);
   assert.match(allRhythmsContent, /faithRhythmsHTML\(group\)/);
   assert.match(allRhythmsContent, /data-faith-all-rhythm-add[\s\S]*?faith-all-rhythms-toolbar/);
   assert.doesNotMatch(allRhythmsContent, /role="tablist"/);
-  assert.match(faithSource, /aggregateCategoryRequired&&isNew[\s\S]*?Choose a practice[\s\S]*?FAITH_GROUPS\.map/);
+  assert.match(faithSource, /aggregateCategoryRequired&&isNew[\s\S]*?Choose a Foundation[\s\S]*?FAITH_GROUPS\.map/);
   assert.match(faithSource, /aggregateCategoryRequired&&FAITH_GROUPS\.indexOf\(draft\.faithGroup\)<0/);
   assert.match(faithSource, /data-faith-all-rhythm-add[\s\S]*?faithGroup:"",aggregateCategoryRequired:true/);
   assert.match(faithSource, /data-faith-rhythm-group[\s\S]{0,100}faithRhythmDraft\.faithGroup=t\.value/);
@@ -1591,7 +1593,7 @@ test("Faith Today keeps scheduled rhythms and Sparks without its Prayer entry wi
   assert.ok(today.indexOf('title:"Today in Faith"') < today.indexOf('title:"Sparks"'));
   assert.match(homeRhythmSource, /function dashboardFocusedPrayerHTML\(\)\{[\s\S]*window\.faithPrayerEntryHTML\("dashboard"\)/);
   assert.doesNotMatch(homeRhythmSource, /faithDashboardPrayerPeopleDialogHTML/);
-  assert.match(faithSource, /faithViewHeaderHTML\("Your practices","Choose an area to tend\."/);
+  assert.match(faithSource, /faithViewHeaderHTML\("Your Foundations","Choose an area to tend\."/);
   assert.match(faithSource, /function faithPracticeOverviewHTML\(selected\)[\s\S]*faithSectionNavHTML\(selected\)/);
   assert.match(faithSource, /faithViewPanelHTML\("today",faithTodayHTML\(\)\)/);
   assert.match(faithSource, /faith-nav-score '\+level/);
@@ -1644,7 +1646,7 @@ test("Faith Today keeps scheduled rhythms and Sparks without its Prayer entry wi
   assert.match(homeRhythmSource, /faithScrollAnchor&&currentArea==="faith"/);
 });
 
-test("Faith overview keeps practice content inline in the Practices tab", () => {
+test("Faith overview keeps Foundation content inline in the Foundations tab", () => {
   const extractFunction = name => faithSource.match(new RegExp(`function ${name}\\([^\\n]*\\)\\{[^]*?\\n\\}`, "m"))[0];
   const groupContext = {
     FAITH_GROUPS: ["Sabbath", "Prayer", "Fasting", "Solitude", "Generosity", "Community", "Service", "Witness", "Scripture", "Other"],
@@ -1660,6 +1662,14 @@ test("Faith overview keeps practice content inline in the Practices tab", () => 
   assert.match(navHTML, /data-faith-select="Prayer" aria-pressed="true"/);
   assert.match(practiceHeadingHTML, /faith-practice-link-row[\s\S]*faith-practice-divider[\s\S]*faith-practice-heading[\s\S]*faithPracticeTitle/);
   assert.doesNotMatch(practiceHeadingHTML, /faith-practice-focus/);
+  const viewContext = {
+    FAITH_MAIN_VIEWS: ["practices", "today", "prayer"],
+    faithMainView: "practices"
+  };
+  vm.createContext(viewContext);
+  const viewNavHTML = vm.runInContext(`${extractFunction("faithViewNavHTML")};faithViewNavHTML()`, viewContext);
+  assert.match(viewNavHTML, />Foundations</);
+  assert.doesNotMatch(viewNavHTML, />Practices</);
   const faithRender = extractFunction("renderFaithPage");
   assert.match(faithRender, /tendCategoryPageHeaderHTML\("Faith","faith-page-heading"\)/);
   assert.ok(faithRender.includes('out+=faithHealthHTML()+\'<div class="faith-views-content">\'+faithViewNavHTML();'));

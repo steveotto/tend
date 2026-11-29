@@ -7,7 +7,7 @@ import { FoundationRhythmAssociationDialog } from '../src/components/FoundationR
 afterEach(cleanup);
 
 describe('Foundation Rhythm association editor', () => {
-  it('manages Faith Practice links through the shared binary association dialog', async () => {
+  it('manages Faith Foundation links through the shared binary association dialog', async () => {
     const user = userEvent.setup();
     const onSave = vi.fn(() => null);
     const rhythm = {
@@ -38,7 +38,7 @@ describe('Foundation Rhythm association editor', () => {
     ]);
   });
 
-  it('uses Practice terminology for Faith link management without a separate dialog', () => {
+  it('uses Foundation terminology for Faith link management without a separate dialog', () => {
     render(
       <FoundationRhythmAssociationDialog
         foundation={faithPractices[1]!}
@@ -49,10 +49,10 @@ describe('Foundation Rhythm association editor', () => {
     );
 
     const dialog = screen.getByRole('dialog', { name: 'Linked Rhythms' });
-    expect(within(dialog).getByText('Choose the Rhythms that support this Practice.')).toBeTruthy();
-    expect(within(dialog).getByRole('button', { name: 'Close Practice associations' })).toBeTruthy();
+    expect(within(dialog).getByText('Choose the Rhythms that support this Foundation.')).toBeTruthy();
+    expect(within(dialog).getByRole('button', { name: 'Close Foundation associations' })).toBeTruthy();
     expect(within(dialog).getByText('Add a Faith Rhythm from the Rhythms tab. Then choose it here.')).toBeTruthy();
-    expect(dialog.textContent).not.toContain('Foundation');
+    expect(dialog.textContent).toContain('Foundation');
   });
 
   it('shows the shared header and one eligible-Rhythm list, preserving explicit binary saves', async () => {

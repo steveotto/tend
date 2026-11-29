@@ -452,7 +452,7 @@ describe('PreviewIdentityHost', () => {
       .getByRole('button', { name: 'Faith' }));
     await user.click(screen.getByRole('tab', { name: 'Rhythms' }));
     await user.click(screen.getByRole('button', { name: 'Suggestions' }));
-    const suggestions = await screen.findByRole('dialog', { name: 'Faith practice suggestions' });
+    const suggestions = await screen.findByRole('dialog', { name: 'Faith Foundation suggestions' });
     await user.click(within(suggestions).getAllByRole('button', { name: 'Add' })[0]!);
     const editor = await screen.findByRole('dialog', { name: 'Add Rhythm' });
     const suggestedTitle = (within(editor).getByLabelText('Title') as HTMLInputElement).value;

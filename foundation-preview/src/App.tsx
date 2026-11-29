@@ -413,7 +413,7 @@ const datingSuggestionCatalogue = categorySuggestionCatalogue(
 const marriageSuggestionCatalogue = createMarriageSuggestionCatalogue(marriageRhythms);
 const faithSuggestionCatalogue = categorySuggestionCatalogue(
   'faith',
-  'Faith practice suggestions',
+  'Faith Foundation suggestions',
   faithRhythmSuggestionGroups,
   faithRhythmSuggestions
 );
@@ -5049,8 +5049,8 @@ function PreviewWorkspace({
                   categoryId: 'faith',
                   label: 'Faith',
                   foundations: foundationCatalogue.filter(foundation => foundation.categoryId === 'faith'),
-                  foundationTerm: { singular: 'Practice', plural: 'Practices' },
-                  tabLabel: 'Practices',
+                  foundationTerm: { singular: 'Foundation', plural: 'Foundations' },
+                  tabLabel: 'Foundations',
                   scoreExplanationIntro: 'Your score reflects follow-through on your chosen practices—not the strength of your faith.',
                   suggestionCatalogue: faithSuggestionCatalogue
                 }}

@@ -171,10 +171,10 @@ function ContributionFlow({
         },
         {
           id: 'foundations',
-          label: 'Practices & Foundations',
+          label: 'Foundations',
           items: diagram.foundations,
           kind: 'foundation' as const,
-          emptyLabel: 'No linked Practices or Foundations contribute to scoring.'
+          emptyLabel: 'No linked Foundations contribute to scoring.'
         },
         {
           id: diagram.highlightedGroup === 'rhythm' ? 'rhythm' : 'linked-rhythms',

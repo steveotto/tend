@@ -45,7 +45,7 @@ describe('shared Rhythm Foundation badges', () => {
     expect(container.querySelectorAll('.rhythm-foundation-badge--overflow')).toHaveLength(overflow > 0 ? 1 : 0);
   });
 
-  it('uses Practice terminology for Faith badges and groups overflow by Category', async () => {
+  it('uses Foundation terminology for Faith badges and groups overflow by Category', async () => {
     const user = userEvent.setup();
     const practices = faithPractices.slice(0, 5);
     const rhythm = {
@@ -62,18 +62,18 @@ describe('shared Rhythm Foundation badges', () => {
 
     const badges = [...container.querySelectorAll<HTMLButtonElement>('.rhythm-foundation-badge')];
     expect(badges.slice(0, 2).map(button => button.getAttribute('aria-label'))).toEqual([
-      `Faith Practice: ${practices[0]!.name}`,
-      `Faith Practice: ${practices[1]!.name}`
+      `Faith Foundation: ${practices[0]!.name}`,
+      `Faith Foundation: ${practices[1]!.name}`
     ]);
     expect(badges.slice(0, 2).map(button => button.getAttribute('data-tooltip'))).toEqual([
-      `Faith Practice · ${practices[0]!.name}`,
-      `Faith Practice · ${practices[1]!.name}`
+      `Faith Foundation · ${practices[0]!.name}`,
+      `Faith Foundation · ${practices[1]!.name}`
     ]);
-    await user.click(screen.getByRole('button', { name: 'Open 3 more linked Practices' }));
-    const popover = screen.getByRole('dialog', { name: '3 more linked Practices' });
-    expect(within(popover).getAllByRole('heading', { name: 'Faith Practices' })).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: 'Open 3 more linked Foundations' }));
+    const popover = screen.getByRole('dialog', { name: '3 more linked Foundations' });
+    expect(within(popover).getAllByRole('heading', { name: 'Faith Foundations' })).toHaveLength(1);
     expect(within(popover).getAllByRole('button').map(button => button.getAttribute('aria-label'))).toEqual(
-      practices.slice(2).map(practice => `Faith Practice: ${practice.name}`)
+      practices.slice(2).map(practice => `Faith Foundation: ${practice.name}`)
     );
   });
 
@@ -144,19 +144,19 @@ describe('shared Rhythm Foundation badges', () => {
     );
     expect(screen.queryByRole('dialog')).toBeNull();
 
-    const overflow = screen.getByRole('button', { name: 'Open 5 more linked Practices and Foundations' });
+    const overflow = screen.getByRole('button', { name: 'Open 5 more linked Foundations' });
     await user.click(overflow);
-    let popover = screen.getByRole('dialog', { name: '5 more linked Practices and Foundations' });
+    let popover = screen.getByRole('dialog', { name: '5 more linked Foundations' });
     const items = within(popover).getAllByRole('button');
     expect(items.map(button => button.getAttribute('aria-label'))).toEqual([
       'Marriage: Fun & Adventure',
       'Marriage: Spiritual Growth',
       'Marriage: Partnership',
       'Marriage: Intimacy',
-      'Faith Practice: An exceptionally long Foundation name that wraps naturally at narrow widths'
+      'Faith Foundation: An exceptionally long Foundation name that wraps naturally at narrow widths'
     ]);
     expect(within(popover).getByRole('heading', { name: 'Marriage Foundations' })).toBeTruthy();
-    expect(within(popover).getByRole('heading', { name: 'Faith Practices' })).toBeTruthy();
+    expect(within(popover).getByRole('heading', { name: 'Faith Foundations' })).toBeTruthy();
     expect(within(popover).getAllByRole('heading')).toHaveLength(2);
     expect(items.map(button => button.querySelector('.rhythm-foundation-popover__name')?.textContent)).toEqual([
       'Fun & Adventure',
@@ -176,22 +176,22 @@ describe('shared Rhythm Foundation badges', () => {
     expect(document.activeElement).toBe(items[0]);
 
     await user.keyboard('{Escape}');
-    expect(screen.queryByRole('dialog', { name: '5 more linked Practices and Foundations' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: '5 more linked Foundations' })).toBeNull();
     expect(document.activeElement).toBe(overflow);
 
     await user.click(overflow);
-    popover = screen.getByRole('dialog', { name: '5 more linked Practices and Foundations' });
+    popover = screen.getByRole('dialog', { name: '5 more linked Foundations' });
     await user.click(within(popover).getByRole('button', { name: 'Marriage: Fun & Adventure' }));
     expect(onOpenFoundation).toHaveBeenCalledWith(
       'fun-adventure',
       'rhythm-foundation-badge-sample-marriage-connection-overflow'
     );
-    expect(screen.queryByRole('dialog', { name: '5 more linked Practices and Foundations' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: '5 more linked Foundations' })).toBeNull();
 
     await user.click(overflow);
-    expect(screen.getByRole('dialog', { name: '5 more linked Practices and Foundations' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: '5 more linked Foundations' })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Outside' }));
-    expect(screen.queryByRole('dialog', { name: '5 more linked Practices and Foundations' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: '5 more linked Foundations' })).toBeNull();
   });
 
   it('reports unresolved references without rendering a fabricated Foundation badge', () => {

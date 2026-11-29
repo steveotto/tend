@@ -70,7 +70,7 @@ describe('Category Rhythm selectors', () => {
     )?.frequencyGuidance).toContain('Weekly is a starting recommendation');
   });
 
-  it('defines all nine Faith suggestions with stable sources, grouped recommendations and existing Practice IDs', () => {
+  it('defines all nine Faith suggestions with stable sources, grouped recommendations and existing Foundation IDs', () => {
     expect(faithRhythmSuggestionGroups.map(group => group.title)).toEqual([
       'Daily & Regular',
       'Weekly',

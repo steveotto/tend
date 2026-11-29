@@ -10517,10 +10517,10 @@ async function main() {
         });
         await verifyHeaderPair({
           area: 'Faith',
-          openDetail: 'Open Sabbath practice details',
-          backLabel: 'All Practices',
+          openDetail: 'Open Sabbath Foundation details',
+          backLabel: 'All Foundations',
           prepare: async () => {
-            await page.getByRole('tab', { name: 'Practices', exact: true }).click();
+            await page.getByRole('tab', { name: 'Foundations', exact: true }).click();
           }
         });
         await verifyHeaderPair({
@@ -13663,8 +13663,8 @@ async function main() {
       await areasNavigation.getByRole('button', { name: 'Faith' }).click();
       await prayerPage.getByRole('tab', { name: 'Rhythms' }).click();
       await verifySuggestionDialog({
-        title: 'Faith practice suggestions',
-        closeLabel: 'Close Faith practice suggestions',
+        title: 'Faith Foundation suggestions',
+        closeLabel: 'Close Faith Foundation suggestions',
         opener: prayerPage.getByRole('button', { name: 'Suggestions' }),
         listSelector: '.rhythm-suggestion-picker__scroll',
         lastItemSelector: '.rhythm-suggestion-picker__group:last-child .rhythm-suggestion-picker__row:last-child',
@@ -13677,7 +13677,7 @@ async function main() {
       await prayerPage.setViewportSize({ width: 375, height: 520 });
       const faithSuggestionsOpener = prayerPage.getByRole('button', { name: 'Suggestions' });
       await faithSuggestionsOpener.click();
-      const faithPicker = prayerPage.getByRole('dialog', { name: 'Faith practice suggestions' });
+      const faithPicker = prayerPage.getByRole('dialog', { name: 'Faith Foundation suggestions' });
       const faithList = faithPicker.locator('.rhythm-suggestion-picker__scroll');
       const initialFaithScroll = await faithList.evaluate(list => {
         list.scrollTop = list.scrollHeight;
@@ -13704,7 +13704,7 @@ async function main() {
       const restoredFaithScroll = await faithList.evaluate(list => list.scrollTop);
       assert.ok(restoredFaithScroll > 0,
         'Canceling the Rhythm editor should restore the Faith suggestion list and its scroll position.');
-      await faithPicker.getByRole('button', { name: 'Close Faith practice suggestions' }).click();
+      await faithPicker.getByRole('button', { name: 'Close Faith Foundation suggestions' }).click();
       await faithPicker.waitFor({ state: 'detached' });
       await prayerPage.waitForFunction(() =>
         document.activeElement instanceof HTMLElement

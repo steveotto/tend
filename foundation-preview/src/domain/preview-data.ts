@@ -40,13 +40,8 @@ const foundationTerminology: FoundationTerminology = {
   plural: 'Foundations'
 };
 
-const faithPracticeTerminology: FoundationTerminology = {
-  singular: 'Practice',
-  plural: 'Practices'
-};
-
-export function foundationTerminologyForCategory(categoryId?: string): FoundationTerminology {
-  return categoryId === 'faith' ? faithPracticeTerminology : foundationTerminology;
+export function foundationTerminologyForCategory(_categoryId?: string): FoundationTerminology {
+  return foundationTerminology;
 }
 
 export const marriageFoundationIds = [

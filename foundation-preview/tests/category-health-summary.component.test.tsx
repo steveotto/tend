@@ -270,7 +270,7 @@ describe('shared Category Health summary', () => {
         />
         <CategoryHealthSummary
           title="Faith Health"
-          itemTerm={{ singular: 'Practice', plural: 'Practices' }}
+          itemTerm={{ singular: 'Foundation', plural: 'Foundations' }}
           score={score}
           explanation="Faith fixture."
           rollup={categoryRollup('Faith Health')}
@@ -299,17 +299,17 @@ describe('shared Category Health summary', () => {
     const onEditRhythm = vi.fn();
     renderCategory({
       title: 'Faith Health',
-      itemTerm: { singular: 'Practice', plural: 'Practices' },
+      itemTerm: { singular: 'Foundation', plural: 'Foundations' },
       unlinkedRhythms: [rhythm],
       onEditRhythm
     });
 
     await user.click(screen.getByRole('button', { name: 'Show Faith Health scoring explanation' }));
     await user.click(screen.getByRole('button', { name: 'How this Category contributes' }));
-    await user.click(screen.getByRole('button', { name: 'About Practice scoring' }));
-    const scoringDialog = screen.getByRole('dialog', { name: 'Practice scoring' });
+    await user.click(screen.getByRole('button', { name: 'About Foundation scoring' }));
+    const scoringDialog = screen.getByRole('dialog', { name: 'Foundation scoring' });
     expect(within(scoringDialog).getByText(/1 Rhythm isn’t included yet/)).toBeTruthy();
-    expect(within(scoringDialog).getByText(/Each needs a matching Practice/)).toBeTruthy();
+    expect(within(scoringDialog).getByText(/Each needs a matching Foundation/)).toBeTruthy();
     expect(within(scoringDialog).getByRole('button', { name: 'Edit Legacy prayer' })).toBeTruthy();
     await user.click(within(scoringDialog).getByRole('button', { name: 'Edit Legacy prayer' }));
     expect(onEditRhythm).toHaveBeenCalledOnce();
@@ -385,7 +385,7 @@ describe('shared Category Health summary', () => {
     expect(within(zeroDialog).getByLabelText('25% times 0 equals 0 points')).toBeTruthy();
   });
 
-  it('keeps long category titles accessible and Faith-specific Practice wording', async () => {
+  it('keeps long category titles accessible and Faith Foundation wording', async () => {
     const user = userEvent.setup();
     const longTitle = 'Encouragement and Meaningful Family Connections Health';
     const { rerender } = renderCategory({ title: longTitle });
@@ -395,7 +395,7 @@ describe('shared Category Health summary', () => {
     rerender(
       <CategoryHealthSummary
         title="Faith Health"
-        itemTerm={{ singular: 'Practice', plural: 'Practices' }}
+        itemTerm={{ singular: 'Foundation', plural: 'Foundations' }}
         explanation="Your score reflects follow-through on your chosen practices—not the strength of your faith."
         score={categoryScore({
           foundationIds: Array.from({ length: 9 }, (_, index) => `faith-${index}`),
@@ -407,25 +407,24 @@ describe('shared Category Health summary', () => {
         rollup={categoryRollup('Faith Health')}
       />
     );
-    expect(screen.queryByText('1 of 9 Practices scored')).toBeNull();
-    expect(screen.queryByText(/Foundations/)).toBeNull();
+    expect(screen.queryByText('1 of 9 Foundations scored')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Show Faith Health scoring explanation' }));
     const dialog = screen.getByRole('dialog', { name: 'Faith Health details' });
     const scoringToggle = within(dialog).getByRole('button', { name: 'How this Category was scored' });
     expect(scoringToggle.getAttribute('aria-expanded')).toBe('false');
     await user.click(scoringToggle);
     await user.click(within(dialog).getByRole('button', { name: 'How this Category contributes' }));
-    await user.click(within(dialog).getByRole('button', { name: 'About Practice scoring' }));
-    const scoringDialog = screen.getByRole('dialog', { name: 'Practice scoring' });
-    expect(within(scoringDialog).getByText('1 of 9 Practices scored')).toBeTruthy();
+    await user.click(within(dialog).getByRole('button', { name: 'About Foundation scoring' }));
+    const scoringDialog = screen.getByRole('dialog', { name: 'Foundation scoring' });
+    expect(within(scoringDialog).getByText('1 of 9 Foundations scored')).toBeTruthy();
     expect(within(scoringDialog).getByText(/chosen practices—not the strength of your faith/)).toBeTruthy();
-    expect(within(scoringDialog).getByText(/Each eligible Practice counts equally/)).toBeTruthy();
+    expect(within(scoringDialog).getByText(/Each eligible Foundation counts equally/)).toBeTruthy();
     await user.click(within(scoringDialog).getByRole('button', { name: 'Close scoring explanation' }));
     expect(within(dialog).getByRole('meter', { name: 'Faith Health score' }).getAttribute('aria-valuenow')).toBe('85');
   });
 
   it.each([
-    ['Faith Health', { singular: 'Practice', plural: 'Practices' }, 'Faith follows its selected Practices.'],
+    ['Faith Health', { singular: 'Foundation', plural: 'Foundations' }, 'Faith follows its selected Foundations.'],
     ['Marriage Health', { singular: 'Foundation', plural: 'Foundations' }, 'Marriage follows its selected Foundations.'],
     ['Parenting Health', { singular: 'Foundation', plural: 'Foundations' }, 'Parenting follows its selected Foundations.'],
     ['Health & Fitness Health', { singular: 'measure', plural: 'measures' }, 'Health & Fitness follows its selected measures.']
