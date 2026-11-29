@@ -128,7 +128,7 @@ function linkedRhythmEvidence(
 ): HealthAggregateEvidence {
   const selection = selectFoundationScore(
     foundationId,
-    rhythms,
+    [...rhythms, ...archivedRhythms],
     rhythmScores,
     archivedRhythms.map(rhythm => rhythm.id)
   );
@@ -271,7 +271,7 @@ export function HealthFitnessView({
     .filter(row => enabledHealthFoundationIds.has(`health-${row.id}`));
   const fitnessMeasureExplanations: Readonly<Record<HealthFitnessMeasureId, string>> = {
     strength: 'Averages active linked Strength Rhythms that have both Consistency and On Track scores.',
-    cardio: 'Consistency averages completed weeks in the four-week lookback with a tracking start and trustworthy targets. On Track is the lower of weekly run-count and mileage progress (max 100%).',
+    cardio: 'Averages active linked Cardio Rhythms that have both Consistency and On Track scores.',
     weight: 'Averages available scores from active linked Weight Rhythms separately for each measure.',
     flexibility: 'Averages active linked stretch Rhythms equally for Consistency and On Track, then blends the averages 75/25. Region history is diagnostic only.'
   };
@@ -302,6 +302,7 @@ export function HealthFitnessView({
     }))
   };
   const strengthScoringEvidence = linkedRhythmEvidence('health-strength', rhythms, archivedRhythms, rhythmScores);
+  const cardioScoringEvidence = linkedRhythmEvidence('health-cardio', rhythms, archivedRhythms, rhythmScores);
   const weightScoringEvidence = linkedRhythmEvidence('health-weight', rhythms, archivedRhythms, rhythmScores);
   const flexibilityScoringEvidence = linkedRhythmEvidence('health-flexibility', rhythms, archivedRhythms, rhythmScores);
   const unlinkedStretchRhythmTitles = selectUnlinkedFlexibilityRhythms([
@@ -826,6 +827,8 @@ export function HealthFitnessView({
             {renderFoundationHeading('health-cardio')}
             <CardioView
               {...cardio}
+              healthScore={cardioHealthScore}
+              healthScoringEvidence={cardioScoringEvidence}
               overallHealthScore={overallHealthScore}
               categoryHealthScore={healthScore.health}
               foundationNavigation
@@ -847,6 +850,7 @@ export function HealthFitnessView({
               onOpenFoundation={(id, openerId) => onOpenFoundation(id, openerId, 'today')}
               onOpenCategory={onOpenCategory}
               onLogRequestClosed={restoreLogContext}
+              {...(weight.onQuickLog ? { onAddWeightRecord: weight.onQuickLog } : {})}
             />
           </section>
           <section className="health-fitness-progress__detail tend-back-stack" aria-label="Weight Foundation" hidden={progressSelected !== 'weight'}>

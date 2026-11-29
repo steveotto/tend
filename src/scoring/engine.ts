@@ -99,12 +99,7 @@ export function rhythmOpportunityGraceExpired(input: {
   dueTime?: string;
 }): boolean {
   if (input.opportunityEndDate >= input.asOfDate) return false;
-  const isPeriodBased = input.schedule.frequency === 'monthly'
-    || input.schedule.frequency === 'quarterly'
-    || input.schedule.frequency === 'yearly'
-    || input.schedule.frequency === 'weekly'
-      && input.schedule.weekdays.length === 1
-      && input.schedule.weeklyMode !== 'select-days';
+  const isPeriodBased = isPeriodBasedSchedule(input.schedule);
   if (isPeriodBased
     || input.asOfTime === undefined
     || input.dueTime === undefined
@@ -112,6 +107,15 @@ export function rhythmOpportunityGraceExpired(input: {
     return true;
   }
   return input.asOfTime >= input.dueTime;
+}
+
+function isPeriodBasedSchedule(schedule: RhythmSchedule): boolean {
+  return schedule.frequency === 'monthly'
+    || schedule.frequency === 'quarterly'
+    || schedule.frequency === 'yearly'
+    || schedule.frequency === 'weekly'
+      && schedule.weekdays.length === 1
+      && schedule.weeklyMode !== 'select-days';
 }
 
 function assertDate(value: string): void {
@@ -206,38 +210,64 @@ function dateDifference(start: string, end: string): number {
 }
 
 function occurrencePeriod(schedule: RhythmSchedule, dueDate: string): DueOccurrence {
+  const boundedPeriod = (periodStartDate: string, periodEndDate: string): DueOccurrence => ({
+    dueDate,
+    periodStartDate,
+    periodEndDate: schedule.endDate !== undefined && schedule.endDate < periodEndDate
+      ? schedule.endDate
+      : periodEndDate
+  });
   if (schedule.frequency === 'weekly' && schedule.weekdays.length === 1
     && schedule.weeklyMode !== 'select-days') {
     const periodStartDate = startOfWeek(dueDate);
-    return { dueDate, periodStartDate, periodEndDate: addDays(periodStartDate, 6) };
+    return boundedPeriod(periodStartDate, addDays(periodStartDate, 6));
   }
   if (schedule.frequency === 'monthly') {
     const { year, month } = monthParts(dueDate);
     const periodStartDate = `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-01`;
-    return {
-      dueDate,
+    return boundedPeriod(
       periodStartDate,
-      periodEndDate: `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(daysInMonth(year, month)).padStart(2, '0')}`
-    };
+      `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(daysInMonth(year, month)).padStart(2, '0')}`
+    );
   }
   if (schedule.frequency === 'quarterly') {
     const { year, month } = monthParts(dueDate);
     const firstMonth = Math.floor((month - 1) / 3) * 3 + 1;
-    return {
-      dueDate,
-      periodStartDate: `${String(year).padStart(4, '0')}-${String(firstMonth).padStart(2, '0')}-01`,
-      periodEndDate: `${String(year).padStart(4, '0')}-${String(firstMonth + 2).padStart(2, '0')}-${String(daysInMonth(year, firstMonth + 2)).padStart(2, '0')}`
-    };
+    return boundedPeriod(
+      `${String(year).padStart(4, '0')}-${String(firstMonth).padStart(2, '0')}-01`,
+      `${String(year).padStart(4, '0')}-${String(firstMonth + 2).padStart(2, '0')}-${String(daysInMonth(year, firstMonth + 2)).padStart(2, '0')}`
+    );
   }
   if (schedule.frequency === 'yearly') {
     const { year } = monthParts(dueDate);
-    return {
-      dueDate,
-      periodStartDate: `${String(year).padStart(4, '0')}-01-01`,
-      periodEndDate: `${String(year).padStart(4, '0')}-12-31`
-    };
+    return boundedPeriod(`${String(year).padStart(4, '0')}-01-01`, `${String(year).padStart(4, '0')}-12-31`);
   }
   return { dueDate, periodStartDate: dueDate, periodEndDate: dueDate };
+}
+
+function completedCurrentPeriodDueOccurrences(
+  schedule: RhythmSchedule,
+  asOfDate: string,
+  scoreClockStartDate: string,
+  completionDates: ReadonlySet<string>
+): DueOccurrence[] {
+  if (!isPeriodBasedSchedule(schedule)) return [];
+  const currentPeriod = occurrencePeriod(schedule, asOfDate);
+  if (currentPeriod.periodEndDate <= asOfDate
+    || currentPeriod.periodEndDate < scoreClockStartDate
+    || ![...completionDates].some(date =>
+      date >= currentPeriod.periodStartDate
+      && date <= asOfDate
+      && date >= scoreClockStartDate
+    )) {
+    return [];
+  }
+  return dueOccurrencesBetween(schedule, addDays(asOfDate, 1), currentPeriod.periodEndDate)
+    .filter(occurrence =>
+      occurrence.periodStartDate === currentPeriod.periodStartDate
+      && occurrence.periodEndDate === currentPeriod.periodEndDate
+      && occurrence.periodEndDate >= scoreClockStartDate
+    );
 }
 
 function windowLength(schedule: RhythmSchedule): WindowLength {
@@ -504,7 +534,16 @@ export function scoreRhythm(input: RhythmScoreInput): RhythmScore {
     };
   }
   const completionDates = new Set(input.completionDates.filter(date => date <= input.asOfDate));
-  const scoredOccurrences = window.dueOccurrences
+  const currentPeriodCompletions = completedCurrentPeriodDueOccurrences(
+    input.schedule,
+    input.asOfDate,
+    scoreClockStartDate,
+    completionDates
+  );
+  const scoredOccurrences = [...new Map(
+    [...window.dueOccurrences, ...currentPeriodCompletions]
+      .map(occurrence => [occurrence.dueDate, occurrence] as const)
+  ).values()]
     .filter(occurrence => occurrence.periodEndDate >= scoreClockStartDate)
     .map(occurrence => {
       const completed = occurrenceCompleted(occurrence, input.schedule, completionDates);
@@ -521,18 +560,25 @@ export function scoreRhythm(input: RhythmScoreInput): RhythmScore {
       };
     });
 
-  const completedCount = scoredOccurrences.filter(occurrence => occurrence.completed).length;
+  const eligibleConsistencyOccurrences = scoredOccurrences.filter(occurrence =>
+    occurrence.completed || occurrence.missed
+  );
+  const completedCount = eligibleConsistencyOccurrences.filter(occurrence => occurrence.completed).length;
   const firstDueIsPending = firstOccurrenceNotDue
     && dueOccurrencesBetween(input.schedule, input.asOfDate, input.asOfDate).length > 0;
-  const consistency: ScoreMetric = scoredOccurrences.length === 0
-    ? { kind: 'unscored', reason: firstDueIsPending ? 'not-due-yet' : 'no-due-occurrences' }
-    : { kind: 'scored', score: completedCount / scoredOccurrences.length * 100 };
+  const consistency: ScoreMetric = eligibleConsistencyOccurrences.length === 0
+    ? {
+        kind: 'unscored',
+        reason: firstDueIsPending || scoredOccurrences.length > 0 ? 'not-due-yet' : 'no-due-occurrences'
+      }
+    : { kind: 'scored', score: completedCount / eligibleConsistencyOccurrences.length * 100 };
 
-  const onTrackDueOccurrences = dueOccurrencesBetween(
-    input.schedule,
-    scoreClockStartDate,
-    dueThroughDate
-  )
+  const onTrackDueOccurrences = [...new Map(
+    [
+      ...dueOccurrencesBetween(input.schedule, scoreClockStartDate, dueThroughDate),
+      ...currentPeriodCompletions
+    ].map(occurrence => [occurrence.dueDate, occurrence] as const)
+  ).values()]
     .filter(occurrence => occurrence.periodEndDate >= scoreClockStartDate)
     .map(occurrence => {
       const completed = occurrenceCompleted(occurrence, input.schedule, completionDates);
@@ -570,7 +616,7 @@ export function scoreRhythm(input: RhythmScoreInput): RhythmScore {
   const onTrackByDueDate = new Map(onTrackOccurrences.map(occurrence =>
     [occurrence.dueDate, occurrence.onTrack] as const
   ));
-  const occurrences = scoredOccurrences.map(occurrence => ({
+  const occurrences = eligibleConsistencyOccurrences.map(occurrence => ({
     ...occurrence,
     onTrack: onTrackByDueDate.get(occurrence.dueDate) ?? null
   }));

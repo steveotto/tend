@@ -2,7 +2,6 @@ import { isValidDate } from './money-goals.ts';
 import type { RhythmPreview } from './preview-data.ts';
 import { hasRhythmOccurrenceForCompletion } from './rhythm-occurrences.ts';
 import { isPeriodBasedRhythmSchedule, rhythmOccurrencePeriod } from './rhythm-occurrences.ts';
-import { blendFitnessHealth } from './fitness-scoring.ts';
 import { rhythmScheduleForDate } from './rhythm-schedule.ts';
 import { rhythmSeasonForDate } from './rhythm-seasons.ts';
 import type { RhythmSchedule } from './rhythm-schedule.ts';
@@ -408,11 +407,7 @@ export type CardioProgress = {
   targetMiles: number | null;
   runProgress: number | null;
   mileageProgress: number | null;
-  score: number | null;
-  consistency: number | null;
-  health: number | null;
-  eligibleConsistencyWeeks: number;
-  consistencyUnavailableReason: string | null;
+  goalProgress: number | null;
   remainingRuns: number | null;
   remainingMiles: number | null;
   days: CardioDay[];
@@ -683,11 +678,9 @@ export function selectCardioProgress(data: CardioData, evaluationDate: string): 
     : cardioGoalSettings(data.goals);
   const runProgress = goals ? Math.min(100, runs / goals.weeklyRunTarget * 100) : null;
   const mileageProgress = goals ? Math.min(100, miles / goals.weeklyMileTarget * 100) : null;
-  const onTrack = runProgress === null || mileageProgress === null
+  const goalProgress = runProgress === null || mileageProgress === null
     ? null
     : Math.min(runProgress, mileageProgress);
-  const consistency = selectCardioConsistency(data, validRuns, evaluationDate);
-  const health = blendFitnessHealth(consistency.score, onTrack).health;
   const days = Array.from({ length: 7 }, (_, index) => {
     const date = addDateDays(weekStart, index);
     const dayRuns = weekRuns.filter(run => run.date === date);
@@ -702,68 +695,17 @@ export function selectCardioProgress(data: CardioData, evaluationDate: string): 
     targetMiles: goals?.weeklyMileTarget ?? null,
     runProgress,
     mileageProgress,
-    score: onTrack,
-    consistency: consistency.score,
-    health,
-    eligibleConsistencyWeeks: consistency.eligibleWeeks,
-    consistencyUnavailableReason: consistency.reason,
+    goalProgress,
     remainingRuns: goals ? Math.max(0, goals.weeklyRunTarget - runs) : null,
     remainingMiles: goals ? Math.max(0, goals.weeklyMileTarget - miles) : null,
     days
   };
 }
 
-export function selectCardioConsistency(
-  data: CardioData,
-  runs: readonly CardioRun[],
-  evaluationDate: string
-): { score: number | null; eligibleWeeks: number; reason: string | null } {
-  if (!data.trackingStartDate || !isValidDate(data.trackingStartDate)) {
-    return { score: null, eligibleWeeks: 0, reason: 'Set an explicit Cardio tracking start date and save weekly goals.' };
-  }
-  const runRecords = runs.filter(isCardioRun)
-    .filter(activity => cardioActivityType(activity) === 'run');
-  const currentWeekStart = cardioWeekStart(evaluationDate);
-  const weeks: { start: string; end: string }[] = Array.from({ length: 4 }, (_, index) => {
-    const start = addDateDays(currentWeekStart, -7 * (index + 1));
-    return { start, end: addDateDays(start, 6) };
-  }).reverse();
-  const results: number[] = [];
-  for (const week of weeks) {
-    if (week.start < data.trackingStartDate || week.end > evaluationDate) continue;
-    const targets = cardioTargetsForWeek(data, week.start, week.end);
-    if (!targets || !cardioGoalSettings(targets)) continue;
-    const weekRuns = runRecords.filter(run => run.date >= week.start && run.date <= week.end);
-    const runProgress = Math.min(100, weekRuns.length / targets.weeklyRunTarget! * 100);
-    const distance = weekRuns.reduce((total, run) => total + run.distance, 0);
-    const distanceProgress = Math.min(100, distance / targets.weeklyMileTarget! * 100);
-    results.push(Math.min(runProgress, distanceProgress));
-  }
-  return results.length
-    ? { score: results.reduce((sum, score) => sum + score, 0) / results.length, eligibleWeeks: results.length, reason: null }
-    : {
-        score: null,
-        eligibleWeeks: 0,
-        reason: 'No completed week in the four-week lookback has full tracking and trustworthy targets.'
-      };
-}
-
 export function cardioTargetsForDate(data: CardioData, date: string): CardioGoalSettings | null {
   const latest = (data.targetHistory ?? []).filter(version => version.effectiveDate <= date).at(-1);
   if (latest) return cardioGoalSettings(latest);
   return data.trackingStartDate ? null : cardioGoalSettings(data.goals);
-}
-
-function cardioTargetsForWeek(
-  data: CardioData,
-  start: string,
-  end: string
-): CardioTargetVersion | null {
-  const history = data.targetHistory ?? [];
-  const targets = history.filter(version => version.effectiveDate <= start).at(-1);
-  if (!targets) return null;
-  if (history.some(version => version.effectiveDate > start && version.effectiveDate <= end)) return null;
-  return targets;
 }
 
 function validateCardioTargetHistory(value: unknown, trackingStartDate: unknown): value is CardioTargetVersion[] {

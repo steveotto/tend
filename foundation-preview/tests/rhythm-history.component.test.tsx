@@ -1373,7 +1373,7 @@ describe('shared Rhythm history', () => {
       await act(async () => {
         await vi.advanceTimersByTimeAsync(120_000);
       });
-      expectScores('43.75', '25', '100');
+      expectScores('50', '33', '100');
       expectChartToday('2026-10-24');
 
       act(() => {
@@ -1387,7 +1387,7 @@ describe('shared Rhythm history', () => {
         vi.setSystemTime(new Date('2026-10-25T04:01:00.000Z'));
         fireEvent(document, new Event('visibilitychange'));
       });
-      expectScores('37.5', '20', '90');
+      expectScores('41.25', '25', '90');
       expectChartToday('2026-10-25');
 
       act(() => {

@@ -225,7 +225,7 @@ describe('Rhythm card and full-detail Health parity', () => {
         timeBlockSettings: DEFAULT_TIME_BLOCK_SETTINGS
       });
       const previousDetailScore = selectRhythmScore(detailInput);
-      expect(previousDetailScore.healthScore).not.toBe(rhythmHealthScore(result));
+      expect(previousDetailScore.healthScore).toBeCloseTo(rhythmHealthScore(result)!, 6);
     }
     if (scenario.name === 'Zero score') expect(rhythmHealthScore(result)).toBe(0);
     if (scenario.name === 'Unavailable score') expect(rhythmHealthScore(result)).toBeNull();

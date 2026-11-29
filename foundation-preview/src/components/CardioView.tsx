@@ -62,6 +62,7 @@ import type {
 } from '../domain/preview-data.ts';
 import type { DatedRhythmCompletion } from '../domain/rhythm-completion.ts';
 import type { RhythmScoreResult } from '../domain/rhythm-scoring.ts';
+import type { CategoryScoreSelection } from '../domain/category-scoring.ts';
 import {
   foundationRhythmIds,
   type FoundationRhythmAssociationChange
@@ -70,7 +71,7 @@ import type { Destination } from './AppNavigation.tsx';
 import { MoneyGoalDialog } from './MoneyGoalDialog.tsx';
 import { NumericControl } from './NumericControl.tsx';
 import { FitnessScoreSummary } from './FitnessScoreSummary.tsx';
-import { cardioHealthStatusMessage } from './health-summary-copy.ts';
+import type { HealthAggregateEvidence } from './HealthScoringDetailsCard.tsx';
 import { SettingsGearButton } from './SettingsGearButton.tsx';
 import { ToolZone, ToolZoneTrendingUpIcon } from './ToolZone.tsx';
 import { FoundationSectionHeading } from './FoundationSectionHeading.tsx';
@@ -121,8 +122,11 @@ export type CardioViewProps = {
   onPersonSelect?: (personId: PersonId) => void;
   onOpenFoundation?: (foundationId: string, openerId: string) => void;
   onOpenCategory?: (categoryId: Destination, openerId: string) => void;
+  onAddWeightRecord?: (event: MouseEvent<HTMLButtonElement>) => void;
   overallHealthScore?: number | null;
   categoryHealthScore?: number | null;
+  healthScore?: CategoryScoreSelection;
+  healthScoringEvidence?: HealthAggregateEvidence;
   weightData?: WeightData;
 };
 
@@ -164,8 +168,11 @@ export function CardioView({
   onPersonSelect,
   onOpenFoundation,
   onOpenCategory,
+  onAddWeightRecord,
   overallHealthScore = null,
   categoryHealthScore = null,
+  healthScore,
+  healthScoringEvidence,
   weightData = createWeightData()
 }: CardioViewProps) {
   const [dialog, setDialog] = useState<DialogState | null>(null);
@@ -211,7 +218,7 @@ export function CardioView({
     {
       key: 'calories',
       icon: <CardioFlameIcon />,
-      label: 'Calories',
+      label: 'Estimated calories',
       value: weeklyTotals.estimatedCalories === null
         ? '—'
         : formatNumber(weeklyTotals.estimatedCalories),
@@ -238,7 +245,7 @@ export function CardioView({
     {
       key: 'calories',
       icon: <CardioFlameIcon />,
-      label: 'Calories',
+      label: 'Estimated calories',
       value: allActivityTotals.estimatedCalories === null
         ? '—'
         : formatNumber(allActivityTotals.estimatedCalories),
@@ -257,52 +264,39 @@ export function CardioView({
     ...cardioDataIssues(data, today),
     ...cardioLinkIssues(data, rhythms, archivedRhythmIds, datedRhythmCompletions)
   ];
+  const linkedRhythmCount = new Set([
+    ...activeCardioRhythms.map(rhythm => rhythm.id),
+    ...archivedCardioRhythms.map(rhythm => rhythm.id)
+  ]).size;
+  const healthStatusMessage = healthScore?.health === null
+    ? activeCardioRhythms.length > 0
+      ? 'Health is unavailable until at least one linked Rhythm has both Consistency and On Track scores.'
+      : archivedCardioRhythms.length > 0
+        ? 'No active linked Rhythms.'
+        : null
+    : null;
   const healthSummary = (
     <FitnessScoreSummary
       category="Cardio"
       healthTitle="Cardio Health"
       {...(foundationNavigation ? { cardTitle: 'Health' } : {})}
       className={`rhythm-history-view__score-card${foundationNavigation ? ' foundation-health-card' : ''}`}
-      consistency={progress.consistency}
-      onTrack={progress.score}
-      health={progress.health}
+      consistency={healthScore?.consistency ?? null}
+      onTrack={healthScore?.onTrack ?? null}
+      health={healthScore?.health ?? null}
       showMeasures={!foundationNavigation}
       overallHealthScore={overallHealthScore}
       categoryHealthScore={categoryHealthScore}
-      linkedRhythmCount={0}
-      setupRequired={trackingSetupRequired}
-      showSetupAction={false}
+      linkedRhythmCount={linkedRhythmCount}
       statusBelowCard={foundationNavigation}
-      statusMessage={cardioHealthStatusMessage({
-        hasTrackingStartDate: Boolean(data.trackingStartDate),
-        hasWeeklyGoals: Boolean(data.targetHistory?.length)
-          && progress.targetRuns !== null
-          && progress.targetMiles !== null,
-        hasCompletedWeek: progress.consistency !== null
-      })}
-      onSetup={event => openDialog({ kind: 'goals' }, event)}
-      summaryExplanation="Your Cardio Health comes from logged runs and weekly goals. Tending a Rhythm alone doesn’t count as a run."
+      statusMessage={healthStatusMessage}
+      {...(healthScoringEvidence ? { scoringEvidence: healthScoringEvidence } : {})}
+      summaryExplanation="Cardio Health reflects active linked Rhythm scores. Runs, Walks, goals, calorie estimates, readiness, and trends remain informational and do not award Health points."
       scoringExplanation={(
         <>
-          <p>
-            Current week ({progress.weekStart}–{progress.weekEnd}): {progress.runs} of
-            {' '}{progress.targetRuns ?? '—'} runs and {formatNumber(progress.miles)} of
-            {' '}{progress.targetMiles === null ? '—' : formatNumber(progress.targetMiles)} miles.
-          </p>
-          <p>{progress.eligibleConsistencyWeeks} completed weeks have eligible goals for Consistency.</p>
-          {progress.consistencyUnavailableReason && (
-            <p>
-              {progress.consistencyUnavailableReason.includes('tracking start')
-                ? 'Set a tracking start date and save weekly goals to begin.'
-                : 'No completed week in the four-week lookback has full tracking and trustworthy goals yet.'}
-            </p>
-          )}
-          <p>
-            Only complete Monday–Sunday weeks with known targets count. Goal changes
-            start the following Monday; first-time setup applies to this week’s progress,
-            but its partial week is excluded from Consistency. Unavailable recent weeks
-            are not replaced with older weeks.
-          </p>
+          <p>Only active Rhythms linked to Cardio contribute to Foundation Health.</p>
+          <p>Both Consistency and On Track must be available for a linked Rhythm to contribute.</p>
+          <p>Cardio activities, targets, calorie estimates, and trends remain available as informational insights.</p>
         </>
       )}
     />
@@ -433,7 +427,7 @@ export function CardioView({
                 onClick={event => openDialog({ kind: 'goals' }, event)}
               />
             )}
-            scoringFootnote="Your Cardio Health comes from logged runs and weekly goals. Tending a Rhythm alone doesn’t count as a run."
+            scoringFootnote="Cardio activities remain informational; linked Rhythms determine Cardio Health."
           >
             <CardioActivitySummary
               title="This week"
@@ -679,6 +673,7 @@ export function CardioView({
           onSave={onChange}
           onClose={closeDialog}
           onDelete={removeActivity}
+          {...(onAddWeightRecord ? { onAddWeightRecord } : {})}
         />
       )}
       {issues.length > 0 && (
@@ -921,10 +916,10 @@ function calorieCoverageNote(
       : '— · no Run estimates recorded';
   }
   if (totals.estimatedRunCount < totals.runCount) {
-    return `Calories available for ${totals.estimatedRunCount} of ${totals.activityCount} activities`;
+    return `Estimated calories available for ${totals.estimatedRunCount} of ${totals.activityCount} activities`;
   }
   if (totals.walkCount > 0) {
-    return `Calories available for ${totals.runCount} of ${totals.activityCount} activities`;
+    return `Estimated calories available for ${totals.runCount} of ${totals.activityCount} activities`;
   }
   return '';
 }
@@ -1147,6 +1142,7 @@ function CardioActivityDialog({
   initialRhythm,
   onSave,
   onDelete,
+  onAddWeightRecord,
   onClose
 }: {
   data: CardioData;
@@ -1158,6 +1154,7 @@ function CardioActivityDialog({
   initialRhythm?: RhythmPreview;
   onSave: (data: CardioData) => string | null;
   onDelete: (activity: CardioActivity) => string | null;
+  onAddWeightRecord?: (event: MouseEvent<HTMLButtonElement>) => void;
   onClose: () => void;
 }) {
   const [date, setDate] = useState(activity?.date ?? today);
@@ -1382,7 +1379,7 @@ function CardioActivityDialog({
         </p>
         <div className="cardio-calorie-estimate" aria-live="polite">
           <div className="cardio-calorie-estimate__heading">
-            <strong>Calories</strong>
+            <strong>Estimated calories</strong>
             <span>{estimatedCalories === null ? '—' : `${formatNumber(estimatedCalories)} kcal`}</span>
           </div>
           {activityType === 'run' ? (
@@ -1394,6 +1391,15 @@ function CardioActivityDialog({
                     ? `Using saved estimate weight ${formatWeight(calorieEstimate.weightKg, estimateWeightSetting?.unit ?? weightDisplayUnit)} ${estimateWeightSetting?.unit ?? weightDisplayUnit}.`
                     : 'No weight is available on or before this run date.'}
               </p>
+              {calorieEstimate === undefined && onAddWeightRecord && (
+                <button
+                  type="button"
+                  className="btn mini ghost"
+                  onClick={onAddWeightRecord}
+                >
+                  Add a weight record to calculate
+                </button>
+              )}
               <details className="cardio-calorie-estimate__help">
                 <summary>How this estimate is calculated</summary>
                 <p>
@@ -1401,6 +1407,7 @@ function CardioActivityDialog({
                   rounded to the nearest kcal. This is a rough gross-energy estimate, not active calories;
                   age, incline, and pace are not used.
                 </p>
+                <p>Only valid weigh-ins on or before the activity date are eligible. Later weigh-ins are not used.</p>
               </details>
             </>
           ) : activityType === 'walk' ? (

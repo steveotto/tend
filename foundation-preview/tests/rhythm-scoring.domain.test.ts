@@ -527,6 +527,112 @@ describe('daily occurrence scoring', () => {
     expect(result.healthScore).toBe(100);
   });
 
+  it('immediately scores an eligible quarterly completion once while retaining both history records', () => {
+    const timeZone = 'America/Los_Angeles';
+    const schedule: RhythmSchedule = {
+      frequency: 'quarterly',
+      monthInQuarter: 3,
+      pattern: { kind: 'dayOfMonth', day: 28 }
+    };
+    const result = scored(input({
+      schedule,
+      scoring: scoring('2026-11-28', [{ startDate: '2026-11-28', schedule }], timeZone),
+      createdLocalDate: '2026-11-28',
+      createdTimeZone: timeZone,
+      records: [
+        record('getaway-first-moment', '2026-11-28'),
+        record('getaway-second-moment', '2026-11-28')
+      ],
+      asOfDate: '2026-11-29',
+      timeZone
+    }));
+
+    expect(result.consistency).toMatchObject({
+      kind: 'scored',
+      score: 100,
+      evidence: {
+        eligibleDueCount: 1,
+        completedCount: 1,
+        occurrences: [{
+          date: '2026-12-28',
+          status: 'completed',
+          recordIds: ['getaway-first-moment', 'getaway-second-moment']
+        }]
+      }
+    });
+    expect(result.onTrack).toMatchObject({ kind: 'scored', score: 100 });
+    expect(result.healthScore).toBe(100);
+  });
+
+  it('keeps daily, selected-weekday, and every-two-week opportunities pending through their local grace deadline', () => {
+    const timeZone = 'America/Los_Angeles';
+    const cases: { name: string; schedule: RhythmSchedule; startDate: string }[] = [
+      { name: 'daily', schedule: dailySchedule, startDate: '2026-11-23' },
+      {
+        name: 'selected weekdays',
+        schedule: { frequency: 'weekly', weekdays: [1], weeklyMode: 'select-days' },
+        startDate: '2026-11-23'
+      },
+      {
+        name: 'biweekly',
+        schedule: {
+          frequency: 'custom',
+          unit: 'weeks',
+          interval: 2,
+          weekdays: [1],
+          startDate: '2026-11-23'
+        },
+        startDate: '2026-11-23'
+      }
+    ];
+
+    for (const testCase of cases) {
+      const scoreAt = (instant: string) => {
+        const evaluation = new Date(instant);
+        const localDate = localDateInTimeZone(evaluation, timeZone);
+        const localTime = localTimeInTimeZone(evaluation, timeZone);
+        return scored(input({
+          schedule: testCase.schedule,
+          scoring: scoring(testCase.startDate, [{
+            startDate: testCase.startDate,
+            schedule: testCase.schedule
+          }], timeZone),
+          createdLocalDate: testCase.startDate,
+          createdLocalTime: '09:00',
+          createdDueTime: '13:30',
+          createdTimeZone: timeZone,
+          asOfDate: localDate,
+          asOfTime: localTime,
+          dueTime: '13:30',
+          timeZone
+        }));
+      };
+      const beforeDeadline = scoreAt('2026-11-24T21:29:00.000Z');
+      const atDeadline = scoreAt('2026-11-24T21:30:00.000Z');
+      expect(beforeDeadline.consistency, testCase.name).toMatchObject({ kind: 'unscored' });
+      expect(atDeadline.consistency, testCase.name).toMatchObject({
+        kind: 'scored',
+        score: 0,
+        evidence: { eligibleDueCount: 1, notCompletedCount: 1 }
+      });
+    }
+
+    const completedToday = scored(input({
+      schedule: { frequency: 'weekly', weekdays: [1], weeklyMode: 'select-days' },
+      scoring: scoring('2026-11-23', [{
+        startDate: '2026-11-23',
+        schedule: { frequency: 'weekly', weekdays: [1], weeklyMode: 'select-days' }
+      }], timeZone),
+      createdLocalDate: '2026-11-23',
+      createdTimeZone: timeZone,
+      records: [record('selected-weekday-today', '2026-11-23')],
+      asOfDate: '2026-11-23',
+      timeZone
+    }));
+    expect(completedToday.consistency).toMatchObject({ kind: 'scored', score: 100 });
+    expect(completedToday.onTrack).toMatchObject({ kind: 'scored', score: 100 });
+  });
+
   it('keeps On Track unavailable before the first eligible occurrence', () => {
     const schedule: RhythmSchedule = {
       frequency: 'quarterly',
@@ -1673,13 +1779,6 @@ describe('daily occurrence scoring', () => {
             periodStartDate: '2026-10-01',
             eligibleEndDate: '2026-10-31'
           },
-          {
-            date: '2026-11-01',
-            status: 'not-completed',
-            recordIds: [],
-            periodStartDate: '2026-11-01',
-            eligibleEndDate: '2026-11-30'
-          }
         ])
       }
     });
@@ -2086,12 +2185,12 @@ describe('daily occurrence scoring', () => {
       {
         schedule: { frequency: 'quarterly', monthInQuarter: 1, pattern: { kind: 'dayOfMonth', day: 1 } },
         windowStart: '2025-10-23',
-        expectedDue: 4
+        expectedDue: 3
       },
       {
         schedule: { frequency: 'yearly', month: 2, pattern: { kind: 'dayOfMonth', day: 28 } },
         windowStart: '2024-10-23',
-        expectedDue: 2
+        expectedDue: 1
       }
     ];
     for (const testCase of cases) {
@@ -2306,9 +2405,8 @@ describe('daily occurrence scoring', () => {
     expect(atBlock).toMatchObject({
       trackingStartDate: '2026-11-12',
       consistency: {
-        kind: 'scored',
-        score: 0,
-        evidence: { eligibleDueCount: 1, completedCount: 0, todayIncluded: true }
+        kind: 'unscored',
+        reasonCode: 'no-eligible-occurrences'
       },
       onTrack: { kind: 'unscored', reasonCode: 'ready-for-first-tend' },
       healthScore: null

@@ -20,7 +20,6 @@ import type { FoundationRhythmAssociationChange } from './domain/foundation-rhyt
 import { selectFoundationRhythmScores } from './domain/foundation-scoring.ts';
 import {
   aggregateCategoryHealthScores,
-  selectCardioCategoryScore,
   selectCategoryHealthScore,
   selectFoundationCategoryScore,
   selectHealthFitnessCategoryScore,
@@ -202,7 +201,7 @@ import { isPinnedStrengthRotationRepair } from './domain/strength-rhythm-linking
 import {
   saveWeightDataCommand
 } from './domain/weight.ts';
-import { saveCardioDataCommand, selectCardioProgress } from './domain/cardio.ts';
+import { saveCardioDataCommand } from './domain/cardio.ts';
 import { saveFlexibilityDataCommand } from './domain/flexibility-rhythm-linking.ts';
 import {
   activeTodayRhythms,
@@ -1074,8 +1073,11 @@ function PreviewWorkspace({
     [...editableTodayRhythms, ...userRhythms],
     availableCategoryIds
   );
-  const cardioCategoryScore = selectCardioCategoryScore(
-    selectCardioProgress(previewData.cardio, localDateString(scoringInstant))
+  const cardioCategoryScore = selectFoundationCategoryScore(
+    'health-cardio',
+    healthCategoryRhythms,
+    rhythmScoreResults,
+    previewData.archivedRhythmIds
   );
   const weightCategoryScore = selectWeightCategoryScore(
     healthCategoryRhythms,

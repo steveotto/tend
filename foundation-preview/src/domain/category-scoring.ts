@@ -3,7 +3,6 @@ import type { FoundationPreview } from './preview-data.ts';
 import type { RhythmPreview } from './preview-data.ts';
 import type { FoundationScoreSelection } from './foundation-scoring.ts';
 import { selectFoundationScore } from './foundation-scoring.ts';
-import type { CardioProgress } from './cardio.ts';
 import type { RhythmScoreResult } from './rhythm-scoring.ts';
 import { foundationRhythmIds } from './foundation-rhythm-associations.ts';
 import {
@@ -110,21 +109,6 @@ export function selectCategoryHealthScore(
     selectFoundationScore(foundation.id, rhythms, rhythmScores, archivedRhythmIds)
   ]));
   return selectCategoryScore(foundations, foundationScores);
-}
-
-export function selectCardioCategoryScore(progress: CardioProgress): CategoryScoreSelection {
-  const consistency = isFiniteScore(progress.consistency) ? progress.consistency : null;
-  const onTrack = isFiniteScore(progress.score) ? progress.score : null;
-  const health = isFiniteScore(progress.health) ? progress.health : null;
-  return {
-    foundationIds: ['health-cardio'],
-    eligibleFoundationIds: health === null ? [] : ['health-cardio'],
-    excludedFoundationIds: [],
-    unresolvedFoundationIds: [],
-    consistency,
-    onTrack,
-    health
-  };
 }
 
 function averageAvailableScores(scores: readonly (number | null)[]): number | null {

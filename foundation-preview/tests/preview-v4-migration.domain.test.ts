@@ -2,12 +2,20 @@ import { describe, expect, it } from 'vitest';
 import { createPreviewEnvelope, createSamplePreviewData, parsePreviewBackup, PREVIEW_SCHEMA_VERSION } from '../src/domain/preview-state.ts';
 import type { PreviewData } from '../src/domain/preview-state.ts';
 import { migratePreviewToProposedV4, PROPOSED_PREVIEW_SCHEMA_VERSION } from '../src/domain/preview-v4-migration.ts';
-import { loadPreview, PREVIEW_STORAGE_KEY, writePreview } from '../src/storage/preview-storage.ts';
+import {
+  createPreviewStorageScope,
+  loadPreview,
+  loadV59RecoveryCopy,
+  PREVIEW_STORAGE_KEY,
+  writePreview
+} from '../src/storage/preview-storage.ts';
+import { createAuthenticatedPreviewIdentity } from '../src/domain/preview-identity.ts';
 import { createValidatedPreviewAccountDocument } from '../src/storage/preview-account-backup.ts';
 import {
   PREVIEW_V48_RECOVERY_KEY,
   PREVIEW_V49_RECOVERY_KEY,
   PREVIEW_V50_RECOVERY_KEY,
+  PREVIEW_V59_RECOVERY_KEY,
   PREVIEW_V3_RECOVERY_KEY,
   PREVIEW_V37_RECOVERY_KEY,
   PREVIEW_V38_RECOVERY_KEY,
@@ -180,6 +188,31 @@ describe('v4 migration and recovery domain', () => {
     expect(migrated.envelope.schemaVersion).toBe(PREVIEW_SCHEMA_VERSION);
     expect(migrated.envelope.data.cardio.runs).toEqual(data.cardio.runs);
     expect(proposedV4RecoveryKeyForRaw(raw)).toBe(PREVIEW_V49_RECOVERY_KEY);
+  });
+
+  it('preserves schema v59 under the authenticated account scope before upgrading the envelope', () => {
+    const data = createSamplePreviewData();
+    const current = createPreviewEnvelope(data);
+    const raw = ` \n${JSON.stringify(withPreSparkSchema(current, 59))}\n`;
+    const identity = createAuthenticatedPreviewIdentity('11111111-1111-4111-8111-111111111111', 1);
+    if (identity.kind !== 'authenticated') throw new Error('Expected a synthetic authenticated identity.');
+    const { storage, values } = storageFixture(raw);
+    const scope = createPreviewStorageScope(storage, identity);
+    expect(scope).not.toBeNull();
+    if (!scope) return;
+    values.set(scope.key, raw);
+
+    const saved = writePreview(scope.storage, data, raw, {
+      currentDate,
+      operation: 'replace'
+    });
+
+    expect(saved.kind).toBe('saved');
+    expect(proposedV4RecoveryKeyForRaw(raw)).toBe(PREVIEW_V59_RECOVERY_KEY);
+    expect(values.get(`${scope.key}:v59-recovery`)).toBe(raw);
+    expect(loadV59RecoveryCopy(scope.storage)).toEqual({ kind: 'loaded', raw });
+    expect(JSON.parse(scope.storage.getItem(PREVIEW_STORAGE_KEY)!).schemaVersion).toBe(PREVIEW_SCHEMA_VERSION);
+    expect(values.get(PREVIEW_STORAGE_KEY)).toBe(raw);
   });
 
   it('migrates schema v50 by adding an empty Spark collection and preserves its immutable recovery source', () => {

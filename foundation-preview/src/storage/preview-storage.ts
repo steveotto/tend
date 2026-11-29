@@ -63,6 +63,7 @@ import {
   PREVIEW_V56_RECOVERY_KEY,
   PREVIEW_V57_RECOVERY_KEY,
   PREVIEW_V58_RECOVERY_KEY,
+  PREVIEW_V59_RECOVERY_KEY,
   preserveProposedV4SourceRecovery,
   proposedV4RecoveryKeyForRaw,
   proposedV4SourceVersionForRaw
@@ -130,7 +131,8 @@ export {
   PREVIEW_V55_RECOVERY_KEY,
   PREVIEW_V56_RECOVERY_KEY,
   PREVIEW_V57_RECOVERY_KEY,
-  PREVIEW_V58_RECOVERY_KEY
+  PREVIEW_V58_RECOVERY_KEY,
+  PREVIEW_V59_RECOVERY_KEY
 };
 
 export const PREVIEW_CATEGORY_RECOVERY_KEY = `${PREVIEW_STORAGE_KEY}:v32-category-recovery`;
@@ -1790,6 +1792,14 @@ export function loadV57RecoveryCopy(storage: PreviewStorage): RecoveryCopyReadRe
 export function loadV58RecoveryCopy(storage: PreviewStorage): RecoveryCopyReadResult {
   try {
     return { kind: 'loaded', raw: storage.getItem(PREVIEW_V58_RECOVERY_KEY) };
+  } catch (error) {
+    return { kind: 'error', message: errorMessage(error) };
+  }
+}
+
+export function loadV59RecoveryCopy(storage: PreviewStorage): RecoveryCopyReadResult {
+  try {
+    return { kind: 'loaded', raw: storage.getItem(PREVIEW_V59_RECOVERY_KEY) };
   } catch (error) {
     return { kind: 'error', message: errorMessage(error) };
   }
