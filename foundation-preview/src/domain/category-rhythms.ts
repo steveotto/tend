@@ -205,6 +205,44 @@ export type TendedRhythmDisplayItem = {
   dateTime?: string;
 };
 
+export function selectTendedRhythmSectionOrder(
+  rhythms: readonly RhythmPreview[],
+  tendedRhythmIds: ReadonlySet<string>,
+  displayItems: readonly TendedRhythmDisplayItem[]
+): readonly RhythmPreview[] {
+  const untended: Array<{ rhythm: RhythmPreview; index: number }> = [];
+  const tended: Array<{ rhythm: RhythmPreview; index: number; timestamp: number | null }> = [];
+  const displayItemByRhythmId = new Map(displayItems.map(item => [item.rhythm.id, item]));
+
+  rhythms.forEach((rhythm, index) => {
+    if (!tendedRhythmIds.has(rhythm.id)) {
+      untended.push({ rhythm, index });
+      return;
+    }
+    const dateTime = displayItemByRhythmId.get(rhythm.id)?.dateTime;
+    const timestamp = dateTime ? Date.parse(dateTime) : NaN;
+    tended.push({
+      rhythm,
+      index,
+      timestamp: Number.isFinite(timestamp) ? timestamp : null
+    });
+  });
+
+  tended.sort((left, right) => {
+    if (left.timestamp !== null && right.timestamp !== null) {
+      return right.timestamp - left.timestamp || left.index - right.index;
+    }
+    if (left.timestamp !== null) return -1;
+    if (right.timestamp !== null) return 1;
+    return left.index - right.index;
+  });
+
+  return [
+    ...untended.sort((left, right) => left.index - right.index).map(item => item.rhythm),
+    ...tended.map(item => item.rhythm)
+  ];
+}
+
 function dateOnlyTimestamp(value: string): number | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
   const timestamp = Date.parse(`${value}T00:00:00.000Z`);
@@ -214,20 +252,13 @@ function dateOnlyTimestamp(value: string): number | null {
 }
 
 function completionTimestamp(record: NonNullable<RhythmPreview['completionHistory']>[number]): number | null {
-  if (record.completedAt) {
-    const timestamp = Date.parse(record.completedAt);
-    if (Number.isFinite(timestamp)) return timestamp;
+  const completedAt = record.completedAt;
+  if (!completedAt
+    || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(completedAt)) {
+    return null;
   }
-  const match = record.localTime?.match(/^([01]\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?$/);
-  const date = dateOnlyTimestamp(record.effectiveDate);
-  if (match && date !== null) {
-    return date + Number(match[1]) * 60 * 60 * 1000 + Number(match[2]) * 60 * 1000;
-  }
-  if (record.recordedAt) {
-    const timestamp = Date.parse(record.recordedAt);
-    if (Number.isFinite(timestamp)) return timestamp;
-  }
-  return null;
+  const timestamp = Date.parse(completedAt);
+  return Number.isFinite(timestamp) ? timestamp : null;
 }
 
 function formattedLocalTime(value?: string): string | null {
@@ -278,13 +309,8 @@ export function selectTendedRhythmDisplayItems(
         rhythm,
         timeLabel,
         carriesOver: age !== null && age > 0,
-        ...(completion
-          ? {
-              dateTime: completion.completedAt
-                ?? (completion.localTime
-                  ? `${completion.effectiveDate}T${completion.localTime}`
-                  : completion.effectiveDate)
-            }
+        ...(completion && completionTimestamp(completion) !== null
+          ? { dateTime: completion.completedAt }
           : {}),
       };
     })

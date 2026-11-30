@@ -170,7 +170,7 @@ describe('Show tended list', () => {
       }] }
     ];
 
-    it('keeps compact rows in their original order and time group without a separate section', () => {
+    it('sorts compact rows newest first within their existing section', () => {
       const { container } = render(<DoneRowsHarness rhythms={displayRhythms} tendedRhythmIds={new Set([
         'late',
         'yesterday',
@@ -179,18 +179,18 @@ describe('Show tended list', () => {
 
       const items = [...container.querySelectorAll<HTMLElement>('[data-tended-rhythm-item]')];
       expect(items.map(item => item.dataset.tendedRhythmItem)).toEqual([
-        'late',
         'active',
-        'yesterday',
-        'early'
+        'late',
+        'early',
+        'yesterday'
       ]);
       const doneRows = screen.getAllByRole('button').filter(button =>
         button.classList.contains('tended-rhythm-done-row')
       );
       expect(doneRows.map(button => button.getAttribute('aria-label'))).toEqual([
         'Evening walk, Tended 5:30 pm',
-        'Morning prayer, Tended yesterday',
-        'Midday walk, Tended 12:05 pm'
+        'Midday walk, Tended 12:05 pm',
+        'Morning prayer, Tended yesterday'
       ]);
       expect(doneRows.every(button => button.getAttribute('aria-expanded') === 'false')).toBe(true);
       expect(screen.queryByRole('button', { name: /Show tended|Hide tended/ })).toBeNull();
@@ -198,10 +198,10 @@ describe('Show tended list', () => {
       expect(doneRows[0]?.querySelector('button')).toBeNull();
       expect(screen.queryByRole('heading', { name: 'Tended today' })).toBeNull();
       expect(screen.getByTestId('full-card').textContent).toContain('Read together');
-      expect(doneRows[1]?.classList.contains('tended-rhythm-done-row--carry-over')).toBe(true);
+      expect(doneRows[2]?.classList.contains('tended-rhythm-done-row--carry-over')).toBe(true);
     });
 
-    it('replaces a focused card with a compact row at the same position and announces the change', async () => {
+    it('moves a focused card below untended cards and announces the change', async () => {
       const user = userEvent.setup();
       const { container } = render(<DoneRowsHarness
         rhythms={displayRhythms}
@@ -212,18 +212,18 @@ describe('Show tended list', () => {
       const row = screen.getByRole('button', { name: 'Read together, Tended today' });
       expect([...container.querySelectorAll<HTMLElement>('[data-tended-rhythm-item]')]
         .map(item => item.dataset.tendedRhythmItem)).toEqual([
-          'late',
-          'active',
           'yesterday',
-          'early'
+          'early',
+          'late',
+          'active'
         ]);
       expect(row.closest('.test-rhythm-list')).toBeTruthy();
       expect(document.activeElement).toBe(row);
       expect(screen.getByRole('status').textContent)
-        .toContain('It collapsed to a compact row in its original position.');
+        .toContain('It moved below untended Rhythms in this section.');
     });
 
-    it('expands and collapses in place, then restores the card in that slot on Undo', async () => {
+    it('expands and collapses in place, then restores the original order on Undo', async () => {
       const user = userEvent.setup();
       const { container } = render(<DoneRowsHarness rhythms={displayRhythms} tendedRhythmIds={new Set(['late'])} />);
 
@@ -231,7 +231,7 @@ describe('Show tended list', () => {
       const lateItem = row.closest('[data-tended-rhythm-item]')!;
       const initialOrder = [...container.querySelectorAll<HTMLElement>('[data-tended-rhythm-item]')]
         .map(item => item.dataset.tendedRhythmItem);
-      expect(initialOrder).toEqual(['late', 'active', 'yesterday', 'early']);
+      expect(initialOrder).toEqual(['active', 'yesterday', 'early', 'late']);
       expect(row.getAttribute('aria-expanded')).toBe('false');
       await user.click(row);
       expect(row.getAttribute('aria-expanded')).toBe('true');
@@ -249,7 +249,7 @@ describe('Show tended list', () => {
       expect(screen.queryByRole('button', { name: 'Evening walk, Tended 5:30 pm' })).toBeNull();
       expect(screen.getByRole('article', { name: 'Evening walk' })).toBeTruthy();
       expect([...container.querySelectorAll<HTMLElement>('[data-tended-rhythm-item]')]
-        .map(item => item.dataset.tendedRhythmItem)).toEqual(initialOrder);
+        .map(item => item.dataset.tendedRhythmItem)).toEqual(['late', 'active', 'yesterday', 'early']);
       expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Tend Evening walk' }));
     });
 
@@ -269,6 +269,28 @@ describe('Show tended list', () => {
       />);
       expect(screen.getByRole('button', { name: 'Evening walk, Tended 5:30 pm' })
         .getAttribute('aria-expanded')).toBe('false');
+    });
+
+    it('recomputes completion-time order after completion data is reloaded', () => {
+      const persistedCompletionData = JSON.stringify(displayRhythms);
+      const reloadedRhythms = JSON.parse(persistedCompletionData) as RhythmPreview[];
+      const tendedRhythmIds = new Set(['late', 'yesterday', 'early']);
+      const readOrder = (container: HTMLElement) => [
+        ...container.querySelectorAll<HTMLElement>('[data-tended-rhythm-item]')
+      ].map(item => item.dataset.tendedRhythmItem);
+
+      const firstRender = render(<DoneRowsHarness
+        rhythms={displayRhythms}
+        tendedRhythmIds={tendedRhythmIds}
+      />);
+      expect(readOrder(firstRender.container)).toEqual(['active', 'late', 'early', 'yesterday']);
+      firstRender.unmount();
+
+      const reloadedRender = render(<DoneRowsHarness
+        rhythms={reloadedRhythms}
+        tendedRhythmIds={tendedRhythmIds}
+      />);
+      expect(readOrder(reloadedRender.container)).toEqual(['active', 'late', 'early', 'yesterday']);
     });
   });
 

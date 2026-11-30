@@ -417,7 +417,7 @@ export function TendedRhythmList({
             Tended {notice.title}. {showTended
               ? 'The completed Rhythm remains visible.'
               : displayMode === 'done-rows'
-                ? 'It collapsed to a compact row in its original position.'
+                ? 'It moved below untended Rhythms in this section.'
                 : 'It will be removed from the active list shortly.'}
           </span>
           <span aria-hidden="true">Tended{notice.undoable ? ' · ' : ''}</span>

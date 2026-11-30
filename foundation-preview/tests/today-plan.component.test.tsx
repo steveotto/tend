@@ -608,7 +608,7 @@ describe('Today time-frame interaction', () => {
     expect(plan.querySelectorAll('.today-timeframe-header__disclosure[aria-expanded="true"]')).toHaveLength(0);
   });
 
-  it('keeps tended Rhythms in their original time group and position through expand, collapse, and Undo', async () => {
+  it('keeps tended Rhythms in their time group and restores their position through Undo', async () => {
     const user = userEvent.setup();
     const rhythms = [
       makeRhythm('morning-one', 'Morning one', 'morning'),
@@ -626,14 +626,20 @@ describe('Today time-frame interaction', () => {
     expect(morning.getAttribute('aria-expanded')).toBe('true');
     const morningOrder = () => [...morningPanel.querySelectorAll<HTMLElement>('[data-tended-rhythm-item]')]
       .map(item => item.dataset.tendedRhythmItem);
+    const lunch = within(plan).getByRole('button', { name: /^Lunch,/ });
+    const lunchPanel = plan.querySelector<HTMLElement>(`#${lunch.getAttribute('aria-controls')!}`)!;
+    const lunchOrder = () => [...lunchPanel.querySelectorAll<HTMLElement>('[data-tended-rhythm-item]')]
+      .map(item => item.dataset.tendedRhythmItem);
     expect(morningOrder()).toEqual(['morning-one', 'morning-two']);
+    expect(lunchOrder()).toEqual(['lunch-one']);
     expect(morning.querySelector('.today-timeframe-header__progress')?.textContent).toBe('0 of 2');
 
     await user.click(within(morningPanel).getByRole('button', { name: 'Tend Morning one' }));
     const row = within(morningPanel).getByRole('button', { name: 'Morning one, Tended today' });
-    expect(morningOrder()).toEqual(['morning-one', 'morning-two']);
+    expect(morningOrder()).toEqual(['morning-two', 'morning-one']);
     expect(row.getAttribute('aria-expanded')).toBe('false');
     expect(document.activeElement).toBe(row);
+    expect(lunchOrder()).toEqual(['lunch-one']);
     expect(morning.querySelector('.today-timeframe-header__progress')?.textContent).toBe('1 of 2');
     expect(plan.querySelector('.today-plan__title-progress')?.textContent).toContain('1 of 3 tended');
     expect(within(morningPanel).getByRole('article', { name: 'Morning two' })).toBeTruthy();
@@ -642,11 +648,11 @@ describe('Today time-frame interaction', () => {
     await user.click(row);
     expect(row.getAttribute('aria-expanded')).toBe('true');
     expect(within(morningPanel).getByRole('article', { name: 'Morning one' })).toBeTruthy();
-    expect(morningOrder()).toEqual(['morning-one', 'morning-two']);
+    expect(morningOrder()).toEqual(['morning-two', 'morning-one']);
     await user.click(row);
     expect(row.getAttribute('aria-expanded')).toBe('false');
     expect(within(morningPanel).queryByRole('article', { name: 'Morning one' })).toBeNull();
-    expect(morningOrder()).toEqual(['morning-one', 'morning-two']);
+    expect(morningOrder()).toEqual(['morning-two', 'morning-one']);
 
     await user.click(row);
     const tendedItem = row.closest<HTMLElement>('[data-tended-rhythm-item]')!;

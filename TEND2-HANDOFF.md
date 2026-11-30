@@ -1,5 +1,18 @@
 # Tend 2 Foundation handoff
 
+## Tended Rhythm list ordering (2026-11-30)
+
+**Working checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
+**Branch:** `gh56-echoblocks-rhythm-account-isolation-fix`
+
+**Ordering:** Rhythm section lists now share a pure section-order selector that preserves untended cards in their existing relative order, followed by compact Tended cards sorted newest-first by the latest applicable, explicitly zoned `completedAt` instant. Timestamp ties and unavailable/malformed timestamps remain stable; unavailable timestamps follow those with a valid instant. Local date/time and save/modification timestamps are never used as sorting fallbacks.
+
+**Behavior:** The existing `TendedRhythmList` and `TendedRhythmItems` path applies the order inside Today time-block sections and other existing section boundaries. A newly tended card moves below untended cards in its section; undo restores the card to its original eligible position. All Items explicit sorting remains unchanged.
+
+**Verification:** Focused ordering, Person, Today, undo, timestamp, and persisted-data remount regressions pass. Semantic typecheck passed; reader **7/7**; component suite **2,028/2,028 across 122 files** with the required CI timeout; legacy **177/177**; browser CSS and recovery-browser contracts passed; production application/scoring builds passed; Pages artifact **10/10**; `git diff --check` passed. The bare `npm test` wrapper uses Vitest's shorter 5-second default and timed out two existing App integration tests; rerunning the full component suite with the workflow's configured 15-second timeout passed without skips or test changes to those cases.
+
+**Release:** Pending PR merge and Cloudflare verification. No live account or record access; synthetic regressions only. Preserve unrelated work and `supabase/.temp/`.
+
 ## Cardio weekly metric row (2026-11-30)
 
 **Layout:** `Cardio → Insights → This week` now keeps Distance, Total time, and Calories in one three-column row at 320px, 375px, 390px, and 430px, including the largest app text setting. The scoped CSS reduces the weekly grid gap, card gap/padding/min-height, and adds shrinking equal-width columns and readable label wrapping without changing selected text size or metric calculations.
