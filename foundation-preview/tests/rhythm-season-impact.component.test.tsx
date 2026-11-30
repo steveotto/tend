@@ -155,7 +155,7 @@ describe('shared Rhythm season impact comparison', () => {
     );
     await user.click(screen.getByText('Why the scores change'));
     expect(screen.getAllByText(/0 until the first qualifying Tend/)).toHaveLength(2);
-    expect(screen.getAllByText('20 missed days')).toHaveLength(2);
+    expect(screen.getAllByText(/20\s+incomplete\s+days/)).toHaveLength(2);
   });
 
   it('keeps the complete long unavailable reason available without pushing values into another metric', async () => {

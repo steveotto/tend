@@ -16,8 +16,11 @@ describe('shared Health display formatting', () => {
     [79, '79'],
     [80, '80'],
     [100, '100'],
-    [36.25, '36'],
-    [36.5, '37']
+    [36.25, '37'],
+    [36.5, '37'],
+    [87.2, '88'],
+    [98.4, '99'],
+    [99.6, '99']
   ])('formats %s as a whole score', (score, expected) => {
     expect(formatScore(score)).toBe(expected);
   });
@@ -26,6 +29,8 @@ describe('shared Health display formatting', () => {
     expect(formatScore(null)).toBe('—');
     expect(formatScore(Number.NaN)).toBe('—');
     expect(formatScore(Number.POSITIVE_INFINITY)).toBe('—');
+    expect(formatScore(-0.1)).toBe('—');
+    expect(formatScore(100.1)).toBe('—');
   });
 
   it('rounds to the nearest whole number while preserving zero and unavailable values', () => {
@@ -43,7 +48,7 @@ describe('shared Health display formatting', () => {
     expect(formatHealthWeightedProduct(76, 0.75))
       .toEqual({ score: '76', contribution: '57', operator: '=' });
     expect(formatHealthWeightedSum(54.4995, 20.3085, 74.808))
-      .toEqual(['54', '20', '75', '≈']);
+      .toEqual(['55', '21', '75', '≈']);
     expect(formatHealthWeightedSum(57, 12, 69))
       .toEqual(['57', '12', '69', '=']);
   });
@@ -52,18 +57,20 @@ describe('shared Health display formatting', () => {
     expect(formatHealthAverageEquation([60, 80], 70, 2))
       .toBe('(60 + 80) ÷ 2 = 70');
     expect(formatHealthAverageEquation([80.4, 79.6], 80, 2))
-      .toBe('(80 + 80) ÷ 2 ≈ 80');
+      .toBe('(81 + 80) ÷ 2 ≈ 80');
     expect(formatHealthAverageEquation([66.666, 33.333, 100], 66.666333, 3, true))
-      .toBe('(67 + 33 + 100) ÷ 3 ≈ 67');
+      .toBe('(67 + 34 + 100) ÷ 3 ≈ 67');
     expect(formatHealthAverageEquation([], null, 0)).toBe('—');
   });
 
   it('rounds percentage results and marks fractional ratios approximate', () => {
-    expect(formatHealthPercentResult(23 / 29 * 100, 23 / 29 * 100))
-      .toEqual({ value: '79', operator: '≈' });
-    expect(formatHealthPercentResult(75, 75))
+    expect(formatHealthPercentResult(23 / 29 * 100))
+      .toEqual({ value: '80', operator: '≈' });
+    expect(formatHealthPercentResult(75))
       .toEqual({ value: '75', operator: '=' });
-    expect(formatHealthPercentResult(0, 0))
+    expect(formatHealthPercentResult(97.5))
+      .toEqual({ value: '98', operator: '≈' });
+    expect(formatHealthPercentResult(0))
       .toEqual({ value: '0', operator: '=' });
   });
 });

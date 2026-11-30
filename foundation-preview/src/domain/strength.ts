@@ -1136,7 +1136,7 @@ function addFitnessDays(date: string, days: number): string {
 
 export function selectStrengthScore(scores: readonly StrengthMuscleScore[]): number | null {
   const available = scores.map(item => item.score).filter((score): score is number => Number.isFinite(score));
-  return available.length ? Math.round(available.reduce((total, score) => total + score, 0) / available.length) : null;
+  return available.length ? available.reduce((total, score) => total + score, 0) / available.length : null;
 }
 
 export function rankStrengthWorkouts(

@@ -135,7 +135,7 @@ describe('shared Category Health summary', () => {
     expect(measures.hidden).toBe(false);
     expect(bar.compareDocumentPosition(measures) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(measures.querySelectorAll('.rhythm-score-circle')).toHaveLength(2);
-    expect(screen.getByRole('meter', { name: 'Consistency score' }).getAttribute('aria-valuenow')).toBe('83');
+    expect(screen.getByRole('meter', { name: 'Consistency score' }).getAttribute('aria-valuenow')).toBe('82.5');
     expect(screen.getByRole('meter', { name: 'On Track score' }).getAttribute('aria-valuenow')).toBe('100');
     expect(screen.getByText('Follow-through over time')).toBeTruthy();
     expect(screen.getByText('How up to date you are')).toBeTruthy();

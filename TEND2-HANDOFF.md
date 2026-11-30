@@ -1,5 +1,18 @@
 # Tend 2 Foundation handoff
 
+## Due-time Rhythm scoring and whole-number score display (2026-11-30)
+
+**Working checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
+**Branch:** `gh56-echoblocks-rhythm-account-isolation-fix`, based on current `origin/main` at `6a5b2308` (includes the Rhythm ordering release in #180).
+
+**Scoring:** On Track now deducts once when an incomplete opportunity's saved opening time arrives in the scoring time zone; configured time-block boundaries are used, and Anytime/All day open at local midnight. Completing early avoids the deduction; a successful eligible completion restores credit immediately. Consistency still waits for its existing grace deadline. Raw 75/25 Health aggregation is unchanged. Clock updates align to the next minute, refresh on focus/visibility return, and successful saves recalculate with the current instant.
+
+**Display/history:** One shared percentage formatter rounds upward, caps non-perfect results at 99, and preserves exact 0, 100, and unavailable states without changing full-precision scoring or aggregation. Current incomplete opportunities remain “Outstanding” in On Track history until their grace deadline passes; deadline expiry changes only the status, not the already-counted deduction. Duplicate current-day timeline keys were removed. Season impact previews use the proposed Season's saved time block instead of the previous schedule's opening time.
+
+**Validation:** Semantic typecheck passed; component suite **2,039/2,039 across 122 files**; reader **7/7**; legacy **177/177**; browser CSS and recovery-browser contracts passed; Pages/scoring production builds, isolated preview build, Pages artifact tests **10/10**, and `git diff --check` passed. The full component run uses the repository workflow's 15-second per-test timeout.
+
+**Release:** Implementation and required local validation are complete. PR creation, required CI, Cloudflare deployment, and served-revision verification are pending; add exact release evidence here after deployment. No live account or record was accessed or changed. `supabase/.temp/` and unrelated work remain untouched.
+
 ## Tended Rhythm list ordering (2026-11-30)
 
 **Working checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`

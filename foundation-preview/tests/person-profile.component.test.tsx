@@ -601,7 +601,7 @@ describe('shared person profile', () => {
     expect(componentScoresToggle.getAttribute('aria-expanded')).toBe('true');
     const overallDialog = screen.getByRole('dialog', { name: 'Avery’s Overall Health details' });
     const dialogAreaScores = within(overallDialog).getByRole('group', { name: 'Health by area' });
-    const rhythmScoreButton = within(dialogAreaScores).getByRole('button', { name: 'Rhythms Health 85' });
+    const rhythmScoreButton = within(dialogAreaScores).getByRole('button', { name: 'Rhythms Health 86' });
     expect(rhythmScoreButton.getAttribute('aria-haspopup')).toBe('dialog');
     await user.click(rhythmScoreButton);
     const rhythmDialog = screen.getByRole('dialog', { name: 'Avery’s Rhythm Health details' });
@@ -643,7 +643,7 @@ describe('shared person profile', () => {
     expect(overallToggle.getAttribute('aria-expanded')).toBe('false');
     expect(document.getElementById(overallToggle.getAttribute('aria-controls')!)).toBeNull();
     expect(within(overall).getByRole('meter', { name: 'Overall Health score' })
-      .getAttribute('aria-valuetext')).toBe('85 out of 100');
+      .getAttribute('aria-valuetext')).toBe('86 out of 100');
     expect(within(overall).queryByRole('meter', { name: 'Consistency score' })).toBeNull();
 
     await user.click(overallToggle);
@@ -655,7 +655,7 @@ describe('shared person profile', () => {
     expect(within(overallDialog).getByRole('group', { name: 'Person identity: Avery Brooks' })).toBeTruthy();
     expect(within(overallDialog).getByRole('region', { name: 'Overall Health summary' })).toBeTruthy();
     const areaScores = within(overallDialog).getByRole('group', { name: 'Health by area' });
-    const rhythmScoreButton = within(areaScores).getByRole('button', { name: 'Rhythms Health 85' });
+    const rhythmScoreButton = within(areaScores).getByRole('button', { name: 'Rhythms Health 86' });
     const connectionsScoreButton = within(areaScores).getByRole('button', { name: 'Connections Health unavailable' });
     const prayerScoreButton = within(areaScores).getByRole('button', { name: 'Prayer Health unavailable' });
     expect(rhythmScoreButton.getAttribute('aria-haspopup')).toBe('dialog');
@@ -672,14 +672,14 @@ describe('shared person profile', () => {
     await user.click(overallScoring);
     const areaRows = within(overallDetails).getByRole('list');
     expect(within(areaRows).getAllByRole('listitem').map(row => row.textContent)).toEqual([
-      'Rhythms85',
+      'Rhythms86',
       'Connections—',
       'Prayer—'
     ]);
     expect(within(overallDetails).getByText('Overall Health', {
       selector: '.person-overall-health-formula__result span'
     })).toBeTruthy();
-    expect(within(overallDetails).getByText('85', { selector: '.person-overall-health-formula__result strong' }))
+    expect(within(overallDetails).getByText('86', { selector: '.person-overall-health-formula__result strong' }))
       .toBeTruthy();
     expect(within(overallDetails).getByText('Available areas count equally.')).toBeTruthy();
     expect(within(overallDetails).queryByText(/eligible area scores/i)).toBeNull();
@@ -693,7 +693,7 @@ describe('shared person profile', () => {
       name: 'Person identity: Avery Brooks, Rhythm Health'
     })).toBeTruthy();
     expect(within(rhythmDialog).getByRole('meter', { name: 'Rhythm Health score' })
-      .getAttribute('aria-valuetext')).toBe('85 out of 100');
+      .getAttribute('aria-valuetext')).toBe('86 out of 100');
     const rhythmScoring = within(rhythmDialog).getByRole('button', { name: 'How Rhythm Health was scored' });
     const rhythmContribution = within(rhythmDialog).getByRole('button', { name: 'How Rhythm Health contributes' });
     expect(rhythmScoring.getAttribute('aria-expanded')).toBe('false');
@@ -703,9 +703,9 @@ describe('shared person profile', () => {
     expect(rhythmContribution.getAttribute('aria-expanded')).toBe('false');
     expect(within(rhythmDialog).getByText('75%')).toBeTruthy();
     expect(within(rhythmDialog).getByText('25%')).toBeTruthy();
-    expect(within(rhythmDialog).getByLabelText('75% times 80 approximately equals 60 points')).toBeTruthy();
+    expect(within(rhythmDialog).getByLabelText('75% times 81 approximately equals 61 points')).toBeTruthy();
     expect(rhythmDialog.querySelector('.rhythm-health-scoring-card__formula--total')?.textContent)
-      .toContain('60 + 25 ≈ 85');
+      .toContain('61 + 25 ≈ 86');
     expect(rhythmDialog.textContent).not.toMatch(/\d+\.\d{2,}/);
     const rhythmEvidence = within(rhythmDialog).getByRole('region', { name: 'Scored Rhythms' });
     expect(within(rhythmEvidence).getByText('1 of 3')).toBeTruthy();
@@ -716,11 +716,11 @@ describe('shared person profile', () => {
     expect(within(rhythmEvidence).getByText('Active linked Rhythms with both scores available count equally.')).toBeTruthy();
     await user.click(eligibilityInfo);
     const rhythmAverages = rhythmEvidence.querySelector('.health-aggregate-evidence__averages');
-    expect(rhythmAverages?.textContent).toContain('Consistency average80');
+    expect(rhythmAverages?.textContent).toContain('Consistency average81');
     expect(rhythmAverages?.textContent).not.toContain('80.4');
     expect(rhythmAverages?.textContent).toContain('On Track average100');
     const rhythmEvidenceRow = within(rhythmEvidence).getByRole('row', { name: /Avery and Morgan walk/ });
-    expect(rhythmEvidenceRow.textContent).toContain('80');
+    expect(rhythmEvidenceRow.textContent).toContain('81');
     expect(rhythmEvidenceRow.textContent).toContain('100');
     expect(rhythmEvidenceRow.textContent).not.toContain('Weekly');
     expect(rhythmEvidenceRow.textContent).not.toContain('As of');
@@ -887,7 +887,7 @@ describe('shared person profile', () => {
     await user.click(within(overallDialog).getByRole('button', { name: 'Rhythms Health 11' }));
     const dialog = screen.getByRole('dialog', { name: 'Avery’s Rhythm Health details' });
     await user.click(within(dialog).getByRole('button', { name: 'How Rhythm Health was scored' }));
-    expect(within(dialog).getByLabelText('75% times 14 approximately equals 11 points')).toBeTruthy();
+    expect(within(dialog).getByLabelText('75% times 15 approximately equals 11 points')).toBeTruthy();
     expect(dialog.querySelector('.rhythm-health-scoring-card__formula--total')?.textContent)
       .toContain('11 + 0 ≈ 11');
     expect(dialog.textContent).not.toMatch(/\d+\.\d{2,}/);
@@ -914,7 +914,7 @@ describe('shared person profile', () => {
     const profile = screen.getByRole('main', { name: 'Avery Brooks' });
     await user.click(within(profile).getByRole('button', { name: 'Show Overall Health scoring explanation' }));
     const overallDialog = screen.getByRole('dialog', { name: 'Avery’s Overall Health details' });
-    await user.click(within(overallDialog).getByRole('button', { name: 'Rhythms Health 31' }));
+    await user.click(within(overallDialog).getByRole('button', { name: 'Rhythms Health 32' }));
     const dialog = screen.getByRole('dialog', { name: 'Avery’s Rhythm Health details' });
     await user.click(within(dialog).getByRole('button', { name: 'How Rhythm Health was scored' }));
     const evidence = within(dialog).getByRole('region', { name: 'Scored Rhythms' });

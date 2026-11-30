@@ -10,6 +10,7 @@ import { HealthDetailsExpandableHeader } from './HealthDetailsExpandableHeader.t
 import { HealthScoreDetailsDialog, useHealthDetailsNestedDialog } from './HealthScoreDetailsDialog.tsx';
 import type { RhythmContributionItem } from '../domain/rhythm-contribution.ts';
 import type { HealthContributionDiagram } from '../domain/rhythm-contribution.ts';
+import { formatScore } from '../domain/score-display.ts';
 
 function connectedItems(
   group: HealthRollupGroup,
@@ -78,7 +79,7 @@ function ContributionItem({
 }) {
   const scoreLabel = item.score === null
     ? `${item.label} score unavailable`
-    : `${item.label} score ${Math.round(item.score)} out of 100`;
+    : `${item.label} score ${formatScore(item.score)} out of 100`;
   return (
     <div className={`health-info-what-counts__contribution-item${current ? ' is-current' : ''}`}>
       {item.categoryIconId && <AreaIcon id={item.categoryIconId} />}

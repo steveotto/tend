@@ -16,7 +16,7 @@ it('refreshes across midnight and on return to the page, then cleans up its time
   const view = render(<Clock />);
   expect(screen.getByLabelText('Evaluation instant').textContent).toBe('2026-10-27T23:59:30.000Z');
   act(() => { vi.advanceTimersByTime(60_000); });
-  expect(screen.getByLabelText('Evaluation instant').textContent).toBe('2026-10-28T00:00:30.000Z');
+  expect(screen.getByLabelText('Evaluation instant').textContent).toBe('2026-10-28T00:00:00.000Z');
   act(() => {
     vi.setSystemTime(new Date('2026-10-29T12:00:00Z'));
     window.dispatchEvent(new Event('focus'));

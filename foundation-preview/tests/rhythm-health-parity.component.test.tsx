@@ -209,6 +209,53 @@ function expectDisplayedScoresToMatch(result: ReturnType<typeof scoreRhythm>) {
 }
 
 describe('Rhythm card and full-detail Health parity', () => {
+  it('uses the account time zone and local midnight for Anytime while surfacing a missing opening time', () => {
+    const instant = new Date('2026-03-08T08:30:00.000Z');
+    const rhythm: RhythmPreview = {
+      ...makeRhythm({
+        name: 'Daily',
+        schedule: dailySchedule,
+        trackingStartDate: '2026-03-07',
+        completionHistory: [{ id: 'previous-day', effectiveDate: '2026-03-07' }]
+      }),
+      createdLocalDate: '2026-03-07',
+      createdTimeZone: 'America/Los_Angeles',
+      timeOfDay: 'anytime'
+    };
+    const input = createRhythmScoreInput({
+      rhythm,
+      records: rhythm.completionHistory!.map(record => ({ ...record, rhythmId: rhythm.id })),
+      recordsAvailable: true,
+      evaluationInstant: instant,
+      localTimeZone: 'UTC'
+    });
+
+    expect(input).toMatchObject({
+      timeZone: 'America/Los_Angeles',
+      asOfDate: '2026-03-08',
+      asOfTime: '00:30',
+      dueTime: '00:00'
+    });
+    expect(selectRhythmScore(input).onTrack).toMatchObject({ kind: 'scored', score: 90 });
+
+    const rhythmWithoutOpening = { ...rhythm };
+    delete rhythmWithoutOpening.timeOfDay;
+    delete rhythmWithoutOpening.timeLabel;
+    const missingOpeningInput = createRhythmScoreInput({
+      rhythm: rhythmWithoutOpening,
+      records: rhythm.completionHistory!.map(record => ({ ...record, rhythmId: rhythm.id })),
+      recordsAvailable: true,
+      evaluationInstant: instant,
+      localTimeZone: 'UTC'
+    });
+    expect(missingOpeningInput.asOfTime).toBe('00:30');
+    expect(missingOpeningInput.dueTime).toBeUndefined();
+    expect(selectRhythmScore(missingOpeningInput).onTrack).toMatchObject({
+      kind: 'unscored',
+      reasonCode: 'opening-time-uncertain'
+    });
+  });
+
   it.each(scenarios)('uses the same authoritative Health for $name', scenario => {
     vi.useFakeTimers();
     vi.setSystemTime(evaluationInstant);

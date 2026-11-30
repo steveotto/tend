@@ -74,7 +74,8 @@ import type {
   StrengthLoad,
   StrengthSavedWorkout,
   StrengthWorkoutExerciseSnapshot,
-  StrengthWorkoutLog
+  StrengthWorkoutLog,
+  StrengthMuscleScore
 } from '../src/domain/strength.ts';
 
 const legacyScoringSource = readFileSync(resolve(process.cwd(), '../app-fitness-scoring.js'), 'utf8');
@@ -582,6 +583,36 @@ describe('Strength workout duration estimate and warmup', () => {
 });
 
 describe('Strength selector and command behavior', () => {
+  it('keeps strength score averages at full precision', () => {
+    const makeScore = (id: 'chest' | 'back', score: number): StrengthMuscleScore => ({
+      id,
+      name: id,
+      group: 'upper',
+      intervalDays: 7,
+      preferredRestDays: 1,
+      lastTrained: null,
+      daysSince: null,
+      daysUntilDue: null,
+      restDaysRemaining: 0,
+      eligible: true,
+      historyState: 'trained',
+      score,
+      lastPerformed: null,
+      consistency: score,
+      onTrack: score,
+      health: score,
+      eligibleConsistencyWindows: 1,
+      creditedConsistencyWindows: 1,
+      consistencyUnavailableReason: null,
+      onTrackUnavailableReason: null,
+      status: 'ready',
+      consistencyStatus: 'ready'
+    });
+
+    expect(selectStrengthScore([makeScore('chest', 87.2), makeScore('back', 88.2)]))
+      .toBeCloseTo(87.7);
+  });
+
   it('keeps stable exercise and set order, explicit load meaning, and immutable history snapshots', () => {
     const template: StrengthSavedWorkout = {
       id: 'template-guided-1',

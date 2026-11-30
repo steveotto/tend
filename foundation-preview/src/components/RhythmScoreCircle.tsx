@@ -15,7 +15,7 @@ export function RhythmScoreCircle({
   const available = state === 'scored' && score !== null;
   const displayScore = available ? formatScore(score) : null;
   const valueText = available
-    ? `${score} out of 100`
+    ? `${displayScore} out of 100`
     : state === 'unscored'
       ? `Unscored because ${explanation ?? 'there are no eligible due occurrences'}`
       : 'Score unavailable';
@@ -31,7 +31,7 @@ export function RhythmScoreCircle({
         ? {
             'aria-valuemin': 0,
             'aria-valuemax': 100,
-            'aria-valuenow': Math.round(score),
+            'aria-valuenow': score,
             'aria-valuetext': valueText
           }
         : {})}

@@ -213,8 +213,7 @@ function ConsistencyEvidence({
   const result = formatHealthPercentResult(
     evidence.eligibleDueCount > 0
       ? evidence.completedCount / evidence.eligibleDueCount * 100
-      : 0,
-    metric.score
+      : 0
   );
   return (
     <>
@@ -322,9 +321,9 @@ function OnTrackEvidence({
             ? formatDate(evidence.lastQualifyingCompletionDate, false)
             : 'None yet'
         },
-        { label: 'Missed occurrences', value: String(evidence.missedOccurrenceCount) },
+        { label: 'Incomplete opportunities', value: String(evidence.missedOccurrenceCount) },
         {
-          label: 'Per miss',
+          label: 'Per incomplete opportunity',
           value: `${evidence.pointsPerMissedOccurrence} points${formula === null
             ? ` after the first qualifying ${firstQualifyingAction}`
             : ''}`
@@ -386,12 +385,12 @@ function historyEntryLabel(
   }
   if (entry.kind === 'schedule-change') return `${formatDate(entry.date, false)} · Schedule changed`;
   if (entry.kind === 'zero-score-span') {
-    return `${entry.occurrenceCount} more misses · ${formatDate(entry.startDate, false)}–${formatDate(entry.endDate, false)}`;
+    return `${entry.occurrenceCount} more incomplete opportunities · ${formatDate(entry.startDate, false)}–${formatDate(entry.endDate, false)}`;
   }
   if (entry.status === 'today') return `Today · ${formatDate(entry.date, false)}`;
   return `${formatDate(entry.date, false)} · ${entry.status === 'completed'
     ? activity === 'prayer' ? 'Prayed' : 'Tended'
-    : 'Missed'}`;
+    : entry.status === 'outstanding' ? 'Outstanding' : 'Grace expired'}`;
 }
 
 function historyEntryDescription(
@@ -409,30 +408,34 @@ function historyEntryDescription(
     return `Schedule changed on ${formatDate(entry.date)}. On Track score at that point: ${formatScore(entry.score)}.`;
   }
   if (entry.kind === 'zero-score-span') {
-    const unit = entry.occurrenceCount === 1 ? 'additional missed occurrence' : 'additional missed occurrences';
+    const unit = entry.occurrenceCount === 1
+      ? 'additional incomplete opportunity'
+      : 'additional incomplete opportunities';
     return `On Track remained at 0 through ${entry.occurrenceCount} ${unit} from ${formatDate(entry.startDate)} through ${formatDate(entry.endDate)}.`;
   }
   if (entry.status === 'completed') {
     if (entry.periodStartDate && entry.eligibleEndDate && entry.completionDate) {
       return `${action} on ${formatDate(entry.completionDate)} satisfied the occurrence due ${formatDate(entry.date)} within its eligible period, ${formatDate(entry.periodStartDate)}–${formatDate(entry.eligibleEndDate)}. Extra logs stay in your history.`;
     }
-    return `Qualifying ${activity === 'prayer' ? 'prayer' : 'completion'} on ${formatDate(entry.date)} reset the missed-occurrence count and On Track score to 100.`;
+    return `Qualifying ${activity === 'prayer' ? 'prayer' : 'completion'} on ${formatDate(entry.date)} reset the incomplete-opportunity count and On Track score to 100.`;
   }
-  if (entry.status === 'missed') {
+  if (entry.status === 'outstanding' || entry.status === 'missed') {
     const period = entry.periodStartDate && entry.eligibleEndDate
       ? ` in the eligible period ${formatDate(entry.periodStartDate)}–${formatDate(entry.eligibleEndDate)}`
       : '';
     const occurrenceIndex = metric.evidence.occurrences.findIndex(occurrence =>
-      occurrence.status === 'missed' && occurrence.date === entry.date
+      (occurrence.status === 'outstanding' || occurrence.status === 'missed')
+        && occurrence.date === entry.date
     );
     const hasEarlierQualifyingCompletion = occurrenceIndex >= 0
       && metric.evidence.occurrences.slice(0, occurrenceIndex)
         .some(occurrence => occurrence.status === 'completed');
+    const grace = entry.status === 'missed' ? ' Its grace deadline has passed.' : '';
     if (!hasEarlierQualifyingCompletion) {
       const firstQualifyingAction = activity === 'prayer' ? 'prayer' : 'Tend';
-      return `Missed scheduled occurrence on ${formatDate(entry.date)}${period} before the first qualifying ${firstQualifyingAction}; On Track stays at 0 until then.`;
+      return `Opportunity opened on ${formatDate(entry.date)}${period} before the first qualifying ${firstQualifyingAction}; On Track stays at 0 until then.${grace}`;
     }
-    return `Missed scheduled occurrence on ${formatDate(entry.date)}${period}; ${metric.evidence.pointsPerMissedOccurrence}-point deduction applied. Resulting On Track score: ${formatScore(entry.score)}.`;
+    return `Opportunity opened on ${formatDate(entry.date)}${period} without completion; ${metric.evidence.pointsPerMissedOccurrence}-point deduction applies. Completing it in its eligible window restores credit. Resulting On Track score: ${formatScore(entry.score)}.${grace}`;
   }
   return `Current On Track state as of ${formatDate(entry.date)}. Current score: ${formatScore(entry.score)}.`;
 }
@@ -477,6 +480,8 @@ function prayerUnscoredExplanation(metric: UnscoredMetric): string {
         : 'This prayer request is inactive, so its score is not accruing.';
     case 'no-eligible-occurrences':
       return 'No scheduled prayer opportunities to measure yet.';
+    case 'opening-time-uncertain':
+      return 'Prayer Health is unavailable because this opportunity has no saved opening time.';
     case 'timezone-uncertain':
       return 'Prayer Health is unavailable because the prayer history time zone is uncertain.';
     case 'unsupported-history':

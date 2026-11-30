@@ -678,7 +678,7 @@ describe('shared Season correction score preview', () => {
     expect(document.activeElement).toBe(buttons[2]);
   });
 
-  it('shows No change for matching scores and the calculated difference for changed scores', async () => {
+  it('shows No change for matching scores and formats score differences from full precision', async () => {
     const user = userEvent.setup();
     const season = createRhythmSeason(rhythmId, '2026-10-01', daily);
     renderCorrection([season], [makeRecord('monday-log', '2026-10-19')]);
@@ -697,16 +697,15 @@ describe('shared Season correction score preview', () => {
       const scores = [...row.querySelectorAll('.rhythm-season-impact__score strong')]
         .map(score => Number(score.textContent));
       const difference = scores[1]! - scores[0]!;
-      const expected = difference === 0
-        ? 'No change'
-        : `${difference > 0 ? '+' : '−'}${Math.abs(difference)}`;
       return {
-        expected,
+        metric: row.querySelector('.rhythm-season-impact__metric')?.textContent,
+        difference,
         displayed: row.querySelector('.rhythm-season-impact__change')?.textContent
       };
     });
-    expect(deltas.some(delta => delta.expected !== 'No change')).toBe(true);
-    for (const delta of deltas) expect(delta.displayed).toBe(delta.expected);
+    expect(deltas.some(delta => delta.difference !== 0)).toBe(true);
+    expect(deltas.find(delta => delta.metric === 'Health')?.displayed).toBe('+35');
+    expect(deltas.every(delta => delta.difference !== 0 || delta.displayed === 'No change')).toBe(true);
   });
 
   it('shows the selected earlier Season as a read-only saved baseline while its draft changes', async () => {
@@ -787,7 +786,7 @@ describe('shared Season correction score preview', () => {
     await user.click(summary);
     expect(details.open).toBe(true);
     expect(details.textContent).toContain('scheduled days');
-    expect(details.textContent).toContain('missed days');
+    expect(details.textContent).toContain('incomplete days');
     expect(details.textContent).not.toContain('Derived from');
   });
 
@@ -802,7 +801,7 @@ describe('shared Season correction score preview', () => {
     const details = screen.getByText('Why the scores change').closest('details')!;
     await user.click(within(details).getByText('Why the scores change'));
 
-    expect(details.textContent).toContain('3 of 9 · 33%');
+    expect(details.textContent).toContain('3 of 9 · 34%');
     expect(details.textContent).toContain('9 scheduled days · 3 completed');
     await choose(user, 'Frequency', 'Select Days');
     for (const day of ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']) {
@@ -923,7 +922,7 @@ describe('shared Season correction score preview', () => {
     await user.click(within(impactDetails).getByText('Why the scores change'));
     expect(impactDetails.textContent).toContain('2 of 3 · 67%');
     await user.click(screen.getByRole('checkbox', { name: 'Monday' }));
-    expect(impactDetails.textContent).toContain('2 of 6 · 33%');
+    expect(impactDetails.textContent).toContain('2 of 6 · 34%');
     expect(screen.getByText(/3 other affected logs do not match a scheduled occurrence/)).toBeTruthy();
     expect(screen.queryByText(/Thursday logs will not count toward a Monday\/Wednesday\/Friday schedule/)).toBeNull();
     await user.click(screen.getByRole('checkbox', { name: 'Wednesday' }));

@@ -80,7 +80,7 @@ function scoredTodayFixture() {
   const scoring = {
     trackingStartDate,
     timeZone: 'UTC',
-    scheduleHistory: [createRhythmSeason('history-fixture', trackingStartDate, schedule)]
+    scheduleHistory: [createRhythmSeason('history-fixture', trackingStartDate, schedule, 'anytime')]
   };
   const records = Array.from({ length: 30 }, (_, index) => ({
     date: addCalendarDays(trackingStartDate, index)
@@ -1356,9 +1356,12 @@ describe('shared Rhythm history', () => {
       }));
 
       const expectScores = (health: string, consistency: string, onTrack: string) => {
-        expect(screen.getByRole('meter', { name: 'Health score' }).getAttribute('aria-valuenow')).toBe(health);
-        expect(screen.getByRole('meter', { name: 'Consistency score' }).getAttribute('aria-valuenow')).toBe(consistency);
-        expect(screen.getByRole('meter', { name: 'On Track score' }).getAttribute('aria-valuenow')).toBe(onTrack);
+        expect(Number(screen.getByRole('meter', { name: 'Health score' }).getAttribute('aria-valuenow')))
+          .toBeCloseTo(Number(health), 6);
+        expect(Number(screen.getByRole('meter', { name: 'Consistency score' }).getAttribute('aria-valuenow')))
+          .toBeCloseTo(Number(consistency), 3);
+        expect(Number(screen.getByRole('meter', { name: 'On Track score' }).getAttribute('aria-valuenow')))
+          .toBeCloseTo(Number(onTrack), 6);
       };
       const expectChartToday = (date: string) => {
         const days = [...screen.getByRole('list', {
@@ -1368,34 +1371,34 @@ describe('shared Rhythm history', () => {
         expect(days.at(-1)?.querySelector('time')?.textContent).toBe('Today');
         expect(days.at(-1)?.getAttribute('aria-label')).toContain('no completion recorded yet, today');
       };
-      expectScores('50', '33', '100');
+      expectScores('47.5', '33.333', '90');
       expectChartToday('2026-10-23');
 
       await act(async () => {
         await vi.advanceTimersByTimeAsync(120_000);
       });
-      expectScores('50', '33', '100');
+      expectScores('47.5', '33.333', '90');
       expectChartToday('2026-10-24');
 
       act(() => {
         vi.setSystemTime(new Date('2026-10-24T22:01:00.000Z'));
         fireEvent(document, new Event('visibilitychange'));
       });
-      expectScores('41.25', '25', '90');
+      expectScores('38.75', '25', '80');
       expectChartToday('2026-10-24');
 
       act(() => {
         vi.setSystemTime(new Date('2026-10-25T04:01:00.000Z'));
         fireEvent(document, new Event('visibilitychange'));
       });
-      expectScores('41.25', '25', '90');
+      expectScores('38.75', '25', '80');
       expectChartToday('2026-10-25');
 
       act(() => {
         vi.setSystemTime(new Date('2026-10-25T22:01:00.000Z'));
         fireEvent(document, new Event('visibilitychange'));
       });
-      expectScores('35', '20', '80');
+      expectScores('32.5', '20', '70');
       expectChartToday('2026-10-25');
     } finally {
       vi.useRealTimers();
@@ -1460,7 +1463,7 @@ describe('shared Rhythm history', () => {
       healthScore: 75,
       consistency: {
         kind: 'scored',
-        score: 77,
+        score: 76.66666666666667,
         eligibleDueCount: 30,
         completedCount: 23,
         notCompletedCount: 7,
@@ -1568,9 +1571,9 @@ describe('shared Rhythm history', () => {
 
     rerender(<RhythmScoreCircle label="Health" score={36.25} state="scored" />);
     const fractionalMeter = screen.getByRole('meter', { name: 'Health score' });
-    expect(fractionalMeter.getAttribute('aria-valuenow')).toBe('36');
-    expect(fractionalMeter.getAttribute('aria-valuetext')).toBe('36.25 out of 100');
-    expect(screen.getByText('36')).toBeTruthy();
+    expect(fractionalMeter.getAttribute('aria-valuenow')).toBe('36.25');
+    expect(fractionalMeter.getAttribute('aria-valuetext')).toBe('37 out of 100');
+    expect(screen.getByText('37')).toBeTruthy();
 
     rerender(<RhythmScoreCircle label="Health" score={null} state="unscored" />);
     expect(screen.getByRole('img', { name: 'Health: Unscored because there are no eligible due occurrences' }))
@@ -1873,11 +1876,13 @@ describe('shared Rhythm history', () => {
   });
 
   it('shows Health and both breakdowns from one saved daily-occurrence result', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-30T12:00:00.000Z'));
     const user = userEvent.setup();
     const { rhythm, records } = scoredTodayFixture();
     render(
       <RhythmHistoryView
-        rhythm={{ ...rhythm, timeLabel: undefined }}
+        rhythm={rhythm}
         datedCompletions={records}
         completionHistoryAvailable
       />
@@ -1885,8 +1890,8 @@ describe('shared Rhythm history', () => {
 
     expect(screen.getAllByRole('meter')).toHaveLength(1);
     const healthMeter = screen.getByRole('meter', { name: 'Health score' });
-    expect(Number(healthMeter.getAttribute('aria-valuenow'))).toBeCloseTo(76.98);
-    expect(healthMeter.getAttribute('aria-valuetext')).toBe('77 out of 100');
+    expect(Number(healthMeter.getAttribute('aria-valuenow'))).toBeCloseTo(74.4827586, 6);
+    expect(healthMeter.getAttribute('aria-valuetext')).toBe('75 out of 100');
     expect(screen.getByRole('heading', { name: 'Health' })).toBeTruthy();
     expect(screen.queryByText('75% Consistency · 25% On Track')).toBeNull();
     expect(screen.queryByRole('meter', { name: 'Consistency score' })).toBeNull();
@@ -1898,8 +1903,9 @@ describe('shared Rhythm history', () => {
     expect(document.getElementById(measureToggle.getAttribute('aria-controls')!)?.hidden).toBe(true);
     await user.click(measureToggle);
     expect(measureToggle.getAttribute('aria-expanded')).toBe('true');
-    expect(screen.getByRole('meter', { name: 'Consistency score' }).getAttribute('aria-valuenow')).toBe('79');
-    expect(screen.getByRole('meter', { name: 'On Track score' }).getAttribute('aria-valuenow')).toBe('70');
+    expect(Number(screen.getByRole('meter', { name: 'Consistency score' }).getAttribute('aria-valuenow')))
+      .toBeCloseTo(79.3103448275862, 6);
+    expect(screen.getByRole('meter', { name: 'On Track score' }).getAttribute('aria-valuenow')).toBe('60');
     expect(screen.getByText('Follow-through over time')).toBeTruthy();
     expect(screen.getByText('How up to date you are')).toBeTruthy();
     const consistency = screen.getByRole('region', { name: 'Consistency' });
@@ -1924,8 +1930,9 @@ describe('shared Rhythm history', () => {
     const scoreDetails = within(dialog).getByRole('region', { name: 'Rhythm Health score details score summary' });
     expect(within(scoreDetails).getByRole('meter', { name: 'Health score' }).getAttribute('aria-valuenow'))
       .toBe(healthMeter.getAttribute('aria-valuenow'));
-    expect(within(scoreDetails).getByRole('meter', { name: 'Consistency score' }).getAttribute('aria-valuenow')).toBe('79');
-    expect(within(scoreDetails).getByRole('meter', { name: 'On Track score' }).getAttribute('aria-valuenow')).toBe('70');
+    expect(Number(within(scoreDetails).getByRole('meter', { name: 'Consistency score' }).getAttribute('aria-valuenow')))
+      .toBeCloseTo(79.3103, 4);
+    expect(within(scoreDetails).getByRole('meter', { name: 'On Track score' }).getAttribute('aria-valuenow')).toBe('60');
     const details = document.getElementById(detailsId)!;
     expect(details.hidden).toBe(false);
     expect(info.getAttribute('aria-label')).toBe('Show Consistency and On Track score details');
@@ -1940,16 +1947,14 @@ describe('shared Rhythm history', () => {
       panel.querySelector('.rhythm-history-view__health-weight-name')?.textContent,
       panel.querySelector('.rhythm-history-view__health-weight-formula')?.getAttribute('aria-label')
     ])).toEqual([
-      ['75%', 'Consistency', '75% times 79 approximately equals 59 points'],
-      ['25%', 'On Track', '25% times 70 approximately equals 18 points']
+      ['75%', 'Consistency', '75% times 80 approximately equals 60 points'],
+      ['25%', 'On Track', '25% times 60 equals 15 points']
     ]);
     expect(healthCalculation.querySelector('.rhythm-history-view__health-weight-score')).toBeNull();
-    expect(within(scoreDetails).getByRole('meter', { name: 'Consistency score' }).getAttribute('aria-valuenow')).toBe('79');
-    expect(within(scoreDetails).getByRole('meter', { name: 'On Track score' }).getAttribute('aria-valuenow')).toBe('70');
     expect(healthCalculation.querySelectorAll('.rhythm-history-view__health-weight-panel svg[aria-hidden="true"]')).toHaveLength(2);
-    expect(healthCalculation.textContent).toContain('75% × 79 ≈ 59 points');
-    expect(healthCalculation.textContent).toContain('25% × 70 ≈ 18 points');
-    expect(healthCalculation.textContent).toContain('59 + 18 ≈ 77');
+    expect(healthCalculation.textContent).toContain('75% × 80 ≈ 60 points');
+    expect(healthCalculation.textContent).toContain('25% × 60 = 15 points');
+    expect(healthCalculation.textContent).toContain('60 + 15 ≈ 75');
     const summaryCard = dialog.querySelector('.health-info-summary-card') as HTMLElement;
     expect(summaryCard.querySelector('.health-info-calculation')).toBeNull();
     expect(summaryCard.querySelectorAll('.health-score-measures__item')).toHaveLength(2);
@@ -1969,21 +1974,22 @@ describe('shared Rhythm history', () => {
     expect(consistencyRows[0]?.querySelector('dd')?.textContent)
       .toMatch(/^[A-Z][a-z]{2} \d{1,2}–[A-Z][a-z]{2} \d{1,2}$/);
     const healthFormula = healthDetails.querySelector('.rhythm-health-scoring-card__formula')!;
-    expect(healthFormula.textContent?.replace(/\s+/g, '')).toBe('23÷29×100≈79%');
-    expect(healthFormula.querySelector('strong')?.textContent).toBe('79%');
+    expect(healthFormula.textContent?.replace(/\s+/g, '')).toBe('23÷29×100≈80%');
+    expect(healthFormula.querySelector('strong')?.textContent).toBe('80%');
 
     expect(within(onTrackDetails).getByText(/Last tended/)).toBeTruthy();
     expect(within(onTrackDetails).queryByText('Today', { exact: true })).toBeNull();
     expect(within(onTrackDetails).queryByText('No deduction')).toBeNull();
     const lastTendedDate = records.at(-1)!.effectiveDate;
     expect(within(onTrackDetails).getAllByText(new RegExp(shortTestDate(lastTendedDate))).length).toBeGreaterThan(0);
-    expect(within(onTrackDetails).getByText('3')).toBeTruthy();
-    expect(within(onTrackDetails).getByText('Per miss')).toBeTruthy();
+    expect(within(onTrackDetails).getByText('4')).toBeTruthy();
+    expect(within(onTrackDetails).getByText('Per incomplete opportunity')).toBeTruthy();
+    expect(within(onTrackDetails).queryByText('Per miss')).toBeNull();
     expect(within(onTrackDetails).queryByText('Per missed occurrence')).toBeNull();
     expect(within(onTrackDetails).getByText('10 points')).toBeTruthy();
     const onTrackFormula = onTrackDetails.querySelector('.rhythm-health-scoring-card__formula')!;
-    expect(onTrackFormula.textContent?.replace(/\s+/g, '')).toBe('100−(3×10)=70');
-    expect(onTrackFormula.querySelector('strong')?.textContent).toBe('70');
+    expect(onTrackFormula.textContent?.replace(/\s+/g, '')).toBe('100−(4×10)=60');
+    expect(onTrackFormula.querySelector('strong')?.textContent).toBe('60');
     const onTrackItems = within(onTrackDetails).getAllByRole('listitem').map(item => {
       const label = item.querySelector('span:nth-child(2)')?.textContent?.replace(/\s+/g, ' ').trim();
       const score = item.querySelector('strong')?.textContent;
@@ -1991,29 +1997,34 @@ describe('shared Rhythm history', () => {
     });
     expect(onTrackItems).toHaveLength(ON_TRACK_SCORE_HISTORY_DISPLAY_LIMIT);
     expect(within(onTrackDetails).getByRole('button', { name: 'Show full history' })).toBeTruthy();
-    expect(onTrackItems.some(item => item.includes(' · Tended '))).toBe(true);
-    expect(onTrackItems.some(item => item.includes(' · Missed '))).toBe(true);
-    expect(onTrackItems.at(-2)).toContain(` · Missed `);
-    expect(onTrackItems.at(-1)).toBe(`Today · ${shortTestDate(localDateInTimeZone(new Date(), 'UTC'))} 70`);
+    expect(onTrackItems.some(item => item.includes(' · Tended '))).toBe(false);
+    expect(onTrackItems.some(item => item.includes(' · Grace expired '))).toBe(true);
+    expect(onTrackItems.at(-2)).toContain(` · Outstanding `);
+    expect(onTrackItems.at(-1)).toBe(`Today · ${shortTestDate(localDateInTimeZone(new Date(), 'UTC'))} 60`);
+    const currentOccurrence = within(onTrackDetails).getAllByRole('listitem').find(item =>
+      item.getAttribute('aria-label')?.startsWith('Opportunity opened on Monday, November 30, 2026')
+    )!;
+    expect(currentOccurrence.getAttribute('aria-label')).not.toContain('Its grace deadline has passed.');
     await user.click(within(onTrackDetails).getByRole('button', { name: 'Show full history' }));
     const allOnTrackItems = within(onTrackDetails).getAllByRole('listitem');
     expect(allOnTrackItems.length).toBeGreaterThan(ON_TRACK_SCORE_HISTORY_DISPLAY_LIMIT);
     const completedEntry = allOnTrackItems.find(item => item.getAttribute('aria-label')?.startsWith('Qualifying completion'))!;
     expect(completedEntry.getAttribute('aria-label')).toMatch(
-      /Qualifying completion on .* reset the missed-occurrence count and On Track score to 100/
+      /Qualifying completion on .* reset the incomplete-opportunity count and On Track score to 100/
     );
-    const missedEntries = allOnTrackItems.filter(item =>
-      item.getAttribute('aria-label')?.startsWith('Missed scheduled occurrence')
+    const incompleteEntries = allOnTrackItems.filter(item =>
+      item.getAttribute('aria-label')?.startsWith('Opportunity opened on')
     );
-    expect(missedEntries.some(item =>
+    expect(incompleteEntries.some(item =>
       item.getAttribute('aria-label')?.includes('before the first qualifying Tend; On Track stays at 0')
     )).toBe(true);
-    expect(missedEntries.some(item =>
-      /10-point deduction applied\. Resulting On Track score: \d+\./.test(item.getAttribute('aria-label') ?? '')
+    expect(incompleteEntries.some(item =>
+      /10-point deduction applies\. Completing it in its eligible window restores credit\. Resulting On Track score: \d+\./
+        .test(item.getAttribute('aria-label') ?? '')
     )).toBe(true);
     const todayEntry = allOnTrackItems.at(-1)!;
-    expect(todayEntry.getAttribute('aria-label')).toMatch(/Current On Track state as of .* Current score: 70\./);
-    expect(todayEntry.getAttribute('aria-label')).not.toMatch(/today|pending|not counted as missed/i);
+    expect(todayEntry.getAttribute('aria-label')).toMatch(/Current On Track state as of .* Current score: 60\./);
+    expect(todayEntry.getAttribute('aria-label')).not.toMatch(/today|pending|not counted as incomplete/i);
     expect(healthDetails.querySelector('.rhythm-health-scoring-card__note')).toBeNull();
     expect(onTrackDetails.querySelector('.rhythm-health-scoring-card__note')).toBeNull();
     expect(within(healthDetails).queryByText(/eligible due occurrence counts once|overdue time|pre-activation|Foundation-weighted|Health windows are/)).toBeNull();
@@ -2197,6 +2208,11 @@ describe('shared Rhythm history', () => {
     const trackingStartDate = addCalendarDays(asOfDate, -20);
     const rhythm = {
       ...rhythmForSchedule({ frequency: 'daily' }, trackingStartDate),
+      timeOfDay: 'anytime' as const,
+      scoring: {
+        ...rhythmForSchedule({ frequency: 'daily' }, trackingStartDate).scoring,
+        scheduleHistory: [createRhythmSeason('history-fixture', trackingStartDate, { frequency: 'daily' }, 'anytime')]
+      },
       completionHistory: [{ id: 'initial-completion', effectiveDate: trackingStartDate }]
     };
     const { rerender } = render(
@@ -2216,7 +2232,7 @@ describe('shared Rhythm history', () => {
     expect(within(timeline).getAllByRole('listitem').at(-1)?.querySelector('span:nth-child(2)')?.textContent)
       .toBe(`Today · ${shortTestDate(asOfDate)}`);
     expect(displayedEntries.map(item => item.textContent).join(' '))
-      .toMatch(/more misses/);
+      .toMatch(/more incomplete opportunities/);
 
     expect(within(details).getByRole('meter', { name: 'On Track score' }).getAttribute('aria-valuenow')).toBe(initialScore);
     expect(document.querySelector('.rhythm-health-scoring-card__metric[aria-label="On Track scoring evidence"] .rhythm-health-scoring-card__formula')?.textContent)
@@ -2230,6 +2246,7 @@ describe('shared Rhythm history', () => {
       <RhythmHistoryView
         rhythm={{
           ...rhythmForSchedule({ frequency: 'daily' }, addCalendarDays(asOfDate, -2)),
+          timeOfDay: 'anytime',
           timeLabel: undefined
         }}
         completionHistoryAvailable
@@ -2446,7 +2463,7 @@ describe('shared Rhythm history', () => {
     expect(todayEntry.querySelector('span:nth-child(2)')?.textContent)
       .toBe(`${shortTestDate(asOfDate)} · Tended`);
     expect(todayEntry.getAttribute('aria-label')).toMatch(
-      /Qualifying completion on .* reset the missed-occurrence count and On Track score to 100/
+      /Qualifying completion on .* reset the incomplete-opportunity count and On Track score to 100/
     );
     expect(screen.queryByRole('button', { name: 'Show earlier steps' })).toBeNull();
     const details = screen.getByRole('dialog', { name: 'Rhythm Health details' });
@@ -2466,12 +2483,12 @@ describe('shared Rhythm history', () => {
     const entries = within(timeline).getAllByRole('listitem');
     expect(entries.map(entry => entry.querySelector('span:nth-child(2)')?.textContent)).toEqual([
       `${shortTestDate(addCalendarDays(asOfDate, -2))} · Created`,
-      `${shortTestDate(addCalendarDays(asOfDate, -2))} · Missed`,
-      `1 more misses · ${shortTestDate(addCalendarDays(asOfDate, -1))}–${shortTestDate(addCalendarDays(asOfDate, -1))}`,
+      `${shortTestDate(addCalendarDays(asOfDate, -2))} · Grace expired`,
+      `1 more incomplete opportunities · ${shortTestDate(addCalendarDays(asOfDate, -1))}–${shortTestDate(addCalendarDays(asOfDate, -1))}`,
       `Today · ${shortTestDate(asOfDate)}`
     ]);
-    expect(entries[1]?.getAttribute('aria-label')).toMatch(/Missed scheduled occurrence on/);
-    expect(entries[2]?.getAttribute('aria-label')).not.toMatch(/today is pending and is not counted as missed/);
+    expect(entries[1]?.getAttribute('aria-label')).toMatch(/Opportunity opened on/);
+    expect(entries[2]?.getAttribute('aria-label')).not.toMatch(/today is pending and is not counted as incomplete/);
   });
 
   it('keeps schedule changes distinct in the compact On Track history', async () => {
@@ -2558,9 +2575,9 @@ describe('shared Rhythm history', () => {
     await user.click(screen.getByRole('button', {
       name: 'Show Health Consistency and On Track breakdown'
     }));
-    expect(screen.getByRole('meter', { name: 'On Track score' }).getAttribute('aria-valuenow')).toBe('80');
+    expect(screen.getByRole('meter', { name: 'On Track score' }).getAttribute('aria-valuenow')).toBe('70');
     const consistency = screen.getByRole('meter', { name: 'Consistency score' });
-    expect(consistency.getAttribute('aria-valuenow')).toBe('33');
+    expect(Number(consistency.getAttribute('aria-valuenow'))).toBeCloseTo(33.333, 3);
     expect(consistency).toBeTruthy();
     await openRhythmScoringDetails(user);
     expect(document.querySelector('.rhythm-health-scoring-card__measurement')?.textContent)
@@ -2595,14 +2612,14 @@ describe('shared Rhythm history', () => {
     expect(screen.getByRole('meter', { name: 'On Track score' }).getAttribute('aria-valuenow')).toBe('0');
     await openRhythmScoringDetails(user);
     const breakdown = screen.getByRole('dialog', { name: 'Rhythm Health details' });
-    const missedOccurrences = within(breakdown).getByText('Missed occurrences');
-    expect(missedOccurrences.parentElement?.querySelector('dd')?.textContent).toBe('2');
+    const incompleteOccurrences = within(breakdown).getByText('Incomplete opportunities');
+    expect(incompleteOccurrences.parentElement?.querySelector('dd')?.textContent).toBe('2');
     expect(breakdown.textContent).toContain('0 until the first qualifying Tend');
     expect(within(breakdown).getAllByRole('listitem', {
       name: /before the first qualifying Tend; On Track stays at 0/
     })).toHaveLength(1);
     expect(within(breakdown).getByRole('listitem', {
-      name: /On Track remained at 0 through 1 additional missed occurrence/
+      name: /On Track remained at 0 through 1 additional incomplete opportunity/
     })).toBeTruthy();
   });
 
@@ -2689,9 +2706,12 @@ describe('shared Rhythm history', () => {
     await user.click(screen.getByRole('button', {
       name: 'Show Health Consistency and On Track breakdown'
     }));
-    expect(screen.getByRole('meter', { name: 'Consistency score' }).getAttribute('aria-valuenow')).toBe('67');
-    expect(screen.getByRole('meter', { name: 'On Track score' }).getAttribute('aria-valuenow')).toBe('90');
-    expect(screen.getByRole('meter', { name: 'Health score' }).getAttribute('aria-valuenow')).toBe('72.5');
+    expect(Number(screen.getByRole('meter', { name: 'Consistency score' }).getAttribute('aria-valuenow')))
+      .toBeCloseTo(66.6667, 4);
+    expect(screen.getByRole('meter', { name: 'Consistency score' }).getAttribute('aria-valuetext'))
+      .toBe('67 out of 100');
+    expect(screen.getByRole('meter', { name: 'On Track score' }).getAttribute('aria-valuenow')).toBe('80');
+    expect(screen.getByRole('meter', { name: 'Health score' }).getAttribute('aria-valuenow')).toBe('70');
     await user.click(screen.getByRole('button', { name: 'Show Consistency and On Track score details' }));
     const details = screen.getByRole('dialog', { name: 'Rhythm Health details' });
     const measurement = details.querySelector('.rhythm-health-scoring-card__measurement')!;

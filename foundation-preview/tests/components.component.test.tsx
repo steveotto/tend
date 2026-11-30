@@ -1611,7 +1611,7 @@ describe('shared preview components', () => {
       />
     );
 
-    expect(container.querySelector('.foundation-card__score')?.textContent).toBe('65');
+    expect(container.querySelector('.foundation-card__score')?.textContent).toBe('66');
     expect(screen.getByRole('meter', { name: 'Calculated Foundation Health score' }).getAttribute('aria-valuenow'))
       .toBe('65.2875');
     expect(container.querySelector('.foundation-progress__fill')?.getAttribute('style'))
@@ -1679,7 +1679,7 @@ describe('shared preview components', () => {
 
     rerender(<CategoryHealthBadge score={36.25} appearance="rounded" />);
     badge = container.querySelector('.ma-score');
-    expect(badge?.textContent).toBe('36');
+    expect(badge?.textContent).toBe('37');
     expect(badge?.classList.contains('ma-score--unavailable')).toBe(false);
 
     rerender(<CategoryHealthBadge score={0} appearance="rounded" />);

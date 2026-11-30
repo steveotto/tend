@@ -211,6 +211,20 @@ describe('Friendships view', () => {
     expect(metaRow?.querySelector('.people-card__connection-detail')).toBeNull();
   });
 
+  it('uses the shared whole-number score in the Person badge and accessible label', () => {
+    render(
+      <PeopleCard
+        person={syntheticPeople[0]!}
+        classifications={[]}
+        score={99.6}
+        onSelect={vi.fn()}
+      />
+    );
+    const identity = screen.getByRole('button', { name: `Open profile for ${syntheticPeople[0]!.displayName}` });
+    const score = within(identity).getByRole('img', { name: 'Person Health 99' });
+    expect(score.textContent).toBe('99');
+  });
+
   it('uses the latest valid, non-deleted connection date in People cards, ignoring edit timestamps', () => {
     const onOpenPerson = vi.fn();
     const friendships = {

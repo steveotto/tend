@@ -7,7 +7,10 @@ export const CUSTOM_WEEKS_CONSISTENCY_WINDOW_DAYS = 84;
 
 export type ScoreMetric =
   | { kind: 'scored'; score: number }
-  | { kind: 'unscored'; reason: 'missing-clock' | 'not-due-yet' | 'no-due-occurrences' };
+  | {
+      kind: 'unscored';
+      reason: 'missing-clock' | 'not-due-yet' | 'no-due-occurrences' | 'opening-time-uncertain';
+    };
 
 export type RhythmScore = {
   kind: 'rhythm-score';
@@ -19,6 +22,7 @@ export type RhythmScore = {
     periodStartDate: string;
     periodEndDate: string;
     completed: boolean;
+    outstanding: boolean;
     missed: boolean;
     onTrack: number | null;
   }[];
@@ -106,6 +110,18 @@ export function rhythmOpportunityGraceExpired(input: {
     || input.opportunityEndDate !== addDays(input.asOfDate, -1)) {
     return true;
   }
+  return input.asOfTime >= input.dueTime;
+}
+
+export function rhythmOpportunityStarted(input: {
+  opportunityStartDate: string;
+  asOfDate: string;
+  asOfTime?: string;
+  dueTime?: string;
+}): boolean | null {
+  if (input.opportunityStartDate < input.asOfDate) return true;
+  if (input.opportunityStartDate > input.asOfDate) return false;
+  if (input.asOfTime === undefined || input.dueTime === undefined) return null;
   return input.asOfTime >= input.dueTime;
 }
 
@@ -465,8 +481,8 @@ function occurrenceCompleted(
 function validateInput(input: RhythmScoreInput): void {
   if (!input.rhythmId.trim()) throw new TypeError('A Rhythm ID is required.');
   assertDate(input.asOfDate);
-  if ((input.asOfTime === undefined) !== (input.dueTime === undefined)) {
-    throw new TypeError('Both the current local time and occurrence due time are required.');
+  if (input.dueTime !== undefined && input.asOfTime === undefined) {
+    throw new TypeError('The current local time is required when an occurrence due time is provided.');
   }
   for (const time of [input.asOfTime, input.dueTime]) {
     if (time !== undefined && !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)) {
@@ -511,7 +527,8 @@ export function scoreRhythm(input: RhythmScoreInput): RhythmScore {
     ? undefined
     : firstDueDateForSchedule(input.schedule, scoreClockStartDate, input.asOfDate);
   const firstOccurrenceNotDue = input.asOfTime !== undefined
-    && input.asOfTime < input.dueTime!
+    && input.dueTime !== undefined
+    && input.asOfTime < input.dueTime
     && !input.completionDates.some(date => date <= input.asOfDate)
     && (knownCreationBoundary
       ? firstDueDate === input.asOfDate
@@ -575,25 +592,47 @@ export function scoreRhythm(input: RhythmScoreInput): RhythmScore {
 
   const onTrackDueOccurrences = [...new Map(
     [
-      ...dueOccurrencesBetween(input.schedule, scoreClockStartDate, dueThroughDate),
+      ...dueOccurrencesBetween(
+        input.schedule,
+        scoreClockStartDate,
+        [
+          dueThroughDate,
+          occurrencePeriod(input.schedule, input.asOfDate).periodEndDate
+        ].sort().at(-1)!
+      ),
       ...currentPeriodCompletions
     ].map(occurrence => [occurrence.dueDate, occurrence] as const)
   ).values()]
     .filter(occurrence => occurrence.periodEndDate >= scoreClockStartDate)
     .map(occurrence => {
       const completed = occurrenceCompleted(occurrence, input.schedule, completionDates);
+      const opportunityStartDate = occurrence.periodStartDate < scoreClockStartDate
+        ? scoreClockStartDate
+        : occurrence.periodStartDate;
+      const started = rhythmOpportunityStarted({
+        opportunityStartDate,
+        asOfDate: input.asOfDate,
+        ...(input.asOfTime === undefined ? {} : { asOfTime: input.asOfTime }),
+        ...(input.dueTime === undefined ? {} : { dueTime: input.dueTime })
+      });
       return {
         ...occurrence,
         completed,
+        outstanding: !completed && started === true,
         missed: !completed && rhythmOpportunityGraceExpired({
           schedule: input.schedule,
           opportunityEndDate: occurrence.periodEndDate,
           asOfDate: input.asOfDate,
           ...(input.asOfTime === undefined ? {} : { asOfTime: input.asOfTime }),
           ...(input.dueTime === undefined ? {} : { dueTime: input.dueTime })
-        })
+        }),
+        openingTimeUncertain: !completed
+          && input.asOfTime !== undefined
+          && input.dueTime === undefined
+          && started === null
       };
     });
+  const openingTimeUncertain = onTrackDueOccurrences.some(occurrence => occurrence.openingTimeUncertain);
   let onTrackValue = 0;
   let hasOnTrackEvidence = false;
   let hasQualifyingCompletion = false;
@@ -602,7 +641,7 @@ export function scoreRhythm(input: RhythmScoreInput): RhythmScore {
       onTrackValue = 100;
       hasOnTrackEvidence = true;
       hasQualifyingCompletion = true;
-    } else if (occurrence.missed) {
+    } else if (occurrence.missed || occurrence.outstanding && hasQualifyingCompletion) {
       onTrackValue = hasQualifyingCompletion
         ? Math.max(0, onTrackValue - POINTS_PER_CONSECUTIVE_MISS)
         : 0;
@@ -620,9 +659,11 @@ export function scoreRhythm(input: RhythmScoreInput): RhythmScore {
     ...occurrence,
     onTrack: onTrackByDueDate.get(occurrence.dueDate) ?? null
   }));
-  const onTrack: ScoreMetric = hasOnTrackEvidence
-    ? { kind: 'scored', score: onTrackValue }
-    : { kind: 'unscored', reason: 'not-due-yet' };
+  const onTrack: ScoreMetric = openingTimeUncertain
+    ? { kind: 'unscored', reason: 'opening-time-uncertain' }
+    : hasOnTrackEvidence
+      ? { kind: 'scored', score: onTrackValue }
+      : { kind: 'unscored', reason: 'not-due-yet' };
   const health = consistency.kind === 'scored' && onTrack.kind === 'scored'
     ? blendScores(consistency.score, onTrack.score)
     : null;

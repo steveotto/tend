@@ -187,10 +187,10 @@ describe('shared Health scoring details card', () => {
     );
     await user.click(screen.getByRole('button', { name: 'How this Category was scored' }));
     expect(container.querySelector('.rhythm-health-scoring-card__formula--total')?.textContent)
-      .toBe('54 + 20 ≈ 75');
-    expect(screen.getByLabelText('75% times 73 approximately equals 54 points')).toBeTruthy();
-    expect(screen.getByLabelText('25% times 81 approximately equals 20 points')).toBeTruthy();
-    expect(screen.getByText('(67 + 33) ÷ 2 ≈ 50')).toBeTruthy();
+      .toBe('55 + 21 ≈ 75');
+    expect(screen.getByLabelText('75% times 73 approximately equals 55 points')).toBeTruthy();
+    expect(screen.getByLabelText('25% times 82 approximately equals 21 points')).toBeTruthy();
+    expect(screen.getByText('(67 + 34) ÷ 2 ≈ 50')).toBeTruthy();
     expect(screen.getByText('(100 + 100) ÷ 2 = 100')).toBeTruthy();
   });
 

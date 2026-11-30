@@ -17,6 +17,7 @@ import {
   isValidTimeZone,
   rhythmTimeValueFromLabel
 } from './rhythm-schedule.ts';
+import type { RhythmTimeValue } from './rhythm-schedule.ts';
 import {
   DEFAULT_TIME_BLOCK_SETTINGS,
   timeBlockIdFromRhythmValue
@@ -38,6 +39,19 @@ export type FoundationScoreSelection = {
   onTrack: number | null;
   health: number | null;
 };
+
+export function rhythmDueTimeForValue(
+  rhythmTimeValue: RhythmTimeValue | undefined,
+  timeBlockSettings: TimeBlockSettings
+): string | undefined {
+  if (rhythmTimeValue === 'anytime' || rhythmTimeValue === 'all-day') return '00:00';
+  const timeBlockId = rhythmTimeValue
+    ? timeBlockIdFromRhythmValue(rhythmTimeValue)
+    : undefined;
+  return timeBlockId
+    ? timeBlockSettings.blocks.find(block => block.id === timeBlockId)?.start
+    : undefined;
+}
 
 export function createRhythmScoreInput({
   rhythm,
@@ -70,13 +84,8 @@ export function createRhythmScoreInput({
     : activeTimeSegment?.kind === 'scheduled' && activeTimeSegment.timeOfDay !== undefined
       ? activeTimeSegment.timeOfDay
       : rhythm.timeOfDay ?? rhythmTimeValueFromLabel(rhythm.timeLabel ?? '');
-  const timeBlockId = rhythmTimeValue
-    ? timeBlockIdFromRhythmValue(rhythmTimeValue)
-    : undefined;
-  const dueTime = timeBlockSettings.blocks.find(block => block.id === timeBlockId)?.start;
-  const asOfTime = dueTime === undefined
-    ? undefined
-    : localTimeInTimeZone(evaluationInstant, dateTimeZone);
+  const dueTime = rhythmDueTimeForValue(rhythmTimeValue, timeBlockSettings);
+  const asOfTime = localTimeInTimeZone(evaluationInstant, dateTimeZone);
 
   return {
     rhythmId: rhythm.id,
@@ -92,7 +101,8 @@ export function createRhythmScoreInput({
     recordsAvailable,
     archived,
     asOfDate,
-    ...(asOfTime && dueTime ? { asOfTime, dueTime } : {}),
+    asOfTime,
+    ...(dueTime !== undefined ? { dueTime } : {}),
     timeZone
   };
 }
