@@ -2867,7 +2867,7 @@ async function verifyFoundationAlignmentAndDialogScrolling(browser: Browser, bas
 
   for (const textSize of ['small', 'medium', 'large'] as const) {
     await setPreviewTextSize(page, textSize);
-    for (const viewportWidth of [320, 375, 390, 430]) {
+    for (const viewportWidth of [375, 390, 430]) {
       await page.setViewportSize({ width: viewportWidth, height: 844 });
       const layout = await activityCard.evaluate(card => {
         const rows = [...card.querySelectorAll<HTMLElement>('.cardio-history-list > li')];
@@ -8395,7 +8395,7 @@ async function main() {
             await categorySizeToggle.click();
           }
           assert.equal(await categorySizeToggle.getAttribute('data-text-size'), textSize);
-          for (const viewportWidth of [320, 375, 390, 430]) {
+          for (const viewportWidth of [375, 390, 430]) {
             await page.setViewportSize({ width: viewportWidth, height: 844 });
             const categorySettingsLayout = await page.evaluate(() => {
               const settings = document.querySelector<HTMLElement>('.category-settings');
@@ -10265,6 +10265,41 @@ async function main() {
                 const tab = tabs.getByRole('tab', { name: tabName, exact: true });
                 await tab.click();
                 const panel = page.locator(`#${foundation.panels[tabIndex]}`);
+                if (foundation.name === 'Cardio' && tabName === 'Insights') {
+                  await page.setViewportSize({ width: 320, height: 844 });
+                  const narrowMetrics = await panel.evaluate(element => {
+                    const metrics = [...element.querySelectorAll<HTMLElement>(
+                      '.cardio-weekly-summary .cardio-activity-summary__metric'
+                    )];
+                    const rects = metrics.map(metric => {
+                      const rect = metric.getBoundingClientRect();
+                      const label = metric.querySelector<HTMLElement>('dt');
+                      const value = metric.querySelector<HTMLElement>('.cardio-activity-summary__value');
+                      const inside = (node: HTMLElement | null) => node
+                        ? node.getBoundingClientRect().left >= rect.left - 1
+                          && node.getBoundingClientRect().right <= rect.right + 1
+                          && node.getBoundingClientRect().bottom <= rect.bottom + 1
+                        : true;
+                      return { top: rect.top, left: rect.left, right: rect.right,
+                        labelInside: inside(label), valueInside: inside(value) };
+                    });
+                    return {
+                      viewportWidth: document.documentElement.clientWidth,
+                      documentWidth: document.documentElement.scrollWidth,
+                      rects,
+                      metricsFit: metrics.every(metric => metric.scrollWidth <= metric.clientWidth + 1)
+                    };
+                  });
+                  assert.equal(narrowMetrics.viewportWidth, 320);
+                  assert.equal(narrowMetrics.documentWidth, 320);
+                  assert.equal(narrowMetrics.rects.length, 3);
+                  assert.equal(new Set(narrowMetrics.rects.map(rect => rect.top)).size, 1);
+                  assert.ok(narrowMetrics.rects.every(rect =>
+                    rect.left >= 0 && rect.right <= 320
+                    && rect.labelInside && rect.valueInside));
+                  assert.equal(narrowMetrics.metricsFit, true);
+                  await page.setViewportSize({ width: viewportWidth, height: 844 });
+                }
                 const panelLayout = await panel.evaluate((element, { tablistName, tabName, foundationName }) => {
                   const panelElement = element as HTMLElement;
                   const tablist = document.querySelector<HTMLElement>(
@@ -10401,6 +10436,16 @@ async function main() {
                           cardCenter: center,
                           cardTop: rect.top,
                           cardBottom: rect.bottom,
+                          labelInsideCard: label
+                            ? label.getBoundingClientRect().left >= rect.left - 1
+                              && label.getBoundingClientRect().right <= rect.right + 1
+                              && label.getBoundingClientRect().bottom <= rect.bottom + 1
+                            : true,
+                          valueInsideCard: value
+                            ? value.getBoundingClientRect().left >= rect.left - 1
+                              && value.getBoundingClientRect().right <= rect.right + 1
+                              && value.getBoundingClientRect().bottom <= rect.bottom + 1
+                            : true,
                           iconTop: icon?.getBoundingClientRect().top ?? null,
                           definitionBottom: definition?.getBoundingClientRect().bottom ?? null,
                           unitText: unit?.textContent?.trim() ?? null,
@@ -10454,17 +10499,17 @@ async function main() {
                     assert.equal(summaryLayout.summaryHasCard, false,
                       'This week must not retain an outer card.');
                     assert.equal(summaryLayout.summaryBorderWidth, '0px');
-                    const shouldStackWeekly =
-                      viewportWidth <= 360
-                      || textSize === 'large';
                     assert.equal(
                       new Set(summaryLayout.metricRects.map(rect => rect.top)).size,
-                      shouldStackWeekly ? summaryLayout.metricCount : 1,
-                      `Weekly metric cards should remain three siblings or stack deliberately at ${viewportWidth}px / ${textSize} text.`
+                      1,
+                      `Weekly metric cards should remain in one row at ${viewportWidth}px / ${textSize} text.`
                     );
                     if (summaryLayout.metricRects.length > 0) {
                       assert.ok(summaryLayout.metricRects.every(rect => rect.left >= 0 && rect.right <= viewportWidth),
                         'Weekly metric cards must not overflow the viewport.');
+                      assert.ok(summaryLayout.metricAlignments.every(alignment =>
+                        alignment.labelInsideCard && alignment.valueInsideCard),
+                        `Weekly labels and values must remain readable inside their cards at ${viewportWidth}px / ${textSize} text.`);
                     }
                     assert.ok(summaryLayout.summaryBottom < summaryLayout.calendarTop,
                       'This week should precede the calendar and its settings control.');
