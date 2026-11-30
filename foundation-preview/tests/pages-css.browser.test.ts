@@ -3183,10 +3183,7 @@ async function verifyFoundationAlignmentAndDialogScrolling(browser: Browser, bas
         `${label} comparison outer surface should not use rounded corners.`);
       assert.equal(latestLayout.comparisonPadding, '10px 0px 0px',
         `${label} comparison outer surface should not use inset card padding.`);
-      const expectedDeltaColumns =
-        textSize === 'large' || viewportWidth <= 360 || (textSize === 'medium' && viewportWidth <= 399)
-          ? 1
-          : 3;
+      const expectedDeltaColumns = 3;
       const deltaColumnCount = latestLayout.deltaColumns
         ?.trim().split(/\s+/).filter(Boolean).length ?? 0;
       assert.equal(deltaColumnCount, expectedDeltaColumns,

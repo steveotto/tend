@@ -692,6 +692,49 @@ describe('Cardio preview presentation', () => {
     expect(document.activeElement).toBe(opener);
   });
 
+  it('starts, pauses, resumes, discards safely, and finishes elapsed Cardio timers', async () => {
+    const user = userEvent.setup();
+    render(<CardioStateHarness initialData={createCardioData()} />);
+    await user.click(screen.getByRole('tab', { name: 'Activities' }));
+    await user.click(screen.getByRole('button', { name: 'Add activity' }));
+    let dialog = screen.getByRole('dialog', { name: 'Log activity' });
+    await user.selectOptions(within(dialog).getByLabelText('Activity type'), 'run');
+    await user.click(within(dialog).getByRole('button', { name: 'Start activity' }));
+    dialog = await screen.findByRole('dialog', { name: 'Run timer' });
+    await user.click(within(dialog).getByRole('button', { name: 'Pause' }));
+    expect(within(dialog).getByText('Timer paused')).toBeTruthy();
+    await user.click(within(dialog).getByRole('button', { name: 'Resume' }));
+    expect(within(dialog).getByText('Timer running')).toBeTruthy();
+    await user.click(within(dialog).getByRole('button', { name: 'Discard' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Keep timer' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Finish' }));
+    dialog = await screen.findByRole('dialog', { name: 'Log activity' });
+    expect(within(dialog).getByLabelText('Activity type')).toHaveProperty('value', 'run');
+    expect((within(dialog).getByLabelText('Seconds') as HTMLInputElement).value).toBeTruthy();
+  });
+
+  it('links an explicitly configured Walk Rhythm and retains its completion fields', async () => {
+    const user = userEvent.setup();
+    const walkRhythm = {
+      ...cardioRhythm(),
+      title: 'Walk rhythm',
+      healthCardioActivityType: 'walk' as const
+    };
+    const { onChange } = renderCardio(createCardioData(), { rhythms: [walkRhythm] });
+    await user.click(screen.getByRole('button', { name: 'Add activity' }));
+    const dialog = screen.getByRole('dialog', { name: 'Log activity' });
+    await user.selectOptions(within(dialog).getByLabelText('Activity type'), 'walk');
+    await user.type(within(dialog).getByLabelText('Distance (miles)'), '2');
+    await user.selectOptions(within(dialog).getByLabelText('Cardio Rhythm (optional)'), walkRhythm.id);
+    await user.click(within(dialog).getByRole('button', { name: 'Save activity' }));
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange.mock.calls[0]![0].runs[0]).toMatchObject({
+      activityType: 'walk',
+      rhythmId: walkRhythm.id,
+      rhythmOccurrence: '2026-10-22'
+    });
+  });
+
   it('requires an explicit Run or Walk type and preserves Walks without run calorie estimates', async () => {
     const user = userEvent.setup();
     const { onChange } = renderCardio();

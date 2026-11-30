@@ -726,6 +726,9 @@ export function createPreviewEnvelope(data: PreviewData): PreviewEnvelope {
         ...(rhythm.healthRunTarget === undefined || rhythm.healthRunTarget === null
           ? {}
           : { healthRunTarget: { ...rhythm.healthRunTarget } }),
+        ...(rhythm.healthCardioActivityType === undefined
+          ? {}
+          : { healthCardioActivityType: rhythm.healthCardioActivityType }),
         ...(rhythm.scoring === undefined ? {} : { scoring: cloneRhythmScoring(rhythm.scoring) }),
         ...(rhythm.createdLocalDate === undefined ? {} : {
           createdLocalDate: rhythm.createdLocalDate,

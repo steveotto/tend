@@ -23087,7 +23087,7 @@ button.strength-guided__performance:focus-visible {
   gap: 4px;
   min-width: 0;
   min-height: 104px;
-  padding: 8px 4px;
+  padding: 8px 2px;
   border-radius: 10px;
   background: var(--tend-tool-zone-background);
   text-align: center;
@@ -23118,10 +23118,10 @@ button.strength-guided__performance:focus-visible {
   display: inline-flex;
   align-items: baseline;
   justify-content: center;
-  flex-wrap: nowrap;
-  gap: 0;
+  flex-wrap: wrap;
+  gap: 0 2px;
   max-width: 100%;
-  white-space: nowrap;
+  white-space: normal;
   font-size: calc(18px * var(--app-text-scale, 1));
   font-weight: 650;
   font-variant-numeric: tabular-nums;
@@ -23131,7 +23131,8 @@ button.strength-guided__performance:focus-visible {
 .cardio-activity-comparison__delta-text,
 .cardio-activity-comparison__delta-unit {
   flex: 0 0 auto;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .cardio-activity-comparison__delta-caret {
@@ -23372,6 +23373,27 @@ button.strength-guided__performance:focus-visible {
   gap: 12px;
 }
 
+.cardio-timer,
+.cardio-activity-choice {
+  align-content: start;
+  min-width: 0;
+}
+
+.cardio-timer__elapsed {
+  margin: 0;
+  font-size: calc(2.25rem * var(--app-text-scale, 1));
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  overflow-wrap: anywhere;
+}
+
+.cardio-timer__actions,
+.cardio-timer__discard-confirm .money-goal-dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .cardio-form > p:first-child {
   margin: 0;
   color: var(--tend-secondary);
@@ -23578,7 +23600,7 @@ button.strength-guided__performance:focus-visible {
   .cardio-activity-comparison__deltas,
   .cardio-run-performance__metrics,
   .cardio-activity-performance__metrics {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
@@ -23599,18 +23621,18 @@ html[data-mobile-text-size="larger"] .cardio-measure__ring::before {
 }
 
 html[data-mobile-text-size="larger"] .cardio-activity-performance__metrics {
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 html[data-mobile-text-size="larger"] .cardio-activity-comparison__deltas {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
 }
 
 @media (max-width: 399px) {
   html[data-mobile-text-size="large"] .cardio-activity-comparison__deltas {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 8px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
   }
 }
 

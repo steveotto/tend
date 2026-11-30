@@ -378,8 +378,56 @@ export type CardioData = {
   trackingStartDate?: string;
   targetHistory?: CardioTargetVersion[];
   estimateWeight?: unknown;
+  activeActivityTimer?: CardioActiveActivityTimer;
   [key: string]: unknown;
 };
+
+export type CardioActiveActivityTimer = {
+  id: string;
+  activityType: CardioActivityType;
+  status: 'running' | 'paused';
+  accumulatedMilliseconds: number;
+  startedAt?: string;
+  rhythmId?: string;
+};
+
+export function cardioActivityTimerElapsedMilliseconds(
+  timer: CardioActiveActivityTimer,
+  now = Date.now()
+): number {
+  const accumulated = Number.isSafeInteger(timer.accumulatedMilliseconds)
+    && timer.accumulatedMilliseconds >= 0
+    ? timer.accumulatedMilliseconds
+    : 0;
+  if (timer.status !== 'running' || !timer.startedAt) return accumulated;
+  const started = Date.parse(timer.startedAt);
+  if (!Number.isFinite(started)) return accumulated;
+  return Math.max(accumulated, accumulated + Math.max(0, now - started));
+}
+
+export function cardioActivityTimerPause(
+  timer: CardioActiveActivityTimer,
+  now = Date.now()
+): CardioActiveActivityTimer {
+  if (timer.status === 'paused') return timer;
+  return {
+    ...timer,
+    status: 'paused',
+    accumulatedMilliseconds: cardioActivityTimerElapsedMilliseconds(timer, now),
+  };
+}
+
+export function cardioActivityTimerResume(
+  timer: CardioActiveActivityTimer,
+  now = Date.now()
+): CardioActiveActivityTimer {
+  if (timer.status === 'running') return timer;
+  return {
+    ...timer,
+    status: 'running',
+    startedAt: new Date(now).toISOString()
+  };
+}
 
 export type CardioTargetVersion = {
   effectiveDate: string;
@@ -473,7 +521,20 @@ export function validateCardioDataShape(value: unknown, requireV28 = false): val
     || value.trackingStartDate !== undefined
       && (typeof value.trackingStartDate !== 'string' || !isValidDate(value.trackingStartDate))
     || value.targetHistory !== undefined
-      && !validateCardioTargetHistory(value.targetHistory, value.trackingStartDate)) return false;
+      && !validateCardioTargetHistory(value.targetHistory, value.trackingStartDate)
+    || value.activeActivityTimer !== undefined
+      && (!isRecord(value.activeActivityTimer)
+        || typeof value.activeActivityTimer.id !== 'string'
+        || (value.activeActivityTimer.activityType !== 'walk' && value.activeActivityTimer.activityType !== 'run')
+        || (value.activeActivityTimer.status !== 'running' && value.activeActivityTimer.status !== 'paused')
+        || typeof value.activeActivityTimer.accumulatedMilliseconds !== 'number'
+        || !Number.isSafeInteger(value.activeActivityTimer.accumulatedMilliseconds)
+        || value.activeActivityTimer.accumulatedMilliseconds < 0
+        || (value.activeActivityTimer.startedAt !== undefined
+          && (typeof value.activeActivityTimer.startedAt !== 'string'
+            || !Number.isFinite(Date.parse(value.activeActivityTimer.startedAt))))
+        || (value.activeActivityTimer.rhythmId !== undefined
+          && typeof value.activeActivityTimer.rhythmId !== 'string'))) return false;
   return true;
 }
 
@@ -764,10 +825,6 @@ export function saveCardioActivity(
   if (!isCardioRun(activity) || activity.activityType === undefined || activity.date > today) {
     return { valid: false, error: 'Choose Run or Walk, enter a positive distance, and choose a valid activity date that is not in the future.' };
   }
-  if (cardioActivityType(activity) === 'walk'
-    && (activity.rhythmId !== undefined || activity.rhythmOccurrence !== undefined || activity.completionId !== undefined)) {
-    return { valid: false, error: 'Only Runs can be linked to a Cardio Rhythm. No changes were saved.' };
-  }
   const matches = data.runs.filter(value => isRecord(value) && value.id === activity.id);
   if (matches.length > 1 || matches.length === 1 && !isCardioRun(matches[0])) {
     return { valid: false, error: 'This activity ID is already in use.' };
@@ -904,10 +961,6 @@ export function saveCardioDataCommand(input: {
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
   for (const run of nextRuns.values()) {
-    if (cardioActivityType(run) !== 'run'
-      && (run.rhythmId !== undefined || run.rhythmOccurrence !== undefined || run.completionId !== undefined)) {
-      return { valid: false, error: 'Only Runs can be linked to a Cardio Rhythm. No Cardio changes were saved.' };
-    }
     if (!run.rhythmId || !run.completionId) continue;
     const previous = previousRuns.get(run.id);
     const rhythm = input.rhythms.find(item => item.id === run.rhythmId);

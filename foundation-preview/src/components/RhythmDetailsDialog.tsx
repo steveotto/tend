@@ -202,7 +202,13 @@ export function RhythmDetailsDialog({
       ? { action: 'Weigh in', accessible: 'Log weigh-in', completed: 'Weighed in' }
       : rhythm.healthLogCapability === 'flexibility'
         ? { action: 'Stretch', accessible: 'Start stretch routine', completed: 'Stretched' }
-        : null;
+        : rhythm.healthLogCapability === 'cardio'
+          ? rhythm.healthCardioActivityType === 'walk'
+            ? { action: 'Walk', accessible: 'Start walk', completed: 'Walked' }
+            : rhythm.healthCardioActivityType === 'run'
+              ? { action: 'Run', accessible: 'Start run', completed: 'Ran' }
+              : { action: 'Activity', accessible: 'Log activity', completed: 'Recorded' }
+          : null;
   const activityActionLabel = usesRegularTend
     ? undefined
     : configuredActionLabels?.action ?? completionActionLabel;
@@ -305,7 +311,11 @@ export function RhythmDetailsDialog({
               {rhythm.personal && <RhythmPersonalBadge />}
               {!inline && rhythm.healthLogCapability === 'cardio' && rhythm.healthRunTarget && (
                 <p className="today-rhythm-details__activity-target">
-                  Run target · {rhythm.healthRunTarget.distance} {rhythm.healthRunTarget.unit}
+                  {rhythm.healthCardioActivityType === 'walk'
+                    ? 'Walk'
+                    : rhythm.healthCardioActivityType === 'run'
+                      ? 'Run'
+                      : 'Activity'} target · {rhythm.healthRunTarget.distance} {rhythm.healthRunTarget.unit}
                 </p>
               )}
             </div>
@@ -389,7 +399,11 @@ export function RhythmDetailsDialog({
                       {workoutMetadata}
                       {rhythm.healthLogCapability === 'cardio' && rhythm.healthRunTarget && (
                         <p className="today-rhythm-details__activity-target">
-                          Run target · {rhythm.healthRunTarget.distance} {rhythm.healthRunTarget.unit}
+                          {rhythm.healthCardioActivityType === 'walk'
+                            ? 'Walk'
+                            : rhythm.healthCardioActivityType === 'run'
+                              ? 'Run'
+                              : 'Activity'} target · {rhythm.healthRunTarget.distance} {rhythm.healthRunTarget.unit}
                         </p>
                       )}
                       {hasAssociations && (

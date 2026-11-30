@@ -2666,6 +2666,10 @@ describe('Tend Today preview', () => {
       }
 
       if (suggestion.healthLogCapability === 'cardio') {
+        await user.click(within(logging).getByRole('combobox', {
+          name: /^Cardio activity type:/
+        }));
+        await user.click(screen.getByRole('option', { name: 'Run' }));
         const distance = within(logging).getByRole('spinbutton') as HTMLInputElement;
         expect(distance.value).toBe(suggestion.healthRunTarget ? String(suggestion.healthRunTarget.distance) : '');
         if (suggestion.title === 'Easy 5K') {
@@ -2724,6 +2728,8 @@ describe('Tend Today preview', () => {
     let picker = screen.getByRole('dialog', { name: 'Health & Fitness rhythms' });
     await user.click(within(suggestionRow(picker, 'Annual 10K')).getByRole('button', { name: 'Add' }));
     let editor = screen.getByRole('dialog', { name: 'Add Rhythm' });
+    await user.click(within(editor).getByRole('combobox', { name: /^Cardio activity type:/ }));
+    await user.click(within(editor).getByRole('option', { name: 'Run' }));
     await user.click(within(editor).getByRole('combobox', { name: 'Repeat on: Choose a pattern' }));
     await user.click(within(editor).getByRole('option', { name: 'A date' }));
     await user.click(within(editor).getByRole('combobox', { name: 'Month: Choose a month' }));
@@ -9638,7 +9644,7 @@ describe('Tend Today preview', () => {
     expect(today.queryByRole('button', { name: 'Log cardio' })).toBeNull();
     expect(today.queryByRole('button', { name: 'Weigh in' })).toBeNull();
     expect(today.queryByRole('button', { name: /Show tended|Hide tended/ })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Log run Health cardio due' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Log activity Health cardio due' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Shared health-faith Rhythm' })).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Health weight later' })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Health archived Rhythm' })).toBeNull();
@@ -9663,7 +9669,7 @@ describe('Tend Today preview', () => {
     await user.click(screen.getByRole('button', { name: 'All Foundations' }));
     await user.click(screen.getByRole('tab', { name: 'Today' }));
 
-    const cardioOpener = screen.getByRole('button', { name: 'Log run Health cardio due' });
+    const cardioOpener = screen.getByRole('button', { name: 'Log activity Health cardio due' });
     await user.click(cardioOpener);
     expect(await screen.findByRole('dialog', { name: 'Log activity' })).toBeTruthy();
     expect(screen.getByRole('region', { name: 'Cardio Foundation' })).toBeTruthy();
@@ -9694,7 +9700,7 @@ describe('Tend Today preview', () => {
     expect(rhythmPanel.getByText('Active Rhythms connected to Health & Fitness.')).toBeTruthy();
     expect(rhythmPanel.queryByRole('heading', { name: 'Faith-only Rhythm' })).toBeNull();
     expect(rhythmPanel.queryByRole('button', { name: 'Workout mode' })).toBeNull();
-    const cardioRhythmLog = rhythmPanel.getByRole('button', { name: 'Log run Health cardio due' });
+    const cardioRhythmLog = rhythmPanel.getByRole('button', { name: 'Log activity Health cardio due' });
     await user.click(cardioRhythmLog);
     const rhythmLogDialog = await screen.findByRole('dialog', { name: 'Log activity' });
     await user.click(within(rhythmLogDialog).getByRole('button', { name: 'Cancel' }));
@@ -11378,8 +11384,9 @@ describe('Tend Today preview', () => {
     expect(screen.getByRole('img', { name: 'Cardio Health: Not enough data' })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'All Foundations' }));
     await user.click(screen.getByRole('tab', { name: 'Rhythms' }));
-    await user.click(screen.getByRole('button', { name: 'Log run Cardio integration rhythm' }));
+    await user.click(screen.getByRole('button', { name: 'Log activity Cardio integration rhythm' }));
     const logDialog = screen.getByRole('dialog', { name: 'Log activity' });
+    await user.selectOptions(within(logDialog).getByLabelText('Activity type'), 'run');
     await user.type(within(logDialog).getByLabelText('Distance (miles)'), '3');
     await user.click(within(logDialog).getByRole('button', { name: 'Save activity' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Log activity' })).toBeNull());

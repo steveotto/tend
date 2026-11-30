@@ -448,13 +448,19 @@ const healthFitnessSuggestionCatalogue: CategoryRhythmSuggestionCatalogue = {
           categoryIds: ['health'],
           healthLogCapability: suggestion.healthLogCapability,
           ...(suggestion.schedule ? { schedule: suggestion.schedule } : {}),
-          ...(suggestion.healthRunTarget ? { healthRunTarget: suggestion.healthRunTarget } : {})
+          ...(suggestion.healthRunTarget ? { healthRunTarget: suggestion.healthRunTarget } : {}),
+          ...(suggestion.healthCardioActivityType
+            ? { healthCardioActivityType: suggestion.healthCardioActivityType }
+            : {})
         },
         scheduleHint: suggestion.scheduleHint,
         icon: <MarriageIcon group="foundations" id={suggestion.iconId} />,
         recommendedFrequency: suggestion.recommendedFrequency,
         ...(suggestion.frequencyGuidance ? { frequencyGuidance: suggestion.frequencyGuidance } : {}),
-        ...(suggestion.healthWorkoutMode ? { healthWorkoutMode: suggestion.healthWorkoutMode } : {})
+        ...(suggestion.healthWorkoutMode ? { healthWorkoutMode: suggestion.healthWorkoutMode } : {}),
+        ...(suggestion.healthCardioActivityType
+          ? { healthCardioActivityType: suggestion.healthCardioActivityType }
+          : {})
       }))
   }))
 };
@@ -2654,6 +2660,12 @@ function PreviewWorkspace({
       secondaryFoundationIds: [...(rhythm.secondaryFoundationIds ?? [])],
       ...(rhythm.healthLogCapability ? { healthLogCapability: rhythm.healthLogCapability } : {}),
       ...(rhythm.healthRunTarget ? { healthRunTarget: rhythm.healthRunTarget } : {}),
+      ...(rhythm.healthCardioActivityType
+        ? { healthCardioActivityType: rhythm.healthCardioActivityType }
+        : {}),
+      ...(suggestion.healthCardioActivityType
+        ? { healthCardioActivityType: suggestion.healthCardioActivityType }
+        : {}),
       ...(suggestion.healthWorkoutMode ? { healthWorkoutMode: suggestion.healthWorkoutMode } : {})
     };
     openRhythmEditor(event, undefined, {

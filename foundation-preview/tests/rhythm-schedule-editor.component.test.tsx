@@ -1046,6 +1046,10 @@ describe('shared structured Rhythm editor', () => {
       await applyCategoryPicker(user, detail);
 
       await choose(user, 'Fitness activity', activity.option);
+      if (activity.capability === 'cardio') {
+        await user.click(within(editor).getByRole('combobox', { name: /^Cardio activity type:/ }));
+        await user.click(screen.getByRole('option', { name: 'Run' }));
+      }
 
       const categoryRow = within(editor).getByRole('button', { name: /^Choose categories, Health & Fitness/ });
       expect(within(categoryRow).getAllByRole('img').map(image => image.getAttribute('aria-label')))

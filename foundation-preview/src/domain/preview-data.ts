@@ -105,6 +105,7 @@ export type HealthFitnessRhythmSuggestionTemplate = CategoryRhythmSuggestionTemp
   schedule?: RhythmSchedule;
   healthLogCapability: 'weight' | 'cardio' | 'workout';
   healthRunTarget?: HealthRunTarget;
+  healthCardioActivityType?: HealthCardioActivityType;
   healthWorkoutMode?: 'recommended' | 'specific';
 };
 
@@ -697,6 +698,8 @@ export type HealthRunTarget = {
   unit: 'km' | 'mi';
 };
 
+export type HealthCardioActivityType = 'walk' | 'run';
+
 export type PersonPickerGroup = {
   id: PersonPickerGroupId;
   label: string;
@@ -898,6 +901,7 @@ export type RhythmPreview = {
   personal?: boolean;
   healthLogCapability?: 'weight' | 'cardio' | 'workout' | 'flexibility' | 'none' | null;
   healthRunTarget?: HealthRunTarget | null;
+  healthCardioActivityType?: HealthCardioActivityType;
   alsoLogConnection?: boolean;
 };
 

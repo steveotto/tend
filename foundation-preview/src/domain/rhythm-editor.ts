@@ -96,6 +96,7 @@ export type SavedRhythm = {
   suggestionSourceId?: string;
   healthLogCapability?: RhythmHealthLogCapability | null;
   healthRunTarget?: HealthRunTarget | null;
+  healthCardioActivityType?: 'walk' | 'run';
   alsoLogConnection?: boolean;
 };
 
@@ -116,6 +117,7 @@ export type RhythmDraft = {
   secondaryFoundationIds?: string[];
   healthLogCapability?: RhythmHealthLogCapability | null;
   healthRunTarget?: HealthRunTarget | null;
+  healthCardioActivityType?: 'walk' | 'run';
   healthWorkoutMode?: 'recommended' | 'specific' | 'custom' | 'rotation';
   healthWorkoutId?: string;
   healthWorkoutRotationWorkoutIds?: string[];
@@ -145,7 +147,13 @@ export function updateRhythmDraftFitnessActivity(
   capability: RhythmHealthLogCapability
 ): RhythmDraft {
   if (capability === 'none') {
-    return { ...draft, healthLogCapability: 'none', healthRunTarget: null };
+    const next: RhythmDraft = {
+      ...draft,
+      healthLogCapability: 'none',
+      healthRunTarget: null
+    };
+    delete next.healthCardioActivityType;
+    return next;
   }
   const previousCapability = draft.healthLogCapability
     ?? (draft.categoryIds.includes('health') ? 'workout' : undefined);
@@ -162,13 +170,15 @@ export function updateRhythmDraftFitnessActivity(
     : foundationIds;
   if (!retainedFoundationIds.includes(nextFoundationId)) retainedFoundationIds.push(nextFoundationId);
 
-  return {
+  const next: RhythmDraft = {
     ...draft,
     healthLogCapability: capability,
     ...(capability === 'cardio' ? {} : { healthRunTarget: null }),
     primaryFoundationId: retainedFoundationIds[0] ?? null,
     secondaryFoundationIds: retainedFoundationIds.slice(1)
   };
+  if (capability !== 'cardio') delete next.healthCardioActivityType;
+  return next;
 }
 
 const existingEditableIds = new Set(todayRhythms.map(rhythm => rhythm.id));
@@ -185,7 +195,11 @@ const savedRhythmV17Keys = [...savedRhythmV14Keys, 'healthLogCapability'];
 const savedRhythmV18Keys = savedRhythmV17Keys;
 const savedRhythmV19Keys = [...savedRhythmV18Keys, 'healthRunTarget'];
 const savedRhythmV20Keys = [...savedRhythmV19Keys, 'createdLocalTime', 'createdDueTime'];
-const savedRhythmV53Keys = [...savedRhythmV20Keys, 'alsoLogConnection'];
+const savedRhythmV53Keys = [
+  ...savedRhythmV20Keys,
+  'healthCardioActivityType',
+  'alsoLogConnection'
+];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -319,7 +333,11 @@ function validateSavedRhythmsWithHealthTarget(
 ): value is SavedRhythm[] {
   if (!validateSavedRhythmsWithCapability(value, allowedKeys,
     'weight', 'cardio', 'workout', 'flexibility', 'none')) return false;
-  return value.every(record => record.healthRunTarget === undefined || (
+  return value.every(record => (
+    record.healthCardioActivityType === undefined
+    || record.healthLogCapability === 'cardio'
+      && (record.healthCardioActivityType === 'walk' || record.healthCardioActivityType === 'run')
+  ) && (record.healthRunTarget === undefined || (
     record.healthLogCapability === 'cardio'
     && isRecord(record.healthRunTarget)
     && hasOnlyKeys(record.healthRunTarget, ['distance', 'unit'])
@@ -328,7 +346,7 @@ function validateSavedRhythmsWithHealthTarget(
     && record.healthRunTarget.distance >= 0.1
     && record.healthRunTarget.distance <= 1000
     && (record.healthRunTarget.unit === 'km' || record.healthRunTarget.unit === 'mi')
-  ));
+  )));
 }
 
 function validateSavedRhythmsWithCapability(
@@ -608,6 +626,11 @@ export function saveRhythmDraft(
     delete validationDraft.healthRunTarget;
   }
   const errors = validateRhythmDraft(validationDraft, foundations, knownPersonIds, timeOptions);
+  if (mode === 'create' && validationDraft.healthLogCapability === 'cardio'
+    && validationDraft.healthCardioActivityType !== 'walk'
+    && validationDraft.healthCardioActivityType !== 'run') {
+    errors.healthCardioActivityType = 'Choose Walk or Run for a new Cardio Rhythm.';
+  }
   const hasSavedRecord = savedRhythms.some(rhythm => rhythm.id === id);
   if (mode === 'create') {
     if (!/^user-rhythm-[0-9a-f-]{36}$/i.test(id) || hasSavedRecord || existingEditableIds.has(id)) {
@@ -871,6 +894,11 @@ export function saveRhythmDraft(
     ...(draft.healthRunTarget === undefined
       ? existing?.healthRunTarget === undefined ? {} : { healthRunTarget: existing.healthRunTarget }
       : draft.healthRunTarget === null ? {} : { healthRunTarget: draft.healthRunTarget }),
+    ...(draft.healthCardioActivityType === undefined
+      ? existing?.healthCardioActivityType === undefined
+        ? {}
+        : { healthCardioActivityType: existing.healthCardioActivityType }
+      : { healthCardioActivityType: draft.healthCardioActivityType }),
     ...(draft.alsoLogConnectionExplicit
       ? { alsoLogConnection: draft.alsoLogConnection === true }
       : draft.alsoLogConnection === true
@@ -946,6 +974,9 @@ export function applySavedRhythmOverrides(
     ...(saved.suggestionSourceId === undefined ? {} : { suggestionSourceId: saved.suggestionSourceId }),
     ...(saved.healthLogCapability === undefined ? {} : { healthLogCapability: saved.healthLogCapability }),
     ...(saved.healthRunTarget === undefined ? {} : { healthRunTarget: saved.healthRunTarget }),
+    ...(saved.healthCardioActivityType === undefined
+      ? {}
+      : { healthCardioActivityType: saved.healthCardioActivityType }),
     ...(saved.alsoLogConnection === undefined
       ? {}
       : { alsoLogConnection: saved.alsoLogConnection })
