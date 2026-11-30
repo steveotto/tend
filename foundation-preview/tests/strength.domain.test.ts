@@ -1343,24 +1343,56 @@ describe('Strength selector and command behavior', () => {
     expect(selectStrengthMuscleScores(data, '2026-10-22').find(item => item.id === 'triceps')?.score).toBeNull();
   });
 
-  it('matches legacy recommendation ranking, ties, duplicate combinations, exclusions and the two-item cap', () => {
+  it('ranks saved routines by interval-relative overdue urgency without collapsing distinct routines', () => {
     const data = syntheticData();
     data.savedWorkouts = [
-      { id: 'z', name: 'Upper', muscleIds: ['back', 'chest', 'chest'], sharedWith: [] },
-      { id: 'b', name: 'Arms', muscleIds: ['biceps'], sharedWith: [] },
-      { id: 'a', name: 'arms', muscleIds: ['biceps'], sharedWith: [] },
-      { id: 'c', name: 'Core', muscleIds: ['abs'], sharedWith: [] },
+      { id: 'back-biceps', name: 'Back & Biceps', muscleIds: ['back', 'biceps'], sharedWith: [] },
+      { id: 'back-only-a', name: 'Back A', muscleIds: ['back'], sharedWith: [] },
+      { id: 'back-only-b', name: 'Back B', muscleIds: ['back'], sharedWith: [] },
+      { id: 'biceps-only', name: 'Biceps', muscleIds: ['biceps'], sharedWith: [] },
+      { id: 'chest-only', name: 'Chest', muscleIds: ['chest'], sharedWith: [] },
       { id: 'bad', name: 'Resting target', muscleIds: ['chest'], sharedWith: [] }
     ];
-    data.workouts = [{ id: 'resting', date: '2026-10-22', muscleIds: ['chest'] }];
+    data.settings.muscleIntervals.back = 7;
+    data.settings.muscleIntervals.biceps = 7;
+    data.settings.muscleIntervals.chest = 7;
+    data.workouts = [
+      { id: 'back-old', date: '2026-10-01', muscleIds: ['back'] },
+      { id: 'biceps-old', date: '2026-10-10', muscleIds: ['biceps'] },
+      { id: 'chest-old', date: '2026-10-22', muscleIds: ['chest'] },
+      { id: 'resting', date: '2026-10-22', muscleIds: ['chest'] }
+    ];
     data.settings.preferredRestDays.chest = 1;
+    data.settings.preferredRestDays.back = 1;
+    data.settings.preferredRestDays.biceps = 1;
     const scores = selectStrengthMuscleScores(data, '2026-10-22');
-    expect(rankStrengthWorkouts(scores, data.savedWorkouts)).toEqual(
-      legacyResult('fitnessRankSavedWorkouts', scores, data.savedWorkouts)
+    const ranked = rankStrengthWorkouts(scores, data.savedWorkouts);
+    expect(ranked.map(item => item.id)).toEqual([
+      'back-biceps',
+      'back-only-a',
+      'back-only-b',
+      'biceps-only'
+    ]);
+    expect(ranked.filter(item => item.muscleIds.includes('back')).length).toBeGreaterThan(1);
+    expect(ranked.find(item => item.id === 'back-biceps')?.reason)
+      .toContain('14 days beyond its 7-day training interval');
+    expect(ranked.find(item => item.id === 'back-biceps')?.reason)
+      .toContain('5 days beyond its 7-day training interval');
+  });
+
+  it('distinguishes never logged groups from known overdue duration', () => {
+    const data = syntheticData();
+    data.settings.muscleIntervals.back = 7;
+    data.savedWorkouts = [
+      { id: 'never-back', name: 'Never Back', muscleIds: ['back'], sharedWith: [] }
+    ];
+    const ranked = rankStrengthWorkouts(
+      selectStrengthMuscleScores(data, '2026-10-22'),
+      data.savedWorkouts
     );
-    expect(rankStrengthWorkouts(scores, data.savedWorkouts)).toHaveLength(2);
-    expect(rankStrengthWorkouts(scores, data.savedWorkouts).map(item => item.id)).toEqual(['a', 'c']);
-    expect(selectStrengthScore(scores)).toBe(100);
+    expect(ranked).toHaveLength(1);
+    expect(ranked[0]?.reason).toContain('unlogged muscle group');
+    expect(ranked[0]?.reason).toContain('no known overdue duration');
   });
 
   it('preserves date-independent template history, identity, and unrelated logs through commands', () => {
