@@ -11,7 +11,9 @@
 
 **Verification:** Focused ordering, Person, Today, undo, timestamp, and persisted-data remount regressions pass. Semantic typecheck passed; reader **7/7**; component suite **2,028/2,028 across 122 files** with the required CI timeout; legacy **177/177**; browser CSS and recovery-browser contracts passed; production application/scoring builds passed; Pages artifact **10/10**; `git diff --check` passed. The bare `npm test` wrapper uses Vitest's shorter 5-second default and timed out two existing App integration tests; rerunning the full component suite with the workflow's configured 15-second timeout passed without skips or test changes to those cases.
 
-**Release:** Pending PR merge and Cloudflare verification. No live account or record access; synthetic regressions only. Preserve unrelated work and `supabase/.temp/`.
+**Shared components:** `TendedRhythmItems` applies the selector through the existing `TendedRhythmList` path used by Today, Focus, Marriage, Person, and Health/Fitness views. Full and compact cards are unchanged; no category-specific card copies or exceptions were introduced. Existing domain and component contracts cover section boundaries and ordering.
+
+**Release:** PR [#180](https://github.com/steveotto/tend/pull/180) merged as `6b7cec4b308423ca15fb45f26ba109fa5d396274` on 2026-11-30. Required PR validation run [46440195247](https://github.com/steveotto/tend/actions/runs/46440195247), its Cloudflare Pages check, and full post-merge validation run [46441968789](https://github.com/steveotto/tend/actions/runs/46441968789) passed. A no-cache request to `https://tendwhatmatters.com/` returned HTTP 200 and referenced `/assets/main-CjxQE4_l.js` and `/assets/main-EddjWCqO.css` (both HTTP 200); the JavaScript contains the `6b7cec4` build marker and the updated completion-order announcement. No live account or record access; synthetic regressions only. The due-time scoring/rounding task remains queued. Preserve unrelated work and `supabase/.temp/`.
 
 ## Cardio weekly metric row (2026-11-30)
 
