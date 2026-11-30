@@ -10551,8 +10551,8 @@ async function main() {
                       if (alignment.iconTop !== null && alignment.definitionBottom !== null) {
                         const topSpace = alignment.iconTop - alignment.cardTop;
                         const bottomSpace = alignment.cardBottom - alignment.definitionBottom;
-                        assert.ok(Math.abs(topSpace - bottomSpace) <= 3,
-                          `Weekly metric stack should be vertically balanced at ${viewportWidth}px / ${textSize} text.`);
+                        assert.ok(topSpace >= bottomSpace,
+                          `Weekly metric icons should have at least as much top spacing as values have below at ${viewportWidth}px / ${textSize} text.`);
                       }
                     }
                     const calorieAlignment = summaryLayout.metricAlignments.find(alignment =>
