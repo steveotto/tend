@@ -4,6 +4,8 @@
 
 **Layout:** `Cardio → Insights → This week` now keeps Distance, Total time, and Calories in one three-column row at 320px, 375px, 390px, and 430px, including the largest app text setting. The scoped CSS reduces the weekly grid gap, card gap/padding/min-height, and adds shrinking equal-width columns and readable label wrapping without changing selected text size or metric calculations.
 
+**Icon spacing:** The shared weekly metric-card rule uses 16px top padding and preserves 6px bottom padding, with `align-content: start` so icons remain farther from the top edge without changing values or row height.
+
 **Verification:** Browser CSS contracts add populated and empty Cardio weekly-metric coverage for 320px, 375px, 390px, and 430px at small, medium, and large text. Assertions check one row, equal three-card geometry, readable labels/values, viewport/document width, and no metric overflow. Browser CSS, typecheck, full components, reader, legacy, recovery, builds, and Pages artifact checks remain required before release.
 
 **Release:** PR [#176](https://github.com/steveotto/tend/pull/176) merged as `95f6f7209f2ed071080d04b8fa8ea5b31b4ddfc2` on 2026-11-30. Required PR validation and Cloudflare Pages check passed. A no-cache production request to `https://tendwhatmatters.com/` returned HTTP 200 and referenced `assets/main-CdEyXOCv.js` / `assets/main-5vhBFD-z.css`. Browser CSS coverage passed at 320px, 375px, 390px, and 430px with small, medium, and large app text; the three weekly metric cards remained in one row with no document overflow or clipped label/value bounds. Full components 2023/2023, typecheck, reader 7/7, legacy 177/177, recovery browser, production builds, and Pages artifacts 10/10 passed. Preserve unrelated work and `supabase/.temp/`.
