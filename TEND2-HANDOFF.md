@@ -3,7 +3,7 @@
 ## Due-time Rhythm scoring and whole-number score display (2026-11-30)
 
 **Working checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
-**Branch:** `gh56-echoblocks-rhythm-account-isolation-fix`, based on current `origin/main` at `6a5b2308` (includes the Rhythm ordering release in #180).
+**Branch:** `gh56-echoblocks-rhythm-account-isolation-fix`, fast-forwarded to merged `origin/main` revision `521a80f930680a1cb0dfe8823504dc2c8fa7a6ff` (includes the Rhythm ordering release in #180).
 
 **Scoring:** On Track now deducts once when an incomplete opportunity's saved opening time arrives in the scoring time zone; configured time-block boundaries are used, and Anytime/All day open at local midnight. Completing early avoids the deduction; a successful eligible completion restores credit immediately. Consistency still waits for its existing grace deadline. Raw 75/25 Health aggregation is unchanged. Clock updates align to the next minute, refresh on focus/visibility return, and successful saves recalculate with the current instant.
 
@@ -11,7 +11,7 @@
 
 **Validation:** Semantic typecheck passed; component suite **2,039/2,039 across 122 files**; reader **7/7**; legacy **177/177**; browser CSS and recovery-browser contracts passed; Pages/scoring production builds, isolated preview build, Pages artifact tests **10/10**, and `git diff --check` passed. The full component run uses the repository workflow's 15-second per-test timeout.
 
-**Release:** Implementation and required local validation are complete. PR creation, required CI, Cloudflare deployment, and served-revision verification are pending; add exact release evidence here after deployment. No live account or record was accessed or changed. `supabase/.temp/` and unrelated work remain untouched.
+**Release:** PR [#182](https://github.com/steveotto/tend/pull/182) passed its required checks and merged as `521a80f930680a1cb0dfe8823504dc2c8fa7a6ff`. Cloudflare Pages Production deployment `c1f3cd8a-ffcd-4023-b6cf-6568e3ffe046` is active from `main` source `521a80f`. On 2026-11-30, `https://tendwhatmatters.com/` returned HTTP 200 with no-cache headers; its JavaScript asset `main-DDsUzQVf.js` also returned HTTP 200 and contains the merged revision identifier plus the updated scoring/history code. Post-merge validation run `46472153971` passed all jobs in 9m31s, including typecheck, reader/component/Classic tests, browser contracts, production builds, and Pages artifact verification. No live account or record was accessed or changed. `supabase/.temp/` and unrelated work remain untouched.
 
 ## Tended Rhythm list ordering (2026-11-30)
 
