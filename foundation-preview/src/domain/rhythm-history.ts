@@ -217,6 +217,9 @@ export function prepareRhythmScoreExample(example: RhythmScoreExample): Prepared
   const completedCount = consistencyOccurrences.filter(item => item.status === 'completed').length;
   const eligibleDueCount = consistencyOccurrences.length;
   const notCompletedCount = eligibleDueCount - completedCount;
+  const exactPercent = eligibleDueCount > 0
+    ? (completedCount / eligibleDueCount) * 100
+    : null;
   const consistency: PreparedRhythmScoreExample['consistency'] = eligibleDueCount === 0
     ? {
         kind: 'unscored',
@@ -224,11 +227,11 @@ export function prepareRhythmScoreExample(example: RhythmScoreExample): Prepared
       }
     : {
         kind: 'scored',
-        score: Math.round((completedCount / eligibleDueCount) * 100),
+        score: exactPercent!,
         eligibleDueCount,
         completedCount,
         notCompletedCount,
-        exactPercent: (completedCount / eligibleDueCount) * 100,
+        exactPercent: exactPercent!,
         occurrences: consistencyOccurrences,
         evidence: {
           windowStartDate: consistencyOccurrences[0]?.date ?? example.asOfDate,

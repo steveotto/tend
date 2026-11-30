@@ -151,7 +151,7 @@ describe('Focus page', () => {
     expect(within(focus).getByText('11:30am–1:30pm')).toBeTruthy();
     expect(within(focus).getByRole('heading', { name: 'People who need attention' })).toBeTruthy();
     expect(within(focus).getByText('No connection logged')).toBeTruthy();
-    expect(within(focus).getByRole('img', { name: 'Person Health 19 out of 100' })).toBeTruthy();
+    expect(within(focus).getByRole('img', { name: 'Person Health 20 out of 100' })).toBeTruthy();
     expect(screen.queryByRole('dialog', { name: 'Focus' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Close Focus' })).toBeNull();
     expect(document.activeElement).toBe(within(focus).getByRole('heading', { name: 'Focus' }));
@@ -160,7 +160,7 @@ describe('Focus page', () => {
     expect(onTendRhythm).toHaveBeenCalledWith(rhythm.id, expect.objectContaining({ type: 'click' }));
 
     await user.click(within(focus).getByRole('button', {
-      name: /Open Avery profile, Person Health 19, No connection logged/
+      name: /Open Avery profile, Person Health 20, No connection logged/
     }));
     expect(onPersonSelect).toHaveBeenCalledWith('person-a');
   });

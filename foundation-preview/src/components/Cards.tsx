@@ -515,8 +515,8 @@ export function IllustrativeScore({
 }) {
   return (
     <div className={`illustrative-score${compact ? ' illustrative-score--compact' : ''}`}>
-      <span>{score === null ? `${label} unavailable` : `${label} · ${score} (not calculated)`}</span>
-      <ScoreMeter label={`${label}, ${score === null ? 'unavailable' : `${score} out of 100, illustrative only`}`} score={score} compact={compact} />
+      <span>{score === null ? `${label} unavailable` : `${label} · ${formatScore(score)} (not calculated)`}</span>
+      <ScoreMeter label={`${label}, ${score === null ? 'unavailable' : `${formatScore(score)} out of 100, illustrative only`}`} score={score} compact={compact} />
     </div>
   );
 }

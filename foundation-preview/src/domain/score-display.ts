@@ -5,7 +5,9 @@ export function formatHealthValue(value: number | null): string {
 }
 
 export function formatScore(score: number | null): string {
-  return formatHealthValue(score);
+  if (score === null || !Number.isFinite(score) || score < 0 || score > 100) return '—';
+  if (score === 100) return '100';
+  return String(Math.min(99, Math.ceil(score)));
 }
 
 export function formatHealthWeightedProduct(
@@ -18,8 +20,8 @@ export function formatHealthWeightedProduct(
     && Number.isInteger(exactContribution)
     && Number.isInteger(roundedContribution);
   return {
-    score: formatHealthValue(score),
-    contribution: formatHealthValue(exactContribution),
+    score: formatScore(score),
+    contribution: formatScore(exactContribution),
     operator: exact ? '=' : '≈'
   };
 }
@@ -34,9 +36,9 @@ export function formatHealthWeightedSum(
     && Number.isInteger(total)
     && consistency + onTrack === total;
   return [
-    formatHealthValue(consistency),
-    formatHealthValue(onTrack),
-    formatHealthValue(total),
+    formatScore(consistency),
+    formatScore(onTrack),
+    formatScore(total),
     exact ? '=' : '≈'
   ];
 }
@@ -54,20 +56,18 @@ export function formatHealthAverageEquation(
     && Number.isInteger(average)
     && values.reduce((total, value) => total + value, 0) / count === average;
   const left = values.length === count && (values.length <= 2 || includeAllValues)
-    ? `${values.length > 1 ? `(${values.map(formatHealthValue).join(' + ')})` : formatHealthValue(values[0] ?? null)} ÷ ${count}`
+    ? `${values.length > 1 ? `(${values.map(formatScore).join(' + ')})` : formatScore(values[0] ?? null)} ÷ ${count}`
     : `Σ ${count} eligible scores ÷ ${count}`;
-  return `${left} ${exactMean ? '=' : '≈'} ${formatHealthValue(average)}`;
+  return `${left} ${exactMean ? '=' : '≈'} ${formatScore(average)}`;
 }
 
 export function formatHealthPercentResult(
-  exactPercent: number,
-  displayedPercent: number
+  exactPercent: number
 ): { value: string; operator: HealthEquationOperator } {
-  const exact = Number.isInteger(exactPercent)
-    && Number.isInteger(displayedPercent)
-    && exactPercent === displayedPercent;
+  const value = formatScore(exactPercent);
+  const exact = Number.isInteger(exactPercent) && value === String(exactPercent);
   return {
-    value: formatHealthValue(displayedPercent),
+    value,
     operator: exact ? '=' : '≈'
   };
 }

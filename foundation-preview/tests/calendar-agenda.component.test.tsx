@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CalendarAgendaSection } from '../src/components/CalendarAgendaSection.tsx';
@@ -315,9 +315,8 @@ describe('upcoming calendar agenda', () => {
   });
 
   it('updates ended-today styling across ranges from the clock without rereading feeds', async () => {
-    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-11-30T14:29:30Z'));
-    const user = userEvent.setup();
     const source = { id: 'calendar', name: 'Synthetic', url: 'https://p.icloud.com/a' };
     const recentlyEnded = {
       ...event('ended', 'Synthetic event ending soon', source.name, Date.parse('2026-11-30T14:00:00Z')),
@@ -334,7 +333,12 @@ describe('upcoming calendar agenda', () => {
     vi.stubGlobal('fetch', fetchMock);
     renderCalendar([source]);
 
-    expect(await screen.findByText(recentlyEnded.title)).toBeTruthy();
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(screen.getByText(recentlyEnded.title)).toBeTruthy();
     const endedRow = screen.getByText(recentlyEnded.title).closest('.calendar-event');
     const ongoingRow = screen.getByText(endingLater.title).closest('.calendar-event');
     expect(endedRow).toBeTruthy();
@@ -355,7 +359,7 @@ describe('upcoming calendar agenda', () => {
     expect(ongoingRow?.classList.contains('calendar-event--past')).toBe(true);
 
     for (const range of ['Week', 'Month'] as const) {
-      await user.click(screen.getByRole('button', { name: range }));
+      fireEvent.click(screen.getByRole('button', { name: range }));
       const eventList = screen.getByRole('list', { name: `Calendar events for ${range.toLowerCase()}` });
       expect(eventList.querySelectorAll('.calendar-event--past')).toHaveLength(2);
     }

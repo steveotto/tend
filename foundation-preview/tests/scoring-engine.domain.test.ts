@@ -413,7 +413,7 @@ describe('shared scoring engine Rhythm scores', () => {
     expect(floor.onTrack).toEqual({ kind: 'scored', score: 0 });
   });
 
-  it('keeps On Track unavailable through the first due-day grace period, then starts at zero', () => {
+  it('keeps a brand-new Rhythm unscored until its first opportunity misses the grace deadline', () => {
     const base = {
       rhythmId: 'never-tended',
       schedule: { frequency: 'daily' as const },
@@ -450,43 +450,57 @@ describe('shared scoring engine Rhythm scores', () => {
     expect(firstCompletion.onTrack).toEqual({ kind: 'scored', score: 100 });
   });
 
-  it('keeps daily and selected-weekday misses pending until the next local time-block boundary', () => {
+  it('deducts On Track at the saved opening time and keeps Consistency on its grace deadline', () => {
     const daily = {
       rhythmId: 'daily-afternoon-grace',
       schedule: { frequency: 'daily' } as const,
-      createdDate: '2026-11-23',
+      createdDate: '2026-11-22',
       createdLocalTime: '09:00',
       createdDueTime: '13:30',
-      completionDates: [] as string[],
+      completionDates: ['2026-11-22'],
       dueTime: '13:30'
     };
-    const beforeDailyDeadline = scoreRhythm({
+    const beforeDailyOpening = scoreRhythm({
+      ...daily,
+      asOfDate: '2026-11-23',
+      asOfTime: '13:29'
+    });
+    const atDailyOpening = scoreRhythm({
+      ...daily,
+      asOfDate: '2026-11-23',
+      asOfTime: '13:30'
+    });
+    const beforeGraceDeadline = scoreRhythm({
       ...daily,
       asOfDate: '2026-11-24',
       asOfTime: '13:29'
     });
-    const atDailyDeadline = scoreRhythm({
+    const atGraceDeadline = scoreRhythm({
       ...daily,
       asOfDate: '2026-11-24',
       asOfTime: '13:30'
     });
-    const afterDailyDeadline = scoreRhythm({
-      ...daily,
-      asOfDate: '2026-11-24',
-      asOfTime: '13:31'
-    });
 
-    expect(beforeDailyDeadline.onTrack).toEqual({ kind: 'unscored', reason: 'not-due-yet' });
-    expect(beforeDailyDeadline.consistency).toEqual({ kind: 'unscored', reason: 'not-due-yet' });
-    expect(atDailyDeadline.onTrack).toEqual({ kind: 'scored', score: 0 });
-    expect(atDailyDeadline.consistency).toEqual({ kind: 'scored', score: 0 });
-    expect(afterDailyDeadline.onTrack).toEqual({ kind: 'scored', score: 0 });
-    expect(afterDailyDeadline.consistency).toEqual({ kind: 'scored', score: 0 });
+    expect(beforeDailyOpening.onTrack).toEqual({ kind: 'scored', score: 100 });
+    expect(beforeDailyOpening.consistency).toEqual({ kind: 'scored', score: 100 });
+    expect(atDailyOpening.onTrack).toEqual({ kind: 'scored', score: 90 });
+    expect(atDailyOpening.consistency).toEqual({ kind: 'scored', score: 100 });
+    expect(atDailyOpening.health).toBe(97.5);
+    expect(beforeGraceDeadline.onTrack).toEqual({ kind: 'scored', score: 90 });
+    expect(beforeGraceDeadline.consistency).toEqual({ kind: 'scored', score: 100 });
+    expect(atGraceDeadline.onTrack).toEqual({ kind: 'scored', score: 80 });
+    expect(atGraceDeadline.consistency).toEqual({ kind: 'scored', score: 50 });
+    expect(atGraceDeadline.onTrackOccurrences
+      .filter(item => item.outstanding)
+      .map(item => [item.dueDate, item.missed])).toEqual([
+      ['2026-11-23', true],
+      ['2026-11-24', false]
+    ]);
 
     const completedToday = scoreRhythm({
       ...daily,
-      completionDates: ['2026-11-24'],
-      asOfDate: '2026-11-24',
+      completionDates: ['2026-11-22', '2026-11-23'],
+      asOfDate: '2026-11-23',
       asOfTime: '09:00'
     });
     expect(completedToday.consistency).toEqual({ kind: 'scored', score: 100 });
@@ -498,33 +512,106 @@ describe('shared scoring engine Rhythm scores', () => {
         frequency: 'weekly',
         weekdays: [2, 4, 6]
       } satisfies RhythmSchedule,
-      createdDate: '2026-11-24',
+      createdDate: '2026-11-21',
       createdLocalTime: '09:00',
       createdDueTime: '13:30',
-      completionDates: [] as string[],
+      completionDates: ['2026-11-21'],
       dueTime: '13:30'
     };
-    const beforeWeeklyDeadline = scoreRhythm({
+    const beforeWeeklyOpening = scoreRhythm({
       ...selectedWeekdays,
-      asOfDate: '2026-11-25',
+      asOfDate: '2026-11-24',
       asOfTime: '13:29'
     });
-    const atWeeklyDeadline = scoreRhythm({
+    const atWeeklyOpening = scoreRhythm({
       ...selectedWeekdays,
-      asOfDate: '2026-11-25',
+      asOfDate: '2026-11-24',
       asOfTime: '13:30'
     });
-    const afterWeeklyDeadline = scoreRhythm({
+    const earlyWeeklyCompletion = scoreRhythm({
       ...selectedWeekdays,
-      asOfDate: '2026-11-25',
-      asOfTime: '13:31'
+      completionDates: ['2026-11-21', '2026-11-24'],
+      asOfDate: '2026-11-24',
+      asOfTime: '09:00'
     });
 
-    expect(beforeWeeklyDeadline.onTrack).toEqual({ kind: 'unscored', reason: 'not-due-yet' });
-    expect(beforeWeeklyDeadline.consistency).toEqual({ kind: 'unscored', reason: 'not-due-yet' });
-    expect(atWeeklyDeadline.onTrack).toEqual({ kind: 'scored', score: 0 });
-    expect(atWeeklyDeadline.consistency).toEqual({ kind: 'scored', score: 0 });
-    expect(afterWeeklyDeadline.onTrack).toEqual({ kind: 'scored', score: 0 });
+    expect(beforeWeeklyOpening.onTrack).toEqual({ kind: 'scored', score: 100 });
+    expect(beforeWeeklyOpening.consistency).toEqual({ kind: 'scored', score: 100 });
+    expect(atWeeklyOpening.onTrack).toEqual({ kind: 'scored', score: 90 });
+    expect(atWeeklyOpening.consistency).toEqual({ kind: 'scored', score: 100 });
+    expect(earlyWeeklyCompletion.onTrack).toEqual({ kind: 'scored', score: 100 });
+    expect(earlyWeeklyCompletion.consistency).toEqual({ kind: 'scored', score: 100 });
+  });
+
+  const opportunityOpeningCases: readonly {
+    label: string;
+    schedule: RhythmSchedule;
+    createdDate: string;
+    completionDate: string;
+    asOfDate: string;
+    openingDate: string;
+  }[] = [
+    {
+      label: 'weekly window before its selected weekday',
+      schedule: { frequency: 'weekly', weekdays: [5] },
+      createdDate: '2026-11-20',
+      completionDate: '2026-11-20',
+      asOfDate: '2026-11-23',
+      openingDate: '2026-11-23'
+    },
+    {
+      label: 'monthly window before its scheduled date',
+      schedule: { frequency: 'monthly', pattern: { kind: 'dayOfMonth', day: 15 } },
+      createdDate: '2026-10-15',
+      completionDate: '2026-10-15',
+      asOfDate: '2026-11-01',
+      openingDate: '2026-11-01'
+    },
+    {
+      label: 'quarterly window before its scheduled date',
+      schedule: {
+        frequency: 'quarterly',
+        monthInQuarter: 3,
+        pattern: { kind: 'dayOfMonth', day: 28 }
+      },
+      createdDate: '2026-09-28',
+      completionDate: '2026-09-28',
+      asOfDate: '2026-10-01',
+      openingDate: '2026-10-01'
+    },
+    {
+      label: 'custom daily window on its due date',
+      schedule: { frequency: 'custom', unit: 'days', interval: 2, startDate: '2026-11-11' },
+      createdDate: '2026-11-11',
+      completionDate: '2026-11-11',
+      asOfDate: '2026-11-13',
+      openingDate: '2026-11-13'
+    }
+  ];
+
+  it.each(opportunityOpeningCases)('opens the $label at the saved local time', ({ schedule, createdDate, completionDate, asOfDate, openingDate }) => {
+    const base = {
+      rhythmId: `opening-${asOfDate}`,
+      schedule,
+      createdDate,
+      createdLocalTime: '08:00',
+      createdDueTime: '05:30',
+      completionDates: [completionDate],
+      dueTime: '05:30'
+    };
+    const before = scoreRhythm({
+      ...base,
+      asOfDate,
+      asOfTime: '05:29'
+    });
+    const opened = scoreRhythm({
+      ...base,
+      asOfDate: openingDate,
+      asOfTime: '05:30'
+    });
+
+    expect(before.onTrack).toEqual({ kind: 'scored', score: 100 });
+    expect(opened.onTrack).toEqual({ kind: 'scored', score: 90 });
   });
 
   it('immediately scores an open quarterly opportunity completed before its scheduled date', () => {
@@ -611,6 +698,17 @@ describe('shared scoring engine rollups', () => {
       scoredCount: 2,
       totalCount: 2
     });
+  });
+
+  it('keeps fractional component averages unrounded through Health rollups', () => {
+    const result = averageScores([
+      { consistency: 87.2, onTrack: 88.2 },
+      { consistency: 88.2, onTrack: 89.2 }
+    ]);
+    expect(result.consistency).toBeCloseTo(87.7);
+    expect(result.onTrack).toBeCloseTo(88.7);
+    expect(result.health).toBeCloseTo(87.95);
+    expect(result).toMatchObject({ scoredCount: 2, totalCount: 2 });
   });
 
   it('excludes unscored children and preserves valid zero scores', () => {

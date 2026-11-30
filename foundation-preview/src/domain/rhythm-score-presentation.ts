@@ -14,7 +14,7 @@ export type OnTrackHistoryDisplayEntry =
       kind: 'occurrence';
       key: string;
       date: string;
-      status: 'completed' | 'missed' | 'today';
+      status: 'completed' | 'outstanding' | 'missed' | 'today';
       score: number;
       completionDate?: string;
       periodStartDate?: string;
@@ -56,7 +56,7 @@ export function onTrackHistoryDisplayEntries(
     })),
     ...evidence.occurrences.map(item => ({
       kind: 'occurrence' as const,
-      key: `occurrence-${item.date}`,
+      key: `occurrence-${item.status}-${item.date}`,
       date: item.date,
       status: item.status,
       score: item.score,

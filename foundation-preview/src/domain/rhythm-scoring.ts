@@ -4,6 +4,7 @@ import {
   CUSTOM_WEEKS_CONSISTENCY_WINDOW_DAYS,
   customWeeksConsistencyWindowForHistory,
   consistencyWindowForSchedule,
+  rhythmOpportunityStarted,
   rhythmOpportunityGraceExpired,
   scoreClockStartDateForSchedule,
   scoreRhythm
@@ -39,6 +40,7 @@ export type UnscoredReasonCode =
   | 'not-started'
   | 'inactive'
   | 'history-unavailable'
+  | 'opening-time-uncertain'
   | 'timezone-uncertain';
 
 export type UnscoredMetric = {
@@ -85,7 +87,7 @@ export type ScoredConsistencyMetric = {
 
 export type OnTrackOccurrence = {
   date: string;
-  status: 'completed' | 'missed' | 'today';
+  status: 'completed' | 'outstanding' | 'missed' | 'today';
   score: number;
   completionDate?: string;
   periodStartDate?: string;
@@ -307,6 +309,11 @@ function validateInput(input: SelectRhythmScoreInput): string | null {
   if (!input.rhythmId.trim()) return 'The Rhythm identity is missing.';
   if (!isValidDate(input.asOfDate)) return 'The scoring as-of date is invalid.';
   if (!isValidTimeZone(input.timeZone)) return 'The scoring time zone is invalid.';
+  if (input.dueTime !== undefined && input.asOfTime === undefined
+    || input.asOfTime !== undefined && !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(input.asOfTime)
+    || input.dueTime !== undefined && !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(input.dueTime)) {
+    return 'Rhythm scoring time metadata is invalid.';
+  }
   if ((input.createdLocalDate === undefined) !== (input.createdTimeZone === undefined)
     || input.createdLocalDate !== undefined
       && (!isValidDate(input.createdLocalDate) || !isValidTimeZone(input.createdTimeZone))) {
@@ -376,6 +383,7 @@ function buildScoringOccurrences(input: {
   scheduleForDate: (date: string) => RhythmSchedule | undefined;
   segments: readonly RhythmScheduleHistorySegment[];
   includeCurrentDueDate?: boolean;
+  includeCurrentOpportunity?: boolean;
 }): ScoringOccurrence[] {
   const occurrences: ScoringOccurrence[] = [];
   const assignedRecordIds = new Set<string>();
@@ -428,9 +436,13 @@ function buildScoringOccurrences(input: {
     for (const record of matchedRecords) assignedRecordIds.add(record.id);
 
     const includeCurrentDueDate = input.includeCurrentDueDate && date === input.asOfDate;
+    const currentOpportunityStartedByDate = input.includeCurrentOpportunity === true
+      && startDate <= input.asOfDate
+      && (date <= input.asOfDate || periodBased);
     if (matchedRecords.length === 0 && !includeCurrentDueDate
       && (date > yesterday
-        || isOnceWeeklyRhythmSchedule(schedule) && endDate >= input.asOfDate)) continue;
+        || isOnceWeeklyRhythmSchedule(schedule) && endDate >= input.asOfDate)
+      && !currentOpportunityStartedByDate) continue;
     const recordIds = matchedRecords.map(record => record.id);
     occurrences.push({
       date,
@@ -721,7 +733,8 @@ export function selectRhythmScore(input: SelectRhythmScoreInput): RhythmScoreRes
         asOfDate: input.asOfDate,
         records: datedRecords,
         scheduleForDate,
-        segments
+        segments,
+        includeCurrentOpportunity: true
       });
       const completedOccurrences = scoringOccurrences.filter(item => item.status === 'completed');
       const lastQualifyingCompletionDate = completedOccurrences
@@ -763,9 +776,26 @@ export function selectRhythmScore(input: SelectRhythmScoreInput): RhythmScoreRes
           zeroScoreSpanRecentDates = [];
         };
         type TrackEvent =
-          | { kind: 'occurrence'; date: string; occurrence: ScoringOccurrence; status: 'completed' | 'missed' }
+          | {
+              kind: 'occurrence';
+              date: string;
+              occurrence: ScoringOccurrence;
+              status: 'completed' | 'outstanding' | 'missed';
+            }
           | { kind: 'schedule-change'; date: string };
         const events: TrackEvent[] = [];
+        const openingTimeUncertain = scoringOccurrences.some(occurrence =>
+          occurrence.status === 'not-completed'
+          && occurrence.periodStartDate === input.asOfDate
+          && input.asOfTime !== undefined
+          && input.dueTime === undefined
+          && rhythmOpportunityStarted({
+            opportunityStartDate: occurrence.periodStartDate,
+            asOfDate: input.asOfDate,
+            ...(input.asOfTime === undefined ? {} : { asOfTime: input.asOfTime }),
+            ...(input.dueTime === undefined ? {} : { dueTime: input.dueTime })
+          }) === null
+        );
         for (const occurrence of scoringOccurrences) {
           const occurrenceSchedule = scheduleForDate(occurrence.date);
           if (occurrence.status === 'completed') {
@@ -775,20 +805,28 @@ export function selectRhythmScore(input: SelectRhythmScoreInput): RhythmScoreRes
               occurrence,
               status: 'completed'
             });
-          } else if (occurrenceSchedule
-            && rhythmOpportunityGraceExpired({
-              schedule: occurrenceSchedule,
-              opportunityEndDate: occurrence.eligibleEndDate,
+          } else if (occurrenceSchedule) {
+            const started = rhythmOpportunityStarted({
+              opportunityStartDate: occurrence.periodStartDate,
               asOfDate: input.asOfDate,
               ...(input.asOfTime === undefined ? {} : { asOfTime: input.asOfTime }),
               ...(input.dueTime === undefined ? {} : { dueTime: input.dueTime })
-            })) {
-            events.push({
-              kind: 'occurrence',
-              date: occurrence.eligibleEndDate,
-              occurrence,
-              status: 'missed'
             });
+            if (started === true) {
+              const missed = rhythmOpportunityGraceExpired({
+                schedule: occurrenceSchedule,
+                opportunityEndDate: occurrence.eligibleEndDate,
+                asOfDate: input.asOfDate,
+                ...(input.asOfTime === undefined ? {} : { asOfTime: input.asOfTime }),
+                ...(input.dueTime === undefined ? {} : { dueTime: input.dueTime })
+              });
+              events.push({
+                kind: 'occurrence',
+                date: occurrence.periodStartDate,
+                occurrence,
+                status: missed ? 'missed' : 'outstanding'
+              });
+            }
           }
         }
         for (let index = 1; index < segments.length; index += 1) {
@@ -837,6 +875,7 @@ export function selectRhythmScore(input: SelectRhythmScoreInput): RhythmScoreRes
             }
             continue;
           }
+          if (status === 'outstanding' && !hasQualifyingCompletion) continue;
           missedOccurrenceCount += 1;
           const nextScore = hasQualifyingCompletion
             ? Math.max(0, 100 - missedOccurrenceCount * deductionPerMissedOccurrence)
@@ -851,8 +890,8 @@ export function selectRhythmScore(input: SelectRhythmScoreInput): RhythmScoreRes
           } else {
             flushZeroScoreSpan();
             occurrences.push({
-              date: occurrence.date,
-              status: 'missed',
+              date: event.date,
+              status,
               score: nextScore,
               ...(occurrence.periodBased
                 ? { periodStartDate: occurrence.periodStartDate, eligibleEndDate: occurrence.eligibleEndDate }
@@ -873,10 +912,15 @@ export function selectRhythmScore(input: SelectRhythmScoreInput): RhythmScoreRes
         const deduction = lastQualifyingCompletionDate === null
           ? 0
           : Math.min(100, missedOccurrenceCount * deductionPerMissedOccurrence);
-        onTrack = lastQualifyingCompletionDate === null
-          && missedOccurrenceCount === 0
-          ? unscored('ready-for-first-tend', 'Starts with your first Tend.')
-          : {
+        onTrack = openingTimeUncertain
+          ? unscored(
+              'opening-time-uncertain',
+              'On Track is unavailable because this opportunity has no saved opening time.'
+            )
+          : lastQualifyingCompletionDate === null
+            && missedOccurrenceCount === 0
+            ? unscored('ready-for-first-tend', 'Starts with your first Tend.')
+            : {
               kind: 'scored',
               score,
               evidence: {
@@ -908,10 +952,16 @@ export function selectRhythmScore(input: SelectRhythmScoreInput): RhythmScoreRes
 }
 
 function sharedEngineUnscoredMetric(
-  reason: 'missing-clock' | 'not-due-yet' | 'no-due-occurrences'
+  reason: 'missing-clock' | 'not-due-yet' | 'no-due-occurrences' | 'opening-time-uncertain'
 ): UnscoredMetric {
   if (reason === 'no-due-occurrences') {
     return unscored('no-eligible-occurrences', 'No scheduled moments to measure yet.');
+  }
+  if (reason === 'opening-time-uncertain') {
+    return unscored(
+      'opening-time-uncertain',
+      'On Track is unavailable because this opportunity has no saved opening time.'
+    );
   }
   return unscored('ready-for-first-tend', 'Starts with your first Tend.');
 }
@@ -981,13 +1031,15 @@ function sharedEngineOnTrackMetric(
   let missedOccurrenceCount = 0;
   for (const event of [...events].reverse()) {
     if (event.occurrence.completed) break;
-    if (event.occurrence.missed) missedOccurrenceCount += 1;
+    if (event.occurrence.outstanding) missedOccurrenceCount += 1;
   }
   const occurrences: OnTrackOccurrence[] = events
-    .filter(event => event.occurrence.completed || event.occurrence.missed)
+    .filter(event => event.occurrence.completed || event.occurrence.outstanding)
     .map(({ occurrence, completionDate }) => ({
-      date: occurrence.dueDate,
-      status: occurrence.completed ? 'completed' : 'missed',
+      date: occurrence.completed && completionDate
+        ? completionDate
+        : occurrence.periodStartDate,
+      status: occurrence.completed ? 'completed' : occurrence.missed ? 'missed' : 'outstanding',
       score: occurrence.onTrack ?? onTrackScore,
       ...(occurrence.completed && completionDate
         ? {
@@ -999,7 +1051,7 @@ function sharedEngineOnTrackMetric(
                 }
               : {})
           }
-        : occurrence.missed && isPeriodBasedForEngine(schedule)
+        : occurrence.outstanding && isPeriodBasedForEngine(schedule)
           ? {
               periodStartDate: occurrence.periodStartDate,
               eligibleEndDate: occurrence.periodEndDate

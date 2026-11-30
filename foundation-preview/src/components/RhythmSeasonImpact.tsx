@@ -23,6 +23,7 @@ function unscoredSummary(reasonCode: UnscoredReasonCode): string {
     'not-started': 'Tracking has not started.',
     inactive: 'Rhythm is inactive.',
     'history-unavailable': 'Completion history is unavailable.',
+    'opening-time-uncertain': 'Opportunity opening time is unavailable.',
     'timezone-uncertain': 'Time zone is uncertain.'
   };
   return summaries[reasonCode];
@@ -111,7 +112,7 @@ type ConsistencyDetails =
       label: string;
       scheduled: number;
       completed: number;
-      percentage: number;
+      percentage: string;
       unit: string;
       startDate: string;
       endDate: string;
@@ -127,7 +128,7 @@ function consistencyDetails(result: RhythmScoreResult, schedule?: RhythmSchedule
         label,
         scheduled: metric.evidence.eligibleDueCount,
         completed: metric.evidence.completedCount,
-        percentage: Math.round(metric.exactPercent),
+        percentage: formatScore(metric.exactPercent),
         unit: occurrenceUnit(schedule),
         startDate: metric.evidence.windowStartDate,
         endDate: metric.evidence.windowEndDate
@@ -145,6 +146,7 @@ type OnTrackDetails =
       score: number;
       unit: string;
       pendingToday: boolean;
+      outstandingNow: boolean;
     }
   | { kind: 'unavailable'; label: string; message: string };
 
@@ -164,10 +166,18 @@ function onTrackDetails(result: RhythmScoreResult, schedule?: RhythmSchedule): O
   const hasCompletedOccurrenceToday = metric.evidence.occurrences.some(occurrence =>
     occurrence.date === result.asOfDate && occurrence.status === 'completed'
   );
+  const outstandingNow = metric.evidence.occurrences.some(occurrence =>
+    occurrence.status === 'outstanding'
+      && (occurrence.periodStartDate ?? occurrence.date) <= result.asOfDate
+      && (occurrence.eligibleEndDate ?? occurrence.date) >= result.asOfDate
+  );
   const pendingToday = schedule !== undefined
     && result.kind === 'rhythm-score'
     && isScheduledDate(schedule, result.asOfDate)
-    && !hasCompletedOccurrenceToday;
+    && !hasCompletedOccurrenceToday
+    && !metric.evidence.occurrences.some(occurrence =>
+      occurrence.date === result.asOfDate && occurrence.status === 'outstanding'
+    );
   return {
     kind: 'scored',
     label,
@@ -176,7 +186,8 @@ function onTrackDetails(result: RhythmScoreResult, schedule?: RhythmSchedule): O
     missed: metric.evidence.missedOccurrenceCount,
     score: metric.score,
     unit: occurrenceUnit(schedule),
-    pendingToday
+    pendingToday,
+    outstandingNow
   };
 }
 
@@ -222,14 +233,17 @@ function OnTrackDetailsPanel({
             : details.trackingStartDate
               ? `No qualifying Tend yet · tracking began ${formatDate(details.trackingStartDate)}`
               : 'No qualifying completion or tracking baseline is recorded.'}</span>
-          <b>{details.missed} missed {countedUnit(details.unit, details.missed)}</b>
+          <b>{details.missed} incomplete {countedUnit(details.unit, details.missed)}</b>
           <span>{details.lastCompletionDate === null
             ? `0 until the first qualifying Tend`
             : details.missed > 10
               ? `max(0, 100 − 10 × ${details.missed}) = ${details.score}`
               : `100 − 10 × ${details.missed} = ${details.score}`}</span>
           {details.pendingToday && (
-            <span>Today’s scheduled occurrence is pending and is not a miss.</span>
+            <span>Today’s scheduled opportunity has not opened yet; no On Track deduction applies.</span>
+          )}
+          {details.outstandingNow && (
+            <span>An opportunity is open and incomplete; completing it within its saved window restores credit.</span>
           )}
         </>
       ) : (
@@ -278,7 +292,7 @@ function ScoreChangeExplanation({
         <section className="rhythm-season-impact__explanation" aria-labelledby="rhythm-impact-on-track-heading">
           <h5 id="rhythm-impact-on-track-heading">On Track</h5>
           <p className="rhythm-season-impact__deduction-note">
-            −10 per missed occurrence; completed occurrences reset the count; the score floors at 0.
+            −10 per incomplete opportunity after its saved window opens; completed opportunities reset the count; the score floors at 0.
           </p>
           <div className="rhythm-season-impact__explanation-panels">
             <OnTrackDetailsPanel side="Before" details={beforeOnTrack} />

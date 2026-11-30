@@ -3467,12 +3467,12 @@ describe('Tend Today preview', () => {
       .toBe('true');
     await waitFor(() => expect(document.activeElement).toBe(undoButton));
     await waitFor(() => {
-      expect(within(history).getByRole('meter', { name: 'Consistency score' })
-        .getAttribute('aria-valuenow')).toBe(previewAfterValues.get('Consistency'));
-      expect(within(history).getByRole('meter', { name: 'On Track score' })
-        .getAttribute('aria-valuenow')).toBe(previewAfterValues.get('On Track'));
-      expect(Math.round(Number(within(history).getByRole('meter', { name: 'Health score' })
-        .getAttribute('aria-valuenow'))).toString()).toBe(previewAfterValues.get('Health'));
+      expect(formatScore(Number(within(history).getByRole('meter', { name: 'Consistency score' })
+        .getAttribute('aria-valuenow')))).toBe(previewAfterValues.get('Consistency'));
+      expect(formatScore(Number(within(history).getByRole('meter', { name: 'On Track score' })
+        .getAttribute('aria-valuenow')))).toBe(previewAfterValues.get('On Track'));
+      expect(formatScore(Number(within(history).getByRole('meter', { name: 'Health score' })
+        .getAttribute('aria-valuenow')))).toBe(previewAfterValues.get('Health'));
     });
 
     await user.click(within(history).getAllByRole('button', {
@@ -3972,8 +3972,8 @@ describe('Tend Today preview', () => {
       within(history).getByRole('meter', { name: `${metric} score` }).getAttribute('aria-valuenow')
     );
     await user.click(within(historyDialog).getByRole('button', { name: 'Close details' }));
-    expect(scoreValues.map(Number)).toEqual([100, 100, 100]);
-    expect(previewScores).toEqual(['100', '100', '100']);
+    expect(scoreValues.map(Number)).toEqual([97.5, 100, 90]);
+    expect(previewScores).toEqual(['98', '100', '90']);
     cleanup();
     render(<App />);
     await screen.findByText('Preview data saved in this browser.');
@@ -4324,7 +4324,7 @@ describe('Tend Today preview', () => {
         name: 'Show Consistency and On Track score details'
       }));
       expect(within(history).getByRole('meter', { name: 'On Track score' }).getAttribute('aria-valuenow'))
-        .toBe('90');
+        .toBe('80');
       return historyDialog;
     };
     const firstDialog = await openHistory();
@@ -8653,7 +8653,7 @@ describe('Tend Today preview', () => {
     expect(screen.getByRole('meter', { name: 'Marriage Health score' }).getAttribute('aria-valuenow'))
       .toBe(String(updatedHealthValue));
     const updatedSummary = screen.getByRole('region', { name: 'Marriage Health summary' });
-    expect(within(updatedSummary).getByText(String(Math.round(updatedConsistencyValue)), {
+    expect(within(updatedSummary).getByText(formatScore(updatedConsistencyValue), {
       selector: '.rhythm-score-circle__value'
     })).toBeTruthy();
     expect(within(updatedSummary).getByText('100', { selector: '.rhythm-score-circle__value' })).toBeTruthy();

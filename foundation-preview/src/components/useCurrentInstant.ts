@@ -12,11 +12,16 @@ export function useCurrentInstantController(): {
   const refreshFromClock = useCallback(() => refresh(), [refresh]);
 
   useEffect(() => {
-    const timer = window.setInterval(refreshFromClock, 60_000);
+    let interval: number | undefined;
+    const firstTick = window.setTimeout(() => {
+      refreshFromClock();
+      interval = window.setInterval(refreshFromClock, 60_000);
+    }, 60_000 - (Date.now() % 60_000));
     window.addEventListener('focus', refreshFromClock);
     document.addEventListener('visibilitychange', refreshFromClock);
     return () => {
-      window.clearInterval(timer);
+      window.clearTimeout(firstTick);
+      if (interval !== undefined) window.clearInterval(interval);
       window.removeEventListener('focus', refreshFromClock);
       document.removeEventListener('visibilitychange', refreshFromClock);
     };

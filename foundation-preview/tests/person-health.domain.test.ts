@@ -319,55 +319,76 @@ describe('person Health selectors', () => {
     }
   });
 
-  it('follows Rhythm missed-occurrence grace boundaries for each cadence', () => {
+  it('deducts once when each saved opportunity window opens', () => {
     const cases: readonly {
       cadence: ConnectionCadence;
       lastConnectedDate: string;
       asOfDateBeforeMiss: string;
       asOfDateAfterMiss: string;
+      expectedBeforeMiss: number;
+      expectedAfterMiss: number;
     }[] = [
       {
         cadence: 'daily',
         lastConnectedDate: '2026-11-23',
         asOfDateBeforeMiss: '2026-11-24',
-        asOfDateAfterMiss: '2026-11-25'
+        asOfDateAfterMiss: '2026-11-25',
+        expectedBeforeMiss: 100,
+        expectedAfterMiss: 90
       },
       {
         cadence: 'twice-weekly',
         lastConnectedDate: '2026-11-23',
         asOfDateBeforeMiss: '2026-11-26',
-        asOfDateAfterMiss: '2026-11-27'
+        asOfDateAfterMiss: '2026-11-27',
+        expectedBeforeMiss: 100,
+        expectedAfterMiss: 90
       },
       {
         cadence: 'weekly',
         lastConnectedDate: '2026-11-23',
         asOfDateBeforeMiss: '2026-12-06',
-        asOfDateAfterMiss: '2026-12-07'
+        asOfDateAfterMiss: '2026-12-07',
+        expectedBeforeMiss: 90,
+        expectedAfterMiss: 90
       },
       {
         cadence: 'two-weeks',
         lastConnectedDate: '2026-11-23',
         asOfDateBeforeMiss: '2026-12-07',
-        asOfDateAfterMiss: '2026-12-08'
+        asOfDateAfterMiss: '2026-12-08',
+        expectedBeforeMiss: 100,
+        expectedAfterMiss: 90
       },
       {
         cadence: 'monthly',
         lastConnectedDate: '2026-11-15',
         asOfDateBeforeMiss: '2026-12-31',
-        asOfDateAfterMiss: '2027-01-01'
+        asOfDateAfterMiss: '2027-01-01',
+        expectedBeforeMiss: 90,
+        expectedAfterMiss: 90
       }
     ];
 
-    for (const { cadence, lastConnectedDate, asOfDateBeforeMiss, asOfDateAfterMiss } of cases) {
+    for (const {
+      cadence,
+      lastConnectedDate,
+      asOfDateBeforeMiss,
+      asOfDateAfterMiss,
+      expectedBeforeMiss,
+      expectedAfterMiss
+    } of cases) {
       const data = friendshipData(cadence, [
         connection(`boundary-${cadence}`, 'text', lastConnectedDate)
       ]);
-      expect(selectPersonConnectionHealth(data, averyId, asOfDateBeforeMiss).score, cadence).toBe(100);
-      expect(selectPersonConnectionHealth(data, averyId, asOfDateAfterMiss).score, cadence).toBe(90);
+      expect(selectPersonConnectionHealth(data, averyId, asOfDateBeforeMiss).score, cadence)
+        .toBe(expectedBeforeMiss);
+      expect(selectPersonConnectionHealth(data, averyId, asOfDateAfterMiss).score, cadence)
+        .toBe(expectedAfterMiss);
     }
   });
 
-  it('handles month-end dates using the Rhythm last-day schedule and date-only grace', () => {
+  it('deducts the month-end opportunity once from its period opening through grace expiry', () => {
     const data = friendshipData('monthly', [
       connection('month-end', 'text', '2026-01-31')
     ]);
@@ -376,7 +397,7 @@ describe('person Health selectors', () => {
       frequency: 'monthly',
       pattern: { kind: 'dayOfMonth', day: 'last' }
     });
-    expect(selectPersonConnectionHealth(data, averyId, '2026-02-28').score).toBe(100);
+    expect(selectPersonConnectionHealth(data, averyId, '2026-02-28').score).toBe(90);
     expect(selectPersonConnectionHealth(data, averyId, '2026-03-01').score).toBe(90);
   });
 

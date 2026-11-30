@@ -560,7 +560,7 @@ describe('selecting equal-weight Foundation scores', () => {
       kind: 'scored',
       score: 0,
       evidence: {
-        missedOccurrenceCount: 15,
+        missedOccurrenceCount: 16,
         lastQualifyingCompletionDate: '2010-12-01'
       }
     });

@@ -1031,7 +1031,7 @@ describe('daily occurrence scoring', () => {
       return selectDailyRhythmScore(input({
         scoring: undefined,
         schedule,
-        createdLocalDate: '2026-03-08',
+        createdLocalDate: '2026-03-07',
         createdLocalTime: '08:00',
         createdDueTime: '10:00',
         createdTimeZone: timeZone,
@@ -1039,7 +1039,7 @@ describe('daily occurrence scoring', () => {
         asOfTime: localTimeInTimeZone(instant, timeZone),
         dueTime: '10:00',
         timeZone,
-        records: []
+        records: [record('previous-day', '2026-03-07')]
       }));
     };
 
@@ -1047,17 +1047,17 @@ describe('daily occurrence scoring', () => {
     expect(localDateInTimeZone(beforeDue, timeZone)).toBe('2026-03-08');
     expect(localTimeInTimeZone(beforeDue, timeZone)).toBe('09:59');
     expect(evaluate(beforeDue.toISOString()).onTrack).toMatchObject({
-      kind: 'unscored',
-      reasonCode: 'ready-for-first-tend'
+      kind: 'scored',
+      score: 100
     });
     expect(evaluate('2026-03-08T17:00:00.000Z').onTrack).toMatchObject({
-      kind: 'unscored',
-      reasonCode: 'ready-for-first-tend'
+      kind: 'scored',
+      score: 90
     });
     expect(evaluate('2026-03-09T17:00:00.000Z').onTrack).toMatchObject({
       kind: 'scored',
-      score: 0,
-      evidence: { missedOccurrenceCount: 1, lastQualifyingCompletionDate: null }
+      score: 80,
+      evidence: { missedOccurrenceCount: 2, lastQualifyingCompletionDate: '2026-03-07' }
     });
   });
 
@@ -1759,6 +1759,7 @@ describe('daily occurrence scoring', () => {
       createdLocalDate: '2026-09-01',
       createdTimeZone: 'UTC',
       asOfDate: '2026-11-02',
+      asOfTime: '12:00',
       records: [record('september-only', '2026-09-30')]
     }));
     expect(priorPeriod.consistency).toMatchObject({
@@ -1784,8 +1785,8 @@ describe('daily occurrence scoring', () => {
     });
     expect(priorPeriod.onTrack).toMatchObject({
       kind: 'scored',
-      score: 90,
-      evidence: { missedOccurrenceCount: 1 }
+      score: 80,
+      evidence: { missedOccurrenceCount: 2 }
     });
 
     const startsMidPeriod = scored(input({
@@ -2107,14 +2108,15 @@ describe('daily occurrence scoring', () => {
       createdLocalDate: start,
       createdTimeZone: 'UTC',
       asOfDate: '2026-10-24',
+      asOfTime: '12:00',
       records: [record('old-schedule-completion', '2026-10-19')]
     }));
     expect(result.onTrack).toMatchObject({
       kind: 'scored',
-      score: 100,
+      score: 90,
       evidence: {
         lastQualifyingCompletionDate: '2026-10-19',
-        missedOccurrenceCount: 0,
+        missedOccurrenceCount: 1,
         scheduleChanges: [{ date: '2026-10-22', score: 100 }]
       }
     });

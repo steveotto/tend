@@ -272,10 +272,10 @@ describe('static Health Info content', () => {
       />
     );
 
-    expect(screen.getByLabelText('75% times 73 approximately equals 54 points')).toBeTruthy();
-    expect(screen.getByLabelText('25% times 90 approximately equals 23 points')).toBeTruthy();
+    expect(screen.getByLabelText('75% times 73 approximately equals 55 points')).toBeTruthy();
+    expect(screen.getByLabelText('25% times 91 approximately equals 23 points')).toBeTruthy();
     expect(document.querySelectorAll('.rhythm-history-view__health-weight-formula strong')[0]?.textContent)
-      .toBe('54 points');
+      .toBe('55 points');
     expect(document.querySelectorAll('.rhythm-history-view__health-weight-formula strong')[1]?.textContent)
       .toBe('23 points');
   });

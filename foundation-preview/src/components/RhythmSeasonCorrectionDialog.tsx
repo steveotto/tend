@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
 import { formatScore } from '../domain/score-display.ts';
+import { rhythmDueTimeForValue } from '../domain/foundation-scoring.ts';
 import type { RhythmPreview } from '../domain/preview-data.ts';
 import type { RhythmCompletionRecord } from '../domain/rhythm-completion.ts';
 import { isValidDate } from '../domain/money-goals.ts';
@@ -26,7 +27,7 @@ import { RhythmCalendarIcon } from './RhythmCalendarIcon.tsx';
 import { RhythmScheduleFields } from './RhythmScheduleFields.tsx';
 import type { RhythmScheduleFieldsDraft } from './RhythmScheduleFields.tsx';
 import { StyledSelect } from './StyledSelect.tsx';
-import { useRhythmTimeOptions } from './TimeBlocksContext.tsx';
+import { useRhythmTimeOptions, useTimeBlockSettings } from './TimeBlocksContext.tsx';
 
 function formatDate(date: string): string {
   return formatRhythmSeasonDate(date);
@@ -42,19 +43,27 @@ function scoreDateRange(
   input: SelectRhythmScoreInput,
   scoring: RhythmScoringMetadata | undefined,
   startDate: string,
-  endDate: string
+  endDate: string,
+  timeBlockSettings: ReturnType<typeof useTimeBlockSettings>
 ): RhythmScoreResult | undefined {
   const asOfDate = endDate < input.asOfDate ? endDate : input.asOfDate;
   if (asOfDate < startDate) return undefined;
-  const schedule = scoring
+  const activeSeason = scoring
     ? rhythmSeasonForDate(scoring.scheduleHistory, asOfDate)
     : undefined;
-  const effectiveSchedule = schedule?.kind === 'scheduled'
-    ? schedule.schedule
+  const effectiveSchedule = activeSeason?.kind === 'scheduled'
+    ? activeSeason.schedule
     : scoring ? undefined : input.schedule;
   if (!effectiveSchedule) return undefined;
+  const dueTime = input.asOfTime !== undefined
+    && activeSeason?.kind === 'scheduled'
+    && activeSeason.timeOfDay !== undefined
+    ? rhythmDueTimeForValue(activeSeason.timeOfDay, timeBlockSettings)
+    : input.dueTime;
+  const { dueTime: _savedDueTime, ...inputWithoutDueTime } = input;
   return selectRhythmScore({
-    ...input,
+    ...inputWithoutDueTime,
+    ...(dueTime === undefined ? {} : { dueTime }),
     schedule: effectiveSchedule,
     ...(scoring ? { scoring } : {}),
     createdLocalDate: startDate,
@@ -248,6 +257,7 @@ export function RhythmSeasonCorrectionDialog({
   onClose: () => void;
 }) {
   const timeOptions = useRhythmTimeOptions();
+  const timeBlockSettings = useTimeBlockSettings();
   const titleId = useId();
   const savedScheduleHeadingId = useId();
   const makeChangesHeadingId = useId();
@@ -414,7 +424,8 @@ export function RhythmSeasonCorrectionDialog({
         { ...scoringInput, schedule: resolvedResult.schedule },
         resolvedResult.scoring,
         startDate,
-        scoreRangeEndDate
+        scoreRangeEndDate,
+        timeBlockSettings
       )
     : undefined;
   const currentScore = selectRhythmScore(scoringInput);
@@ -464,7 +475,8 @@ export function RhythmSeasonCorrectionDialog({
     scoringInput,
     scoring,
     startDate,
-    scoreRangeEndDate
+    scoreRangeEndDate,
+    timeBlockSettings
   );
   const rangeHasRecordedActivity = isValidDate(startDate) && rhythmLogs.some(record =>
     isValidDate(record.effectiveDate)

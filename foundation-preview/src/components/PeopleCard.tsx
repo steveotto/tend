@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { PersonId, PersonPickerGroup, PersonPreview } from '../domain/preview-data.ts';
+import { formatScore } from '../domain/score-display.ts';
 import { CategoryHealthBadge } from './Cards.tsx';
 import { BirthdayCakeIcon } from './BirthdayCakeIcon.tsx';
 import { personFirstName, PersonAvatar } from './PersonBadge.tsx';
@@ -67,7 +68,7 @@ export function PeopleCard({
             score={displayScore}
             appearance="rounded"
             className="people-card__score"
-            accessibleLabel={`Person Health ${displayScore === null ? 'unavailable' : displayScore}`}
+            accessibleLabel={`Person Health ${displayScore === null ? 'unavailable' : formatScore(displayScore)}`}
           />
         </span>
         {(connectionRecency || classifications.length > 0) && (

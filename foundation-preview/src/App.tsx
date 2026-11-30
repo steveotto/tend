@@ -2168,7 +2168,7 @@ function PreviewWorkspace({
       timeZone
     });
     if (!result.valid) return result.error;
-    return persistSeasonHistory({ ...previewData, prayerRequests: result.requests }, 'prayer request', instant);
+    return persistSeasonHistory({ ...previewData, prayerRequests: result.requests }, 'prayer request');
   }
 
   function editPrayerRequest(
@@ -2194,7 +2194,7 @@ function PreviewWorkspace({
       { currentDate: localDateInTimeZone(instant, timeZone), timeZone }
     );
     if (!result.valid) return result.error;
-    return persistSeasonHistory({ ...previewData, prayerRequests: result.requests }, 'prayer request', instant);
+    return persistSeasonHistory({ ...previewData, prayerRequests: result.requests }, 'prayer request');
   }
 
   function transitionPrayerRequest(
@@ -2214,7 +2214,7 @@ function PreviewWorkspace({
       instant.toISOString()
     );
     if (!result.valid) return result.error;
-    return persistSeasonHistory({ ...previewData, prayerRequests: result.requests }, 'prayer request', instant);
+    return persistSeasonHistory({ ...previewData, prayerRequests: result.requests }, 'prayer request');
   }
 
   function prayForRequest(requestId: string, expectedUpdatedAt: string, actorId: PersonId | null): string | null {
@@ -2230,7 +2230,7 @@ function PreviewWorkspace({
       previewData.people.map(person => person.id)
     );
     if (!result.valid) return result.error;
-    return persistSeasonHistory({ ...previewData, prayerRequests: result.requests }, 'prayer log', instant);
+    return persistSeasonHistory({ ...previewData, prayerRequests: result.requests }, 'prayer log');
   }
 
   function savePrayerLog(
@@ -2251,7 +2251,7 @@ function PreviewWorkspace({
       previewData.people.map(person => person.id)
     );
     if (!result.valid) return result.error;
-    return persistSeasonHistory({ ...previewData, prayerRequests: result.requests }, 'prayer log', instant);
+    return persistSeasonHistory({ ...previewData, prayerRequests: result.requests }, 'prayer log');
   }
 
   function deletePrayerLog(
@@ -2272,7 +2272,7 @@ function PreviewWorkspace({
       previewData.people.map(person => person.id)
     );
     if (!result.valid) return result.error;
-    const error = persistSeasonHistory({ ...previewData, prayerRequests: result.requests }, 'prayer log', instant);
+    const error = persistSeasonHistory({ ...previewData, prayerRequests: result.requests }, 'prayer log');
     return error ?? result.undo ?? 'The prayer entry could not be made undoable.';
   }
 
@@ -2287,7 +2287,7 @@ function PreviewWorkspace({
       previewData.people.map(person => person.id)
     );
     if (!result.valid) return result.error;
-    return persistSeasonHistory({ ...previewData, prayerRequests: result.requests }, 'prayer log', instant);
+    return persistSeasonHistory({ ...previewData, prayerRequests: result.requests }, 'prayer log');
   }
 
   function removePrayerRequest(requestId: string, expectedUpdatedAt: string, actorId: PersonId | null): string | null {
@@ -2305,7 +2305,7 @@ function PreviewWorkspace({
           instant.toISOString()
         ) : { valid: false as const, error: 'This prayer request is no longer available from this profile.' };
     if (!result.valid) return result.error;
-    return persistSeasonHistory({ ...previewData, prayerRequests: result.requests }, 'prayer request', instant);
+    return persistSeasonHistory({ ...previewData, prayerRequests: result.requests }, 'prayer request');
   }
 
   function createPersonSparkForProfile(ownerId: PersonId, draft: PersonSparkDraft): string | null {
@@ -2802,8 +2802,7 @@ function PreviewWorkspace({
 
   function persistSeasonHistory(
     nextData: PreviewData,
-    action: string,
-    scoringInstant?: Date
+    action: string
   ): string | null {
     const written = writeCurrentPreview(nextData, expectedRaw.current, { currentDate });
     refreshV29RecoveryCopy();
@@ -2852,7 +2851,7 @@ function PreviewWorkspace({
     expectedRaw.current = written.raw;
     externalRaw.current = null;
     skipNextAutosave.current = true;
-    if (scoringInstant) refreshScoringInstant(scoringInstant);
+    refreshScoringInstant();
     setPreviewData(nextData);
     setAutoSaveEnabled(true);
     setPersistenceStatus({ kind: 'saved' });
