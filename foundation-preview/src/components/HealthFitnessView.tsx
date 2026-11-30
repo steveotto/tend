@@ -55,6 +55,8 @@ type HealthFitnessMeasureRow = HealthAggregateEvidence['rows'][number] & {
 type HealthFitnessViewProps = {
   people?: readonly PersonPreview[];
   hidden?: boolean;
+  rhythmFlowOverlay?: boolean;
+  onStrengthRhythmLogClosed?: () => void;
   strength: StrengthViewProps;
   weight: WeightViewProps;
   cardio: CardioViewProps;
@@ -180,6 +182,8 @@ function linkedRhythmEvidence(
 export function HealthFitnessView({
   people = syntheticPeople,
   hidden = false,
+  rhythmFlowOverlay = false,
+  onStrengthRhythmLogClosed,
   strength,
   weight,
   cardio,
@@ -577,7 +581,7 @@ export function HealthFitnessView({
 
   return (
     <main
-      className={`category-page category-page--with-header category-page--segmented health-fitness-page${foundationDetailOpen ? ' health-fitness-page--foundation-detail' : ''}`}
+      className={`category-page category-page--with-header category-page--segmented health-fitness-page${foundationDetailOpen ? ' health-fitness-page--foundation-detail' : ''}${rhythmFlowOverlay ? ' health-fitness-page--rhythm-flow' : ''}`}
       aria-labelledby={foundationDetailOpen ? undefined : 'health-fitness-title'}
       aria-label={foundationDetailOpen ? 'Health & Fitness Foundation' : undefined}
       hidden={hidden}
@@ -825,7 +829,10 @@ export function HealthFitnessView({
               onPersonSelect={onPersonSelect}
               onOpenFoundation={(id, openerId) => onOpenFoundation(id, openerId, 'today')}
               onOpenCategory={onOpenCategory}
-              onRhythmLogClosed={restoreLogContext}
+              onRhythmLogClosed={() => {
+                restoreLogContext();
+                onStrengthRhythmLogClosed?.();
+              }}
             />
           </section>
           <section className="health-fitness-progress__detail tend-back-stack" aria-label="Cardio Foundation" hidden={progressSelected !== 'cardio'}>

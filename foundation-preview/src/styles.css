@@ -12722,6 +12722,28 @@ html[data-mobile-text-size="large"] .health-info-contribution-card {
   margin: 0 0 14px;
 }
 
+.today-rhythm-details__workout-plan {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 8px;
+  min-width: 0;
+  margin: 0 0 12px;
+  color: var(--tend-secondary);
+  font-size: calc(.86rem * var(--app-text-scale, 1));
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.today-rhythm-details__workout-mode {
+  color: var(--tend-ink);
+  font-weight: 700;
+}
+
+.today-rhythm-details__workout-unavailable {
+  flex-basis: 100%;
+}
+
 .today-rhythm-details-dialog--inline .today-rhythm-details__association-row {
   display: block;
   min-width: 0;
@@ -18067,6 +18089,19 @@ button.strength-guided__performance:focus-visible {
   background: var(--tend-surface);
 }
 
+.strength-rhythm-workout-choice__content {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.strength-rhythm-workout-choice__metadata {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 8px;
+  min-width: 0;
+}
+
 .strength-rhythm-workout-choice h3 {
   margin: 0;
 }
@@ -20536,6 +20571,26 @@ button.strength-guided__performance:focus-visible {
 .health-fitness-page[hidden],
 .health-fitness-page [hidden] {
   display: none;
+}
+
+.health-fitness-page--rhythm-flow {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  box-sizing: border-box;
+  width: 100vw;
+  max-width: none;
+  min-height: 100vh;
+  min-height: 100dvh;
+  max-height: 100dvh;
+  margin: 0;
+  padding: calc(24px + env(safe-area-inset-top, 0px))
+    max(22px, env(safe-area-inset-right, 0px))
+    calc(24px + env(safe-area-inset-bottom, 0px))
+    max(22px, env(safe-area-inset-left, 0px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--tend-canvas);
 }
 
 .health-fitness-page--foundation-detail {
