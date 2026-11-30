@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   cardioDataIssues,
+  cardioActivityTimerElapsedMilliseconds,
+  cardioActivityTimerPause,
+  cardioActivityTimerResume,
   cardioDistanceFromMiles,
   cardioDistanceToMiles,
   cardioRunCalorieEstimate,
@@ -143,6 +146,7 @@ describe('Cardio domain', () => {
       const created = saveRhythmDraft([], {
         ...draft,
         title: 'Saturday run',
+        healthCardioActivityType: 'run',
         timeLabel: 'Morning',
         schedule: { frequency: 'weekly', weekdays: [6], weeklyMode: 'select-days' },
         scheduleEditing: true
@@ -155,6 +159,7 @@ describe('Cardio domain', () => {
       expect(created.errors).toEqual({});
       expect(created.savedRhythms?.[0]).toMatchObject({
         timeOfDay: 'morning',
+        healthCardioActivityType: 'run',
         createdLocalDate: date,
         createdLocalTime: '20:48',
         createdDueTime: '09:00',
@@ -956,5 +961,27 @@ describe('Cardio domain', () => {
       runs: [linked, { ...linked, id: 'run-2' }]
     };
     expect(command(createCardioData(), duplicateRuns)).toMatchObject({ valid: false });
+  });
+
+  it('uses timestamp-based elapsed time across pause and resume', () => {
+    const started = {
+      id: 'walk-timer',
+      activityType: 'walk' as const,
+      status: 'running' as const,
+      accumulatedMilliseconds: 0,
+      startedAt: '2026-10-22T12:00:00.000Z'
+    };
+    expect(cardioActivityTimerElapsedMilliseconds(started, Date.parse('2026-10-22T12:01:30.000Z')))
+      .toBe(90_000);
+    const paused = cardioActivityTimerPause(started, Date.parse('2026-10-22T12:01:30.000Z'));
+    expect(paused).toMatchObject({
+      status: 'paused',
+      accumulatedMilliseconds: 90_000
+    });
+    expect(cardioActivityTimerElapsedMilliseconds(paused, Date.parse('2026-10-22T13:00:00.000Z')))
+      .toBe(90_000);
+    const resumed = cardioActivityTimerResume(paused, Date.parse('2026-10-22T13:00:00.000Z'));
+    expect(cardioActivityTimerElapsedMilliseconds(resumed, Date.parse('2026-10-22T13:00:45.000Z')))
+      .toBe(135_000);
   });
 });

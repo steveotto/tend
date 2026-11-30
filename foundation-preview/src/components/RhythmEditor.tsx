@@ -519,6 +519,16 @@ export function RhythmEditor({
       }));
       return;
     }
+    if (!rhythm && draft.healthLogCapability === 'cardio'
+      && draft.healthCardioActivityType !== 'walk'
+      && draft.healthCardioActivityType !== 'run') {
+      setErrors(previous => ({
+        ...previous,
+        healthCardioActivityType: 'Choose Walk or Run for a new Cardio Rhythm.'
+      }));
+      saveButtonRef.current?.focus();
+      return;
+    }
     const originalSchedule = draft.originalSchedule;
     const scheduleChanged = draft.schedule !== undefined && originalSchedule !== undefined
       ? !rhythmSchedulesEqual(draft.schedule, originalSchedule)
@@ -1166,6 +1176,25 @@ export function RhythmEditor({
               )}
               {draft.healthLogCapability === 'cardio' && (
                 <div className="rhythm-editor__fitness-run-target">
+                  <div className="goal-field">
+                    <label>Activity type</label>
+                    <StyledSelect
+                      label="Cardio activity type"
+                      value={draft.healthCardioActivityType ?? ''}
+                      invalid={Boolean(errors.healthCardioActivityType)}
+                      options={[
+                        ...(draft.healthCardioActivityType ? [] : [{ value: '', label: 'Choose Walk or Run' }]),
+                        { value: 'walk', label: 'Walk' },
+                        { value: 'run', label: 'Run' }
+                      ]}
+                      onChange={value => {
+                        if (value === 'walk' || value === 'run') {
+                          update('healthCardioActivityType', value);
+                        }
+                      }}
+                    />
+                    {fieldError('healthCardioActivityType')}
+                  </div>
                   <div className="goal-field">
                     <label>Target distance (optional)</label>
                     <input

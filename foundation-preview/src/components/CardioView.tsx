@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, FormEvent, MouseEvent } from 'react';
 import {
   cardioDataIssues,
+  cardioActivityTimerElapsedMilliseconds,
+  cardioActivityTimerPause,
+  cardioActivityTimerResume,
   cardioActivityType,
   cardioCalorieEstimateFromWeighIn,
   cardioEstimateWeightSetting,
@@ -36,6 +39,7 @@ import {
 } from '../domain/cardio.ts';
 import type {
   CardioActivity,
+  CardioActiveActivityTimer,
   CardioActivityType,
   CardioCalorieEstimate,
   CardioData,
@@ -131,7 +135,13 @@ export type CardioViewProps = {
 };
 
 type DialogState = { kind: 'goals' }
-  | { kind: 'activity'; activity?: CardioActivity; rhythm?: RhythmPreview }
+  | {
+      kind: 'activity';
+      activity?: CardioActivity;
+      rhythm?: RhythmPreview;
+      initialActivityType?: CardioActivityType;
+      initialDurationSeconds?: number;
+    }
   | { kind: 'details'; activity: CardioActivity };
 type CardioTab = 'progress' | 'activities' | 'rhythms';
 
@@ -352,6 +362,59 @@ export function CardioView({
 
   function editActivityDetails(activity: CardioActivity) {
     setDialog({ kind: 'activity', activity });
+  }
+
+  function startCardioTimer(activityType: CardioActivityType, rhythm?: RhythmPreview): string | null {
+    const timer = {
+      id: `cardio-timer-${globalThis.crypto.randomUUID()}`,
+      activityType,
+      status: 'running' as const,
+      accumulatedMilliseconds: 0,
+      startedAt: new Date().toISOString(),
+      ...(rhythm ? { rhythmId: rhythm.id } : {})
+    };
+    return onChange({ ...data, activeActivityTimer: timer });
+  }
+
+  function pauseCardioTimer(): string | null {
+    if (!data.activeActivityTimer) return null;
+    const timer = cardioActivityTimerPause(data.activeActivityTimer);
+    return onChange({ ...data, activeActivityTimer: timer });
+  }
+
+  function resumeCardioTimer(): string | null {
+    if (!data.activeActivityTimer) return null;
+    const timer = cardioActivityTimerResume(data.activeActivityTimer);
+    return onChange({ ...data, activeActivityTimer: timer });
+  }
+
+  function discardCardioTimer(): string | null {
+    if (!data.activeActivityTimer) return null;
+    const next = { ...data };
+    delete next.activeActivityTimer;
+    return onChange(next);
+  }
+
+  function finishCardioTimer(): string | null {
+    if (!data.activeActivityTimer) return null;
+    const elapsedMilliseconds = cardioActivityTimerElapsedMilliseconds(data.activeActivityTimer);
+    const elapsedSeconds = Math.max(1, Math.floor(elapsedMilliseconds / 1000));
+    const linkedRhythm = data.activeActivityTimer.rhythmId
+      ? rhythms.find(rhythm => rhythm.id === data.activeActivityTimer!.rhythmId)
+      : undefined;
+    setDialog({
+      kind: 'activity',
+      initialActivityType: data.activeActivityTimer.activityType,
+      initialDurationSeconds: elapsedSeconds,
+      ...(linkedRhythm ? { rhythm: linkedRhythm } : {})
+    });
+    return null;
+  }
+
+  function saveActivityAndClearTimer(next: CardioData): string | null {
+    const nextWithoutTimer = { ...next };
+    delete nextWithoutTimer.activeActivityTimer;
+    return onChange(nextWithoutTimer);
   }
 
   function registerActivityRow(activityId: string, button: HTMLButtonElement | null) {
@@ -663,7 +726,11 @@ export function CardioView({
       )}
       {dialog?.kind === 'activity' && (
         <CardioActivityDialog
-          key={dialog.activity?.id ?? dialog.rhythm?.id ?? 'new-activity'}
+          key={[
+            dialog.activity?.id ?? '',
+            dialog.rhythm?.id ?? '',
+            dialog.initialDurationSeconds ?? ''
+          ].join(':') || 'new-activity'}
           data={data}
           today={today}
           rhythms={rhythms}
@@ -671,7 +738,15 @@ export function CardioView({
           weightData={weightData}
           {...(dialog.activity ? { activity: dialog.activity } : {})}
           {...(dialog.rhythm ? { initialRhythm: dialog.rhythm } : {})}
-          onSave={onChange}
+          {...(dialog.initialActivityType ? { initialActivityType: dialog.initialActivityType } : {})}
+          {...(dialog.initialDurationSeconds ? { initialDurationSeconds: dialog.initialDurationSeconds } : {})}
+          {...(data.activeActivityTimer ? { activeTimer: data.activeActivityTimer } : {})}
+          onStartTimer={startCardioTimer}
+          onPauseTimer={pauseCardioTimer}
+          onResumeTimer={resumeCardioTimer}
+          onFinishTimer={finishCardioTimer}
+          onDiscardTimer={discardCardioTimer}
+          onSave={saveActivityAndClearTimer}
           onClose={closeDialog}
           onDelete={removeActivity}
           {...(onAddWeightRecord ? { onAddWeightRecord } : {})}
@@ -1017,7 +1092,7 @@ function CardioGoalsDialog({ data, today, weightData, onSave, onClose }: {
       <form className="cardio-form fitness-goals-form" noValidate onSubmit={submit}>
         <div className="fitness-goals-scroll">
           <p>Both weekly targets are needed to calculate run-based Cardio progress. Leave both blank to clear them.</p>
-          <p>Walks appear in activity summaries but do not count toward current run goals, Cardio Health, or Cardio Rhythm credit.</p>
+          <p>Walks appear in activity summaries but do not count toward current run goals. Linked Walks follow their linked Cardio Rhythm’s existing completion rules.</p>
           {!data.trackingStartDate && (
             <label className="cardio-tracking-start">Start Cardio tracking on
               <input type="date" max={today} value={trackingStartDate}
@@ -1139,6 +1214,14 @@ function CardioActivityDialog({
   archivedRhythmIds,
   activity,
   initialRhythm,
+  initialActivityType,
+  initialDurationSeconds,
+  activeTimer,
+  onStartTimer,
+  onPauseTimer,
+  onResumeTimer,
+  onFinishTimer,
+  onDiscardTimer,
   onSave,
   onDelete,
   onAddWeightRecord,
@@ -1151,6 +1234,14 @@ function CardioActivityDialog({
   archivedRhythmIds: ReadonlySet<string>;
   activity?: CardioActivity;
   initialRhythm?: RhythmPreview;
+  initialActivityType?: CardioActivityType;
+  initialDurationSeconds?: number;
+  activeTimer?: CardioActiveActivityTimer;
+  onStartTimer: (activityType: CardioActivityType, rhythm?: RhythmPreview) => string | null;
+  onPauseTimer: () => string | null;
+  onResumeTimer: () => string | null;
+  onFinishTimer: () => string | null;
+  onDiscardTimer: () => string | null;
   onSave: (data: CardioData) => string | null;
   onDelete: (activity: CardioActivity) => string | null;
   onAddWeightRecord?: (event: MouseEvent<HTMLButtonElement>) => void;
@@ -1158,7 +1249,11 @@ function CardioActivityDialog({
 }) {
   const [date, setDate] = useState(activity?.date ?? today);
   const [activityType, setActivityType] = useState<CardioActivityType | ''>(
-    activity ? cardioActivityType(activity) : initialRhythm ? 'run' : ''
+    activity
+      ? cardioActivityType(activity)
+      : initialActivityType
+        ?? initialRhythm?.healthCardioActivityType
+        ?? ''
   );
   const [distanceUnit, setDistanceUnit] = useState<CardioDistanceUnit>(
     activity?.distanceUnit ?? initialRhythm?.healthRunTarget?.unit ?? 'mi'
@@ -1166,18 +1261,30 @@ function CardioActivityDialog({
   const [distance, setDistance] = useState(activity
     ? formatDistanceInput(cardioDistanceFromMiles(activity.distance, activity.distanceUnit ?? 'mi'))
     : '');
-  const [durationHours, setDurationHours] = useState(activity?.durationSeconds
-    ? String(Math.floor(activity.durationSeconds / 3600)) : '');
-  const [durationMinutes, setDurationMinutes] = useState(activity?.durationSeconds
-    ? String(Math.floor(activity.durationSeconds % 3600 / 60)) : '');
-  const [durationSeconds, setDurationSeconds] = useState(activity?.durationSeconds
-    ? String(activity.durationSeconds % 60) : '');
+  const initialDuration = activity?.durationSeconds ?? initialDurationSeconds;
+  const [durationHours, setDurationHours] = useState(initialDuration
+    ? String(Math.floor(initialDuration / 3600)) : '');
+  const [durationMinutes, setDurationMinutes] = useState(initialDuration
+    ? String(Math.floor(initialDuration % 3600 / 60)) : '');
+  const [durationSeconds, setDurationSeconds] = useState(initialDuration
+    ? String(initialDuration % 60) : '');
   const [notes, setNotes] = useState(activity?.notes ?? '');
   const [rhythmId, setRhythmId] = useState(activity?.rhythmId ?? initialRhythm?.id ?? '');
   const [error, setError] = useState('');
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const submitting = useRef(false);
-  const eligible = rhythms.filter(rhythm => rhythm.healthLogCapability === 'cardio');
+  const [timerNow, setTimerNow] = useState(Date.now());
+  const [confirmingTimerDiscard, setConfirmingTimerDiscard] = useState(false);
+  useEffect(() => {
+    if (activeTimer?.status !== 'running') return;
+    const interval = window.setInterval(() => setTimerNow(Date.now()), 1000);
+    return () => window.clearInterval(interval);
+  }, [activeTimer?.status, activeTimer?.id]);
+  const eligible = rhythms.filter(rhythm =>
+    rhythm.healthLogCapability === 'cardio'
+    && (!rhythm.healthCardioActivityType
+      || rhythm.healthCardioActivityType === activityType)
+  );
   const selectedRhythm = rhythms.find(rhythm => rhythm.id === rhythmId);
   const parsedDuration = parseCardioRunDuration(durationHours, durationMinutes, durationSeconds);
   const numericDistance = Number(distance);
@@ -1251,10 +1358,6 @@ function CardioActivityDialog({
       setError('Notes must be 1,000 characters or fewer.');
       return;
     }
-    if (activityType === 'walk' && rhythmId) {
-      setError('Only Runs can be linked to a Cardio Rhythm. Remove the link before saving as a Walk.');
-      return;
-    }
     if (rhythmId && associationError) {
       setError(associationError);
       return;
@@ -1309,6 +1412,48 @@ function CardioActivityDialog({
     ? `Edit ${activityName.toLowerCase()}`
     : 'Log activity';
 
+  if (!activity && activeTimer && !initialDurationSeconds) {
+    const elapsedSeconds = Math.floor(cardioActivityTimerElapsedMilliseconds(activeTimer, timerNow) / 1000);
+    return (
+      <MoneyGoalDialog
+        title={`${activeTimer.activityType === 'run' ? 'Run' : 'Walk'} timer`}
+        labelledBy="cardio-activity-title"
+        titleId="cardio-activity-title"
+        onClose={onClose}
+        closeLabel="Close activity timer"
+        phoneFullScreen
+      >
+        <div className="cardio-form cardio-timer">
+          <p className="cardio-timer__elapsed" aria-live="polite">
+            {formatTotalDuration(elapsedSeconds)}
+          </p>
+          <p>{activeTimer.status === 'running' ? 'Timer running' : 'Timer paused'}</p>
+          {confirmingTimerDiscard ? (
+            <div className="cardio-timer__discard-confirm" role="alert">
+              <p>Discard this activity and keep no record?</p>
+              <div className="money-goal-dialog__actions">
+                <button type="button" className="btn mini ghost" onClick={() => setConfirmingTimerDiscard(false)}>Keep timer</button>
+                <button type="button" className="btn mini" onClick={() => {
+                  const saveError = onDiscardTimer();
+                  if (!saveError) onClose();
+                  else setError(saveError);
+                }}>Discard activity</button>
+              </div>
+            </div>
+          ) : (
+            <div className="cardio-timer__actions">
+              {activeTimer.status === 'running'
+                ? <button type="button" className="btn mini" onClick={() => setError(onPauseTimer() ?? '')}>Pause</button>
+                : <button type="button" className="btn mini" onClick={() => setError(onResumeTimer() ?? '')}>Resume</button>}
+              <button type="button" className="btn mini" onClick={() => setError(onFinishTimer() ?? '')}>Finish</button>
+              <button type="button" className="btn mini ghost" onClick={() => setConfirmingTimerDiscard(true)}>Discard</button>
+            </div>
+          )}
+        </div>
+      </MoneyGoalDialog>
+    );
+  }
+
   return (
     <>
     <MoneyGoalDialog title={dialogTitle} labelledBy="cardio-activity-title" titleId="cardio-activity-title"
@@ -1317,11 +1462,14 @@ function CardioActivityDialog({
         <label>Activity type
           <select
             value={activityType}
-            disabled={Boolean(rhythmId)}
             onChange={event => {
               const nextType = event.currentTarget.value;
               if (nextType === '' || nextType === 'run' || nextType === 'walk') {
                 setActivityType(nextType);
+                if (nextType && selectedRhythm?.healthCardioActivityType
+                  && selectedRhythm.healthCardioActivityType !== nextType) {
+                  setRhythmId('');
+                }
                 setError('');
               }
             }}
@@ -1332,13 +1480,9 @@ function CardioActivityDialog({
             <option value="walk">Walk</option>
           </select>
         </label>
-        {rhythmId ? (
+        {activityType === 'walk' ? (
           <p className="cardio-form__notice">
-            Rhythm-linked activities must be Runs. Remove the Rhythm link before changing activity type.
-          </p>
-        ) : activityType === 'walk' ? (
-          <p className="cardio-form__notice">
-            Walks appear in activity summaries, but do not count toward run goals or Cardio Rhythm credit.
+            Walks appear in activity summaries and can be linked to a Cardio Rhythm, but do not count toward run goals.
           </p>
         ) : null}
         <label>Activity date
@@ -1418,13 +1562,13 @@ function CardioActivityDialog({
         {selectedRhythm?.healthRunTarget && (
           <p className="cardio-form__notice">
             Rhythm target: {selectedRhythm.healthRunTarget.distance} {selectedRhythm.healthRunTarget.unit}.
-            Record the distance you actually ran.
+            Record the distance you actually completed.
           </p>
         )}
         <label>Notes (optional)
           <textarea rows={3} maxLength={1000} value={notes} onChange={event => setNotes(event.currentTarget.value)} />
         </label>
-        {(activityType === 'run' || rhythmId) && (
+        {(activityType === 'run' || activityType === 'walk' || rhythmId) && (
           <label>Cardio Rhythm (optional)
             <select value={rhythmId} onChange={event => setRhythmId(event.currentTarget.value)}>
               <option value="">No linked Rhythm</option>
@@ -1436,6 +1580,22 @@ function CardioActivityDialog({
         )}
         {associationError && <p className="cardio-form__notice" role="status">{associationError}</p>}
         {error && <p className="goal-field-error" role="alert">{error}</p>}
+        {!activity && !initialDurationSeconds && (
+          <div className="cardio-activity-choice">
+            <div className="money-goal-dialog__actions">
+              <button type="button" className="btn mini" onClick={() => {
+                if (activityType !== 'run' && activityType !== 'walk') {
+                  setError('Choose Run or Walk.');
+                  return;
+                }
+                setError(onStartTimer(activityType, initialRhythm) ?? '');
+              }}>Start activity</button>
+              <button type="button" className="btn mini ghost" onClick={() => setError('')}>
+                Log completed activity
+              </button>
+            </div>
+          </div>
+        )}
         <div className="cardio-form__actions">
           {activity && (
             <button type="button" className="btn mini ghost cardio-form__delete"

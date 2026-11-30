@@ -74,6 +74,7 @@ export type CategoryRhythmSuggestion = {
   recommendedFrequency: RhythmFrequencyRecommendation;
   frequencyGuidance?: string;
   healthWorkoutMode?: 'recommended' | 'specific';
+  healthCardioActivityType?: 'walk' | 'run';
 };
 
 export type CategoryRhythmSuggestionGroup = {
