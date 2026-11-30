@@ -21655,7 +21655,7 @@ button.strength-guided__performance:focus-visible {
 
 .cardio-weekly-summary .cardio-activity-summary__metrics {
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  gap: 4px;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -21665,9 +21665,10 @@ button.strength-guided__performance:focus-visible {
   grid-template-columns: minmax(0, 1fr);
   align-content: center;
   justify-items: center;
-  gap: 6px;
-  min-height: 108px;
-  padding: 10px;
+  gap: 4px;
+  min-width: 0;
+  min-height: 96px;
+  padding: 6px 4px;
   border: 1px solid var(--tend-line);
   border-radius: 12px;
   background: var(--tend-surface);
@@ -21687,12 +21688,16 @@ button.strength-guided__performance:focus-visible {
   grid-column: 1;
   grid-row: 2;
   width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
   text-align: center;
 }
 
 .cardio-weekly-summary .cardio-activity-summary__metric dd {
   grid-column: 1;
   grid-row: 3;
+  min-width: 0;
+  max-width: 100%;
   justify-items: center;
   text-align: center;
   margin: 0;
@@ -22272,6 +22277,24 @@ button.strength-guided__performance:focus-visible {
 
   .cardio-week-day {
     padding-inline: 0;
+  }
+}
+
+@media (max-width: 340px) {
+  .cardio-week-day__marker,
+  .cardio-week-day__marker-placeholder,
+  .cardio-week-day > span:first-child,
+  .cardio-week-day small,
+  .cardio-week-day__today {
+    width: 28px;
+    min-width: 28px;
+    max-width: 28px;
+  }
+
+  .cardio-week-day__marker,
+  .cardio-week-day__marker-placeholder {
+    height: 28px;
+    min-height: 28px;
   }
 }
 
@@ -23491,20 +23514,12 @@ button.strength-guided__performance:focus-visible {
     white-space: normal;
   }
 
-  .cardio-weekly-summary .cardio-activity-summary__metrics {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .cardio-activity-comparison__previous,
   .cardio-activity-comparison__deltas,
   .cardio-run-performance__metrics,
   .cardio-activity-performance__metrics {
     grid-template-columns: minmax(0, 1fr);
   }
-}
-
-html[data-mobile-text-size="larger"] .cardio-weekly-summary .cardio-activity-summary__metrics {
-  grid-template-columns: minmax(0, 1fr);
 }
 
 html[data-mobile-text-size="larger"] .cardio-measure {

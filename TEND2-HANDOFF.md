@@ -1,5 +1,13 @@
 # Tend 2 Foundation handoff
 
+## Cardio weekly metric row (2026-11-30)
+
+**Layout:** `Cardio → Insights → This week` now keeps Distance, Total time, and Calories in one three-column row at 320px, 375px, 390px, and 430px, including the largest app text setting. The scoped CSS reduces the weekly grid gap, card gap/padding/min-height, and adds shrinking equal-width columns and readable label wrapping without changing selected text size or metric calculations.
+
+**Verification:** Browser CSS contracts add populated and empty Cardio weekly-metric coverage for 320px, 375px, 390px, and 430px at small, medium, and large text. Assertions check one row, equal three-card geometry, readable labels/values, viewport/document width, and no metric overflow. Browser CSS, typecheck, full components, reader, legacy, recovery, builds, and Pages artifact checks remain required before release.
+
+**Release:** Pending targeted PR merge and Cloudflare verification. Browser CSS coverage passed at 320px, 375px, 390px, and 430px with small, medium, and large app text; the three weekly metric cards remained in one row with no document overflow or clipped label/value bounds. Full components 2023/2023, typecheck, reader 7/7, legacy 177/177, recovery browser, production builds, and Pages artifacts 10/10 passed. Preserve unrelated work and `supabase/.temp/`.
+
 ## Person deletion and Cardio Insights update (2026-11-30)
 
 **Implementation:** Added a Person deletion action and shared confirmation dialog in the existing Person settings editor. Deletion removes only the selected Person and their direct associations while preserving Rhythms, Sparks, Prayer requests, notes, workouts, and history. Shared records retain links to other People. A primary-owned private Note or Spark is a concrete ownership conflict: deletion stops with an explicit message instead of silently reassigning or cascade-deleting it.
