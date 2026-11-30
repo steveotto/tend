@@ -1,5 +1,20 @@
 # Tend 2 Foundation handoff
 
+## Workout-linked Rhythm clarity and navigation (2026-11-30)
+
+**Working checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
+**Branch:** `gh56-echoblocks-rhythm-account-isolation-fix`
+
+**Behavior:** The shared Rhythm card now shows workout mode, the recommended/top-ranked or next/specific workout choice, eligible choice count, and resolved estimated duration, including warmup configuration. Strength, Weigh-in, and Stretch Rhythms use explicit activity action labels while no-activity Rhythms retain Tend and Cardio retains existing behavior. Linked workout selection uses the existing My workouts summary and offers Full workout or Quick log. Full guided and quick saves retain the originating Rhythm and existing duplicate-credit protection.
+
+**Navigation:** Starting a linked workout from Today, Focus, Person, Foundation, or another Rhythm entry point keeps the origin mounted and does not change the selected main destination. Cancellation and nested chooser Back return to the preceding step; overall close/cancel returns to the originating view. Standalone workout flows keep their existing cancellation behavior.
+
+**Reuse map:** `StrengthRhythmMetadataProvider`/`StrengthRhythmMetadata` compose the shared `RhythmDetailsDialog` card path. `strength-rhythm-presentation.ts` is the pure presentation resolver using existing Strength ranking, rotation, and duration logic. `StrengthView` remains the existing workout log/session/chooser implementation. `HealthFitnessView` and `App` provide the existing Foundation/overlay context without a separate card or editor implementation.
+
+**Validation:** Semantic typecheck passed; the full component suite passed **2,042/2,042** across 122 files with the required CI timeout. Reader passed **7/7**, legacy **177/177**, browser CSS and IndexedDB recovery contracts passed, both production builds passed, and Pages artifact tests passed **10/10**. Linked-workout App regressions cover Quick log, guided Full workout, and standalone cancellation behavior. No live-account, database, DNS, billing, or live-record operations were performed.
+
+**Release:** PR [#186](https://github.com/steveotto/tend/pull/186) merged as `7d491f846ac18e8d06f28d8734037e63e1d0c980`. Required PR validation run [46503458928](https://github.com/steveotto/tend/actions/runs/46503458928) and the Cloudflare Pages check passed. On 2026-11-30, `https://tendwhatmatters.com/` returned HTTP 200 with no-cache headers. The served assets `main-DDtpGIKb.js` and `main-BXpYJL4k.css` returned HTTP 200; the JavaScript contains the Full workout/Quick log and Choose workout flow. Releases 2 and 3 remain queued. Preserve unrelated work and `supabase/.temp/`.
+
 ## Optional Fitness activity and Rhythm editor usability (2026-11-30)
 
 **Working checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
