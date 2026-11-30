@@ -1059,7 +1059,7 @@ describe('shared person profile', () => {
     expect(within(profile).getByRole('article', { name: 'Plan an afternoon together' })).toBeTruthy();
     expect(within(profile).getByText('2 in queue')).toBeTruthy();
     expect(Array.from(profile.querySelectorAll<HTMLElement>('[data-tended-rhythm-item]'))
-      .map(item => item.dataset.tendedRhythmItem)).toEqual([linkedRhythm.id, secondRhythm.id]);
+      .map(item => item.dataset.tendedRhythmItem)).toEqual([secondRhythm.id, linkedRhythm.id]);
 
     await user.click(row);
     expect(row.getAttribute('aria-expanded')).toBe('true');

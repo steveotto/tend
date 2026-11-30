@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { selectTendedRhythmDisplayItems } from '../src/domain/category-rhythms.ts';
+import {
+  selectTendedRhythmDisplayItems,
+  selectTendedRhythmSectionOrder
+} from '../src/domain/category-rhythms.ts';
 import type { RhythmPreview } from '../src/domain/preview-data.ts';
 
 const rhythm = (id: string, title: string, completionHistory?: RhythmPreview['completionHistory']): RhythmPreview => ({
@@ -75,5 +78,122 @@ describe('tended Rhythm display items', () => {
       timeLabel: 'Tended today',
       carriesOver: false
     }]);
+  });
+
+  it('puts untended cards first and sorts tended cards by completion timestamp newest first', () => {
+    const rhythms = [
+      rhythm('first', 'First', [{
+        id: 'first-completion',
+        effectiveDate: '2026-03-10',
+        localTime: '10:00',
+        completedAt: '2026-03-10T14:00:00.000Z'
+      }]),
+      rhythm('untended-a', 'Untended A'),
+      rhythm('second', 'Second', [{
+        id: 'second-completion',
+        effectiveDate: '2026-03-10',
+        localTime: '16:00',
+        completedAt: '2026-03-10T20:00:00.000Z'
+      }]),
+      rhythm('untended-b', 'Untended B')
+    ];
+    const displayItems = selectTendedRhythmDisplayItems(
+      rhythms,
+      new Set(['first', 'second']),
+      '2026-03-10'
+    );
+    expect(selectTendedRhythmSectionOrder(
+      rhythms,
+      new Set(['first', 'second']),
+      displayItems
+    ).map(item => item.id)).toEqual([
+      'untended-a',
+      'untended-b',
+      'second',
+      'first'
+    ]);
+  });
+
+  it('does not use save times and keeps ties and unavailable timestamps stable', () => {
+    const tiedAt = '2026-03-10T18:00:00.000Z';
+    const rhythms = [
+      rhythm('tie-one', 'Tie one', [{
+        id: 'tie-one-completion',
+        effectiveDate: '2026-03-10',
+        localTime: '14:00',
+        completedAt: tiedAt,
+        recordedAt: '2026-03-11T01:00:00.000Z'
+      }]),
+      rhythm('no-time', 'No time'),
+      rhythm('tie-two', 'Tie two', [{
+        id: 'tie-two-completion',
+        effectiveDate: '2026-03-10',
+        localTime: '14:00',
+        completedAt: tiedAt,
+        recordedAt: '2026-03-09T01:00:00.000Z'
+      }])
+    ];
+    const displayItems = selectTendedRhythmDisplayItems(
+      rhythms,
+      new Set(['tie-one', 'tie-two', 'no-time']),
+      '2026-03-10'
+    );
+    expect(selectTendedRhythmSectionOrder(
+      rhythms,
+      new Set(['tie-one', 'tie-two', 'no-time']),
+      displayItems
+    ).map(item => item.id)).toEqual(['tie-one', 'tie-two', 'no-time']);
+
+    const withoutTime = selectTendedRhythmSectionOrder(
+      [rhythm('unknown-a', 'Unknown A'), rhythm('unknown-b', 'Unknown B')],
+      new Set(['unknown-a', 'unknown-b']),
+      selectTendedRhythmDisplayItems(
+        [rhythm('unknown-a', 'Unknown A'), rhythm('unknown-b', 'Unknown B')],
+        new Set(['unknown-a', 'unknown-b']),
+        '2026-03-10'
+      )
+    );
+    expect(withoutTime.map(item => item.id)).toEqual(['unknown-a', 'unknown-b']);
+  });
+
+  it('handles a backdated completion without treating it as current-date evidence', () => {
+    const rhythms = [
+      rhythm('backdated', 'Backdated', [{
+        id: 'backdated-completion',
+        effectiveDate: '2026-03-09',
+        localTime: '22:00',
+        completedAt: '2026-03-10T02:00:00.000Z'
+      }])
+    ];
+    const items = selectTendedRhythmDisplayItems(
+      rhythms,
+      new Set(['backdated']),
+      '2026-03-10'
+    );
+    expect(items).toHaveLength(1);
+    expect(items[0]?.carriesOver).toBe(true);
+    expect(items[0]?.dateTime).toBe('2026-03-10T02:00:00.000Z');
+  });
+
+  it('leaves legacy local completion times unordered when no actual timestamp is available', () => {
+    const rhythms = [
+      rhythm('legacy-late', 'Legacy late', [{
+        id: 'legacy-late-completion',
+        effectiveDate: '2026-03-10',
+        localTime: '21:00',
+        timeZone: 'America/Los_Angeles'
+      }]),
+      rhythm('legacy-early', 'Legacy early', [{
+        id: 'legacy-early-completion',
+        effectiveDate: '2026-03-10',
+        localTime: '08:00',
+        timeZone: 'Asia/Tokyo'
+      }])
+    ];
+    const tended = new Set(rhythms.map(item => item.id));
+    const displayItems = selectTendedRhythmDisplayItems(rhythms, tended, '2026-03-10');
+    expect(displayItems.map(item => item.dateTime)).toEqual([undefined, undefined]);
+    expect(selectTendedRhythmSectionOrder(rhythms, tended, displayItems)
+      .map(item => item.id)).toEqual(['legacy-late', 'legacy-early']);
   });
 });

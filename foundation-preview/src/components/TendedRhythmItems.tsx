@@ -1,6 +1,9 @@
 import type { FocusEvent, ReactNode } from 'react';
 import type { RhythmPreview } from '../domain/preview-data.ts';
-import type { TendedRhythmDisplayItem } from '../domain/category-rhythms.ts';
+import {
+  selectTendedRhythmSectionOrder,
+  type TendedRhythmDisplayItem
+} from '../domain/category-rhythms.ts';
 
 type Props = {
   rhythms: readonly RhythmPreview[];
@@ -33,10 +36,15 @@ export function TendedRhythmItems({
 }: Props) {
   if (rhythms.length === 0) return null;
   const displayItemsByRhythmId = new Map(displayItems.map(item => [item.rhythm.id, item]));
+  const orderedRhythms = selectTendedRhythmSectionOrder(
+    rhythms,
+    tendedRhythmIds,
+    displayItems
+  );
 
   return (
     <div className={className}>
-      {rhythms.map(rhythm => {
+      {orderedRhythms.map(rhythm => {
         const props = itemProps(rhythm.id);
         const item = displayItemsByRhythmId.get(rhythm.id);
         if (!tendedRhythmIds.has(rhythm.id)) {
