@@ -56,6 +56,7 @@ export function PersonDetailsEditor({
   cadence,
   categoryIds = [],
   onSave,
+  onDelete,
   onClose
 }: {
   personId: PersonId;
@@ -65,6 +66,7 @@ export function PersonDetailsEditor({
   cadence?: ConnectionCadence | null;
   categoryIds?: readonly PersonPickerGroupId[];
   onSave: (draft: PersonDetailsDraft) => string | null;
+  onDelete?: () => string | null;
   onClose: () => void;
 }) {
   const categoryPreferences = useCategoryAvailability();
@@ -73,6 +75,8 @@ export function PersonDetailsEditor({
   const [saveError, setSaveError] = useState('');
   const [photoError, setPhotoError] = useState('');
   const [photoBusy, setPhotoBusy] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
   const photoRequest = useRef(0);
   const titleId = `person-details-title-${personId}`;
   const categoryValue = (draft.categoryChanged
@@ -184,6 +188,7 @@ export function PersonDetailsEditor({
   }
 
   return (
+    <>
     <MoneyGoalDialog
       titleId={titleId}
       labelledBy={titleId}
@@ -355,8 +360,73 @@ export function PersonDetailsEditor({
         <div className="money-goal-dialog__actions person-details-editor__actions">
           <button type="submit" className="btn mini" disabled={photoBusy}>Save</button>
           <button type="button" className="btn mini ghost" onClick={onClose}>Cancel</button>
+          {onDelete && (
+            <button
+              type="button"
+              className="btn mini danger"
+              disabled={photoBusy}
+              onClick={() => {
+                setDeleteError('');
+                setConfirmingDelete(true);
+              }}
+            >
+              Delete person
+            </button>
+          )}
         </div>
       </form>
     </MoneyGoalDialog>
+    {confirmingDelete && onDelete && (
+      <MoneyGoalDialog
+        titleId={`person-delete-title-${personId}`}
+        labelledBy={`person-delete-title-${personId}`}
+        closeLabel="Cancel person deletion"
+        initialFocusId={`person-delete-cancel-${personId}`}
+        dialogClassName="person-delete-dialog"
+        phoneFullScreen
+        portalToBody
+        onClose={() => {
+          setDeleteError('');
+          setConfirmingDelete(false);
+        }}
+      >
+        <div className="person-delete-confirmation" role="alertdialog" aria-labelledby={`person-delete-title-${personId}`}>
+          <h2 id={`person-delete-title-${personId}`}>Delete {personName}?</h2>
+          <p>
+            This removes {personName} and their Person associations. Shared Rhythms, Sparks, Prayer requests,
+            notes, workouts, and history stay saved; their link is removed. Associations with other People are preserved.
+          </p>
+          {deleteError && <p className="goal-field-error" role="alert">{deleteError}</p>}
+          <div className="money-goal-dialog__actions">
+            <button
+              id={`person-delete-cancel-${personId}`}
+              type="button"
+              className="btn mini ghost"
+              onClick={() => {
+                setDeleteError('');
+                setConfirmingDelete(false);
+              }}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="btn mini danger"
+              onClick={() => {
+                const error = onDelete();
+                if (error) {
+                  setDeleteError(error);
+                  return;
+                }
+                setConfirmingDelete(false);
+              }}
+            >
+              Delete person
+            </button>
+          </div>
+        </div>
+      </MoneyGoalDialog>
+    )}
+    </>
   );
 }

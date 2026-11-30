@@ -21,8 +21,10 @@ function renderEditor(
     categoryIds?: ('marriage' | 'parenting' | 'friends')[];
     cadence?: 'daily' | 'weekly' | 'two-weeks' | 'monthly';
     details?: React.ComponentProps<typeof PersonDetailsEditor>['details'];
+    onDelete?: () => string | null;
   } = {}
 ) {
+  const onDelete = options.onDelete ?? vi.fn(() => null);
   const result = render(
     <PersonDetailsEditor
       personId="sample-person-avery"
@@ -32,10 +34,11 @@ function renderEditor(
       cadence={options.cadence ?? 'weekly'}
       categoryIds={options.categoryIds ?? ['friends']}
       onSave={onSave}
+      onDelete={onDelete}
       onClose={onClose}
     />
   );
-  return { ...result, onSave, onClose };
+  return { ...result, onSave, onDelete, onClose };
 }
 
 async function chooseOption(
@@ -380,6 +383,24 @@ describe('shared Person settings editor', () => {
     const dialog = screen.getByRole('dialog', { name: 'Person settings — Avery Brooks' });
     expect((within(dialog).getByRole('combobox', { name: 'Connection cadence: Weekly' }) as HTMLButtonElement).disabled)
       .toBe(false);
+  });
+
+  it('requires shared confirmation before deleting and preserves the person on cancellation or conflict', async () => {
+    const user = userEvent.setup();
+    const onDelete = vi.fn<() => string | null>(() => null);
+    const { onClose } = renderEditor(vi.fn(() => null), vi.fn(), { onDelete });
+    const editor = screen.getByRole('dialog', { name: 'Person settings — Avery Brooks' });
+    await user.click(within(editor).getByRole('button', { name: 'Delete person' }));
+    const confirmation = screen.getByRole('alertdialog', { name: 'Delete Avery Brooks?' });
+    expect(within(confirmation).getByText(/Shared Rhythms, Sparks, Prayer requests/)).toBeTruthy();
+    await user.click(within(confirmation).getByRole('button', { name: 'Cancel' }));
+    expect(onDelete).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+
+    await user.click(within(editor).getByRole('button', { name: 'Delete person' }));
+    const retry = screen.getByRole('alertdialog', { name: 'Delete Avery Brooks?' });
+    await user.click(within(retry).getByRole('button', { name: 'Delete person' }));
+    expect(onDelete).toHaveBeenCalledOnce();
   });
 
   it('retains the complete draft after a failed save', async () => {

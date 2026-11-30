@@ -21610,6 +21610,45 @@ button.strength-guided__performance:focus-visible {
   box-shadow: none;
 }
 
+.cardio-estimate-weight {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+}
+
+.cardio-estimate-weight h3 {
+  margin: 0;
+}
+
+.cardio-estimate-weight > p {
+  margin: 0;
+}
+
+.cardio-estimate-weight__fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  min-width: 0;
+}
+
+.cardio-estimate-weight__fields label {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+}
+
+.cardio-estimate-weight__fields input,
+.cardio-estimate-weight__fields select {
+  width: 100%;
+  min-width: 0;
+}
+
+@media (max-width: 420px), (pointer: coarse) {
+  .cardio-estimate-weight__fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .cardio-all-activities-summary {
   padding: 12px;
 }

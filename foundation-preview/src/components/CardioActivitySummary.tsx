@@ -5,6 +5,7 @@ export type CardioSummaryMetric = {
   key: string;
   icon: ReactNode;
   label: string;
+  accessibleLabel?: string;
   value: string;
   unit?: string | undefined;
   note: string;
@@ -45,7 +46,7 @@ export function CardioActivitySummary({
         {metrics.map(metric => (
           <div className="cardio-activity-summary__metric cardio-run-summary__metric" key={metric.key}>
             <span className="cardio-activity-summary__icon cardio-run-summary__icon" aria-hidden="true">{metric.icon}</span>
-            <dt>{metric.label}</dt>
+            <dt aria-label={metric.accessibleLabel}>{metric.label}</dt>
             <dd>
               <span className="cardio-activity-summary__value">
                 <strong>{metric.value}</strong>

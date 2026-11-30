@@ -213,17 +213,18 @@ export function CardioView({
       value: weeklyTotals.durationSeconds === null
         ? '—'
         : formatTotalDuration(weeklyTotals.durationSeconds),
-      note: coverageNote(weeklyTotals.durationActivityCount, weeklyTotals.activityCount, 'this week')
+      note: coverageNote(weeklyTotals.durationActivityCount, weeklyTotals.activityCount)
     },
     {
       key: 'calories',
       icon: <CardioFlameIcon />,
-      label: 'Estimated calories',
+      label: 'Calories',
+      accessibleLabel: 'Estimated calories',
       value: weeklyTotals.estimatedCalories === null
         ? '—'
         : formatNumber(weeklyTotals.estimatedCalories),
       unit: weeklyTotals.estimatedCalories === null ? undefined : 'kcal',
-      note: calorieCoverageNote(weeklyTotals, 'this week')
+      note: calorieCoverageNote(weeklyTotals)
     }
   ];
   const allActivitySummaryMetrics: readonly CardioSummaryMetric[] = [
@@ -514,7 +515,7 @@ export function CardioView({
               : allActivityTotals.estimatedCalories === null
                 ? 'Estimated calories are unavailable for the saved history.'
                 : allActivityTotals.estimatedRunCount < allActivityTotals.runCount
-                  ? calorieCoverageNote(allActivityTotals, 'in saved history')
+                  ? calorieCoverageNote(allActivityTotals)
                   : ''}
             className="cardio-all-activities-summary"
           />
@@ -891,10 +892,9 @@ function formatHistoryPaceComparison(
 
 function coverageNote(
   availableCount: number,
-  activityCount: number,
-  context: string
+  activityCount: number
 ): string {
-  if (activityCount === 0) return `No activities ${context}`;
+  if (activityCount === 0) return '';
   if (availableCount === 0) {
     return '— · no durations recorded';
   }
@@ -905,10 +905,9 @@ function coverageNote(
 }
 
 function calorieCoverageNote(
-  totals: ReturnType<typeof selectCardioActivityTotals>,
-  context: string
+  totals: ReturnType<typeof selectCardioActivityTotals>
 ): string {
-  if (totals.activityCount === 0) return `No activities ${context}`;
+  if (totals.activityCount === 0) return '';
   if (totals.runCount === 0) return '— · no validated estimate for Walks';
   if (totals.estimatedRunCount === 0) {
     return totals.walkCount
@@ -1078,12 +1077,12 @@ function CardioGoalsDialog({ data, today, weightData, onSave, onClose }: {
               {errors.miles && <small id="cardio-goal-miles-error" className="numeric-control__error" role="alert">{errors.miles}</small>}
             </div>
           </div>
-          <fieldset className="cardio-estimate-weight">
-            <legend>Calorie estimate weight</legend>
-            <p>This separate setting supplies a rough Run calorie estimate when no dated weigh-in is available. It does not change Weight Foundation data or historical activity snapshots.</p>
+          <section className="settings-section cardio-estimate-weight" aria-labelledby="cardio-estimate-weight-title">
+            <h3 id="cardio-estimate-weight-title">Weight for calorie estimates</h3>
+            <p>Used to estimate calories when no weigh-in is available. Your weight history and past activities stay unchanged.</p>
             <div className="cardio-estimate-weight__fields">
               <label>
-                Estimate weight
+                Weight
                 <input
                   type="number"
                   min="0.1"
@@ -1098,7 +1097,7 @@ function CardioGoalsDialog({ data, today, weightData, onSave, onClose }: {
                 />
               </label>
               <label>
-                Weight unit
+                Unit
                 <select
                   value={estimateWeightUnit}
                   onChange={event => {
@@ -1120,7 +1119,7 @@ function CardioGoalsDialog({ data, today, weightData, onSave, onClose }: {
             {errors.estimateWeight && (
               <small className="numeric-control__error" role="alert">{errors.estimateWeight}</small>
             )}
-          </fieldset>
+          </section>
           {errors.form && <p className="goal-field-error" role="alert">{errors.form}</p>}
         </div>
         <div className="profile-editor-actions fitness-goals-actions">

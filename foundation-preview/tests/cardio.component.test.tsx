@@ -300,7 +300,8 @@ describe('Cardio preview presentation', () => {
     const weekSummary = screen.getByRole('region', { name: 'This week' });
     expect(within(weekSummary).getByText('Distance')).toBeTruthy();
     expect(within(weekSummary).getByText('Total time')).toBeTruthy();
-    expect(within(weekSummary).getByText('Estimated calories')).toBeTruthy();
+    expect(within(weekSummary).getByText('Calories')).toBeTruthy();
+    expect(within(weekSummary).getByLabelText('Estimated calories')).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Oct 19 – Oct 25' })).toBeTruthy();
     expect(screen.getByText('Monday – Sunday')).toBeTruthy();
     expect(screen.getByText('Number of runs')).toBeTruthy();
@@ -778,7 +779,12 @@ describe('Cardio preview presentation', () => {
     const { onChange } = renderCardio();
     await user.click(screen.getByRole('button', { name: 'Cardio tracking settings' }));
     const settings = screen.getByRole('dialog', { name: 'Cardio goals' });
-    await user.type(within(settings).getByLabelText('Estimate weight'), '154');
+    expect(within(settings).getByRole('heading', { name: 'Weight for calorie estimates' })).toBeTruthy();
+    expect(within(settings).getByText(
+      'Used to estimate calories when no weigh-in is available. Your weight history and past activities stay unchanged.'
+    )).toBeTruthy();
+    await user.type(within(settings).getByLabelText('Weight'), '154');
+    expect(within(settings).getByLabelText('Unit')).toHaveProperty('value', 'lb');
     await user.click(within(settings).getByRole('button', { name: 'Save goals' }));
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({
       estimateWeight: { weightKg: expect.any(Number), unit: 'lb' }
