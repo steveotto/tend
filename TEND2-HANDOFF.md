@@ -1,5 +1,20 @@
 # Tend 2 Foundation handoff
 
+## Optional Fitness activity and Rhythm editor usability (2026-11-30)
+
+**Working checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
+**Branch:** `gh56-echoblocks-rhythm-account-isolation-fix`
+
+**Behavior:** New Health & Fitness Rhythms default to an explicit `none` activity (“None — Tend normally”). Older records with no capability remain distinguishable and retain their legacy behavior. None uses the existing regular Tend action/completion/history/scoring path and creates no workout, run, weigh-in, or stretch records. Switching from Cardio clears its activity-specific run target without deleting history or Foundation associations. Existing specialized activities and settings remain supported.
+
+**Shared UI:** The existing `StyledSelect` portals into the nearest dialog, positions against the visual viewport and editor footer, opens above when needed, and constrains/scrolls its menu for keyboard and touch access. The Rhythm editor now uses the shared `profile-editor-actions` footer treatment; no separate Activity selector or editor was introduced.
+
+**Reuse map:** `RhythmEditor` remains the Add/Edit form; `StyledSelect` remains the shared select control; `RhythmDetailsDialog` provides the shared completion/history behavior across Today, Focus, Person, Category/Foundation, and All Items; `TendedRhythmList`/`TendedRhythmItems` remain the common list path. Existing Fitness activity-specific log editors are retained only for opted-in activity types. No category-specific cards or duplicate editors were added. Runtime component and browser contracts cover the actual editor, account persistence, menu/footer bounds, keyboard selection, and regular Tend routing; they do not statically prevent future source-level duplication.
+
+**Validation:** Semantic typecheck passed; component suite **2,042/2,042** with the required 15-second timeout; reader **7/7**; legacy **177/177**; browser CSS and IndexedDB recovery contracts passed; Pages/scoring production builds, isolated preview build, Pages artifact tests **10/10**, and `git diff --check` passed. Synthetic account tests cover all four Foundations, no activity-record creation, switching/reload, and isolation between two synthetic identities. Browser menu/footer checks cover 320, 375, 390, and 430px at the largest app text size. Native iOS keyboard behavior was not device-emulated; visual-viewport placement and keyboard navigation were covered in browser/component contracts.
+
+**Release:** PR [#184](https://github.com/steveotto/tend/pull/184) merged as `ebc77725ce1b7c36fcf1147dedc0c02db748f4f3` on 2026-11-30. Required PR validation run [46490135270](https://github.com/steveotto/tend/actions/runs/46490135270), its Cloudflare Pages check, and post-merge validation run [46492037384](https://github.com/steveotto/tend/actions/runs/46492037384) passed. After merge, `https://tendwhatmatters.com/` returned HTTP 200; `/assets/main-WyjGoT5Q.js` and `/assets/main-BXpYJL4k.css` returned HTTP 200. The served JavaScript contains build ID `ebc7772` and the optional-activity UI. No live account or record was accessed or changed. `supabase/.temp/` and unrelated work remain untouched.
+
 ## Due-time Rhythm scoring and whole-number score display (2026-11-30)
 
 **Working checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
