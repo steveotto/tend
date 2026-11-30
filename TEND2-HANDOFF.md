@@ -1,5 +1,22 @@
 # Tend 2 Foundation handoff
 
+## Cardio Walk/Run setup, timer, and Activities layout (2026-11-30)
+
+**Working checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
+**Branch:** `gh56-echoblocks-rhythm-account-isolation-fix`
+
+**Cardio setup:** New Cardio-linked Rhythms require an explicit Walk or Run activity type. Existing Cardio Rhythms with no stored type remain untyped and show **Activity** until the user explicitly chooses; titles are not inferred. The existing Cardio editor and distance target remain reused. Both Walk and Run activities can be linked to a Cardio Rhythm through the existing completion path and duplicate-occurrence protections. Walk calorie estimates retain the existing no-supported-estimate behavior.
+
+**Activity timer:** Start activity uses the existing Cardio editor flow with Pause, Resume, Finish, and confirmed safe discard. Active state is stored with timestamps and account-scoped preview persistence; elapsed time is derived from authoritative start/pause/resume timestamps rather than a single interval, survives reload/background navigation, and remains paused until resumed. Finish prefills elapsed duration and selected type in the existing activity editor. The timer is cleared only after a successful save.
+
+**Activities layout:** Latest Activity, All Time Totals, and comparison metrics retain three equal direct columns at 320, 375, 390, and 430px and all app text sizes. Cardio-specific CSS wraps labels and values rather than changing selected text size, and obsolete large-text stacking rules were removed for these metric grids.
+
+**Reuse/limits:** `CardioView` owns the existing activity editor and timer flow; `RhythmEditor` remains the shared Rhythm form; `RhythmDetailsDialog` remains the shared card/action path. No GPS or automatic distance tracking was added. Native iOS keyboard behavior was not physical-device-emulated; browser keyboard and visual layout contracts cover the editor and large-text layout.
+
+**Validation:** Semantic typecheck passed; full components passed **2,046/2,046** across 122 files; reader **7/7**, legacy **177/177**, recovery-browser, browser CSS, production/scoring builds, isolated preview build, and Pages artifacts **10/10** passed. Synthetic coverage includes explicit type, legacy untyped behavior, Walk-to-Rhythm linking, timer pause/resume/reload-safe elapsed timestamps, discard, finish-to-editor prefill, and phone-width Activities grids.
+
+**Release:** PR [#190](https://github.com/steveotto/tend/pull/190) merged as `438910b0ef243d177989a3146d77b91a7d287fac`. Required PR validation run [46524483273](https://github.com/steveotto/tend/actions/runs/46524483273) and Cloudflare Pages passed. On 2026-11-30, `https://tendwhatmatters.com/` returned HTTP 200 with no-cache headers. The production assets `main-B32YwN5F.js` and `main-Cexh0JN1.css` returned HTTP 200. No live account or record was accessed or changed.
+
 ## Workout recommendation ranking (2026-11-30)
 
 **Working checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
