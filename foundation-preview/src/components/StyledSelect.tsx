@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { calculateAnchoredPopoverPosition } from './AnchoredPopover.tsx';
 
 export type StyledSelectOption<Value extends string> = {
@@ -56,6 +57,7 @@ export function StyledSelect<Value extends string>({
   const id = providedId ?? generatedId;
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const listboxRef = useRef<HTMLDivElement>(null);
   const optionRefs = useRef<Array<HTMLDivElement | null>>([]);
   const typeaheadRef = useRef('');
   const typeaheadTimerRef = useRef<number | undefined>(undefined);
@@ -87,18 +89,26 @@ export function StyledSelect<Value extends string>({
     const rect = triggerRef.current?.getBoundingClientRect();
     if (!rect) return;
     const viewportPadding = 12;
+    const visualViewport = window.visualViewport;
+    const viewport = {
+      left: visualViewport?.offsetLeft ?? 0,
+      top: visualViewport?.offsetTop ?? 0,
+      width: visualViewport?.width || window.innerWidth || document.documentElement.clientWidth,
+      height: visualViewport?.height || window.innerHeight || document.documentElement.clientHeight
+    };
+    const form = triggerRef.current?.closest('form');
+    const footer = form?.querySelector<HTMLElement>(
+      ':scope > .profile-editor-actions, :scope > .cardio-form__actions, :scope > .money-goal-dialog__actions'
+    );
+    const footerTop = footer?.getBoundingClientRect().top;
+    if (footerTop !== undefined && footerTop > viewport.top) {
+      viewport.height = Math.min(viewport.height, footerTop - viewport.top);
+    }
     let width: number;
     let left: number;
     let top: number;
     let maxHeight: number;
     if (matchTriggerWidth) {
-      const visualViewport = window.visualViewport;
-      const viewport = {
-        left: visualViewport?.offsetLeft ?? 0,
-        top: visualViewport?.offsetTop ?? 0,
-        width: visualViewport?.width || window.innerWidth || document.documentElement.clientWidth,
-        height: visualViewport?.height || window.innerHeight || document.documentElement.clientHeight
-      };
       width = Math.min(rect.width, Math.max(0, viewport.width - viewportPadding * 2));
       const estimatedHeight = Math.min(280, options.length * 46 + 14);
       const popover = calculateAnchoredPopoverPosition(
@@ -119,20 +129,23 @@ export function StyledSelect<Value extends string>({
       top = popover.top;
       maxHeight = Math.min(280, popover.maxHeight);
     } else {
-      const minPopoverWidth = Math.min(popoverMinWidth, window.innerWidth - viewportPadding * 2);
+      const minPopoverWidth = Math.min(popoverMinWidth, viewport.width - viewportPadding * 2);
       width = Math.min(
         Math.max(rect.width, minPopoverWidth),
-        window.innerWidth - viewportPadding * 2
+        viewport.width - viewportPadding * 2
       );
       left = Math.min(
-        Math.max(viewportPadding, rect.left),
-        window.innerWidth - width - viewportPadding
+        Math.max(viewport.left + viewportPadding, rect.left),
+        viewport.left + viewport.width - width - viewportPadding
       );
-      const roomBelow = window.innerHeight - rect.bottom - viewportPadding;
-      const roomAbove = rect.top - viewportPadding;
+      const viewportBottom = viewport.top + viewport.height;
+      const roomBelow = viewportBottom - rect.bottom - viewportPadding;
+      const roomAbove = rect.top - viewport.top - viewportPadding;
       const placeAbove = roomBelow < Math.min(240, roomAbove) && roomAbove > roomBelow;
-      maxHeight = Math.max(100, Math.min(280, placeAbove ? roomAbove : roomBelow));
-      top = placeAbove ? Math.max(viewportPadding, rect.top - maxHeight - 6) : rect.bottom + 6;
+      maxHeight = Math.max(0, Math.min(280, placeAbove ? roomAbove : roomBelow));
+      top = placeAbove
+        ? Math.max(viewport.top + viewportPadding, rect.top - maxHeight - 6)
+        : rect.bottom + 6;
     }
     setPosition({
       position: 'fixed',
@@ -239,14 +252,16 @@ export function StyledSelect<Value extends string>({
     const reposition = () => updatePosition();
     const visualViewport = window.visualViewport;
     const dismissOutside = (event: PointerEvent) => {
-      if (!containerRef.current?.contains(event.target as Node)) closeMenu(false);
+      const target = event.target;
+      if (!(target instanceof Node)
+        || containerRef.current?.contains(target)
+        || listboxRef.current?.contains(target)) return;
+      closeMenu(false);
     };
     window.addEventListener('resize', reposition);
     window.addEventListener('scroll', reposition, true);
-    if (matchTriggerWidth) {
-      visualViewport?.addEventListener('resize', reposition);
-      visualViewport?.addEventListener('scroll', reposition);
-    }
+    visualViewport?.addEventListener('resize', reposition);
+    visualViewport?.addEventListener('scroll', reposition);
     document.addEventListener('pointerdown', dismissOutside);
     const observer = matchTriggerWidth && typeof ResizeObserver !== 'undefined'
       ? new ResizeObserver(reposition)
@@ -258,10 +273,8 @@ export function StyledSelect<Value extends string>({
       observer?.disconnect();
       window.removeEventListener('resize', reposition);
       window.removeEventListener('scroll', reposition, true);
-      if (matchTriggerWidth) {
-        visualViewport?.removeEventListener('resize', reposition);
-        visualViewport?.removeEventListener('scroll', reposition);
-      }
+      visualViewport?.removeEventListener('resize', reposition);
+      visualViewport?.removeEventListener('scroll', reposition);
       document.removeEventListener('pointerdown', dismissOutside);
     };
   }, [activeIndex, id, matchTriggerWidth, open, options.length]);
@@ -325,8 +338,9 @@ export function StyledSelect<Value extends string>({
           <path d="m5 7.5 5 5 5-5" />
         </svg>
       </button>
-      {open && position && (
+      {open && position && typeof document !== 'undefined' && createPortal(
         <div
+          ref={listboxRef}
           id={`${id}-listbox`}
           className="rhythm-select__popover"
           role="listbox"
@@ -367,7 +381,8 @@ export function StyledSelect<Value extends string>({
               )
               : choices;
           })}
-        </div>
+        </div>,
+        triggerRef.current?.closest('dialog') ?? document.body
       )}
     </div>
   );

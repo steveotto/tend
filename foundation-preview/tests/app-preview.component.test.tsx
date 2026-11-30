@@ -166,7 +166,7 @@ async function showAllToday(user: ReturnType<typeof userEvent.setup>) {
 
 async function applyHealthFoundation(
   user: ReturnType<typeof userEvent.setup>,
-  foundationName: 'Strength' | 'Cardio' | 'Weight'
+  foundationName: 'Strength' | 'Cardio' | 'Weight' | 'Flexibility'
 ): Promise<void> {
   const editor = screen.getByRole('dialog', { name: /^(Add|Edit) Rhythm$/ });
   await user.click(within(editor).getByRole('button', { name: /^Choose categories/ }));
@@ -2633,7 +2633,7 @@ describe('Tend Today preview', () => {
         ? 'Cardio'
         : suggestion.healthLogCapability === 'weight' ? 'Weigh-in' : 'Workout';
       expect(within(logging).getByRole('combobox', {
-        name: `Fitness activity: ${activityLabel}`
+        name: `Fitness activity (optional): ${activityLabel}`
       })).toBeTruthy();
 
       if (suggestion.recommendedFrequency === 'yearly' || suggestion.recommendedFrequency === 'quarterly') {
@@ -9449,9 +9449,122 @@ describe('Tend Today preview', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Health & Fitness rhythms' })).toBeNull());
 
     await user.click(add);
-    expect(screen.getByRole('dialog', { name: 'Add Rhythm' })).toBeTruthy();
+    const rhythmEditor = screen.getByRole('dialog', { name: 'Add Rhythm' });
+    await applyHealthFoundation(user, 'Weight');
+    const activity = within(rhythmEditor).getByRole('combobox', {
+      name: 'Fitness activity (optional): None — Tend normally'
+    });
+    expect(activity).toBeTruthy();
+    expect(within(rhythmEditor).queryByRole('combobox', { name: 'Recommended Workout' })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(document.activeElement).toBe(add));
+  });
+
+  it('tends None Fitness Rhythms normally and preserves account-scoped state through switching and reload', async () => {
+    const user = userEvent.setup();
+    const todayDate = localDateString(new Date());
+    const accountId = 'c0000000-0000-4000-8000-000000000176';
+    const identity = createAuthenticatedPreviewIdentity(accountId, 1);
+    const accountStorage = browserPreviewStorage(identity);
+    const otherIdentity = createAuthenticatedPreviewIdentity('c0000000-0000-4000-8000-000000000177', 1);
+    const otherStorage = browserPreviewStorage(otherIdentity);
+    const foundationRhythms = [
+      ['user-rhythm-11111111-1111-4111-8111-111111111111', 'Strength without workout', 'health-strength'],
+      ['user-rhythm-22222222-2222-4222-8222-222222222222', 'Cardio without run', 'health-cardio'],
+      ['user-rhythm-33333333-3333-4333-8333-333333333333', 'Weight without weigh-in', 'health-weight'],
+      ['user-rhythm-44444444-4444-4444-8444-444444444444', 'Flexibility without stretch', 'health-flexibility']
+    ] as const;
+    const rhythms = foundationRhythms.map(([id, title, foundationId]) => ({
+      ...savedHealthRhythm(id, title, { healthLogCapability: 'none' }),
+      primaryFoundationId: foundationId
+    }));
+    const data = createEmptyPreviewData();
+    data.savedRhythms = rhythms;
+    data.strength.workouts = [];
+    data.strength.savedWorkouts = [];
+    data.strength.rhythmModes = [];
+    data.cardio.runs = [];
+    data.weight.weighIns = [];
+    data.flexibility = createFlexibilityData();
+    accountStorage.setItem(PREVIEW_STORAGE_KEY, JSON.stringify(createPreviewEnvelope(data)));
+    const otherData = createEmptyPreviewData();
+    const otherRhythm = {
+      ...savedHealthRhythm(
+        'user-rhythm-55555555-5555-4555-8555-555555555555',
+        'Other account cardio Rhythm',
+        { healthLogCapability: 'cardio' }
+      ),
+      primaryFoundationId: 'health-cardio'
+    };
+    otherData.savedRhythms = [otherRhythm];
+    otherStorage.setItem(PREVIEW_STORAGE_KEY, JSON.stringify(createPreviewEnvelope(otherData)));
+    const app = render(<App identity={identity} />);
+
+    await user.click(
+      within(screen.getByRole('navigation', { name: 'Areas' }))
+        .getByRole('button', { name: 'Health & Fitness' })
+    );
+    await user.click(screen.getByRole('tab', { name: 'Today' }));
+    for (const [, title] of foundationRhythms) {
+      await user.click(screen.getByRole('button', { name: `Tend ${title}` }));
+      const completionDialog = await screen.findByRole('dialog', { name: 'When did you tend it?' });
+      expect(screen.queryByRole('dialog', { name: 'Log activity' })).toBeNull();
+      expect(screen.queryByRole('dialog', { name: 'Log workout' })).toBeNull();
+      expect(screen.queryByRole('dialog', { name: 'Log weigh-in' })).toBeNull();
+      expect(screen.queryByRole('dialog', { name: 'Stretch routine' })).toBeNull();
+      await user.click(within(completionDialog).getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'When did you tend it?' })).toBeNull());
+    }
+
+    const saved = parsePreviewBackup(accountStorage.getItem(PREVIEW_STORAGE_KEY)!, todayDate);
+    expect(saved.valid).toBe(true);
+    if (saved.valid) {
+      expect(saved.envelope.data.savedRhythms.map(rhythm => rhythm.healthLogCapability))
+        .toEqual(['none', 'none', 'none', 'none']);
+      expect(saved.envelope.data.datedRhythmCompletions).toHaveLength(4);
+      expect(saved.envelope.data.strength.workouts).toHaveLength(0);
+      expect(saved.envelope.data.cardio.runs).toHaveLength(0);
+      expect(saved.envelope.data.weight.weighIns).toHaveLength(0);
+      expect(saved.envelope.data.flexibility.sessions).toHaveLength(0);
+    }
+
+    app.unmount();
+    const otherApp = render(<App identity={otherIdentity} />);
+    await user.click(
+      within(screen.getByRole('navigation', { name: 'Areas' }))
+        .getByRole('button', { name: 'Health & Fitness' })
+    );
+    await user.click(screen.getByRole('tab', { name: 'Rhythms' }));
+    expect((await screen.findAllByText(otherRhythm.title)).length).toBeGreaterThan(0);
+    for (const [, title] of foundationRhythms) {
+      expect(screen.queryByText(title)).toBeNull();
+    }
+    otherApp.unmount();
+
+    const reloadedApp = render(<App identity={identity} />);
+    await user.click(
+      within(screen.getByRole('navigation', { name: 'Areas' }))
+        .getByRole('button', { name: 'Health & Fitness' })
+    );
+    await user.click(screen.getByRole('tab', { name: 'Today' }));
+    for (const toggle of screen.queryAllByRole('button', { name: /Show tended/ })) {
+      await user.click(toggle);
+    }
+    for (const [, title] of foundationRhythms) {
+      expect((await screen.findAllByText(title)).length).toBeGreaterThan(0);
+    }
+    const restored = parsePreviewBackup(accountStorage.getItem(PREVIEW_STORAGE_KEY)!, todayDate);
+    expect(restored.valid).toBe(true);
+    if (restored.valid) {
+      expect(restored.envelope.data.savedRhythms.map(rhythm => rhythm.healthLogCapability))
+        .toEqual(['none', 'none', 'none', 'none']);
+      expect(restored.envelope.data.datedRhythmCompletions).toHaveLength(4);
+      expect(restored.envelope.data.strength.workouts).toHaveLength(0);
+      expect(restored.envelope.data.cardio.runs).toHaveLength(0);
+      expect(restored.envelope.data.weight.weighIns).toHaveLength(0);
+      expect(restored.envelope.data.flexibility.sessions).toHaveLength(0);
+    }
+    reloadedApp.unmount();
   });
 
   it('shows due active Rhythms on Today, routes cardio completion, groups all active Rhythms once, and exposes archive access', async () => {
@@ -10506,6 +10619,10 @@ describe('Tend Today preview', () => {
     await user.click(within(workoutDialog).getByRole('button', { name: 'Create a Rhythm' }));
     rhythmEditor = screen.getByRole('dialog', { name: 'Add Rhythm' });
     await user.type(within(rhythmEditor).getByLabelText('Title'), 'Created from workout');
+    await user.click(within(rhythmEditor).getByRole('combobox', {
+      name: 'Fitness activity (optional): None — Tend normally'
+    }));
+    await user.click(screen.getByRole('option', { name: 'Workout' }));
     await user.click(within(rhythmEditor).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add Rhythm' })).toBeNull());
 
@@ -10543,6 +10660,10 @@ describe('Tend Today preview', () => {
     const rhythmEditor = screen.getByRole('dialog');
     await user.type(within(rhythmEditor).getByLabelText('Title'), 'Strength integration session');
     await applyHealthFoundation(user, 'Strength');
+    await user.click(within(rhythmEditor).getByRole('combobox', {
+      name: 'Fitness activity (optional): None — Tend normally'
+    }));
+    await user.click(screen.getByRole('option', { name: 'Workout' }));
     await user.click(within(rhythmEditor).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
@@ -11028,6 +11149,10 @@ describe('Tend Today preview', () => {
     const rhythmEditor = screen.getByRole('dialog');
     await user.type(within(rhythmEditor).getByLabelText('Title'), 'Guided Strength Rhythm');
     await applyHealthFoundation(user, 'Strength');
+    await user.click(within(rhythmEditor).getByRole('combobox', {
+      name: 'Fitness activity (optional): None — Tend normally'
+    }));
+    await user.click(screen.getByRole('option', { name: 'Workout' }));
     await user.click(within(rhythmEditor).getByRole('combobox', { name: 'Workout: Recommended Workout' }));
     await user.click(screen.getByRole('option', { name: 'Specific saved workout' }));
     await user.click(within(rhythmEditor).getByRole('combobox', { name: 'Saved workout: Select a saved workout' }));
@@ -11104,7 +11229,9 @@ describe('Tend Today preview', () => {
     const editor = screen.getByRole('dialog');
     await user.type(within(editor).getByLabelText('Title'), 'Weight integration rhythm');
     await applyHealthFoundation(user, 'Weight');
-    await user.click(within(editor).getByRole('combobox', { name: 'Fitness activity: Workout' }));
+    await user.click(within(editor).getByRole('combobox', {
+      name: 'Fitness activity (optional): None — Tend normally'
+    }));
     await user.click(screen.getByRole('option', { name: 'Weigh-in' }));
     await user.click(within(editor).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());

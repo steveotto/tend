@@ -4625,14 +4625,19 @@ a:focus-visible {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      justify-content: flex-start;
+      justify-content: space-between;
       gap: 8px;
       margin-top: 16px;
+      padding: 12px 0;
+      border-top: 1px solid var(--tend-line, var(--line));
+      background: var(--tend-surface, var(--card));
     }
 
     .rhythm-editor .rhythm-editor__primary-actions {
+      display: flex;
       flex: 0 1 auto;
       align-items: center;
+      gap: 8px;
       margin: 0;
     }
 
@@ -24445,6 +24450,11 @@ dialog.money-goal-dialog:not(.money-goal-dialog--rhythm-editor):not(.dialog--pho
   flex: 0 0 auto;
   padding-top: 12px;
   border-top: 1px solid var(--tend-line, var(--line));
+}
+
+.tend-app-preview .money-goal-dialog--rhythm-editor.dialog--phone-fullscreen
+  > .money-goal-dialog__surface > form > .rhythm-editor__action-row {
+  background: var(--tend-canvas);
 }
 
 @media (max-width: 700px) {

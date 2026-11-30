@@ -64,9 +64,10 @@ export const rhythmTimes = ['Morning', 'Afternoon', 'Evening', 'Anytime'] as con
 export type RhythmCadence = (typeof rhythmCadences)[number];
 export type RhythmTime = (typeof rhythmTimes)[number];
 export type RhythmCategoryId = CategoryId;
-export type RhythmHealthLogCapability = 'weight' | 'cardio' | 'workout' | 'flexibility';
+export type RhythmHealthLogCapability = 'weight' | 'cardio' | 'workout' | 'flexibility' | 'none';
+type SpecializedFitnessActivity = Exclude<RhythmHealthLogCapability, 'none'>;
 
-const healthFoundationByCapability: Record<RhythmHealthLogCapability, string> = {
+const healthFoundationByCapability: Record<SpecializedFitnessActivity, string> = {
   workout: 'health-strength',
   cardio: 'health-cardio',
   weight: 'health-weight',
@@ -143,9 +144,12 @@ export function updateRhythmDraftFitnessActivity(
   draft: RhythmDraft,
   capability: RhythmHealthLogCapability
 ): RhythmDraft {
+  if (capability === 'none') {
+    return { ...draft, healthLogCapability: 'none', healthRunTarget: null };
+  }
   const previousCapability = draft.healthLogCapability
     ?? (draft.categoryIds.includes('health') ? 'workout' : undefined);
-  const previousFoundationId = previousCapability === undefined
+  const previousFoundationId = previousCapability === undefined || previousCapability === 'none'
     ? undefined
     : healthFoundationByCapability[previousCapability];
   const nextFoundationId = healthFoundationByCapability[capability];
@@ -161,6 +165,7 @@ export function updateRhythmDraftFitnessActivity(
   return {
     ...draft,
     healthLogCapability: capability,
+    ...(capability === 'cardio' ? {} : { healthRunTarget: null }),
     primaryFoundationId: retainedFoundationIds[0] ?? null,
     secondaryFoundationIds: retainedFoundationIds.slice(1)
   };
@@ -313,7 +318,7 @@ function validateSavedRhythmsWithHealthTarget(
   allowedKeys: readonly string[]
 ): value is SavedRhythm[] {
   if (!validateSavedRhythmsWithCapability(value, allowedKeys,
-    'weight', 'cardio', 'workout', 'flexibility')) return false;
+    'weight', 'cardio', 'workout', 'flexibility', 'none')) return false;
   return value.every(record => record.healthRunTarget === undefined || (
     record.healthLogCapability === 'cardio'
     && isRecord(record.healthRunTarget)
@@ -511,7 +516,8 @@ export function validateRhythmDraft(
     && ((draft.healthLogCapability !== 'weight'
       && draft.healthLogCapability !== 'cardio'
       && draft.healthLogCapability !== 'workout'
-      && draft.healthLogCapability !== 'flexibility')
+      && draft.healthLogCapability !== 'flexibility'
+      && draft.healthLogCapability !== 'none')
       || !draft.categoryIds.includes('health'))) {
     errors.categoryIds = 'Fitness logging capability requires the Health & Fitness category.';
   }

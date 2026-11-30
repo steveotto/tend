@@ -194,6 +194,7 @@ export function RhythmDetailsDialog({
     ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const asOfDate = localDateInTimeZone(new Date(), scoringTimeZone);
   const currentHealthScore = rhythmHealthScore(rhythmScores?.get(rhythm.id));
+  const usesRegularTend = rhythm.healthLogCapability === 'none';
   const timeLabel = rhythm.timeOfDay
     ? rhythmTimeLabel(rhythm.timeOfDay, timeOptions)
     : rhythm.timeLabel;
@@ -204,9 +205,9 @@ export function RhythmDetailsDialog({
         rhythmId={rhythm.id}
         rhythmTitle={rhythm.title}
         completed={completed}
-        actionLabel={completionActionLabel}
-        actionAccessibleLabel={completionActionAccessibleLabel}
-        completedLabel={completedActionLabel}
+        actionLabel={usesRegularTend ? undefined : completionActionLabel}
+        actionAccessibleLabel={usesRegularTend ? undefined : completionActionAccessibleLabel}
+        completedLabel={usesRegularTend ? undefined : completedActionLabel}
         onTend={inline || onTend ? onTend! : () => setShowCompletion(true)}
         tendButtonRef={tendButtonRef}
       />

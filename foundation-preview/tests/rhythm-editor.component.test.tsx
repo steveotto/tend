@@ -14,8 +14,10 @@ import {
   rhythmsForCategory,
   restoreRhythmId,
   saveRhythmDraft,
+  updateRhythmDraftFitnessActivity,
   validateRhythmDraft,
-  validateSavedRhythms
+  validateSavedRhythms,
+  validateSavedRhythmsV53
 } from '../src/domain/rhythm-editor.ts';
 import type { RhythmDraft } from '../src/domain/rhythm-editor.ts';
 import type { SavedRhythm } from '../src/domain/rhythm-editor.ts';
@@ -107,6 +109,51 @@ describe('synthetic Rhythm editor domain', () => {
       'edit'
     ).savedRhythms?.[0];
     expect(savedExisting?.alsoLogConnection).toBeUndefined();
+  });
+
+  it('saves explicit None under each Health Foundation and preserves existing Foundation links', () => {
+    const foundationIds = [
+      'health-strength',
+      'health-cardio',
+      'health-weight',
+      'health-flexibility'
+    ] as const;
+    const savedRhythms = foundationIds.map((foundationId, index) => {
+      const saved = saveRhythmDraft([], {
+        ...validDraft,
+        title: `Regular Rhythm ${index + 1}`,
+        personIds: [],
+        categoryIds: ['health'],
+        primaryFoundationId: foundationId,
+        secondaryFoundationIds: [],
+        healthLogCapability: 'none'
+      }, `user-rhythm-84000000-0000-4000-8000-${String(index + 41).padStart(12, '0')}`, 'create')
+        .savedRhythms?.[0];
+      expect(saved?.healthLogCapability).toBe('none');
+      expect(saved?.primaryFoundationId).toBe(foundationId);
+      return saved!;
+    });
+
+    expect(validateSavedRhythmsV53(savedRhythms)).toBe(true);
+    const changedToNone = updateRhythmDraftFitnessActivity({
+      ...validDraft,
+      categoryIds: ['health'],
+      healthLogCapability: 'cardio',
+      healthRunTarget: { distance: 5, unit: 'km' },
+      primaryFoundationId: 'health-cardio',
+      secondaryFoundationIds: ['health-weight']
+    }, 'none');
+    expect(changedToNone.healthLogCapability).toBe('none');
+    expect(changedToNone.healthRunTarget).toBeNull();
+    expect(changedToNone.primaryFoundationId).toBe('health-cardio');
+    expect(changedToNone.secondaryFoundationIds).toEqual(['health-weight']);
+
+    const legacy: SavedRhythm = {
+      ...savedRhythms[0]!,
+      id: 'user-rhythm-84000000-0000-4000-8000-000000000091'
+    };
+    delete legacy.healthLogCapability;
+    expect(rhythmDraftFrom(previewRhythmFromSaved(legacy), ['health']).healthLogCapability).toBeUndefined();
   });
 
   it('requires matching Foundations per Foundation-backed category while tolerating legacy records', () => {

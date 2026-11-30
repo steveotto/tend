@@ -138,7 +138,8 @@ export function CategoryRhythmCollection({
                     ? {
                         onTend: (event: MouseEvent<HTMLButtonElement>) => onTend(rhythm.id, event),
                         onEdit: (event: MouseEvent<HTMLButtonElement>) => onEditRhythm(rhythm, event),
-                        ...(undoableRhythms.has(rhythm.id) && !rhythm.healthLogCapability
+                        ...(undoableRhythms.has(rhythm.id)
+                          && (!rhythm.healthLogCapability || rhythm.healthLogCapability === 'none')
                           ? { onUndo: () => onUndo(rhythm.id) }
                           : {})
                       }

@@ -225,7 +225,7 @@ export function RhythmEditor({
     return openingDraft.categoryIds.includes('health') || openingDraft.healthLogCapability !== undefined
       ? {
           ...openingDraft,
-          healthLogCapability: openingDraft.healthLogCapability ?? 'workout',
+          healthLogCapability: openingDraft.healthLogCapability ?? (rhythm ? 'workout' : 'none'),
           healthWorkoutMode: healthWorkoutSetting?.mode ?? openingDraft.healthWorkoutMode ?? 'recommended',
           healthWorkoutRotationWorkoutIds: [
             ...(openingDraft.healthWorkoutRotationWorkoutIds
@@ -359,9 +359,8 @@ export function RhythmEditor({
     update('healthWorkoutRotationWorkoutIds', ids);
   }
 
-  function updateFitnessActivity(value: 'workout' | 'cardio' | 'weight' | 'flexibility') {
+  function updateFitnessActivity(value: 'workout' | 'cardio' | 'weight' | 'flexibility' | 'none') {
     const nextDraft = updateRhythmDraftFitnessActivity(draft, value);
-    if (value !== 'cardio') nextDraft.healthRunTarget = null;
     const nextErrors = validateDraftForAvailableCategories(nextDraft);
     setDraft(nextDraft);
     setErrors(previous => {
@@ -412,7 +411,7 @@ export function RhythmEditor({
         const nextDraft = !draft.categoryIds.includes('health')
           && categoryDraft.categoryIds.includes('health')
           && categoryDraft.healthLogCapability == null
-          ? updateRhythmDraftFitnessActivity(categoryDraft, 'workout')
+          ? updateRhythmDraftFitnessActivity(categoryDraft, 'none')
           : categoryDraft;
         const nextCategoryErrors = validateDraftForAvailableCategories(nextDraft);
         setDraft(nextDraft);
@@ -1018,15 +1017,16 @@ export function RhythmEditor({
               className="rhythm-editor__section rhythm-editor__fitness-activity"
               aria-labelledby="rhythm-fitness-activity-heading"
             >
-              <RhythmSectionHeading id="rhythm-fitness-activity-heading" title="Fitness activity" icon="activity" />
+              <RhythmSectionHeading id="rhythm-fitness-activity-heading" title="Fitness activity (optional)" icon="activity" />
               <div className="rhythm-editor__fitness-activity-fields" role="group" aria-label="Health & Fitness logging">
               <div className="goal-field">
-                <label>Activity</label>
+                <label>Fitness activity (optional)</label>
                 <StyledSelect
-                  label="Fitness activity"
+                  label="Fitness activity (optional)"
                   value={draft.healthLogCapability ?? 'workout'}
                   matchTriggerWidth
                   options={[
+                    { value: 'none', label: 'None — Tend normally' },
                     { value: 'workout', label: 'Workout' },
                     { value: 'cardio', label: 'Cardio' },
                     { value: 'weight', label: 'Weigh-in' },
@@ -1034,7 +1034,7 @@ export function RhythmEditor({
                   ]}
                   onChange={value => {
                     if (value !== 'workout' && value !== 'cardio' && value !== 'weight'
-                      && value !== 'flexibility') return;
+                      && value !== 'flexibility' && value !== 'none') return;
                     updateFitnessActivity(value);
                   }}
                 />
@@ -1265,8 +1265,8 @@ export function RhythmEditor({
           </section>
         )}
         </div>
-        <div className="rhythm-editor__action-row">
-          <div className="money-goal-dialog__actions rhythm-editor__primary-actions">
+        <div className="profile-editor-actions rhythm-editor__action-row">
+          <div className="rhythm-editor__primary-actions">
             <button ref={saveButtonRef} type="submit" className="btn mini">Save</button>
             <button type="button" className="btn mini ghost" onClick={onClose}>Cancel</button>
           </div>

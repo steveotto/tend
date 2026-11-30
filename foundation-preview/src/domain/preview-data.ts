@@ -896,7 +896,7 @@ export type RhythmPreview = {
   dailyBackfillAllowed?: boolean;
   timeOfDay?: RhythmTimeValue;
   personal?: boolean;
-  healthLogCapability?: 'weight' | 'cardio' | 'workout' | 'flexibility' | null;
+  healthLogCapability?: 'weight' | 'cardio' | 'workout' | 'flexibility' | 'none' | null;
   healthRunTarget?: HealthRunTarget | null;
   alsoLogConnection?: boolean;
 };

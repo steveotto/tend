@@ -73,9 +73,12 @@ async function applyCategoryPicker(user: ReturnType<typeof userEvent.setup>, pic
 
 async function choose(user: ReturnType<typeof userEvent.setup>, label: string, option: string) {
   const escapedLabel = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const trigger = screen.getByRole('combobox', { name: new RegExp(`^${escapedLabel}:`) });
+  const trigger = screen.getByRole('combobox', {
+    name: new RegExp(`^${escapedLabel}(?: \\(optional\\))?:`)
+  });
   await user.click(trigger);
-  await user.click(screen.getByRole('option', { name: option }));
+  const escapedOption = option.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  await user.click(screen.getByRole('option', { name: new RegExp(`^${escapedOption}$`) }));
   return trigger;
 }
 
@@ -876,7 +879,9 @@ describe('shared structured Rhythm editor', () => {
         'Health & Fitness: Strength',
         'Health & Fitness: Cardio'
       ]);
-    expect(within(editor).getByRole('combobox', { name: 'Fitness activity: Workout' })).toBeTruthy();
+    expect(within(editor).getByRole('combobox', {
+      name: 'Fitness activity (optional): None — Tend normally'
+    })).toBeTruthy();
     expect(onSave).not.toHaveBeenCalled();
 
     await user.click(within(editor).getByRole('button', { name: 'Save' }));
@@ -913,7 +918,9 @@ describe('shared structured Rhythm editor', () => {
     const onSave = vi.fn((_draft: RhythmDraft) => ({}));
     const editor = renderEditorForRhythm(rhythm, onSave);
     const loggingGroup = within(editor).getByRole('group', { name: 'Health & Fitness logging' });
-    expect(within(loggingGroup).getByRole('combobox', { name: 'Fitness activity: Cardio' })).toBeTruthy();
+    expect(within(loggingGroup).getByRole('combobox', {
+      name: 'Fitness activity (optional): Cardio'
+    })).toBeTruthy();
     expect(within(loggingGroup).getByText('Target distance (optional)')).toBeTruthy();
     expect((within(loggingGroup).getByRole('spinbutton') as HTMLInputElement).value).toBe('10');
     expect(within(loggingGroup).getByRole('combobox', { name: 'Distance unit: Kilometers' })).toBeTruthy();
@@ -927,7 +934,9 @@ describe('shared structured Rhythm editor', () => {
     await user.click(cardioFoundation);
     await user.click(within(detail).getByRole('button', { name: 'Weight' }));
     await applyCategoryPicker(user, detail);
-    expect(within(editor).getByRole('combobox', { name: 'Fitness activity: Cardio' })).toBeTruthy();
+    expect(within(editor).getByRole('combobox', {
+      name: 'Fitness activity (optional): Cardio'
+    })).toBeTruthy();
     expect((within(loggingGroup).getByRole('spinbutton') as HTMLInputElement).value).toBe('10');
     expect(within(loggingGroup).getByRole('combobox', { name: 'Distance unit: Kilometers' })).toBeTruthy();
 
@@ -948,7 +957,9 @@ describe('shared structured Rhythm editor', () => {
       ...savedDraft
     });
     const reopenedLoggingGroup = within(reopened).getByRole('group', { name: 'Health & Fitness logging' });
-    expect(within(reopenedLoggingGroup).getByRole('combobox', { name: 'Fitness activity: Cardio' })).toBeTruthy();
+    expect(within(reopenedLoggingGroup).getByRole('combobox', {
+      name: 'Fitness activity (optional): Cardio'
+    })).toBeTruthy();
     expect(within(reopenedLoggingGroup).getByText('Target distance (optional)')).toBeTruthy();
     expect((within(reopenedLoggingGroup).getByRole('spinbutton') as HTMLInputElement).value).toBe('10');
     expect(within(reopenedLoggingGroup).getByRole('combobox', { name: 'Distance unit: Kilometers' })).toBeTruthy();
@@ -966,7 +977,7 @@ describe('shared structured Rhythm editor', () => {
     let triggerTop = 50;
     const getBoundsSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
       if (this.getAttribute('role') === 'combobox'
-        && this.getAttribute('aria-label') === 'Fitness activity: Cardio') {
+        && this.getAttribute('aria-label') === 'Fitness activity (optional): Cardio') {
         const top = triggerTop;
         return {
           x: 32,
@@ -985,18 +996,20 @@ describe('shared structured Rhythm editor', () => {
 
     try {
       const editor = renderEditorForRhythm(rhythm);
-      const trigger = within(editor).getByRole('combobox', { name: 'Fitness activity: Cardio' });
+      const trigger = within(editor).getByRole('combobox', {
+        name: 'Fitness activity (optional): Cardio'
+      });
       await user.click(trigger);
-      let listbox = screen.getByRole('listbox', { name: 'Fitness activity' });
+      let listbox = screen.getByRole('listbox', { name: 'Fitness activity (optional)' });
       expect(listbox.style.left).toBe('32px');
       expect(listbox.style.top).toBe('100px');
       expect(listbox.style.width).toBe('220px');
       expect(within(listbox).getAllByRole('option').map(option => option.textContent?.trim()))
-        .toEqual(['Workout', 'Cardio', 'Weigh-in', 'Stretch routine']);
+        .toEqual(['None — Tend normally', 'Workout', 'Cardio', 'Weigh-in', 'Stretch routine']);
       triggerTop = 650;
       fireEvent.scroll(editor.querySelector('.rhythm-editor__scroll')!);
       expect(listbox.style.left).toBe('32px');
-      expect(listbox.style.top).toBe('446px');
+      expect(listbox.style.top).toBe('400px');
       expect(listbox.style.width).toBe('220px');
       expect(Number.parseFloat(getComputedStyle(listbox).top) + listbox.clientHeight)
         .toBeLessThanOrEqual(window.innerHeight - 12);
@@ -1032,15 +1045,15 @@ describe('shared structured Rhythm editor', () => {
       await includeCategory(user, detail, 'Health & Fitness');
       await applyCategoryPicker(user, detail);
 
-      if (activity.option !== 'Workout') {
-        await choose(user, 'Fitness activity', activity.option);
-      }
+      await choose(user, 'Fitness activity', activity.option);
 
       const categoryRow = within(editor).getByRole('button', { name: /^Choose categories, Health & Fitness/ });
       expect(within(categoryRow).getAllByRole('img').map(image => image.getAttribute('aria-label')))
         .toEqual(['Health & Fitness', activity.badge]);
       expect(onSave).not.toHaveBeenCalled();
-      expect(within(editor).getByRole('heading', { name: 'Fitness activity', level: 3 })).toBeTruthy();
+      expect(within(editor).getByRole('combobox', {
+        name: `Fitness activity (optional): ${activity.option}`
+      })).toBeTruthy();
       expect(within(editor).getByRole('group', { name: 'Health & Fitness logging' })
         .classList.contains('rhythm-editor__fitness-activity-fields')).toBe(true);
 
@@ -1075,7 +1088,9 @@ describe('shared structured Rhythm editor', () => {
       'Health & Fitness: Strength',
       'Health & Fitness: Weight'
     ]);
-    expect(within(editor).getByRole('heading', { name: 'Fitness activity', level: 3 })).toBeTruthy();
+    expect(within(editor).getByRole('combobox', {
+      name: 'Fitness activity (optional): Workout'
+    })).toBeTruthy();
     expect(onSave).not.toHaveBeenCalled();
 
     await choose(user, 'Fitness activity', 'Cardio');

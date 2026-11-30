@@ -543,6 +543,10 @@ export function HealthFitnessView({
 
   function openRhythmLog(id: string, event: MouseEvent<HTMLButtonElement>) {
     const capability = rhythms.find(rhythm => rhythm.id === id)?.healthLogCapability;
+    if (capability === 'none') {
+      onTendRhythm(id, event);
+      return;
+    }
     const section: ProgressTab = capability === 'cardio'
       ? 'cardio'
       : capability === 'weight' ? 'weight'
@@ -679,7 +683,8 @@ export function HealthFitnessView({
                               ? {
                                   onTend: (event: MouseEvent<HTMLButtonElement>) => openRhythmLog(rhythm.id, event),
                                   onEdit: (event: MouseEvent<HTMLButtonElement>) => onEditRhythm(rhythm, event),
-                                  ...(undoableRhythms.has(rhythm.id) && !rhythm.healthLogCapability
+                                  ...(undoableRhythms.has(rhythm.id)
+                                    && (!rhythm.healthLogCapability || rhythm.healthLogCapability === 'none')
                                     ? { onUndo: () => onUndoTendedRhythm(rhythm.id) }
                                     : {}),
                                   completionActionLabel: 'Log',
