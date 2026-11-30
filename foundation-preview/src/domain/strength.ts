@@ -1144,31 +1144,47 @@ export function rankStrengthWorkouts(
   savedWorkouts: readonly StrengthSavedWorkout[]
 ): StrengthWorkoutRecommendation[] {
   const scoreById = new Map(scores.map(item => [item.id, item]));
-  const ranked: (StrengthWorkoutRecommendation & { combination: string })[] = [];
-  for (const workout of savedWorkouts) {
+  const ranked: (StrengthWorkoutRecommendation & {
+    urgencyVector: number[];
+    savedOrder: number;
+  })[] = [];
+  savedWorkouts.forEach((workout, savedOrder) => {
     if (!workout || workout.invalidMuscleIds || !workout.id.trim() || !workout.name.trim()
-      || !Array.isArray(workout.muscleIds)) continue;
+      || !Array.isArray(workout.muscleIds)) return;
     const muscleIds = [...new Set(workout.muscleIds)];
-    if (!muscleIds.length || muscleIds.some(id => !scoreById.has(id))) continue;
+    if (!muscleIds.length || muscleIds.some(id => !scoreById.has(id))) return;
     const muscles = muscleIds.map(id => scoreById.get(id)!);
-    if (muscles.some(item => item.eligible !== true || item.historyState === 'invalid')) continue;
-    const needs = muscles.map(item => item.historyState === 'never-trained'
-      || item.lastTrained === null && item.score === null
-      ? 100
-      : Number.isFinite(item.score) && item.score! >= 0 && item.score! <= 100
-        ? 100 - item.score!
-        : null);
-    if (needs.some(need => need === null)) continue;
-    const averageNeed = needs.reduce<number>((total, need) => total + (need ?? 0), 0) / needs.length;
-    if (averageNeed <= 0) continue;
+    if (muscles.some(item => item.eligible !== true || item.historyState === 'invalid')) return;
+    const urgencyVector = muscles
+      .map(item => item.historyState === 'never-trained'
+        || item.lastTrained === null
+        || item.intervalDays === null
+        || item.daysSince === null
+        ? 0
+        : Math.max(0, item.daysSince - item.intervalDays))
+      .sort((left, right) => right - left);
+    const averageNeed = urgencyVector.length
+      ? urgencyVector.reduce<number>((total, urgency) => total + urgency, 0) / urgencyVector.length
+      : 0;
     const neverTrained = muscles.filter(item => item.historyState === 'never-trained'
       || item.lastTrained === null && item.score === null).length;
-    const countWords = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
-    const neverText = countWords[neverTrained] ?? String(neverTrained);
-    const muscleText = countWords[muscles.length] ?? String(muscles.length);
-    const reason = neverTrained
-      ? `Targets ${neverText} muscle group${neverTrained === 1 ? '' : 's'} that ${neverTrained === 1 ? "hasn't" : "haven't"} been trained yet.`
-      : `Targets ${muscleText} muscle group${muscles.length === 1 ? '' : 's'} with the lowest current consistency.`;
+    const overdue = muscles
+      .map(item => ({
+        item,
+        days: item.lastTrained !== null && item.intervalDays !== null && item.daysSince !== null
+          ? Math.max(0, item.daysSince - item.intervalDays)
+          : 0
+      }))
+      .filter(entry => entry.days > 0)
+      .sort((left, right) => right.days - left.days
+        || compareText(left.item.name, right.item.name));
+    const reason = overdue.length
+      ? `${overdue.map(entry =>
+        `${entry.item.name} is ${entry.days} day${entry.days === 1 ? '' : 's'} beyond its ${entry.item.intervalDays}-day training interval`
+      ).join('; ')}.`
+      : neverTrained
+        ? `Targets ${neverTrained} unlogged muscle group${neverTrained === 1 ? '' : 's'}; no known overdue duration is available.`
+        : 'The covered muscle groups have no known overdue duration.';
     ranked.push({
       id: workout.id,
       name: workout.name.trim(),
@@ -1176,20 +1192,19 @@ export function rankStrengthWorkouts(
       muscles: muscles.map(item => ({ id: item.id, name: item.name })),
       averageNeed,
       reason,
-      combination: [...muscleIds].sort().join('|')
+      urgencyVector,
+      savedOrder
     });
-  }
-  ranked.sort((left, right) => right.averageNeed - left.averageNeed
-    || compareText(left.name.toLowerCase(), right.name.toLowerCase())
-    || compareText(left.id, right.id));
-  const seenIds = new Set<string>();
-  const seenCombinations = new Set<string>();
-  return ranked.filter(item => {
-    if (seenIds.has(item.id) || seenCombinations.has(item.combination)) return false;
-    seenIds.add(item.id);
-    seenCombinations.add(item.combination);
-    return true;
-  }).slice(0, 3).map(({ combination: _combination, ...item }) => item);
+  });
+  ranked.sort((left, right) => {
+    const length = Math.max(left.urgencyVector.length, right.urgencyVector.length);
+    for (let index = 0; index < length; index += 1) {
+      const difference = (right.urgencyVector[index] ?? 0) - (left.urgencyVector[index] ?? 0);
+      if (difference !== 0) return difference;
+    }
+    return left.savedOrder - right.savedOrder;
+  });
+  return ranked.map(({ urgencyVector: _urgencyVector, savedOrder: _savedOrder, ...item }) => item);
 }
 
 export function createStrengthWorkout(

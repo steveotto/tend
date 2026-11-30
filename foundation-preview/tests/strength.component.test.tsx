@@ -2423,12 +2423,15 @@ describe('Strength preview presentation', () => {
     const picker = await screen.findByRole('dialog', { name: /Log workout for/ });
     expect(picker.classList.contains('dialog--phone-fullscreen')).toBe(true);
     const recommendations = picker.querySelectorAll<HTMLElement>('.strength-rhythm-workout-choice');
-    expect(recommendations).toHaveLength(3);
+    expect(recommendations).toHaveLength(4);
     expect(within(picker).getByRole('button', { name: 'Quick log' })).toBeTruthy();
-    expect(within(recommendations[0]!).getByText(/1 exercise · 1 set/)).toBeTruthy();
-    expect(within(recommendations[0]!).getByText('12 min')).toBeTruthy();
-    expect(within(recommendations[0]!).getByRole('button', { name: 'Choose workout' })).toBeTruthy();
-    await user.click(within(recommendations[0]!).getByRole('button', { name: 'Choose workout' }));
+    const backRecommendation = [...recommendations].find(card =>
+      card.querySelector('h3')?.textContent === 'Back plan'
+    )!;
+    expect(within(backRecommendation).getByText(/1 exercise · 1 set/)).toBeTruthy();
+    expect(within(backRecommendation).getByText('12 min')).toBeTruthy();
+    expect(within(backRecommendation).getByRole('button', { name: 'Choose workout' })).toBeTruthy();
+    await user.click(within(backRecommendation).getByRole('button', { name: 'Choose workout' }));
 
     const choiceDialog = await screen.findByRole('dialog', { name: 'Back plan' });
     expect(within(choiceDialog).getByRole('button', { name: /Full workout/ })).toBeTruthy();
@@ -2933,26 +2936,26 @@ describe('Strength preview presentation', () => {
     const library = screen.getByRole('region', { name: 'My workouts' });
     const cards = [...library.querySelectorAll<HTMLElement>('.strength-template')];
     expect(cards.map(card => card.querySelector('h3')?.textContent)).toEqual([
-      'Alpha core',
-      'Bravo arms',
-      'Zulu back',
-      'Saved routine without targets',
       'Duplicate core backup',
+      'Zulu back',
+      'Bravo arms',
+      'Alpha core',
+      'Saved routine without targets',
       'Saved routine without targets after'
     ]);
     const recommendedCards = cards.filter(card =>
       card.querySelector('.strength-template__recommendation-badge')
     );
     expect(recommendedCards.map(card => card.querySelector('h3')?.textContent))
-      .toEqual(['Alpha core', 'Bravo arms', 'Zulu back']);
-    expect(within(recommendedCards[1]!).getByLabelText(/Estimated duration: \d+ minutes/)).toBeTruthy();
+      .toEqual(['Duplicate core backup', 'Zulu back', 'Bravo arms', 'Alpha core']);
+    expect(within(recommendedCards[2]!).getByLabelText(/Estimated duration: \d+ minutes/)).toBeTruthy();
     for (const card of cards) {
       expect(within(card).getAllByRole('heading').length).toBe(1);
     }
-    const badge = within(recommendedCards[1]!).getByText('Recommended today');
+    const badge = within(recommendedCards[2]!).getByText('Recommended today');
     expect(badge.tagName).toBe('SPAN');
     expect(badge.closest('button, a')).toBeNull();
-    expect(library.querySelectorAll('.strength-template__recommendation-badge')).toHaveLength(3);
+    expect(library.querySelectorAll('.strength-template__recommendation-badge')).toHaveLength(4);
     expect(library.querySelectorAll('.strength-template')).toHaveLength(6);
     expect(document.querySelector('.strength-recommended-workout')).toBeNull();
 
