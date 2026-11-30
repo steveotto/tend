@@ -1,5 +1,17 @@
 # Tend 2 Foundation handoff
 
+## Person deletion and Cardio Insights update (2026-11-30)
+
+**Implementation:** Added a Person deletion action and shared confirmation dialog in the existing Person settings editor. Deletion removes only the selected Person and their direct associations while preserving Rhythms, Sparks, Prayer requests, notes, workouts, and history. Shared records retain links to other People. A primary-owned private Note or Spark is a concrete ownership conflict: deletion stops with an explicit message instead of silently reassigning or cascade-deleting it.
+
+**Cardio UI:** This week activity Insights now use three compact equal-width columns for Distance, Total time, and Calories. Calories retains the accessible “Estimated calories” label, no-activity weeks omit empty under-metric notes, and enlarged/narrow layouts use the deliberate responsive fallback. The Cardio goals dialog now uses the shared settings-section treatment for “Weight for calorie estimates,” with the existing Weight/Unit controls and fallback-weight behavior unchanged.
+
+**Season-Health correction:** The remaining `rhythm-history.component.test.tsx:1070` failure reproduced unchanged in an isolated `origin/main` archive. It was a stale, date-sensitive expectation: the fixture used `new Date()` implicitly and expected 50 under inputs that the approved pending-opportunity policy evaluates as two eligible deadlines. The production result was 62.5, rounded 63, with Consistency 50 and On Track 100. No scoring code defect was found. The fixture now uses a fixed UTC evaluation instant (`2026-11-30T12:00:00Z`) and gives the earlier Season two completions, making the explicit result 100 while the current Season remains 63.
+
+**Validation:** Full components 2023/2023, Rhythm history 92/92, Person/Cardio 54/54, typecheck, reader 7/7, legacy 177/177, browser CSS, IndexedDB recovery browser, production builds, and Pages artifact 10/10 passed.
+
+**Release:** Pending PR merge and Cloudflare production verification. Synthetic account fixtures and mocked sync only; no live account or record was inspected or changed. `supabase/.temp/` and unrelated work remain untouched.
+
 ## Strength duration and warmup release (2026-11-29)
 
 **Active checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`, branch `gh56-echoblocks-rhythm-account-isolation-fix`. Codex completed the preserved Strength work under the owner's explicit authorization; application PR [#172](https://github.com/steveotto/tend/pull/172) merged as `593663d9ca524c6f054a5ad4794db322f25e6c1f`. No new checkout or duplicate implementation was created. The owner explicitly approved a narrow AGENTS.md clarification authorizing this Strength duration/warmup task only, superseding the historical Prayer-only checkout restriction for this task while retaining all security, live-data and required-release gates. Actual platform/tool restrictions still apply.

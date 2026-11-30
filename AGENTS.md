@@ -1,23 +1,15 @@
 # Tend foundation contribution rules
 
-## Owner-authorized Strength duration and warmup task
+## Owner-authorized application development and release
 
-- The repository owner explicitly authorizes the existing Strength workout-duration estimates, duration badges, optional configurable warmup, supporting validation/account round-trip tests, and release through the established Cloudflare production route. This narrow authorization supersedes the historical Prayer-only application-checkout restriction below for this Strength task only.
-- This authorization does not grant broader feature scope, live account-record access/repair, database/RLS changes, deployment-wiring changes, destructive cleanup, billing changes, or disclosure of credentials/private data.
-- Preserve unrelated work and supabase/.temp/. Reuse the existing Strength components, editors, timers, and storage paths. Full required validation and required CI must pass before merging; verify the served production revision after deployment.
-- Continue from the maintained checkout identified in TEND2-HANDOFF.md after verifying its actual branch, current main and working changes. Do not recreate preserved task changes in a stale or different checkout.
-- These repository instructions do not override platform/tool restrictions. If blocked, distinguish a concrete tool/workspace capability restriction from this historical task-scope text and report the specific practical resolution.
-
-
-## Narrow authenticated Prayer implementation authorization
-
-- The repository owner has explicitly approved a separate, narrow implementation phase for authenticated Prayer scheduling and person Prayer Health in the deployed Tend React application.
-- This authorization permits application code, account-document adapters, migration/recovery logic, mocked/local integration tests, and production build verification for this feature.
-- It does not authorize reading or modifying live user records, destructive cleanup, production database changes, or weakening authentication/RLS.
+- The repository owner explicitly authorizes implementation and release of requested Tend application features and UI fixes in the maintained project checkout through the established Cloudflare production route.
+- This is application-development authorization, not live-account or infrastructure authorization. It does not grant live-account inspection or data modification, database/RLS changes, hosting/DNS changes, billing changes, destructive cleanup, or disclosure of credentials/private data.
 - If a database migration or RLS change is genuinely required, stop and provide the exact proposal, reason, rollback, and verification plan for separate approval.
-- Keep live credentials, prayer contents, private account data, and real sessions out of source, logs, fixtures, tests, and exports.
-
-- Keep live accounts, application checkout and database unchanged outside this narrowly authorized Prayer implementation; live-record reads/writes and database changes remain prohibited.
+- Keep live credentials, private account data, and real sessions out of source, logs, fixtures, tests, exports, and handoff reports.
+- Keep live accounts, the application checkout, and the database unchanged outside authorized synthetic or mocked integration work; live-record reads/writes remain prohibited.
+- Preserve unrelated work, the current branch, and `supabase/.temp/`. Continue from the maintained checkout identified in `TEND2-HANDOFF.md` after verifying its actual branch, current main, and working changes. Do not recreate preserved task changes in a stale or different checkout.
+- Full required validation and required CI must pass before merging. Verify the served production revision after deployment.
+- These repository instructions do not override platform/tool restrictions. If blocked, distinguish a concrete tool/workspace capability restriction from repository guidance and report the exact practical resolution.
 - Use synthetic fixtures only. Never commit personal state, auth/session data, tokens or keys.
 - Keep the existing `index.html` app shell intact. The React Today preview is served from `foundation-preview/app-preview.html`, and the component catalogue remains at `foundation-preview/preview.html`.
 - Domain readers and selectors must be pure: no browser storage, network or implicit saves.

@@ -147,6 +147,7 @@ import {
   personDetailsForId
 } from './domain/person-details.ts';
 import type { PersonDetailsDraft } from './domain/person-details.ts';
+import { deletePersonFromPreviewData } from './domain/person-deletion.ts';
 import {
   createPersonNote,
   deletePersonNote,
@@ -2095,6 +2096,16 @@ function PreviewWorkspace({
       peopleGroups,
       friendships
     }, 'person settings');
+  }
+
+  function deletePerson(personId: PersonId): string | null {
+    const result = deletePersonFromPreviewData(previewData, personId);
+    if (!result.valid) return result.error;
+    const saveError = persistSeasonHistory(result.data, 'person deletion');
+    if (saveError) return saveError;
+    closePersonDetailsEditor();
+    navigate('people');
+    return null;
   }
 
   function savePersonNote(personId: PersonId, draft: PersonNoteDraft): string | null {
@@ -5392,6 +5403,7 @@ function PreviewWorkspace({
           cadence={selectedDetailsEditorCadence}
           categoryIds={selectedDetailsEditorCategoryIds}
           onSave={draft => savePersonDetails(selectedDetailsEditorPerson.id, draft)}
+          onDelete={() => deletePerson(selectedDetailsEditorPerson.id)}
           onClose={closePersonDetailsEditor}
         />
       )}

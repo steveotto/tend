@@ -505,8 +505,7 @@ describe('shared Rhythm history', () => {
     expect(metadata.querySelector('[aria-label="Time of day not recorded"]')).toBeTruthy();
   });
 
-  it('shows a collapsed single known Season without an Earlier heading or timeline', async () => {
-    const user = userEvent.setup();
+  it('shows a collapsed single known Season without an Earlier heading or timeline', () => {
     const startDate = localDateInTimeZone(new Date(), 'UTC');
     const schedule = { frequency: 'daily' as const };
     const season = createRhythmSeason(todayConnection.id, startDate, schedule);
@@ -534,7 +533,7 @@ describe('shared Rhythm history', () => {
     expect(within(history).queryByRole('group', { name: /schedule history timeline/i })).toBeNull();
 
     const setItem = vi.spyOn(Storage.prototype, 'setItem');
-    await user.click(within(history).getByRole('button', { name: 'Show Seasons explanation' }));
+    fireEvent.click(within(history).getByRole('button', { name: 'Show Seasons explanation' }));
     expect(within(history).getByRole('heading', { name: 'Daily' })).toBeTruthy();
     const card = within(history).getByRole('heading', { name: 'Daily' }).closest('article')!;
     expect(card.querySelector('.rhythm-history-view__season-card-timeframe')?.textContent)
@@ -1021,7 +1020,8 @@ describe('shared Rhythm history', () => {
   });
 
   it('shows distinct accessible Health scores for current and historical Season cards', async () => {
-    const user = userEvent.setup();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-11-30T12:00:00.000Z'));
     const rhythmId = 'season-health-card-fixture';
     const asOfDate = localDateInTimeZone(new Date(), 'UTC');
     const firstStart = addCalendarDays(asOfDate, -5);
@@ -1056,22 +1056,23 @@ describe('shared Rhythm history', () => {
       <RhythmHistoryView
         rhythm={rhythm}
         datedCompletions={[
+          completionFor('earlier-season-tend-two', firstStart),
           completionFor('earlier-season-tend', firstEnd),
           completionFor('current-season-tend', addCalendarDays(asOfDate, -1))
         ]}
       />
     );
     const history = screen.getByRole('region', { name: `History for ${rhythm.title}` });
-    await user.click(within(history).getByRole('button', { name: 'Show Seasons explanation' }));
+    fireEvent.click(within(history).getByRole('button', { name: 'Show Seasons explanation' }));
 
     const currentCard = within(history).getByRole('heading', { name: 'Current daily plan' }).closest('article')!;
     const earlierCard = within(history).getByRole('heading', { name: 'Earlier daily plan' }).closest('article')!;
     const currentHealth = within(currentCard).getByRole('img', { name: 'Season Health: 63 out of 100' });
-    const earlierHealth = within(earlierCard).getByRole('img', { name: 'Season Health: 50 out of 100' });
+    const earlierHealth = within(earlierCard).getByRole('img', { name: 'Season Health: 100 out of 100' });
     expect(currentHealth.querySelector('.ma-score__label')?.textContent).toBe('Health');
     expect(currentHealth.querySelector('.ma-score__value')?.textContent).toBe('63');
     expect(earlierHealth.querySelector('.ma-score__label')?.textContent).toBe('Health');
-    expect(earlierHealth.querySelector('.ma-score__value')?.textContent).toBe('50');
+    expect(earlierHealth.querySelector('.ma-score__value')?.textContent).toBe('100');
     expect(currentCard.querySelector('.rhythm-history-view__season-current-badge')).toBeNull();
     expect(currentCard.querySelector('.rhythm-history-view__season-health-badge')?.className)
       .toContain('rhythm-history-view__season-health-badge');

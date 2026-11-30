@@ -11,6 +11,7 @@ import {
   validatePersonDetailsDraft
 } from '../src/domain/person-details.ts';
 import { createSamplePreviewData, createPreviewEnvelope, parsePreviewBackup } from '../src/domain/preview-state.ts';
+import { deletePersonFromPreviewData } from '../src/domain/person-deletion.ts';
 
 describe('person details domain', () => {
   it('saves optional person-owned details, preserves relationship text, and clears editable fields', () => {
@@ -303,6 +304,126 @@ describe('person details domain', () => {
       valid: false,
       errors: { birthdayDate: 'Choose a valid month and day.' }
     });
+  });
+
+  it('deletes one Person safely and preserves or detaches associated records', () => {
+    const data = createSamplePreviewData();
+    const deleted = data.people[0]!;
+    const other = data.people.find(person => person.id !== deleted.id)!;
+    data.personDetails = [
+      { personId: deleted.id, relationshipLabel: 'Friend' },
+      { personId: other.id, relationshipLabel: 'Mentor' }
+    ];
+    data.personNotes = [{
+      id: 'shared-note',
+      personId: deleted.id,
+      sharedWith: [other.id],
+      content: 'Keep this note.',
+      createdAt: '2026-10-31T10:00:00.000Z',
+      updatedAt: '2026-10-31T10:00:00.000Z'
+    }];
+    data.personSparks = [{
+      id: 'shared-spark',
+      ownerId: deleted.id,
+      title: 'Keep this Spark',
+      sharedWith: [other.id],
+      archived: false,
+      completed: true,
+      completionHistory: [{
+        id: 'shared-spark-completion',
+        source: 'legacy',
+        participantIds: [deleted.id, other.id]
+      }]
+    }];
+    data.prayerRequests = [{
+      id: 'shared-prayer',
+      personId: deleted.id,
+      sharedWith: [other.id],
+      title: 'Keep this prayer',
+      status: 'active',
+      createdAt: '2026-10-31T10:00:00.000Z',
+      updatedAt: '2026-10-31T10:00:00.000Z',
+      prayerLogs: []
+    }];
+    data.friendships.cadenceSettings = [{
+      personId: deleted.id,
+      cadence: 'weekly',
+      setOn: '2026-10-31'
+    }, {
+      personId: other.id,
+      cadence: 'monthly',
+      setOn: '2026-10-31'
+    }];
+    data.friendships.connections = [{
+      id: 'shared-connection',
+      type: 'text',
+      date: '2026-10-31',
+      participantIds: [deleted.id, other.id],
+      title: 'Shared connection'
+    }, {
+      id: 'deleted-only-connection',
+      type: 'call',
+      date: '2026-10-31',
+      participantIds: [deleted.id],
+      title: 'Deleted-only connection'
+    }];
+
+    const privateData = structuredClone(data);
+    privateData.personNotes = [{
+      id: 'private-note',
+      personId: deleted.id,
+      content: 'Do not silently reassign.',
+      createdAt: '2026-10-31T10:00:00.000Z',
+      updatedAt: '2026-10-31T10:00:00.000Z'
+    }];
+    expect(deletePersonFromPreviewData(privateData, deleted.id)).toMatchObject({
+      valid: false
+    });
+
+    const privateSparkData = structuredClone(data);
+    privateSparkData.personSparks = [{
+      id: 'private-spark',
+      ownerId: deleted.id,
+      title: 'Do not silently delete',
+      sharedWith: [],
+      archived: false,
+      completed: false,
+      completionHistory: []
+    }];
+    expect(deletePersonFromPreviewData(privateSparkData, deleted.id)).toMatchObject({
+      valid: false,
+      error: expect.stringContaining('Spark')
+    });
+
+    const result = deletePersonFromPreviewData(data, deleted.id);
+    expect(result.valid).toBe(true);
+    if (!result.valid) return;
+    expect(result.data.people.some(person => person.id === deleted.id)).toBe(false);
+    expect(result.data.personDetails.some(details => details.personId === deleted.id)).toBe(false);
+    expect(result.data.personNotes[0]).toMatchObject({
+      personId: other.id,
+      sharedWith: []
+    });
+    expect(result.data.personSparks[0]).toMatchObject({
+      ownerId: other.id,
+      sharedWith: [],
+      completionHistory: [{ participantIds: [other.id] }]
+    });
+    expect(result.data.prayerRequests[0]).toMatchObject({
+      personId: null,
+      sharedWith: [other.id]
+    });
+    expect(result.data.friendships.cadenceSettings.map(setting => setting.personId)).toEqual([other.id]);
+    expect(result.data.friendships.connections).toEqual([
+      expect.objectContaining({ id: 'shared-connection', participantIds: [other.id] })
+    ]);
+    const raw = JSON.stringify(createPreviewEnvelope(result.data));
+    const parsed = parsePreviewBackup(raw, '2026-10-31');
+    expect(parsed.valid).toBe(true);
+    if (parsed.valid) {
+      expect(parsed.envelope.data.people.some(person => person.id === deleted.id)).toBe(false);
+      expect(parsed.envelope.data.personSparks[0]?.ownerId).toBe(other.id);
+    }
   });
 
   it('round-trips optional details in schema v31 and rejects unresolved or malformed records', () => {
