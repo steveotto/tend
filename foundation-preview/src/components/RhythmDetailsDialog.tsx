@@ -30,6 +30,7 @@ import { scoreTone } from '../domain/score-tone.ts';
 import { rhythmHealthScore } from '../domain/rhythm-scoring.ts';
 import type { RhythmScoreResult } from '../domain/rhythm-scoring.ts';
 import type { StrengthMode } from '../domain/strength.ts';
+import { StrengthRhythmMetadata } from './StrengthRhythmMetadata.tsx';
 import { useScrollLock } from '../hooks/useScrollLock.ts';
 
 type RhythmDetailsDialogProps = {
@@ -195,6 +196,25 @@ export function RhythmDetailsDialog({
   const asOfDate = localDateInTimeZone(new Date(), scoringTimeZone);
   const currentHealthScore = rhythmHealthScore(rhythmScores?.get(rhythm.id));
   const usesRegularTend = rhythm.healthLogCapability === 'none';
+  const configuredActionLabels = rhythm.healthLogCapability === 'workout'
+    ? { action: 'Workout', accessible: 'Start workout', completed: 'Logged' }
+    : rhythm.healthLogCapability === 'weight'
+      ? { action: 'Weigh in', accessible: 'Log weigh-in', completed: 'Weighed in' }
+      : rhythm.healthLogCapability === 'flexibility'
+        ? { action: 'Stretch', accessible: 'Start stretch routine', completed: 'Stretched' }
+        : null;
+  const activityActionLabel = usesRegularTend
+    ? undefined
+    : configuredActionLabels?.action ?? completionActionLabel;
+  const activityActionAccessibleLabel = usesRegularTend
+    ? undefined
+    : configuredActionLabels?.accessible ?? completionActionAccessibleLabel;
+  const activityCompletedActionLabel = usesRegularTend
+    ? undefined
+    : configuredActionLabels?.completed ?? completedActionLabel;
+  const workoutMetadata = rhythm.healthLogCapability === 'workout'
+    ? <StrengthRhythmMetadata rhythm={rhythm} />
+    : null;
   const timeLabel = rhythm.timeOfDay
     ? rhythmTimeLabel(rhythm.timeOfDay, timeOptions)
     : rhythm.timeLabel;
@@ -205,9 +225,9 @@ export function RhythmDetailsDialog({
         rhythmId={rhythm.id}
         rhythmTitle={rhythm.title}
         completed={completed}
-        actionLabel={usesRegularTend ? undefined : completionActionLabel}
-        actionAccessibleLabel={usesRegularTend ? undefined : completionActionAccessibleLabel}
-        completedLabel={usesRegularTend ? undefined : completedActionLabel}
+        actionLabel={activityActionLabel}
+        actionAccessibleLabel={activityActionAccessibleLabel}
+        completedLabel={activityCompletedActionLabel}
         onTend={inline || onTend ? onTend! : () => setShowCompletion(true)}
         tendButtonRef={tendButtonRef}
       />
@@ -366,6 +386,7 @@ export function RhythmDetailsDialog({
                 >
                   {inline ? (
                     <>
+                      {workoutMetadata}
                       {rhythm.healthLogCapability === 'cardio' && rhythm.healthRunTarget && (
                         <p className="today-rhythm-details__activity-target">
                           Run target · {rhythm.healthRunTarget.distance} {rhythm.healthRunTarget.unit}
@@ -393,6 +414,7 @@ export function RhythmDetailsDialog({
                   ) : (
                     <>
                       <div className="today-rhythm-details__summary">
+                        {workoutMetadata}
                         {rhythm.description?.trim() && (
                           <p className="tend-type-description today-rhythm-details__description">{rhythm.description}</p>
                         )}

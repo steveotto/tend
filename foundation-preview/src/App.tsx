@@ -51,6 +51,7 @@ import { CategorySettings } from './components/CategorySettings.tsx';
 import { PrayerSettings } from './components/PrayerSettings.tsx';
 import { CategoryAvailabilityProvider } from './components/CategoryAvailabilityContext.tsx';
 import { TimeBlocksProvider } from './components/TimeBlocksContext.tsx';
+import { StrengthRhythmMetadataProvider } from './components/StrengthRhythmMetadata.tsx';
 import { TimeBlocksSettings } from './components/TimeBlocksSettings.tsx';
 import { useTodayWeather } from './components/useTodayWeather.ts';
 import type { TodayViewId } from './domain/today-plan.ts';
@@ -838,6 +839,7 @@ function PreviewWorkspace({
     requestId: number;
     opener?: HTMLButtonElement;
   } | null>(null);
+  const [strengthRhythmFlowActive, setStrengthRhythmFlowActive] = useState(false);
   const strengthLogRequestSequence = useRef(0);
   const [cardioLogRequest, setCardioLogRequest] = useState<{
     requestId: number;
@@ -2567,6 +2569,20 @@ function PreviewWorkspace({
         navigate('health', { categoryTabDefault: false });
         return;
       }
+      if (rhythm.healthLogCapability === 'workout') {
+        const mode = previewData.strength.rhythmModes.find(item => item.rhythmId === id);
+        strengthLogRequestSequence.current += 1;
+        setStrengthRhythmFlowActive(true);
+        setHealthFitnessVisited(true);
+        setStrengthLogRequest({
+          rhythmId: id,
+          mode: mode?.mode ?? 'recommended',
+          ...(mode?.workoutId ? { workoutId: mode.workoutId } : {}),
+          requestId: strengthLogRequestSequence.current,
+          opener: event.currentTarget
+        });
+        return;
+      }
       const mode = previewData.strength.rhythmModes.find(item => item.rhythmId === id);
       strengthLogRequestSequence.current += 1;
       setStrengthLogRequest({
@@ -4249,7 +4265,9 @@ function PreviewWorkspace({
     <HealthFitnessView
       people={peopleWithPhotos}
       onHome={() => navigate('today')}
-      hidden={destination !== 'health' || profilePersonId !== null}
+      hidden={!strengthRhythmFlowActive && (destination !== 'health' || profilePersonId !== null)}
+      rhythmFlowOverlay={strengthRhythmFlowActive}
+      onStrengthRhythmLogClosed={() => setStrengthRhythmFlowActive(false)}
       strength={{
         data: previewData.strength,
         healthScore: strengthCategoryScore,
@@ -4407,6 +4425,11 @@ function PreviewWorkspace({
       prayerEnabled={previewData.prayerEnabled}
     >
     <TimeBlocksProvider settings={previewData.timeBlocks}>
+    <StrengthRhythmMetadataProvider
+      data={previewData.strength}
+      date={currentDate}
+      completions={previewData.datedRhythmCompletions}
+    >
     <div className="wrap tend-app-preview" data-text-size={textSize}>
       <AppNavigation
         destination={destination}
@@ -5582,6 +5605,7 @@ function PreviewWorkspace({
         />
       )}
     </div>
+    </StrengthRhythmMetadataProvider>
     </TimeBlocksProvider>
     </CategoryAvailabilityProvider>
   );

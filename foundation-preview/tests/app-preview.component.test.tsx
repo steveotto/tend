@@ -10667,7 +10667,7 @@ describe('Tend Today preview', () => {
     await user.click(within(rhythmEditor).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
-    await user.click(screen.getByRole('button', { name: /^Log workout/ }));
+    await user.click(screen.getByRole('button', { name: /^Start workout/ }));
     const workoutPicker = screen.getByRole('dialog', { name: /Log workout for/ });
     expect(workoutPicker.classList.contains('dialog--phone-fullscreen')).toBe(true);
     await user.click(within(workoutPicker).getByRole('button', { name: 'Quick log' }));
@@ -11160,7 +11160,9 @@ describe('Tend Today preview', () => {
     await user.click(within(rhythmEditor).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
-    await user.click(screen.getByRole('button', { name: /^Log workout/ }));
+    await user.click(screen.getByRole('button', { name: /^Start workout/ }));
+    const workoutChoice = await screen.findByRole('dialog', { name: 'Guided Integration' });
+    await user.click(within(workoutChoice).getByRole('button', { name: /Full workout/ }));
     const session = await screen.findByRole('dialog', { name: 'Guided Integration' });
     await user.click(within(session).getByRole('button', { name: 'Skip warmup' }));
     await user.click(within(session).getByRole('button', { name: 'Log set 1' }));

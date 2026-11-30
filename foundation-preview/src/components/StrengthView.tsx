@@ -152,6 +152,13 @@ export type StrengthViewProps = {
 
 type StrengthTab = 'workouts' | 'body' | 'rhythms';
 
+type WorkoutChoiceDialog = {
+  kind: 'workout-choice';
+  workout: StrengthSavedWorkout;
+  rhythm?: StrengthRhythm;
+  returnToRhythmPicker?: boolean;
+};
+
 type FitnessDialog =
   | { kind: 'goals' }
   | { kind: 'rhythm-workout-picker'; rhythm: StrengthRhythm }
@@ -162,7 +169,7 @@ type FitnessDialog =
       suggestion?: StrengthWorkoutSuggestion;
       returnToBrowser?: boolean;
     }
-  | { kind: 'workout-choice'; workout: StrengthSavedWorkout }
+  | WorkoutChoiceDialog
   | {
       kind: 'log';
       log?: StrengthWorkoutLog;
@@ -170,6 +177,7 @@ type FitnessDialog =
       rhythm?: StrengthRhythm;
       quick?: boolean;
       fallbackNote?: string;
+      returnToWorkoutChoice?: WorkoutChoiceDialog;
     }
   | { kind: 'history'; log: StrengthWorkoutLog }
   | { kind: 'mode'; setting: StrengthRhythm };
@@ -186,6 +194,7 @@ type PendingGuidedStart = {
   workout: StrengthSavedWorkout;
   rhythm?: StrengthRhythm;
   requestId?: number;
+  returnToWorkoutChoice?: WorkoutChoiceDialog;
 };
 
 const strengthTabs = [
@@ -292,6 +301,7 @@ export function StrengthView({
   const peoplePickerOpenerRef = useRef<HTMLButtonElement | null>(null);
   const exerciseEditorOpenerRef = useRef<HTMLButtonElement | null>(null);
   const guidedSessionOpenerRef = useRef<HTMLElement | null>(null);
+  const guidedSessionReturnChoiceRef = useRef<WorkoutChoiceDialog | null>(null);
   const workoutRhythmSelectionRef = useRef<HTMLDivElement | null>(null);
   const workoutLogSubmissionRef = useRef(false);
   const acknowledgedUnlinkedLogIdRef = useRef<string | null>(null);
@@ -476,7 +486,62 @@ export function StrengthView({
     onRhythmLogOpened?.(pendingRhythmLog.requestId);
   }, [pendingRhythmLog?.requestId]);
 
-  function startRhythmWorkout(rhythm: StrengthRhythm, workoutId?: string) {
+  function openRhythmLogEditor(
+    rhythm: StrengthRhythm,
+    workoutId?: string,
+    options: {
+      quick?: boolean;
+      fallbackNote?: string;
+      returnToWorkoutChoice?: WorkoutChoiceDialog;
+    } = {}
+  ) {
+    const selectedRhythm: StrengthRhythm = {
+      ...rhythm,
+      mode: rhythm.mode === 'rotation' ? 'rotation' : workoutId ? 'specific' : 'custom',
+      ...(workoutId ? { workoutId } : {})
+    };
+    const configuredWorkout = data.savedWorkouts.find(workout => workout.id === workoutId);
+    setError('');
+    setLogTemplateSelection(workoutId ?? '');
+    setLogMuscleIds(configuredWorkout?.muscleIds ?? []);
+    setLogDate(evaluationDate);
+    draftLogIdRef.current = `strength-log-${globalThis.crypto.randomUUID()}`;
+    const rhythmOptions = selectStrengthWorkoutRhythmOptions(
+      rhythms,
+      archivedRhythms,
+      datedRhythmCompletions,
+      evaluationDate,
+      workoutId,
+      selectedRhythm.rhythm.id,
+      data.workouts,
+      data.savedWorkouts
+    );
+    const selectedOption = rhythmOptions.find(option => option.rhythm.id === selectedRhythm.rhythm.id);
+    setSelectedWorkoutRhythmId(selectedOption?.eligible ? selectedRhythm.rhythm.id : undefined);
+    setRhythmSelectionNotice(selectedOption?.eligible
+      ? ''
+      : `${selectedRhythm.rhythm.title} is not available for the selected date, so it was not linked.`);
+    setPendingUnlinkedLog(null);
+    setWorkoutOnlySaveError('');
+    acknowledgedUnlinkedLogIdRef.current = null;
+    workoutLogSubmissionRef.current = false;
+    setDialog({
+      kind: 'log',
+      rhythm: selectedRhythm,
+      ...(workoutId ? { templateId: workoutId } : {}),
+      ...(options.quick ? { quick: true } : {}),
+      ...(options.fallbackNote ? { fallbackNote: options.fallbackNote } : {}),
+      ...(options.returnToWorkoutChoice
+        ? { returnToWorkoutChoice: options.returnToWorkoutChoice }
+        : {})
+    });
+  }
+
+  function startRhythmWorkout(
+    rhythm: StrengthRhythm,
+    workoutId?: string,
+    options: { returnToRhythmPicker?: boolean } = {}
+  ) {
     let selectedWorkoutId = workoutId;
     if (rhythm.mode === 'rotation') {
       const assignment = selectStrengthRotationAssignment({
@@ -504,48 +569,27 @@ export function StrengthView({
       mode: rhythm.mode === 'rotation' ? 'rotation' : selectedWorkoutId ? 'specific' : 'custom',
       ...(selectedWorkoutId ? { workoutId: selectedWorkoutId } : {})
     };
-    if (configuredWorkout?.exercises?.length) {
-      const request: PendingGuidedStart = {
+    if (configuredWorkout) {
+      setDialog({
+        kind: 'workout-choice',
         workout: configuredWorkout,
         rhythm: selectedRhythm,
-        ...(rhythmLogRequestIdRef.current === null
-          ? {}
-          : { requestId: rhythmLogRequestIdRef.current })
-      };
-      setDialog(null);
-      if (data.guidedSessionDraft) setPendingGuidedStart(request);
-      else if (!startGuidedWorkout(request)) setPendingGuidedStart(request);
+        ...(options.returnToRhythmPicker ? { returnToRhythmPicker: true } : {})
+      });
       return;
     }
-    setError('');
-    setLogTemplateSelection(selectedWorkoutId ?? '');
-    setLogMuscleIds(configuredWorkout?.muscleIds ?? []);
-    setLogDate(evaluationDate);
-    draftLogIdRef.current = `strength-log-${globalThis.crypto.randomUUID()}`;
-    const rhythmOptions = selectStrengthWorkoutRhythmOptions(
-      rhythms,
-      archivedRhythms,
-      datedRhythmCompletions,
-      evaluationDate,
-      selectedWorkoutId,
-      selectedRhythm.rhythm.id,
-      data.workouts,
-      data.savedWorkouts
-    );
-    const selectedOption = rhythmOptions.find(option => option.rhythm.id === selectedRhythm.rhythm.id);
-    setSelectedWorkoutRhythmId(selectedOption?.eligible ? selectedRhythm.rhythm.id : undefined);
-    setRhythmSelectionNotice(selectedOption?.eligible
-      ? ''
-      : `${selectedRhythm.rhythm.title} is not available for the selected date, so it was not linked.`);
-    setPendingUnlinkedLog(null);
-    setWorkoutOnlySaveError('');
-    acknowledgedUnlinkedLogIdRef.current = null;
-    workoutLogSubmissionRef.current = false;
-    setDialog({
-      kind: 'log',
-      rhythm: selectedRhythm,
-      ...(selectedWorkoutId ? { templateId: selectedWorkoutId } : {})
-    });
+    openRhythmLogEditor(selectedRhythm, selectedWorkoutId);
+  }
+
+  function cancelWorkoutChoice() {
+    if (dialog?.kind !== 'workout-choice') return;
+    if (dialog.returnToRhythmPicker && dialog.rhythm) {
+      setError('');
+      setRhythmSelectionNotice('');
+      setDialog({ kind: 'rhythm-workout-picker', rhythm: dialog.rhythm });
+      return;
+    }
+    closeDialog();
   }
 
   useEffect(() => {
@@ -606,6 +650,7 @@ export function StrengthView({
     setGuidedSessionOpen(true);
     setPendingGuidedStart(null);
     setConfirmingGuidedStartDiscard(false);
+    guidedSessionReturnChoiceRef.current = request.returnToWorkoutChoice ?? null;
     consumeRhythmRequest(request);
     return true;
   }
@@ -666,10 +711,13 @@ export function StrengthView({
       workouts: result.workouts,
     });
     if (saveError) return saveError;
+    const closesRhythmLog = rhythmLogRequestIdRef.current !== null;
     rhythmLogRequestIdRef.current = null;
+    guidedSessionReturnChoiceRef.current = null;
     setGuidedSessionOpen(false);
     setGuidedSessionError('');
     setHistoryAnnouncement('Workout saved.');
+    if (closesRhythmLog) onRhythmLogClosed?.();
     return null;
   }
 
@@ -677,8 +725,15 @@ export function StrengthView({
     const saveError = onChange(clearStrengthGuidedSessionDraft(data));
     setGuidedSessionError(saveError ?? '');
     if (!saveError) {
+      const returnToWorkoutChoice = guidedSessionReturnChoiceRef.current;
+      guidedSessionReturnChoiceRef.current = null;
       setGuidedSessionOpen(false);
       setGuidedSessionError('');
+      if (returnToWorkoutChoice) setDialog(returnToWorkoutChoice);
+      else if (rhythmLogRequestIdRef.current !== null) {
+        rhythmLogRequestIdRef.current = null;
+        onRhythmLogClosed?.();
+      }
     }
     return saveError;
   }
@@ -734,10 +789,15 @@ export function StrengthView({
   }
 
   function cancelGuidedStart() {
-    if (pendingGuidedStart) consumeRhythmRequest(pendingGuidedStart);
+    const request = pendingGuidedStart;
+    if (request) consumeRhythmRequest(request);
     setPendingGuidedStart(null);
     setConfirmingGuidedStartDiscard(false);
     setGuidedSessionError('');
+    if (request?.returnToWorkoutChoice) {
+      setDialog(request.returnToWorkoutChoice);
+      return;
+    }
     if (rhythmLogRequestIdRef.current !== null) {
       rhythmLogRequestIdRef.current = null;
       onRhythmLogClosed?.();
@@ -760,21 +820,38 @@ export function StrengthView({
   function chooseGuidedWorkout() {
     if (dialog?.kind !== 'workout-choice') return;
     const workout = dialog.workout;
+    const rhythm = dialog.rhythm;
     const exercises = workout.exercises ?? [];
     const hasGuidedPlan = exercises.length > 0
       && exercises.every(exercise => exercise.sets.length > 0 && exercise.loadMeaning !== undefined);
     if (!hasGuidedPlan) {
-      openDialog({
-        kind: 'log',
-        templateId: workout.id,
-        quick: true,
-        fallbackNote: 'This workout does not have a complete exercise plan, so this quick log records muscle groups only.'
-      });
+      const fallbackNote = 'This workout does not have a complete exercise plan, so this quick log records muscle groups only.';
+      if (rhythm) {
+        openRhythmLogEditor(rhythm, workout.id, {
+          quick: true,
+          fallbackNote,
+          returnToWorkoutChoice: dialog
+        });
+      } else {
+        openDialog({
+          kind: 'log',
+          templateId: workout.id,
+          quick: true,
+          fallbackNote
+        });
+      }
       return;
     }
     setDialog(null);
     setGuidedSessionError('');
-    const request = { workout };
+    const request: PendingGuidedStart = {
+      workout,
+      ...(rhythm ? { rhythm } : {}),
+      ...(rhythm ? { returnToWorkoutChoice: dialog } : {}),
+      ...(rhythmLogRequestIdRef.current === null
+        ? {}
+        : { requestId: rhythmLogRequestIdRef.current })
+    };
     if (data.guidedSessionDraft) {
       setPendingGuidedStart(request);
       setConfirmingGuidedStartDiscard(false);
@@ -960,9 +1037,17 @@ export function StrengthView({
     else closeDialog();
   }
 
-  function closeDialog() {
-    const closesRhythmLog = dialog?.kind === 'rhythm-workout-picker'
-      || dialog?.kind === 'log' && Boolean(dialog.rhythm);
+  function closeDialog(argument?: { saved?: boolean } | MouseEvent<HTMLButtonElement>) {
+    const returnToWorkoutChoice = dialog?.kind === 'log'
+      && !(argument && 'saved' in argument && argument.saved)
+      ? dialog.returnToWorkoutChoice
+      : undefined;
+    const closesRhythmLog = !returnToWorkoutChoice && (
+      dialog?.kind === 'rhythm-workout-picker'
+      || dialog?.kind === 'log' && Boolean(dialog.rhythm)
+      || dialog?.kind === 'workout-choice' && Boolean(dialog.rhythm)
+        && !dialog.returnToRhythmPicker
+    );
     const closesRhythmMode = dialog?.kind === 'mode';
     setError('');
     setRhythmSelectionNotice('');
@@ -978,7 +1063,7 @@ export function StrengthView({
     setExerciseEditor(null);
     setPeoplePickerOpen(false);
     setQuickLogEditor(null);
-    setDialog(null);
+    setDialog(returnToWorkoutChoice ?? null);
     if (closesRhythmLog && rhythmLogRequestIdRef.current !== null) {
       rhythmLogRequestIdRef.current = null;
       onRhythmLogClosed?.();
@@ -1261,7 +1346,7 @@ export function StrengthView({
         : 'Workout updated. It is outside the latest three entries.');
       if (!remainsVisible) setShowAllHistory(true);
     }
-    closeDialog();
+    closeDialog({ saved: true });
     return null;
   }
 
@@ -1974,22 +2059,49 @@ export function StrengthView({
           <p>Choose a current recommendation or use Quick log.</p>
           {recommendations.length > 0 ? (
             <div className="strength-rhythm-workout-choices" aria-label="Current workout recommendations">
-              {recommendations.slice(0, 3).map(recommendation => (
-                <article className="strength-rhythm-workout-choice" key={recommendation.id}>
-                  <div>
-                    <h3>{recommendation.name}</h3>
-                    <p>{recommendation.reason}</p>
-                    <small>{recommendation.muscles.map(muscle => muscle.name).join(' · ')}</small>
-                  </div>
-                  <button
-                    type="button"
-                    className="btn mini"
-                    onClick={() => startRhythmWorkout(dialog.rhythm, recommendation.id)}
-                  >
-                    Log {recommendation.name}
-                  </button>
-                </article>
-              ))}
+              {recommendations.flatMap(recommendation => {
+                const workout = data.savedWorkouts.find(item => item.id === recommendation.id);
+                if (!workout) return [];
+                const estimatedDuration = estimateStrengthWorkoutDurationMinutes(workout, data.settings);
+                const setCount = workout.exercises?.reduce((total, exercise) =>
+                  total + exercise.sets.length, 0) ?? 0;
+                return [(
+                  <article className="strength-rhythm-workout-choice" key={workout.id}>
+                    <FoundationRoutineSummary
+                      className="strength-rhythm-workout-choice__content"
+                      title={workout.name}
+                      description={workout.muscleIds.map(muscleName).join(' · ')
+                        || 'Muscle selection unavailable'}
+                      metadata={(
+                        <>
+                          <span>
+                            {workout.exercises?.length ?? 0} {
+                              workout.exercises?.length === 1 ? 'exercise' : 'exercises'
+                            } · {setCount} {setCount === 1 ? 'set' : 'sets'}
+                          </span>
+                          {estimatedDuration === null
+                            ? null
+                            : <StrengthWorkoutDurationBadge minutes={estimatedDuration} />}
+                        </>
+                      )}
+                      metadataClassName="strength-rhythm-workout-choice__metadata"
+                    >
+                      <p>{recommendation.reason}</p>
+                      <button
+                        type="button"
+                        className="btn mini"
+                        onClick={() => startRhythmWorkout(
+                          dialog.rhythm,
+                          recommendation.id,
+                          { returnToRhythmPicker: true }
+                        )}
+                      >
+                        Choose workout
+                      </button>
+                    </FoundationRoutineSummary>
+                  </article>
+                )];
+              })}
             </div>
           ) : (
             <p className="strength-rhythm-workout-picker__empty" role="status">
@@ -2359,7 +2471,7 @@ export function StrengthView({
           closeLabel="Close workout choices"
           dialogClassName="money-goal-dialog--strength-workout-choice"
           bodyClassName="strength-dialog-body"
-          onClose={closeDialog}
+          onClose={cancelWorkoutChoice}
         >
           {workoutChoiceDuration === null ? null : (
             <p className="strength-workout-choice__duration">
@@ -2381,11 +2493,16 @@ export function StrengthView({
               <span className="strength-workout-choice__tag">Tracks details</span>
             </button>
             <button type="button" className="strength-workout-choice__option strength-workout-choice__option--quick"
-              onClick={() => openDialog({
-                kind: 'log',
-                templateId: dialog.workout.id,
-                quick: true
-              })}>
+              onClick={() => dialog.rhythm
+                ? openRhythmLogEditor(dialog.rhythm, dialog.workout.id, {
+                    quick: true,
+                    returnToWorkoutChoice: dialog
+                  })
+                : openDialog({
+                    kind: 'log',
+                    templateId: dialog.workout.id,
+                    quick: true
+                  })}>
               <span className="strength-workout-choice__icon strength-workout-choice__icon--quick" aria-hidden="true">
                 <svg viewBox="0 0 24 24" focusable="false">
                   <path d="m5 12.5 4.5 4.5L19 7.5" />
@@ -2398,7 +2515,11 @@ export function StrengthView({
             </button>
           </div>
           <div className="money-goal-dialog__actions">
-            <button type="button" className="strength-workout-choice__cancel" onClick={closeDialog}>Cancel</button>
+            <button
+              type="button"
+              className="strength-workout-choice__cancel"
+              onClick={cancelWorkoutChoice}
+            >Cancel</button>
           </div>
         </MoneyGoalDialog>
       )}

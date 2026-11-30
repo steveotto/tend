@@ -2396,11 +2396,24 @@ describe('Strength preview presentation', () => {
     expect(document.activeElement).toBe(opener);
   });
 
-  it('limits the linked Rhythm workout picker to three current recommendations and opens full-screen logging', async () => {
+  it('shows saved workout summaries and preserves nested Rhythm workout choices', async () => {
     const data = createStrengthData();
     data.savedWorkouts = [
       { id: 'rhythm-pick-1', name: 'Chest plan', muscleIds: ['chest'], sharedWith: [] },
-      { id: 'rhythm-pick-2', name: 'Back plan', muscleIds: ['back'], sharedWith: [] },
+      {
+        id: 'rhythm-pick-2',
+        name: 'Back plan',
+        muscleIds: ['back'],
+        sharedWith: [],
+        exercises: [{
+          id: 'rhythm-pick-back-exercise',
+          name: 'Row',
+          muscleIds: ['back'],
+          equipment: 'Dumbbell',
+          restDurationSeconds: 60,
+          sets: [{ id: 'rhythm-pick-back-set', targetReps: 8 }]
+        }]
+      },
       { id: 'rhythm-pick-3', name: 'Leg plan', muscleIds: ['quads'], sharedWith: [] },
       { id: 'rhythm-pick-4', name: 'Extra plan', muscleIds: ['calves'], sharedWith: [] }
     ];
@@ -2412,11 +2425,22 @@ describe('Strength preview presentation', () => {
     const recommendations = picker.querySelectorAll<HTMLElement>('.strength-rhythm-workout-choice');
     expect(recommendations).toHaveLength(3);
     expect(within(picker).getByRole('button', { name: 'Quick log' })).toBeTruthy();
-    await user.click(within(recommendations[0]!).getByRole('button', { name: /^Log / }));
+    expect(within(recommendations[0]!).getByText(/1 exercise · 1 set/)).toBeTruthy();
+    expect(within(recommendations[0]!).getByText('12 min')).toBeTruthy();
+    expect(within(recommendations[0]!).getByRole('button', { name: 'Choose workout' })).toBeTruthy();
+    await user.click(within(recommendations[0]!).getByRole('button', { name: 'Choose workout' }));
 
-    const workoutDialog = await screen.findByRole('dialog', { name: 'Log workout' });
+    const choiceDialog = await screen.findByRole('dialog', { name: 'Back plan' });
+    expect(within(choiceDialog).getByRole('button', { name: /Full workout/ })).toBeTruthy();
+    await user.click(within(choiceDialog).getByRole('button', { name: /Quick log/ }));
+
+    const workoutDialog = await screen.findByRole('dialog', { name: 'Back plan' });
     expect(workoutDialog.classList.contains('dialog--phone-fullscreen')).toBe(true);
     await user.click(within(workoutDialog).getByRole('button', { name: 'Cancel' }));
+    const returnedChoice = await screen.findByRole('dialog', { name: 'Back plan' });
+    await user.click(within(returnedChoice).getByRole('button', { name: 'Cancel' }));
+    const returnedPicker = await screen.findByRole('dialog', { name: /Log workout for/ });
+    await user.click(within(returnedPicker).getByRole('button', { name: 'Cancel' }));
     expect(onChange).not.toHaveBeenCalled();
   });
 
@@ -2555,13 +2579,18 @@ describe('Strength preview presentation', () => {
       sharedWith: []
     }];
     const { onChange, rhythm } = renderStrength(data, 'specific', null, 'saved-upper', true);
-    const dialog = await screen.findByRole('dialog', { name: 'Log workout' });
+    const choice = await screen.findByRole('dialog', { name: 'Upper Body' });
+    await user.click(within(choice).getByRole('button', { name: /Quick log/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Upper Body' });
     const rhythmSelect = within(dialog).getByRole('combobox', { name: 'Link to a Rhythm (optional)' });
     expect(rhythmSelect).toHaveProperty('value', rhythm.id);
     expect(within(dialog).getByText('Also records a completion for Strength training.')).toBeTruthy();
     expect(within(dialog).getByText('Upper Body')).toBeTruthy();
     expect(within(dialog).queryByLabelText('Saved workout (optional)')).toBeNull();
-    await user.click(within(dialog).getByRole('checkbox', { name: 'Chest' }));
+    await user.click(within(dialog).getByRole('button', { name: /Muscle groups/ }));
+    const muscleEditor = screen.getByRole('dialog', { name: 'Choose muscle groups' });
+    await user.click(within(muscleEditor).getByRole('checkbox', { name: 'Chest' }));
+    await user.click(within(muscleEditor).getByRole('button', { name: 'Apply' }));
     await user.click(within(dialog).getByRole('button', { name: 'Save workout' }));
     expect(onChange.mock.calls[0]?.[0].workouts[0]).toMatchObject({
       savedWorkoutId: 'saved-upper',

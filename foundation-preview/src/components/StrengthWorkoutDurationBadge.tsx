@@ -1,11 +1,21 @@
-export function StrengthWorkoutDurationBadge({ minutes }: { minutes: number }) {
+export function StrengthWorkoutDurationBadge({
+  minutes,
+  maxMinutes
+}: {
+  minutes: number;
+  maxMinutes?: number;
+}) {
+  const maximum = maxMinutes ?? minutes;
+  const durationLabel = maximum === minutes
+    ? `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`
+    : `${minutes} to ${maximum} minutes`;
   return (
     <span
       className="rhythm-card__details-summary-badge strength-workout-duration-badge"
       role="note"
-      aria-label={`Estimated duration: ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`}
+      aria-label={`Estimated duration: ${durationLabel}`}
     >
-      {minutes} min
+      {maximum === minutes ? `${minutes} min` : `${minutes}–${maximum} min`}
     </span>
   );
 }
