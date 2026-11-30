@@ -1,5 +1,20 @@
 # Tend 2 Foundation handoff
 
+## Workout recommendation ranking (2026-11-30)
+
+**Working checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
+**Branch:** `gh56-echoblocks-rhythm-account-isolation-fix`
+
+**Ranking:** The shared workout ranker now evaluates only eligible saved routines and ranks by the most-overdue covered muscle group relative to that group’s configured training interval. Remaining covered groups break ties by the same overdue vector, then retain stable saved-workout order. Distinct routines are not collapsed because they share muscle groups, and the old three-result cap is removed. Readiness and preferred-rest eligibility remain unchanged. “Never logged” is represented explicitly; it is not converted into an invented historical overdue date.
+
+**Completeness:** Premade Suggested workouts remain in the separate suggestion browser and become candidates only after explicit saving. The ranker is the same result used by My workouts badges/order, Rhythm-card recommendation previews, and workout selection. The previous two-item cap and duplicate-combination deduplication were removed as result-limiting defects.
+
+**Validation:** Semantic typecheck passed; full components passed **2,043/2,043** across 122 files; reader **7/7**, legacy **177/177**, browser CSS and recovery contracts passed; production/scoring builds and Pages artifacts **10/10** passed. Synthetic ranking coverage includes a weeks-overdue Back & Biceps-type routine, remaining-group tie-breakers, overlapping distinct routines, stable ties, resting exclusions, and never-logged versus known-overdue behavior.
+
+**Reuse map:** `rankStrengthWorkouts` remains the shared pure ranking result in `strength.ts`, consumed by `StrengthView`, `StrengthRhythmMetadata`, and the Rhythm recommendation/selection paths. No category-specific card or ranking implementation was added. Rotation order remains independent.
+
+**Release:** PR [#188](https://github.com/steveotto/tend/pull/188) merged as `9cb27bbbd138c2f00d02acd3faebb6a12f8d1352`. Required PR validation run [46509010184](https://github.com/steveotto/tend/actions/runs/46509010184) and the Cloudflare Pages check passed. On 2026-11-30, `https://tendwhatmatters.com/` returned HTTP 200 with no-cache headers. The production assets `main-D_nVw5M-.js` and `main-Cexh0JN1.css` returned HTTP 200. Release 3 (Cardio Walk/Run and Activities layout) remains queued. Preserve unrelated work and `supabase/.temp/`.
+
 ## Workout-linked Rhythm clarity and navigation (2026-11-30)
 
 **Working checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
