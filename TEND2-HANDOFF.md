@@ -10,7 +10,7 @@
 
 **Validation:** Full components 2023/2023, Rhythm history 92/92, Person/Cardio 54/54, typecheck, reader 7/7, legacy 177/177, browser CSS, IndexedDB recovery browser, production builds, and Pages artifact 10/10 passed.
 
-**Release:** Pending PR merge and Cloudflare production verification. Synthetic account fixtures and mocked sync only; no live account or record was inspected or changed. `supabase/.temp/` and unrelated work remain untouched.
+**Release:** PR [#174](https://github.com/steveotto/tend/pull/174) merged as `205d0de70fa6d6084531f50bd820a7810b52e8c6` on 2026-11-30. Required PR validation passed and Cloudflare Pages check passed for deployment `8be4f2f1-6219-45b7-8aef-cb1df8217175`. A no-cache request to `https://tendwhatmatters.com/` returned HTTP 200 and referenced `assets/main-DX7SI_Hq.js` / `assets/main-BqvBMPdZ.css`. Synthetic account fixtures and mocked sync only; no live account or record was inspected or changed. `supabase/.temp/` and unrelated work remain untouched.
 
 ## Strength duration and warmup release (2026-11-29)
 
