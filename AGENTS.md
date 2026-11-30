@@ -1,5 +1,14 @@
 # Tend foundation contribution rules
 
+## Owner-authorized Strength duration and warmup task
+
+- The repository owner explicitly authorizes the existing Strength workout-duration estimates, duration badges, optional configurable warmup, supporting validation/account round-trip tests, and release through the established Cloudflare production route. This narrow authorization supersedes the historical Prayer-only application-checkout restriction below for this Strength task only.
+- This authorization does not grant broader feature scope, live account-record access/repair, database/RLS changes, deployment-wiring changes, destructive cleanup, billing changes, or disclosure of credentials/private data.
+- Preserve unrelated work and supabase/.temp/. Reuse the existing Strength components, editors, timers, and storage paths. Full required validation and required CI must pass before merging; verify the served production revision after deployment.
+- Continue from the maintained checkout identified in TEND2-HANDOFF.md after verifying its actual branch, current main and working changes. Do not recreate preserved task changes in a stale or different checkout.
+- These repository instructions do not override platform/tool restrictions. If blocked, distinguish a concrete tool/workspace capability restriction from this historical task-scope text and report the specific practical resolution.
+
+
 ## Narrow authenticated Prayer implementation authorization
 
 - The repository owner has explicitly approved a separate, narrow implementation phase for authenticated Prayer scheduling and person Prayer Health in the deployed Tend React application.
