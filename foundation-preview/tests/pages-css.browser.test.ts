@@ -1926,6 +1926,10 @@ async function verifyFitnessLogDialogLayout(
         await dialog.getByRole('button', { name: 'Create a Rhythm' }).click();
         const rhythmEditor = page.getByRole('dialog', { name: 'Add Rhythm' });
         await rhythmEditor.getByLabel('Title').fill('Browser CSS Strength Rhythm');
+        await rhythmEditor.getByRole('combobox', {
+          name: 'Fitness activity (optional): None — Tend normally'
+        }).click();
+        await page.getByRole('option', { name: 'Workout', exact: true }).click();
         await rhythmEditor.getByRole('button', { name: 'Save' }).click();
         await rhythmEditor.waitFor({ state: 'hidden' });
 
@@ -9316,6 +9320,16 @@ async function main() {
           assert.equal(await routines.getByRole('heading', { name: 'Create workout' }).isVisible(), true);
           assert.equal(await routines.getByRole('heading', { name: 'Browse suggested workouts' }).isVisible(), true);
           assert.equal(await routines.getByText('Choose exercises, sets, and reps.').isVisible(), true);
+          await routines.getByText('Choose exercises, sets, and reps.').hover();
+          await routines.evaluate(async dialog => {
+            const buttons = [
+              dialog.querySelector<HTMLElement>('.strength-workout-suggestions__create > .btn'),
+              dialog.querySelector<HTMLElement>('.strength-workout-suggestion > .btn')
+            ].filter((button): button is HTMLElement => button !== null);
+            await Promise.all(buttons.flatMap(button =>
+              button.getAnimations().map(animation => animation.finished.catch(() => undefined))
+            ));
+          });
           const createCardLayout = await routines.evaluate(dialog => {
             const createCard = dialog.querySelector<HTMLElement>('.strength-workout-suggestions__create');
             const copy = createCard?.querySelector<HTMLElement>(':scope > div');
@@ -14795,9 +14809,131 @@ async function main() {
         .filter({ hasText: 'Health & Fitness' })
         .click();
       await rotationPage.getByRole('tab', { name: 'Rhythms' }).click();
+      await setPreviewTextSize(rotationPage, 'large');
+      await rotationPage.getByRole('button', { name: 'Add Rhythm' }).click();
+      const optionalActivityEditor = rotationPage.getByRole('dialog', { name: 'Add Rhythm' });
+      const activityTrigger = optionalActivityEditor.getByRole('combobox', {
+        name: 'Fitness activity (optional): None — Tend normally'
+      });
+      const activityFooter = optionalActivityEditor.locator('.profile-editor-actions');
+      for (const viewportWidth of [320, 375, 390, 430] as const) {
+        await rotationPage.setViewportSize({ width: viewportWidth, height: 844 });
+        await activityTrigger.click();
+        const activityMenu = rotationPage.getByRole('listbox', { name: 'Fitness activity (optional)' });
+        const lastActivityOption = activityMenu.getByRole('option', { name: 'Stretch routine' });
+        await rotationPage.keyboard.press('End');
+        const menuLayout = await lastActivityOption.evaluate(option => {
+          const menu = option.closest<HTMLElement>('[role="listbox"]');
+          if (!menu) throw new Error('The Fitness activity listbox is missing.');
+          const menuBounds = menu.getBoundingClientRect();
+          const optionBounds = option.getBoundingClientRect();
+          const trigger = document.activeElement;
+          const footer = document.querySelector<HTMLElement>(
+            '.money-goal-dialog--rhythm-editor .profile-editor-actions'
+          );
+          const footerBounds = footer?.getBoundingClientRect();
+          if (!footerBounds) throw new Error('The Rhythm editor footer is missing.');
+          return {
+            viewportWidth: document.documentElement.clientWidth,
+            documentWidth: document.documentElement.scrollWidth,
+            menu: {
+              top: menuBounds.top,
+              bottom: menuBounds.bottom,
+              left: menuBounds.left,
+              right: menuBounds.right,
+              scrollHeight: menu.scrollHeight,
+              clientHeight: menu.clientHeight,
+              overflowY: getComputedStyle(menu).overflowY,
+              parentIsDialog: menu.parentElement?.matches('dialog') ?? false
+            },
+            footer: { top: footerBounds.top, bottom: footerBounds.bottom },
+            option: {
+              top: optionBounds.top,
+              bottom: optionBounds.bottom,
+              focused: trigger === option
+            }
+          };
+        });
+        assert.equal(menuLayout.viewportWidth, viewportWidth);
+        assert.equal(menuLayout.documentWidth, viewportWidth,
+          `Fitness activity menu must not create horizontal overflow at ${viewportWidth}px / large text.`);
+        assert.equal(menuLayout.menu.parentIsDialog, true,
+          'The shared select menu must remain in the dialog top layer.');
+        assert.ok(menuLayout.menu.left >= 0 && menuLayout.menu.right <= viewportWidth);
+        assert.ok(menuLayout.menu.bottom <= menuLayout.footer.top + 1,
+          `Fitness activity options must stay above the footer at ${viewportWidth}px.`);
+        assert.ok(menuLayout.option.focused && menuLayout.option.top >= menuLayout.menu.top - 1
+          && menuLayout.option.bottom <= menuLayout.menu.bottom + 1,
+        `The final Fitness activity option must be keyboard reachable at ${viewportWidth}px.`);
+        assert.ok(['auto', 'scroll'].includes(menuLayout.menu.overflowY));
+
+        await rotationPage.keyboard.press('Enter');
+        await optionalActivityEditor.getByRole('combobox', {
+          name: 'Fitness activity (optional): Stretch routine'
+        }).waitFor();
+        await optionalActivityEditor.getByRole('combobox', {
+          name: 'Fitness activity (optional): Stretch routine'
+        }).click();
+        const touchMenu = rotationPage.getByRole('listbox', { name: 'Fitness activity (optional)' });
+        const touchOption = touchMenu.getByRole('option', { name: 'Stretch routine' });
+        await touchOption.tap();
+        await optionalActivityEditor.getByRole('combobox', {
+          name: 'Fitness activity (optional): Stretch routine'
+        }).waitFor();
+        await optionalActivityEditor.getByRole('combobox', {
+          name: 'Fitness activity (optional): Stretch routine'
+        }).click();
+        await rotationPage.keyboard.press('Home');
+        await rotationPage.keyboard.press('Enter');
+        await activityTrigger.waitFor();
+
+        const footerLayout = await activityFooter.evaluate(footer => {
+          const surface = footer.closest('dialog.money-goal-dialog--rhythm-editor');
+          const scroll = footer.closest('form')?.querySelector<HTMLElement>('.rhythm-editor__scroll');
+          const bounds = footer.getBoundingClientRect();
+          const surfaceBounds = surface?.getBoundingClientRect();
+          const scrollBounds = scroll?.getBoundingClientRect();
+          const buttons = [...footer.querySelectorAll<HTMLButtonElement>('.btn')].map(button => {
+            const rect = button.getBoundingClientRect();
+            return { top: rect.top, bottom: rect.bottom, height: rect.height };
+          });
+          if (!surfaceBounds || !scrollBounds) throw new Error('The shared Rhythm editor layout is incomplete.');
+          return {
+            left: bounds.left,
+            right: bounds.right,
+            top: bounds.top,
+            bottom: bounds.bottom,
+            background: getComputedStyle(footer).backgroundColor,
+            surfaceBackground: getComputedStyle(surface!).backgroundColor,
+            surface: { left: surfaceBounds.left, right: surfaceBounds.right },
+            scrollBottom: scrollBounds.bottom,
+            buttons
+          };
+        });
+        assert.ok(footerLayout.left >= footerLayout.surface.left
+          && footerLayout.right <= footerLayout.surface.right,
+        `The shared editor footer must fit its surface at ${viewportWidth}px.`);
+        assert.ok(footerLayout.scrollBottom <= footerLayout.top + 1,
+          `Editor content must scroll clear of the footer at ${viewportWidth}px.`);
+        assert.equal(footerLayout.background, footerLayout.surfaceBackground,
+          `The editor footer must match its surface at ${viewportWidth}px.`);
+        assert.equal(footerLayout.buttons.length, 2);
+        assert.ok(footerLayout.buttons.every(button => button.height >= 44
+          && button.top >= footerLayout.top && button.bottom <= footerLayout.bottom),
+        `Editor actions must remain tappable inside the footer at ${viewportWidth}px.`);
+        assert.equal(await optionalActivityEditor.getByRole('combobox', { name: 'Workout' }).count(), 0,
+          'None must not expose the workout-specific editor.');
+      }
+      await optionalActivityEditor.getByRole('button', { name: 'Cancel' }).click();
+      await optionalActivityEditor.waitFor({ state: 'detached' });
+
       for (const textSize of ['small', 'medium', 'large'] as const) {
         await setPreviewTextSize(rotationPage, textSize);
         await rotationPage.getByRole('button', { name: 'Add Rhythm' }).click();
+        await rotationPage.getByRole('combobox', {
+          name: 'Fitness activity (optional): None — Tend normally'
+        }).click();
+        await rotationPage.getByRole('option', { name: 'Workout', exact: true }).click();
         await rotationPage.getByRole('combobox', { name: 'Recommended Workout' }).click();
         await rotationPage.getByRole('option', { name: 'Workout rotation' }).click();
         for (const name of [

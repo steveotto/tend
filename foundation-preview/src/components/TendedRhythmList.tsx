@@ -259,7 +259,8 @@ export function TendedRhythmList({
         key: noticeKey,
         rhythmId: rhythm.id,
         title: rhythm.title,
-        undoable: undoableRhythmIds.has(rhythm.id) && !rhythm.healthLogCapability
+        undoable: undoableRhythmIds.has(rhythm.id)
+          && (!rhythm.healthLogCapability || rhythm.healthLogCapability === 'none')
       }]);
       const noticeTimer = window.setTimeout(() => {
         setNotices(current => current.filter(notice => notice.key !== noticeKey));

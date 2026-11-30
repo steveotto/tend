@@ -2536,7 +2536,7 @@ function PreviewWorkspace({
     if (!isEditableRhythmId(id) || completedRhythms.has(id)
       || previewData.archivedRhythmIds.includes(id)) return;
     const rhythm = allTodayRhythms.find(item => item.id === id);
-    if (rhythm?.categoryIds?.includes('health')) {
+    if (rhythm?.categoryIds?.includes('health') && rhythm.healthLogCapability !== 'none') {
       if (rhythm.healthLogCapability === 'flexibility') {
         flexibilityLogRequestSequence.current += 1;
         setFlexibilityLogRequest({
@@ -2713,7 +2713,8 @@ function PreviewWorkspace({
     const priorWorkoutSetting = previewData.strength.rhythmModes.find(item =>
       item.rhythmId === rhythmEditor.id
     );
-    const shouldSaveWorkoutSetting = isCategoryEnabled(previewData.categoryPreferences, 'health')
+    const shouldSaveWorkoutSetting = draft.healthLogCapability !== 'none'
+      && isCategoryEnabled(previewData.categoryPreferences, 'health')
       && (draft.categoryIds.includes('health')
         || priorWorkoutSetting?.mode === 'rotation'
         || !rhythmEditor.rhythm);
@@ -5450,7 +5451,7 @@ function PreviewWorkspace({
           completionHistoryAvailable={
             activeRhythmIsToday || activeRhythmIsArchived || activeRhythm.completionHistory !== undefined
           }
-          {...(activeRhythm.categoryIds?.includes('health')
+          {...(activeRhythm.categoryIds?.includes('health') && activeRhythm.healthLogCapability !== 'none'
             ? { completionActionLabel: 'Log workout', completedActionLabel: 'Logged' }
             : {})}
           {...(activeRhythmIsToday && isEditableRhythmId(activeRhythm.id) && !activeRhythmIsArchived
@@ -5507,7 +5508,8 @@ function PreviewWorkspace({
                 ...(activeRhythm.categoryIds?.includes('health') && !activeRhythmIsArchived
                   ? { onTend: event => openCompletion(activeRhythm.id, event) }
                   : {}),
-                ...(undoableRhythms.has(activeRhythm.id) && !activeRhythm.healthLogCapability
+                ...(undoableRhythms.has(activeRhythm.id)
+                  && (!activeRhythm.healthLogCapability || activeRhythm.healthLogCapability === 'none')
                   ? { onUndo: () => undoTend(activeRhythm.id) }
                   : {}),
                 ...(isEditableRhythmId(activeRhythm.id)
@@ -5518,7 +5520,8 @@ function PreviewWorkspace({
               }
             : {
                 completed: completedRhythms.has(activeRhythm.id),
-                ...(undoableRhythms.has(activeRhythm.id) && !activeRhythm.healthLogCapability
+                ...(undoableRhythms.has(activeRhythm.id)
+                  && (!activeRhythm.healthLogCapability || activeRhythm.healthLogCapability === 'none')
                   ? { onUndo: () => undoTend(activeRhythm.id) }
                   : {})
               })}

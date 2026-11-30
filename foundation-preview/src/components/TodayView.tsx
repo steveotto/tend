@@ -445,7 +445,7 @@ export function TodayView({
                         completed={displayedTendedIds.has(rhythm.id)}
                         rhythmScores={rhythmScores}
                         onTend={event => onTend(rhythm.id, event)}
-                        {...(rhythm.categoryIds?.includes('health')
+                        {...(rhythm.categoryIds?.includes('health') && rhythm.healthLogCapability !== 'none'
                           ? {
                               completionActionLabel: 'Log',
                               completionActionAccessibleLabel: rhythm.healthLogCapability === 'cardio'
@@ -458,7 +458,8 @@ export function TodayView({
                         {...(isEditableRhythmId(rhythm.id)
                           ? { onEdit: event => onEditRhythm(rhythm, event) }
                           : {})}
-                        {...(undoableRhythms.has(rhythm.id) && !rhythm.healthLogCapability
+                        {...(undoableRhythms.has(rhythm.id)
+                          && (!rhythm.healthLogCapability || rhythm.healthLogCapability === 'none')
                           ? { onUndo: () => onUndoTendedRhythm(rhythm.id) }
                           : {})}
                         onClose={() => undefined}

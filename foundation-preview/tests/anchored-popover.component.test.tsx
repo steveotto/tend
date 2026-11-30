@@ -1,5 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { cleanup, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { calculateAnchoredPopoverPosition } from '../src/components/AnchoredPopover.tsx';
+import { StyledSelect } from '../src/components/StyledSelect.tsx';
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 function bounds(left: number, top: number, width: number, height: number) {
   return {
@@ -73,5 +81,60 @@ describe('anchored popover viewport placement', () => {
       true
     );
     expect(keyboardOpen).toEqual({ top: 452, left: 0, maxHeight: 308, maxWidth: 390 });
+  });
+
+  it('portals a focused select above its sticky footer and selects the final option by keyboard', async () => {
+    vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(320);
+    vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(844);
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const { container } = render(
+      <div className="tend-app-preview" data-text-size="large">
+        <dialog open>
+          <form>
+            <div className="rhythm-editor__scroll">
+              <StyledSelect
+                label="Fitness activity (optional)"
+                value="none"
+                matchTriggerWidth
+                options={[
+                  { value: 'none', label: 'None — Tend normally' },
+                  { value: 'workout', label: 'Workout' },
+                  { value: 'cardio', label: 'Cardio' },
+                  { value: 'weight', label: 'Weigh-in' },
+                  { value: 'flexibility', label: 'Stretch routine' }
+                ]}
+                onChange={onChange}
+              />
+            </div>
+            <div className="profile-editor-actions">Save Cancel</div>
+          </form>
+        </dialog>
+      </div>
+    );
+    const dialog = container.querySelector('dialog')!;
+    const trigger = screen.getByRole('combobox', {
+      name: 'Fitness activity (optional): None — Tend normally'
+    });
+    const footer = container.querySelector<HTMLElement>('.profile-editor-actions')!;
+    vi.spyOn(trigger, 'getBoundingClientRect').mockReturnValue(new DOMRect(16, 620, 280, 44));
+    vi.spyOn(footer, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 700, 320, 76));
+
+    await user.click(trigger);
+    await user.keyboard('{End}');
+    const listbox = screen.getByRole('listbox', { name: 'Fitness activity (optional)' });
+    const lastOption = screen.getByRole('option', { name: 'Stretch routine' });
+    expect(dialog.contains(listbox)).toBe(true);
+    expect(container.querySelector('form')!.contains(listbox)).toBe(false);
+    expect(document.activeElement).toBe(lastOption);
+    expect(Number.parseFloat(listbox.style.top) + Number.parseFloat(listbox.style.maxHeight))
+      .toBeLessThanOrEqual(700);
+
+    await user.keyboard('{Enter}');
+    expect(onChange).toHaveBeenCalledWith('flexibility');
+    expect(screen.getByRole('combobox', {
+      name: 'Fitness activity (optional): None — Tend normally'
+    })).toBeTruthy();
+    expect(screen.queryByRole('listbox', { name: 'Fitness activity (optional)' })).toBeNull();
   });
 });

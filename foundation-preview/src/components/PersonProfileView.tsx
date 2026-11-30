@@ -581,7 +581,8 @@ export function PersonProfileView({
           ? {
               onTend: (event: MouseEvent<HTMLButtonElement>) => onTend(rhythm.id, event),
               onEdit: (event: MouseEvent<HTMLButtonElement>) => onEditRhythm(rhythm, event),
-              ...(completedRhythms.has(rhythm.id) && undoableRhythms.has(rhythm.id) && !rhythm.healthLogCapability
+              ...(completedRhythms.has(rhythm.id) && undoableRhythms.has(rhythm.id)
+                && (!rhythm.healthLogCapability || rhythm.healthLogCapability === 'none')
                 ? { onUndo: () => undoRhythm(rhythm.id) }
                 : {})
             }

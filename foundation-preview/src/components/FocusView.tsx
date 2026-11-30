@@ -128,7 +128,8 @@ export function FocusView({
                 onOpenCategory={onOpenCategory}
                 completed={displayedTendedIds.has(rhythm.id)}
                 onTend={event => onTendRhythm(rhythm.id, event)}
-                {...((rhythm.healthLogCapability || rhythm.categoryIds?.includes('health'))
+                {...(rhythm.healthLogCapability !== 'none'
+                  && (rhythm.healthLogCapability || rhythm.categoryIds?.includes('health'))
                   ? {
                       completionActionLabel: 'Log',
                       completionActionAccessibleLabel: rhythm.healthLogCapability === 'cardio'
@@ -147,7 +148,8 @@ export function FocusView({
                   : {})}
                 onHistory={event => onRhythmHistory(rhythm.id, event)}
                 onEdit={event => onEditRhythm(rhythm, event)}
-                {...(undoableIds.has(rhythm.id) && !rhythm.healthLogCapability
+                {...(undoableIds.has(rhythm.id)
+                  && (!rhythm.healthLogCapability || rhythm.healthLogCapability === 'none')
                   ? { onUndo: () => onUndoTendedRhythm(rhythm.id) }
                   : {})}
                 onClose={() => undefined}
