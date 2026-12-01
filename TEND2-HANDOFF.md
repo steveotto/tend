@@ -1,5 +1,21 @@
 # Tend 2 Foundation handoff
 
+## Coming Up occasion avatar alignment (2026-12-01)
+
+**Maintained checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
+**Implementation branch:** `steveotto-occasion-card-layout`
+**Handoff branch:** `steveotto-occasion-layout-handoff`
+
+**Confirmed cause and fix:** The generic mobile and Large-text `.calendar-event` rules reset occasion cards to a two-column, two-row grid. Since the Person avatar occupied a separate `person` area and relative timing was another grid sibling, the avatar wrapped below the details. Occasion cards now keep one three-column row for the date tile, complete details, and bounded 52–64px avatar; relative timing is part of the details column. Ordinary calendar cards retain their existing two-column mobile layout.
+
+**Regression coverage:** The browser geometry contract checks 320px and 390px viewports with Large text. It verifies the single-row grid, avatar/date centering, long-name wrapping, clear text/avatar columns, badge placement inside card padding, natural card height, preserved date-tile treatment, and ordinary-card columns. No physical-device or assistive-technology audit was performed.
+
+**CI fixture stabilization:** Required CI exposed an existing calendar-reader test fixture that scheduled its event one hour ahead; on the UTC runner near 23:00 that placed the event outside the Today view. The fixture now uses noon UTC on the current date. This is test-only and does not change application behavior.
+
+**Validation:** Local typecheck, reader **7/7**, component suite **2,077/2,077**, Classic **177/177**, browser CSS and recovery contracts, Pages/scoring build, isolated preview build, Pages artifact **10/10**, and `git diff --check` passed; the adjusted calendar-flow test also passed **2/2** in isolation. Final PR validation [46768953894](https://github.com/steveotto/tend/actions/runs/46768953894) and post-merge validation [46770789226](https://github.com/steveotto/tend/actions/runs/46770789226) passed.
+
+**Release and production verification:** PR [#213](https://github.com/steveotto/tend/pull/213) was squash-merged as `eada01b15747ecc9adab39a195bc89b5dcdd8b72`. `https://tendwhatmatters.com/` returned HTTP 200 with Cloudflare response headers; its served bundle `/assets/main-DQ8rVrFg.js` contains marker `eada01b`. `CalendarAgendaSection` continues to compose the shared `CalendarEventRow`, which renders ordinary and occasion events and reuses `PersonAvatar`; no duplicate card implementation was introduced. No static architecture check was added; the browser contract verifies rendered layout behavior. `supabase/.temp/` and legacy worktrees were left untouched.
+
 ## Coming Up occasion styling and Save & sync layout (2026-12-01)
 
 **Maintained checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
