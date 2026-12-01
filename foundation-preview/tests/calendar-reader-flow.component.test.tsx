@@ -55,15 +55,17 @@ describe('Calendar settings to local-reader flow', () => {
       enabled: true,
       kind: 'controlled-test'
     };
-    const startsAt = Date.now() + 60 * 60 * 1_000;
+    const startsAt = new Date();
+    startsAt.setUTCHours(12, 0, 0, 0);
+    const startsAtTimestamp = startsAt.getTime();
     const eventResponse = new Response(JSON.stringify({
       events: [{
         id: 'synthetic-stale-event',
         sourceId: source.id,
         sourceName: source.name,
         title: 'Synthetic appointment',
-        startsAt,
-        endsAt: startsAt + 30 * 60 * 1_000,
+        startsAt: startsAtTimestamp,
+        endsAt: startsAtTimestamp + 30 * 60 * 1_000,
         allDay: false
       }],
       issueCount: 0

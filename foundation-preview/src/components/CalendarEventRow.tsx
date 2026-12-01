@@ -64,6 +64,7 @@ export function CalendarEventRow(props: CalendarEventRowProps) {
           <span className="calendar-event__details">
             <strong>{occasionLabel} · {personNames}</strong>
             <span className="calendar-event__date-time">{presentation.dateTime}</span>
+            <span className="calendar-event__relative">{presentation.relativeDate}</span>
           </span>
           {person && (
             <span className="calendar-event__occasion-avatar">
@@ -73,7 +74,6 @@ export function CalendarEventRow(props: CalendarEventRowProps) {
               </span>
             </span>
           )}
-          <span className="calendar-event__relative">{presentation.relativeDate}</span>
         </button>
       </li>
     );
