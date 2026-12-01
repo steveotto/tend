@@ -7556,6 +7556,61 @@ async function main() {
           }
           assert.equal(await page.getByRole('button', { name: 'Preview data tools' }).count(), 0,
             'Synthetic-only tools must not appear in the signed-in production interface.');
+          await setPreviewTextSize(page, 'large');
+          await page.setViewportSize({ width: 320, height: 812 });
+          await page.getByRole('button', { name: 'Open settings menu' }).click();
+          await page.getByRole('button', { name: 'Save & sync' }).click();
+          await page.getByRole('heading', { name: 'Save & sync', level: 2 }).waitFor();
+          const saveSyncHeaderLayout = await page.evaluate(() => {
+            const page = document.querySelector<HTMLElement>('.settings-page');
+            const header = page?.querySelector<HTMLElement>('.settings-page__heading--save-sync');
+            const back = header?.querySelector<HTMLElement>('.settings-page__back--header');
+            const title = header?.querySelector<HTMLElement>('h2');
+            const sync = page?.querySelector<HTMLElement>('.preview-account-sync');
+            if (!page || !header || !back || !title || !sync) {
+              throw new Error('Save & sync is missing its destination header or sync content.');
+            }
+            const headerRect = header.getBoundingClientRect();
+            const backRect = back.getBoundingClientRect();
+            const titleRect = title.getBoundingClientRect();
+            const syncRect = sync.getBoundingClientRect();
+            return {
+              viewportWidth: document.documentElement.clientWidth,
+              documentWidth: document.documentElement.scrollWidth,
+              headerWidth: headerRect.width,
+              backLeft: backRect.left,
+              backRight: backRect.right,
+              backBottom: backRect.bottom,
+              titleTop: titleRect.top,
+              titleRight: titleRect.right,
+              syncTop: syncRect.top,
+              headerBottom: headerRect.bottom,
+              hasSettingsDirectory: Boolean(page.querySelector('.settings-page__directory')),
+              hasAppSettingsSections: ['Personalize', 'Connections', 'Your data'].some(name =>
+                [...page.querySelectorAll<HTMLElement>('.settings-section')].some(section =>
+                  section.getAttribute('aria-label') === name
+                )
+              )
+            };
+          });
+          assert.equal(saveSyncHeaderLayout.viewportWidth, 320);
+          assert.equal(saveSyncHeaderLayout.documentWidth, 320,
+            'Save & sync must not overflow at 320px with Large text.');
+          assert.ok(saveSyncHeaderLayout.headerWidth > 0);
+          assert.ok(saveSyncHeaderLayout.backLeft >= 0);
+          assert.ok(saveSyncHeaderLayout.backRight <= 320);
+          assert.ok(saveSyncHeaderLayout.backBottom <= saveSyncHeaderLayout.titleTop,
+            `Back should precede the title in the shared destination header: ${JSON.stringify(saveSyncHeaderLayout)}.`);
+          assert.ok(saveSyncHeaderLayout.titleRight <= 320);
+          assert.ok(saveSyncHeaderLayout.syncTop >= saveSyncHeaderLayout.headerBottom);
+          assert.equal(saveSyncHeaderLayout.hasSettingsDirectory, false);
+          assert.equal(saveSyncHeaderLayout.hasAppSettingsSections, false);
+          await page.getByRole('button', { name: 'Back to settings panel' }).click();
+          const saveSyncReturnPanel = page.getByRole('dialog', { name: 'Settings' });
+          await saveSyncReturnPanel.waitFor({ state: 'visible' });
+          await saveSyncReturnPanel.getByRole('button', { name: 'Close settings' }).click();
+          await page.getByRole('heading', { name: 'More', level: 2 }).waitFor();
+          await setPreviewTextSize(page, initialTextSize);
           await page.getByRole('button', { name: 'Today', exact: true }).click();
           await page.setViewportSize({ width: 1280, height: 900 });
 

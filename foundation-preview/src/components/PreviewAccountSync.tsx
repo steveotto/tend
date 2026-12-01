@@ -134,6 +134,7 @@ type PreviewAccountSyncProps = {
   onRetryLocalSave: () => void;
   autoSyncEnabled: boolean;
   visible: boolean;
+  showHeading?: boolean;
   onAttentionChange?: (needsAttention: boolean) => void;
   onOpenRecovery: () => void;
   manualOperationLocked: boolean;
@@ -459,6 +460,7 @@ export function PreviewAccountSync({
   onRetryLocalSave,
   autoSyncEnabled,
   visible,
+  showHeading = true,
   onAttentionChange,
   onOpenRecovery,
   manualOperationLocked,
@@ -1571,8 +1573,13 @@ export function PreviewAccountSync({
   return (
     <>
       {createPortal((
-        <section className="settings-section preview-account-sync" aria-labelledby="preview-account-sync-title">
-          <h3 id="preview-account-sync-title">Save &amp; sync</h3>
+        <section
+          className="settings-section preview-account-sync"
+          {...(showHeading
+            ? { 'aria-labelledby': 'preview-account-sync-title' }
+            : { 'aria-label': 'Save & sync' })}
+        >
+          {showHeading && <h3 id="preview-account-sync-title">Save &amp; sync</h3>}
           <div className={`preview-account-sync__status-row preview-account-sync__status-row--${status.kind}`}>
             <span className="preview-account-sync__icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" focusable="false">

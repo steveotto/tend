@@ -4356,6 +4356,23 @@ function PreviewWorkspace({
     void onSignOut();
   }
 
+  function handleSettingsBack() {
+    if (gearSettingsNestedReturnToSaveSync) {
+      setGearSettingsNestedReturnToSaveSync(false);
+      setSettingsDetail(null);
+      setMoreSettingsOpen(false);
+    } else if (isGearSettingsRoot && gearSettingsReturn) {
+      window.history.back();
+    } else if (settingsDetail) {
+      setSettingsDetail(settingsReturnTo ?? null);
+      setSettingsReturnTo(null);
+    } else if (gearSettingsReturn) {
+      window.history.back();
+    } else {
+      setMoreSettingsOpen(false);
+    }
+  }
+
   const isPreviewSettings = destination === 'more' && moreSettingsOpen;
   const isGearSettingsRoot = gearSettingsReturn !== null && (
     (gearSettingsReturn.request.destination === 'app-settings'
@@ -4371,6 +4388,10 @@ function PreviewWorkspace({
       && moreSettingsOpen
       && settingsDetail === 'help')
   );
+  const isGearSaveSyncScreen = destination === 'more'
+    && gearSettingsReturn?.request.destination === 'save-sync'
+    && !moreSettingsOpen
+    && settingsDetail === null;
   const storageNeedsAttention = ['unavailable', 'error', 'corrupt', 'unsupported', 'conflict']
     .includes(persistenceStatus.kind);
   const syncNeedsAttention = storageNeedsAttention || accountSyncNeedsAttention;
@@ -4640,6 +4661,7 @@ function PreviewWorkspace({
             onRetryLocalSave={retrySave}
             autoSyncEnabled
             visible={destination === 'more'}
+            showHeading={!isGearSaveSyncScreen}
             onOpenRecovery={() => {
               setMoreSettingsOpen(true);
               setSettingsReturnTo(null);
@@ -4699,9 +4721,19 @@ function PreviewWorkspace({
           : destination === 'more'
             ? (
               <main className="settings-page" aria-labelledby="more-page-title">
-                <header className="settings-page__heading">
+                <header className={`settings-page__heading${isGearSaveSyncScreen ? ' settings-page__heading--save-sync' : ''}`}>
+                  {isGearSaveSyncScreen && (
+                    <button
+                      type="button"
+                      className="btn mini ghost settings-page__back settings-page__back--header"
+                      aria-label="Back to settings panel"
+                      onClick={handleSettingsBack}
+                    >
+                      ‹ Settings panel
+                    </button>
+                  )}
                   <h2 id="more-page-title" ref={morePageHeading} tabIndex={-1}>
-                    {moreSettingsOpen ? 'Settings' : 'More'}
+                    {isGearSaveSyncScreen ? 'Save & sync' : moreSettingsOpen ? 'Settings' : 'More'}
                   </h2>
                 </header>
                 <div
@@ -4710,8 +4742,8 @@ function PreviewWorkspace({
                   ref={identity.kind === 'authenticated' ? setAccountSyncTarget : undefined}
                 />
                 {!moreSettingsOpen && identity.kind === 'development' && (
-                  <section className="settings-section more-save-status" aria-labelledby="more-save-status-title">
-                    <h3 id="more-save-status-title">Save &amp; sync</h3>
+                  <section className="settings-section more-save-status" aria-label="Save & sync">
+                    {!isGearSaveSyncScreen && <h3 id="more-save-status-title">Save &amp; sync</h3>}
                     <div className={`preview-account-sync__status-row preview-account-sync__status-row--${persistenceStatus.kind}`}>
                       <span className="preview-account-sync__icon" aria-hidden="true">
                         <svg viewBox="0 0 24 24" focusable="false">
@@ -4769,6 +4801,8 @@ function PreviewWorkspace({
                     </button>
                   </section>
                 )}
+                {!isGearSaveSyncScreen && (
+                  <>
                 {(moreSettingsOpen || gearSettingsReturn !== null)
                   ? (
                     <>
@@ -4776,22 +4810,7 @@ function PreviewWorkspace({
                         type="button"
                         className="btn mini ghost settings-page__back"
                         aria-label={isGearSettingsRoot ? 'Back to settings panel' : undefined}
-                        onClick={() => {
-                          if (gearSettingsNestedReturnToSaveSync) {
-                            setGearSettingsNestedReturnToSaveSync(false);
-                            setSettingsDetail(null);
-                            setMoreSettingsOpen(false);
-                          } else if (isGearSettingsRoot && gearSettingsReturn) {
-                            window.history.back();
-                          } else if (settingsDetail) {
-                            setSettingsDetail(settingsReturnTo ?? null);
-                            setSettingsReturnTo(null);
-                          } else if (gearSettingsReturn) {
-                            window.history.back();
-                          } else {
-                            setMoreSettingsOpen(false);
-                          }
-                        }}
+                        onClick={handleSettingsBack}
                       >
                         {isGearSettingsRoot || (!settingsDetail && gearSettingsReturn)
                           ? '‹ Settings panel'
@@ -5021,6 +5040,8 @@ function PreviewWorkspace({
                   )}
                 {!moreSettingsOpen && (
                   <p className="settings-page__version">Version {APP_DISPLAY_VERSION}</p>
+                )}
+                  </>
                 )}
               </main>
             )
