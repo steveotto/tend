@@ -7674,7 +7674,13 @@ async function main() {
               baselineDay.className = 'calendar-event__day';
               baselineDay.textContent = '1';
               baselineDate.append(baselineMonth, baselineDay);
-              baselineCard.append(baselineDate);
+              const baselineDetails = document.createElement('span');
+              baselineDetails.className = 'calendar-event__details';
+              baselineDetails.innerHTML = '<strong>Calendar event</strong><span class="calendar-event__date-time">Tue, Dec 1 · 10:00 AM</span>';
+              const baselineRelative = document.createElement('span');
+              baselineRelative.className = 'calendar-event__relative';
+              baselineRelative.textContent = 'In 104 days';
+              baselineCard.append(baselineDate, baselineDetails, baselineRelative);
               const item = document.createElement('li');
               const card = document.createElement('button');
               card.type = 'button';
@@ -7698,7 +7704,8 @@ async function main() {
               const relative = document.createElement('span');
               relative.className = 'calendar-event__relative';
               relative.textContent = 'In 104 days';
-              card.append(date, details, person, relative);
+              details.append(relative);
+              card.append(date, details, person);
               person.append(occasionBadge);
               item.append(card);
               list.append(baselineCard, item);
@@ -7710,6 +7717,8 @@ async function main() {
               const title = details.querySelector<HTMLElement>('strong');
               const relativeRect = relative.getBoundingClientRect();
               if (!title) throw new Error('Occasion card is missing its title.');
+              const titleStyle = getComputedStyle(title);
+              const occasionGridStyle = getComputedStyle(card);
               const personRect = person.getBoundingClientRect();
               const badgeRect = occasionBadge.getBoundingClientRect();
               const addRect = addCard.getBoundingClientRect();
@@ -7739,6 +7748,8 @@ async function main() {
                 personRight: personRect.right,
                 personTop: personRect.top,
                 personBottom: personRect.bottom,
+                personWidth: personRect.width,
+                personHeight: personRect.height,
                 badgeLeft: badgeRect.left,
                 badgeRight: badgeRect.right,
                 badgeTop: badgeRect.top,
@@ -7757,16 +7768,26 @@ async function main() {
                   && badgeRect.right <= cardRect.right
                   && badgeRect.top >= cardRect.top
                   && badgeRect.bottom <= cardRect.bottom,
+                badgeInsideCardPadding: badgeRect.left >= cardRect.left + 7
+                  && badgeRect.right <= cardRect.right - 7,
+                ordinaryColumnCount: getComputedStyle(baselineCard).gridTemplateColumns.split(' ').length,
+                occasionGridAreas: occasionGridStyle.gridTemplateAreas,
+                relativeInsideDetails: details.contains(relative),
+                avatarCenteredWithDetails: Math.abs(
+                  (personRect.top + personRect.bottom) / 2 - (detailsRect.top + detailsRect.bottom) / 2
+                ) <= 1,
+                dateCenteredWithDetails: Math.abs(
+                  (dateRect.top + dateRect.bottom) / 2 - (detailsRect.top + detailsRect.bottom) / 2
+                ) <= 1,
+                cardHeightBeyondDetails: cardRect.height - detailsRect.height,
+                titleHeight: title.getBoundingClientRect().height,
+                titleLineHeight: Number.parseFloat(titleStyle.lineHeight),
                 dateTreatmentUnchanged: baselineMonthStyle.backgroundColor === occasionMonthStyle.backgroundColor
                   && baselineMonthStyle.color === occasionMonthStyle.color
                   && baselineDateStyle.backgroundColor === occasionDateStyle.backgroundColor
                   && baselineDateStyle.borderColor === occasionDateStyle.borderColor
                   && baselineDateStyle.borderRadius === occasionDateStyle.borderRadius
                   && baselineDate.getBoundingClientRect().width === dateRect.width,
-                detailsAndRelativeOverlap: detailsRect.left < relativeRect.right
-                  && detailsRect.right > relativeRect.left
-                  && detailsRect.top < relativeRect.bottom
-                  && detailsRect.bottom > relativeRect.top,
                 addLeft: addRect.left,
                 addRight: addRect.right,
                 addScrollWidth: addCard.scrollWidth,
@@ -7785,14 +7806,33 @@ async function main() {
             assert.ok(comingUpLayout.dateRight <= comingUpLayout.detailsLeft);
             assert.ok(comingUpLayout.titleRight <= comingUpLayout.personLeft,
               `Occasion text must clear the avatar at ${viewportWidth}px / Large.`);
+            assert.equal(comingUpLayout.ordinaryColumnCount, 2,
+              'Ordinary calendar events should retain their two-column mobile layout.');
+            assert.equal(comingUpLayout.occasionGridAreas, '"date details person"',
+              `Occasion details and avatar should share one three-column row: ${JSON.stringify(comingUpLayout)}.`);
+            assert.equal(comingUpLayout.relativeInsideDetails, true,
+              'Relative timing should remain with the other occasion text.');
+            assert.equal(comingUpLayout.avatarCenteredWithDetails, true,
+              `Occasion avatar should be vertically centered beside all details at ${viewportWidth}px / Large.`);
+            assert.equal(comingUpLayout.dateCenteredWithDetails, true,
+              'The date tile should remain vertically centered beside all occasion details.');
+            assert.ok(comingUpLayout.personWidth >= 52 && comingUpLayout.personWidth <= 64,
+              `Occasion avatar should use its bounded large size: ${JSON.stringify(comingUpLayout)}.`);
+            assert.ok(comingUpLayout.titleHeight > comingUpLayout.titleLineHeight + 1,
+              `Long occasion names should wrap at ${viewportWidth}px / Large.`);
+            assert.ok(comingUpLayout.cardHeightBeyondDetails <= 24,
+              `Occasion card height should follow its text without an extra row: ${JSON.stringify(comingUpLayout)}.`);
             assert.equal(comingUpLayout.badgeOverlapsAvatarLowerRight, true,
               `Occasion badge should overlay the avatar's lower-right: ${JSON.stringify(comingUpLayout)}.`);
             assert.equal(comingUpLayout.personAndBadgeInsideCard, true,
               `Avatar and overlay badge must stay inside the card: ${JSON.stringify(comingUpLayout)}.`);
+            assert.equal(comingUpLayout.badgeInsideCardPadding, true,
+              `Occasion badge should remain within the card padding: ${JSON.stringify(comingUpLayout)}.`);
             assert.equal(comingUpLayout.dateTreatmentUnchanged, true,
               'Occasion styling must preserve the shared date-tile treatment.');
-            assert.equal(comingUpLayout.detailsAndRelativeOverlap, false,
-              `Occurrence details and relative timing must not overlap at ${viewportWidth}px / ${expected.size}: ${JSON.stringify(comingUpLayout)}.`);
+            assert.ok(comingUpLayout.relativeLeft >= comingUpLayout.detailsLeft
+              && comingUpLayout.relativeRight <= comingUpLayout.detailsRight,
+            `Relative timing should stay inside the middle column at ${viewportWidth}px / Large.`);
             assert.ok(comingUpLayout.addLeft >= 0 && comingUpLayout.addRight <= viewportWidth);
             assert.ok(comingUpLayout.addScrollWidth <= comingUpLayout.addClientWidth + 1,
               `Add calendars text must wrap at ${viewportWidth}px / ${expected.size}.`);

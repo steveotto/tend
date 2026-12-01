@@ -2806,8 +2806,8 @@ a:focus-visible {
   }
 
   .calendar-event--occasion {
-    grid-template-columns: 44px minmax(0, 1fr) 44px;
-    grid-template-areas: "date details person" "date relative person";
+    grid-template-columns: 44px minmax(0, 1fr) clamp(52px, 16vw, 64px);
+    grid-template-areas: "date details person";
     border-color: #f0d7d0;
     background: #fff7f3;
   }
@@ -2822,16 +2822,18 @@ a:focus-visible {
   }
 
   .calendar-event--occasion .calendar-event__relative {
-    grid-area: relative;
+    grid-area: auto;
     justify-self: start;
+    align-self: auto;
+    text-align: left;
   }
 
   .calendar-event__occasion-avatar {
     position: relative;
     display: grid;
     grid-area: person;
-    width: 40px;
-    height: 40px;
+    width: 100%;
+    height: clamp(52px, 16vw, 64px);
     place-items: center;
     justify-self: end;
     align-self: center;
@@ -2839,9 +2841,9 @@ a:focus-visible {
 
   .calendar-event__occasion-avatar .person-badge-avatar {
     box-sizing: border-box;
-    flex-basis: 40px;
-    width: 40px;
-    height: 40px;
+    flex-basis: 100%;
+    width: 100%;
+    height: 100%;
     border-color: #efc8bc;
     background: #ffebe3;
     color: #854d42;
@@ -3013,6 +3015,12 @@ a:focus-visible {
         "date relative";
       column-gap: 10px;
       row-gap: 2px;
+    }
+
+    .calendar-event--occasion {
+      grid-template-columns: 44px minmax(0, 1fr) clamp(52px, 16vw, 64px);
+      grid-template-areas: "date details person";
+      row-gap: 0;
     }
 
     .calendar-event--status {
@@ -13099,6 +13107,13 @@ html[data-mobile-text-size="larger"] .tend-app-preview .calendar-event--status {
 html[data-mobile-text-size-level="larger"] .tend-app-preview .calendar-event__relative,
 html[data-mobile-text-size="larger"] .tend-app-preview .calendar-event__relative {
   text-align: left;
+}
+
+html[data-mobile-text-size-level="larger"] .tend-app-preview .calendar-event--occasion,
+html[data-mobile-text-size="larger"] .tend-app-preview .calendar-event--occasion {
+  grid-template-columns: 44px minmax(0, 1fr) clamp(52px, 16vw, 64px);
+  grid-template-areas: "date details person";
+  row-gap: 0;
 }
 
 .today-rhythm-details-dialog:focus {
