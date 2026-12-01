@@ -4,6 +4,7 @@ import type { GlobalSearchResult, GlobalSearchSelection } from '../domain/global
 import { areas } from '../domain/preview-data.ts';
 import { useAvailableCategories } from './CategoryAvailabilityContext.tsx';
 import { AreaIcon } from './AreaIcon.tsx';
+import { SettingsMenu } from './SettingsMenu.tsx';
 
 export type Destination = 'today' | 'focus' | 'people' | 'more' | (typeof areas)[number]['id'];
 export type TextSize = 'small' | 'medium' | 'large';
@@ -18,12 +19,19 @@ type AppNavigationProps = {
   searchOpen: boolean;
   searchResults: GlobalSearchSelection;
   textSize: TextSize;
+  syncNeedsAttention: boolean;
+  accountLabel: string;
   onNavigate: (destination: Destination) => void;
   onSearchChange: (search: string) => void;
   onSearchClose: () => void;
   onSearchResult: (result: GlobalSearchResult) => void;
   onSearchToggle: () => void;
-  onTextSizeChange: () => void;
+  onTextSizeChange: (textSize: TextSize) => void;
+  onOpenSettings: () => void;
+  onOpenSaveSync: () => void;
+  onOpenBackupRecovery: () => void;
+  onOpenHelp: () => void;
+  onSignOut?: () => void;
 };
 
 export function AppNavigation({
@@ -32,12 +40,19 @@ export function AppNavigation({
   searchOpen,
   searchResults,
   textSize,
+  syncNeedsAttention,
+  accountLabel,
   onNavigate,
   onSearchChange,
   onSearchClose,
   onSearchResult,
   onSearchToggle,
-  onTextSizeChange
+  onTextSizeChange,
+  onOpenSettings,
+  onOpenSaveSync,
+  onOpenBackupRecovery,
+  onOpenHelp,
+  onSignOut
 }: AppNavigationProps) {
   const [activeResultIndex, setActiveResultIndex] = useState(-1);
   const availableCategories = useAvailableCategories();
@@ -189,7 +204,7 @@ export function AppNavigation({
           <button
             ref={mobileSearchToggleRef}
             type="button"
-            className="mobile-head-button"
+            className="mobile-head-button mobile-head-search"
             aria-label="Open search"
             aria-hidden={searchOpen}
             tabIndex={searchOpen ? -1 : undefined}
@@ -199,18 +214,18 @@ export function AppNavigation({
           >
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8" /><path d="m16 16 4.5 4.5" /></svg>
           </button>
-          <button
-            type="button"
-            className="mobile-head-button mobile-display-toggle"
-            data-text-size={textSize}
-            aria-label={`Today dashboard text size: ${textSize}. Tap to increase`}
-            aria-pressed={textSize !== 'small'}
-            title="Change Today text size"
-            onClick={onTextSizeChange}
-          >
-            <span className="mobile-display-mark" aria-hidden="true">Aa</span>
-            <span className="mobile-display-level" aria-hidden="true"><i /><i /><i /></span>
-          </button>
+          <SettingsMenu
+            textSize={textSize}
+            syncNeedsAttention={syncNeedsAttention}
+            accountLabel={accountLabel}
+            searchOpen={searchOpen}
+            onTextSizeChange={onTextSizeChange}
+            onOpenSettings={onOpenSettings}
+            onOpenSaveSync={onOpenSaveSync}
+            onOpenBackupRecovery={onOpenBackupRecovery}
+            onOpenHelp={onOpenHelp}
+            {...(onSignOut ? { onSignOut } : {})}
+          />
         </div>
       </header>
 

@@ -8,15 +8,17 @@ const sizes: { value: PreviewTextSize; label: string }[] = [
 
 export function TextSizeSettings({
   value,
-  onChange
+  onChange,
+  compact = false
 }: {
   value: PreviewTextSize;
   onChange: (value: PreviewTextSize) => void;
+  compact?: boolean;
 }) {
   return (
-    <fieldset className="settings-text-size">
+    <fieldset className={`settings-text-size${compact ? ' settings-text-size--compact' : ''}`}>
       <legend>Text size</legend>
-      <p>Adjust text throughout this Preview.</p>
+      {!compact && <p>Adjust text throughout this Preview.</p>}
       <div className="settings-text-size__options">
         {sizes.map(size => (
           <label
@@ -25,7 +27,7 @@ export function TextSizeSettings({
           >
             <input
               type="radio"
-              name="preview-text-size"
+              name={compact ? 'settings-menu-text-size' : 'preview-text-size'}
               value={size.value}
               checked={value === size.value}
               onChange={() => onChange(size.value)}

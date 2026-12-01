@@ -6788,7 +6788,7 @@ describe('Tend Today preview', () => {
     expect(screen.getByRole('link', { name: 'Tend Today' })).toBeTruthy();
     expect(screen.getByText('Tend to what matters')).toBeTruthy();
     expect(screen.getByRole('combobox', { name: 'Search Tend' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Today dashboard text size/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Open settings menu' })).toBeTruthy();
     expect(appHeader).not.toBeNull();
     expect(pageNavigation).not.toBeNull();
 
@@ -9350,19 +9350,87 @@ describe('Tend Today preview', () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await user.click(screen.getByRole('button', { name: /text size: small/i }));
+    await user.click(screen.getByRole('button', { name: 'Open settings menu' }));
+    await user.click(screen.getByRole('radio', { name: 'Small' }));
+    expect(document.documentElement.dataset.mobileTextSize).toBe('normal');
+    expect(document.documentElement.dataset.mobileTextSizeLevel).toBe('small');
+
+    await user.click(screen.getByRole('radio', { name: 'Medium' }));
     expect(document.documentElement.dataset.mobileTextSize).toBe('large');
     expect(document.documentElement.dataset.mobileTextSizeLevel).toBe('medium');
+    expect(screen.getByRole('region', { name: 'Overall health summary' })).toBeTruthy();
 
-    await user.click(screen.getByRole('button', { name: /text size: medium/i }));
+    await user.click(screen.getByRole('radio', { name: 'Large' }));
     expect(document.documentElement.dataset.mobileTextSize).toBe('larger');
     expect(document.documentElement.dataset.mobileTextSizeLevel).toBe('larger');
     expect(screen.getByRole('region', { name: 'Overall health summary' })).toBeTruthy();
 
-    await user.click(screen.getByRole('button', { name: /text size: large/i }));
-    expect(document.documentElement.dataset.mobileTextSize).toBe('normal');
-    expect(document.documentElement.dataset.mobileTextSizeLevel).toBe('small');
-    expect(screen.getByRole('region', { name: 'Overall health summary' })).toBeTruthy();
+    await waitFor(() => {
+      const saved = JSON.parse(window.localStorage.getItem(PREVIEW_STORAGE_KEY) ?? 'null');
+      expect(saved?.data?.textSize).toBe('large');
+    });
+    cleanup();
+    render(<App />);
+    const restoredTrigger = screen.getByRole('button', { name: 'Open settings menu' });
+    await waitFor(() => expect(restoredTrigger.getAttribute('data-text-size')).toBe('large'));
+    await user.click(restoredTrigger);
+    expect((screen.getByRole('radio', { name: 'Large' }) as HTMLInputElement).checked).toBe(true);
+  });
+
+  it('opens existing More destinations from the gear menu without triggering them on open', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByRole('button', { name: 'Open settings menu' }));
+    expect(screen.getByRole('dialog', { name: 'Settings menu' })).toBeTruthy();
+    expect(within(screen.getByRole('navigation', { name: 'Tools and navigation' }))
+      .getByRole('button', { name: 'Today' }).getAttribute('aria-current')).toBe('page');
+    expect(screen.queryByRole('heading', { name: 'Settings' })).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Help' }));
+    expect(await screen.findByRole('heading', { name: 'Help' })).toBeTruthy();
+    expect(screen.queryByRole('dialog', { name: 'Settings menu' })).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Open settings menu' }));
+    await user.click(screen.getByRole('button', { name: 'Backup & recovery' }));
+    expect(await screen.findByRole('heading', { name: 'Backup & recovery' })).toBeTruthy();
+    expect(screen.queryByRole('dialog', { name: 'Settings menu' })).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Open settings menu' }));
+    await user.click(screen.getByRole('button', { name: 'Save & sync' }));
+    expect(await screen.findByRole('heading', { name: 'Save & sync' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Preview data tools' })).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: 'Open settings menu' }));
+    await user.click(within(screen.getByRole('dialog', { name: 'Settings menu' }))
+      .getByRole('button', { name: 'Settings' }));
+    expect(await screen.findByRole('heading', { name: 'Settings' })).toBeTruthy();
+    expect(screen.getByRole('navigation', { name: 'Tools and navigation' })).toBeTruthy();
+  });
+
+  it('surfaces authenticated account-sync attention on the gear and keeps its status message visible', async () => {
+    const user = userEvent.setup();
+    const identity = createAuthenticatedPreviewIdentity(
+      'c0000000-0000-4000-8000-000000000209',
+      1,
+      'synthetic.sync@example.test'
+    );
+    const storage = browserPreviewStorage(identity);
+    storage.setItem(PREVIEW_STORAGE_KEY, JSON.stringify(createPreviewEnvelope(createEmptyPreviewData())));
+    const accountBackupApi: PreviewAccountBackupApi = {
+      read: vi.fn(async () => {
+        throw new Error('Synthetic account sync failure.');
+      }),
+      save: vi.fn(async () => 1)
+    };
+    testingRender(<App identity={identity} accountBackupApi={accountBackupApi} />);
+
+    const trigger = screen.getByRole('button', { name: 'Open settings menu' });
+    await waitFor(() => expect(trigger.querySelector('.settings-icon-button__attention')).toBeTruthy());
+    await user.click(within(screen.getByRole('navigation', { name: 'Tools and navigation' }))
+      .getByRole('button', { name: 'More, settings' }));
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(trigger.querySelector('.settings-icon-button__attention')).toBeTruthy();
   });
 
   it('saves the Appearance text-size preference and restores it after remounting', async () => {
