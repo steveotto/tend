@@ -17,7 +17,7 @@
 
 **Validation:** Semantic typecheck passed; full component suite passed **2051/2051 across 122 files**; reader **7/7**; legacy **177/177**; browser CSS and IndexedDB recovery contracts passed; production/scoring builds, isolated preview build, Pages artifacts **10/10**, and `git diff --check` passed. Focused coverage includes 13 Season/history cases, Quick log and Full workout same-day rotation, account switching, failed save/retry, 320/375/390/430px mobile metadata layout, and largest app text.
 
-**Release:** PR and deployment verification pending merge. No live account, database/RLS, DNS, billing, live-record, or `supabase/.temp/` operation was performed. Preserve unrelated work and legacy worktrees.
+**Release:** PR [#192](https://github.com/steveotto/tend/pull/192) merged as `69db65fa757df1db7a100a43e2825f0f1f8bb232`. Required Cloudflare Pages and GitHub validation checks passed; the final artifact rerun is workflow [46550936647](https://github.com/steveotto/tend/actions/runs/46550936647). On 2026-12-01, a no-cache request to `https://tendwhatmatters.com/` returned HTTP 200 with `cache-control: public, max-age=0, must-revalidate`. It referenced `assets/main-Cw7fT1zU.js`; that asset returned HTTP 200. No live account, database/RLS, DNS, billing, live-record, or `supabase/.temp/` operation was performed. Preserve unrelated work and legacy worktrees.
 
 ## Cardio Walk/Run setup, timer, and Activities layout (2026-11-30)
 
