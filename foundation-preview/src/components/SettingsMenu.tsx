@@ -1,9 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { PreviewTextSize } from '../domain/preview-state.ts';
 import { MoneyGoalDialog } from './MoneyGoalDialog.tsx';
 import { SettingsGearButton } from './SettingsGearButton.tsx';
 import { SettingsRowIcon } from './SettingsRowIcon.tsx';
 import { TextSizeSettings } from './TextSizeSettings.tsx';
+
+export type SettingsPanelDestination = 'app-settings' | 'save-sync' | 'backup-recovery' | 'help';
+export type SettingsPanelReturnRequest = {
+  sequence: number;
+  destination: SettingsPanelDestination;
+  scrollTop: number;
+};
 
 export function SettingsMenu({
   textSize,
@@ -12,11 +19,13 @@ export function SettingsMenu({
   accountName,
   accountEmail,
   searchOpen,
+  returnRequest,
   onTextSizeChange,
   onOpenSettings,
   onOpenSaveSync,
   onOpenBackupRecovery,
   onOpenHelp,
+  onClosePanel,
   onSignOut
 }: {
   textSize: PreviewTextSize;
@@ -25,14 +34,17 @@ export function SettingsMenu({
   accountName?: string;
   accountEmail?: string;
   searchOpen: boolean;
+  returnRequest?: SettingsPanelReturnRequest | null;
   onTextSizeChange: (value: PreviewTextSize) => void;
-  onOpenSettings: () => void;
-  onOpenSaveSync: () => void;
-  onOpenBackupRecovery: () => void;
-  onOpenHelp: () => void;
+  onOpenSettings: (destination: SettingsPanelDestination, scrollTop: number) => void;
+  onOpenSaveSync: (destination: SettingsPanelDestination, scrollTop: number) => void;
+  onOpenBackupRecovery: (destination: SettingsPanelDestination, scrollTop: number) => void;
+  onOpenHelp: (destination: SettingsPanelDestination, scrollTop: number) => void;
+  onClosePanel: () => void;
   onSignOut?: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  const returnRequestSequence = useRef(0);
   const panelId = 'app-settings-panel';
   const titleId = 'app-settings-panel-title';
   const attentionDescriptionId = 'app-settings-menu-attention';
@@ -41,9 +53,37 @@ export function SettingsMenu({
     if (open && searchOpen) setOpen(false);
   }, [open, searchOpen]);
 
-  function navigateTo(onNavigate: () => void) {
+  useEffect(() => {
+    if (!returnRequest || returnRequest.sequence === returnRequestSequence.current) return;
+    returnRequestSequence.current = returnRequest.sequence;
+    document.querySelector<HTMLButtonElement>('.app-head-settings-trigger')
+      ?.focus({ preventScroll: true });
+    setOpen(true);
+    window.requestAnimationFrame(() => {
+      const dialog = document.getElementById(panelId);
+      const region = dialog?.querySelector<HTMLElement>('.money-goal-dialog__scroll-region');
+      const opener = dialog?.querySelector<HTMLButtonElement>(
+        `[data-settings-destination="${returnRequest.destination}"]`
+      );
+      if (!region || !opener) return;
+      region.scrollTop = returnRequest.scrollTop;
+      opener.focus({ preventScroll: true });
+    });
+  }, [panelId, returnRequest]);
+
+  function navigateTo(
+    destination: SettingsPanelDestination,
+    onNavigate: (destination: SettingsPanelDestination, scrollTop: number) => void
+  ) {
+    const region = document.getElementById(panelId)
+      ?.querySelector<HTMLElement>('.money-goal-dialog__scroll-region');
     setOpen(false);
-    onNavigate();
+    onNavigate(destination, region?.scrollTop ?? 0);
+  }
+
+  function closePanel() {
+    setOpen(false);
+    onClosePanel();
   }
 
   return (
@@ -76,7 +116,7 @@ export function SettingsMenu({
           portalToBody
           closeOnEscape
           trapFocus
-          onClose={() => setOpen(false)}
+          onClose={closePanel}
         >
           <div className="settings-panel__sections">
             <section className="settings-panel__section" aria-labelledby="settings-panel-display-title">
@@ -99,7 +139,12 @@ export function SettingsMenu({
             <section className="settings-panel__section" aria-labelledby="settings-panel-preferences-title">
               <h3 id="settings-panel-preferences-title" className="settings-panel__section-title">Preferences</h3>
               <nav className="settings-panel__preferences-card" aria-label="Settings destinations">
-                <button type="button" className="settings-panel__row" onClick={() => navigateTo(onOpenSettings)}>
+                <button
+                  type="button"
+                  className="settings-panel__row"
+                  data-settings-destination="app-settings"
+                  onClick={() => navigateTo('app-settings', onOpenSettings)}
+                >
                   <SettingsRowIcon name="settings" />
                   <span className="settings-panel__row-label">App settings</span>
                   <span className="settings-panel__chevron" aria-hidden="true">›</span>
@@ -107,8 +152,9 @@ export function SettingsMenu({
                 <button
                   type="button"
                   className="settings-panel__row"
+                  data-settings-destination="save-sync"
                   aria-label={syncNeedsAttention ? 'Save & sync, needs attention' : 'Save & sync'}
-                  onClick={() => navigateTo(onOpenSaveSync)}
+                  onClick={() => navigateTo('save-sync', onOpenSaveSync)}
                 >
                   <SettingsRowIcon name="sync" />
                   <span className="settings-panel__row-copy">
@@ -117,12 +163,22 @@ export function SettingsMenu({
                   </span>
                   <span className="settings-panel__chevron" aria-hidden="true">›</span>
                 </button>
-                <button type="button" className="settings-panel__row" onClick={() => navigateTo(onOpenBackupRecovery)}>
+                <button
+                  type="button"
+                  className="settings-panel__row"
+                  data-settings-destination="backup-recovery"
+                  onClick={() => navigateTo('backup-recovery', onOpenBackupRecovery)}
+                >
                   <SettingsRowIcon name="backup-recovery" />
                   <span className="settings-panel__row-label">Backup &amp; recovery</span>
                   <span className="settings-panel__chevron" aria-hidden="true">›</span>
                 </button>
-                <button type="button" className="settings-panel__row" onClick={() => navigateTo(onOpenHelp)}>
+                <button
+                  type="button"
+                  className="settings-panel__row"
+                  data-settings-destination="help"
+                  onClick={() => navigateTo('help', onOpenHelp)}
+                >
                   <SettingsRowIcon name="help" />
                   <span className="settings-panel__row-label">Help</span>
                   <span className="settings-panel__chevron" aria-hidden="true">›</span>
@@ -147,7 +203,10 @@ export function SettingsMenu({
                     </div>
                   )}
                   {onSignOut && (
-                    <button type="button" className="settings-panel__sign-out" onClick={() => navigateTo(onSignOut)}>
+                    <button type="button" className="settings-panel__sign-out" onClick={() => {
+                      closePanel();
+                      onSignOut?.();
+                    }}>
                       <span className="settings-panel__sign-out-icon" aria-hidden="true">
                         <svg viewBox="0 0 24 24" focusable="false">
                           <path d="M10 5H5v14h5M14 8l4 4-4 4M8 12h10" />

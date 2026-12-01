@@ -3,6 +3,7 @@ import { useCurrentInstantController } from './components/useCurrentInstant.ts';
 import type { MouseEvent } from 'react';
 import { AppNavigation } from './components/AppNavigation.tsx';
 import type { CategoryTabNavigationRequest, Destination } from './components/AppNavigation.tsx';
+import type { SettingsPanelDestination, SettingsPanelReturnRequest } from './components/SettingsMenu.tsx';
 import {
   MarriageView,
   createMarriageSuggestionCatalogue,
@@ -580,6 +581,18 @@ type SettingsDetail =
   | 'save-sync'
   | 'backup-recovery';
 
+type GearSettingsReturnContext = {
+  originDestination: Destination;
+  originMoreSettingsOpen: boolean;
+  originSettingsDetail: SettingsDetail | null;
+  originSettingsReturnTo: SettingsDetail | null;
+  originScrollTop: number;
+  request: SettingsPanelReturnRequest;
+  historyToken: number;
+};
+
+const gearSettingsHistoryKey = '__tendGearSettingsDestination';
+
 type SettingsIconName = 'categories' | 'prayer' | 'appearance' | 'time-blocks' | 'calendar' | 'weather' | 'backup-recovery' | 'settings' | 'items' | 'archived';
 
 function SettingsDirectoryIcon({ name }: { name: SettingsIconName }) {
@@ -666,6 +679,10 @@ function PreviewWorkspace({
   const [moreSettingsOpen, setMoreSettingsOpen] = useState(false);
   const [settingsDetail, setSettingsDetail] = useState<SettingsDetail | null>(null);
   const [settingsReturnTo, setSettingsReturnTo] = useState<SettingsDetail | null>(null);
+  const [gearSettingsReturn, setGearSettingsReturn] = useState<GearSettingsReturnContext | null>(null);
+  const [settingsPanelReturnRequest, setSettingsPanelReturnRequest] = useState<SettingsPanelReturnRequest | null>(null);
+  const [gearSettingsNestedReturnToSaveSync, setGearSettingsNestedReturnToSaveSync] = useState(false);
+  const gearSettingsSequence = useRef(0);
   const weatherTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
   const todayWeather = useTodayWeather(
     !readOnlyAccountCheckMode
@@ -1974,6 +1991,84 @@ function PreviewWorkspace({
     if (rhythmEditorOpener.current?.isConnected) rhythmEditorOpener.current.focus({ preventScroll: true });
     else document.querySelector<HTMLButtonElement>('.utility-primary-button[aria-current="page"]')?.focus({ preventScroll: true });
   }, [rhythmEditor]);
+
+  function showGearSettingsDestination(destination: SettingsPanelDestination) {
+    navigate('more');
+    setSettingsReturnTo(null);
+    if (destination === 'app-settings') {
+      setSettingsDetail(null);
+      setMoreSettingsOpen(true);
+    } else if (destination === 'save-sync') {
+      setSettingsDetail(null);
+      setMoreSettingsOpen(false);
+    } else {
+      setSettingsDetail(destination);
+      setMoreSettingsOpen(true);
+    }
+  }
+
+  function returnToGearPanel() {
+    if (!gearSettingsReturn) return;
+    setDestination(gearSettingsReturn.originDestination);
+    setMoreSettingsOpen(gearSettingsReturn.originMoreSettingsOpen);
+    setSettingsDetail(gearSettingsReturn.originSettingsDetail);
+    setSettingsReturnTo(gearSettingsReturn.originSettingsReturnTo);
+    setSettingsPanelReturnRequest(gearSettingsReturn.request);
+  }
+
+  function openGearSettingsDestination(panelDestination: SettingsPanelDestination, scrollTop: number) {
+    const sequence = ++gearSettingsSequence.current;
+    const historyState = { ...(window.history.state ?? {}), [gearSettingsHistoryKey]: sequence };
+    window.history.pushState(historyState, '', window.location.href);
+    const request: SettingsPanelReturnRequest = { sequence, destination: panelDestination, scrollTop };
+    const context: GearSettingsReturnContext = gearSettingsReturn ?? {
+      originDestination: destination,
+      originMoreSettingsOpen: moreSettingsOpen,
+      originSettingsDetail: settingsDetail,
+      originSettingsReturnTo: settingsReturnTo,
+      originScrollTop: window.scrollY,
+      request,
+      historyToken: sequence
+    };
+    setGearSettingsReturn({ ...context, request, historyToken: sequence });
+    setSettingsPanelReturnRequest(null);
+    setGearSettingsNestedReturnToSaveSync(false);
+    showGearSettingsDestination(panelDestination);
+  }
+
+  function clearGearSettingsReturn() {
+    setGearSettingsReturn(null);
+    setSettingsPanelReturnRequest(null);
+    setGearSettingsNestedReturnToSaveSync(false);
+    const historyState = { ...(window.history.state ?? {}) };
+    if (gearSettingsHistoryKey in historyState) {
+      delete historyState[gearSettingsHistoryKey];
+      window.history.replaceState(historyState, '', window.location.href);
+    }
+  }
+
+  useEffect(() => {
+    if (!gearSettingsReturn) return;
+    const context = gearSettingsReturn;
+    function handleSettingsHistory(event: PopStateEvent) {
+      if (event.state?.[gearSettingsHistoryKey] === context.historyToken) {
+        showGearSettingsDestination(context.request.destination);
+      } else {
+        returnToGearPanel();
+      }
+    }
+    window.addEventListener('popstate', handleSettingsHistory);
+    return () => window.removeEventListener('popstate', handleSettingsHistory);
+  }, [gearSettingsReturn]);
+
+  useEffect(() => {
+    if (!settingsPanelReturnRequest || !gearSettingsReturn) return;
+    window.requestAnimationFrame(() => {
+      if (gearSettingsReturn.originScrollTop > 0) {
+        window.scrollTo(0, gearSettingsReturn.originScrollTop);
+      }
+    });
+  }, [gearSettingsReturn, settingsPanelReturnRequest]);
 
   function navigate(
     next: Destination,
@@ -4262,6 +4357,20 @@ function PreviewWorkspace({
   }
 
   const isPreviewSettings = destination === 'more' && moreSettingsOpen;
+  const isGearSettingsRoot = gearSettingsReturn !== null && (
+    (gearSettingsReturn.request.destination === 'app-settings'
+      && moreSettingsOpen
+      && settingsDetail === null)
+    || (gearSettingsReturn.request.destination === 'save-sync'
+      && !moreSettingsOpen
+      && settingsDetail === null)
+    || (gearSettingsReturn.request.destination === 'backup-recovery'
+      && moreSettingsOpen
+      && settingsDetail === 'backup-recovery')
+    || (gearSettingsReturn.request.destination === 'help'
+      && moreSettingsOpen
+      && settingsDetail === 'help')
+  );
   const storageNeedsAttention = ['unavailable', 'error', 'corrupt', 'unsupported', 'conflict']
     .includes(persistenceStatus.kind);
   const syncNeedsAttention = storageNeedsAttention || accountSyncNeedsAttention;
@@ -4470,7 +4579,9 @@ function PreviewWorkspace({
           : 'Development preview'}
         {...(identity.kind === 'authenticated' && identity.displayName ? { accountName: identity.displayName } : {})}
         {...(identity.kind === 'authenticated' && identity.email ? { accountEmail: identity.email } : {})}
+        settingsPanelReturnRequest={settingsPanelReturnRequest}
         onNavigate={next => {
+          clearGearSettingsReturn();
           if (next !== 'more') {
             setSettingsDetail(null);
             setSettingsReturnTo(null);
@@ -4482,30 +4593,11 @@ function PreviewWorkspace({
         onSearchResult={openSearchResult}
         onSearchToggle={toggleSearch}
         onTextSizeChange={setTextSizePreference}
-        onOpenSettings={() => {
-          navigate('more');
-          setSettingsReturnTo(null);
-          setSettingsDetail(null);
-          setMoreSettingsOpen(true);
-        }}
-        onOpenSaveSync={() => {
-          navigate('more');
-          setSettingsReturnTo(null);
-          setSettingsDetail(null);
-          setMoreSettingsOpen(false);
-        }}
-        onOpenBackupRecovery={() => {
-          navigate('more');
-          setSettingsReturnTo(null);
-          setSettingsDetail('backup-recovery');
-          setMoreSettingsOpen(true);
-        }}
-        onOpenHelp={() => {
-          navigate('more');
-          setSettingsReturnTo(null);
-          setSettingsDetail('help');
-          setMoreSettingsOpen(true);
-        }}
+        onOpenSettings={(panelDestination, scrollTop) => openGearSettingsDestination(panelDestination, scrollTop)}
+        onOpenSaveSync={(panelDestination, scrollTop) => openGearSettingsDestination(panelDestination, scrollTop)}
+        onOpenBackupRecovery={(panelDestination, scrollTop) => openGearSettingsDestination(panelDestination, scrollTop)}
+        onOpenHelp={(panelDestination, scrollTop) => openGearSettingsDestination(panelDestination, scrollTop)}
+        onCloseSettingsPanel={clearGearSettingsReturn}
         {...(onSignOut ? { onSignOut: signOut } : {})}
       />
         {identity.kind === 'authenticated' && (
@@ -4655,6 +4747,7 @@ function PreviewWorkspace({
                       type="button"
                       className="settings-link preview-account-sync__recovery-link"
                       onClick={() => {
+                        setGearSettingsNestedReturnToSaveSync(gearSettingsReturn?.request.destination === 'save-sync');
                         setMoreSettingsOpen(true);
                         setSettingsReturnTo(null);
                         setSettingsDetail('backup-recovery');
@@ -4669,28 +4762,40 @@ function PreviewWorkspace({
                       onClick={() => {
                         setSettingsDetail('save-sync');
                         setMoreSettingsOpen(true);
+                        setGearSettingsNestedReturnToSaveSync(gearSettingsReturn?.request.destination === 'save-sync');
                       }}
                     >
                       Preview data tools
                     </button>
                   </section>
                 )}
-                {moreSettingsOpen
+                {(moreSettingsOpen || gearSettingsReturn !== null)
                   ? (
                     <>
                       <button
                         type="button"
                         className="btn mini ghost settings-page__back"
+                        aria-label={isGearSettingsRoot ? 'Back to settings panel' : undefined}
                         onClick={() => {
-                          if (settingsDetail) {
+                          if (gearSettingsNestedReturnToSaveSync) {
+                            setGearSettingsNestedReturnToSaveSync(false);
+                            setSettingsDetail(null);
+                            setMoreSettingsOpen(false);
+                          } else if (isGearSettingsRoot && gearSettingsReturn) {
+                            window.history.back();
+                          } else if (settingsDetail) {
                             setSettingsDetail(settingsReturnTo ?? null);
                             setSettingsReturnTo(null);
+                          } else if (gearSettingsReturn) {
+                            window.history.back();
                           } else {
                             setMoreSettingsOpen(false);
                           }
                         }}
                       >
-                        {settingsDetail ? '‹ Settings' : '‹ More'}
+                        {isGearSettingsRoot || (!settingsDetail && gearSettingsReturn)
+                          ? '‹ Settings panel'
+                          : settingsDetail ? '‹ Settings' : '‹ More'}
                       </button>
                       {settingsDetail === null && <p className="settings-page__tagline">Make Tend your own.</p>}
                       <div className="settings-page__directory" hidden={settingsDetail !== null}>

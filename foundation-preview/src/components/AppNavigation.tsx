@@ -5,6 +5,7 @@ import { areas } from '../domain/preview-data.ts';
 import { useAvailableCategories } from './CategoryAvailabilityContext.tsx';
 import { AreaIcon } from './AreaIcon.tsx';
 import { SettingsMenu } from './SettingsMenu.tsx';
+import type { SettingsPanelDestination, SettingsPanelReturnRequest } from './SettingsMenu.tsx';
 
 export type Destination = 'today' | 'focus' | 'people' | 'more' | (typeof areas)[number]['id'];
 export type TextSize = 'small' | 'medium' | 'large';
@@ -23,16 +24,18 @@ type AppNavigationProps = {
   accountLabel: string;
   accountName?: string;
   accountEmail?: string;
+  settingsPanelReturnRequest?: SettingsPanelReturnRequest | null;
   onNavigate: (destination: Destination) => void;
   onSearchChange: (search: string) => void;
   onSearchClose: () => void;
   onSearchResult: (result: GlobalSearchResult) => void;
   onSearchToggle: () => void;
   onTextSizeChange: (textSize: TextSize) => void;
-  onOpenSettings: () => void;
-  onOpenSaveSync: () => void;
-  onOpenBackupRecovery: () => void;
-  onOpenHelp: () => void;
+  onOpenSettings: (destination: SettingsPanelDestination, scrollTop: number) => void;
+  onOpenSaveSync: (destination: SettingsPanelDestination, scrollTop: number) => void;
+  onOpenBackupRecovery: (destination: SettingsPanelDestination, scrollTop: number) => void;
+  onOpenHelp: (destination: SettingsPanelDestination, scrollTop: number) => void;
+  onCloseSettingsPanel?: () => void;
   onSignOut?: () => void;
 };
 
@@ -46,6 +49,7 @@ export function AppNavigation({
   accountLabel,
   accountName,
   accountEmail,
+  settingsPanelReturnRequest,
   onNavigate,
   onSearchChange,
   onSearchClose,
@@ -56,6 +60,7 @@ export function AppNavigation({
   onOpenSaveSync,
   onOpenBackupRecovery,
   onOpenHelp,
+  onCloseSettingsPanel,
   onSignOut
 }: AppNavigationProps) {
   const [activeResultIndex, setActiveResultIndex] = useState(-1);
@@ -225,11 +230,15 @@ export function AppNavigation({
             {...(accountName ? { accountName } : {})}
             {...(accountEmail ? { accountEmail } : {})}
             searchOpen={searchOpen}
+            {...(settingsPanelReturnRequest !== undefined
+              ? { returnRequest: settingsPanelReturnRequest }
+              : {})}
             onTextSizeChange={onTextSizeChange}
             onOpenSettings={onOpenSettings}
             onOpenSaveSync={onOpenSaveSync}
             onOpenBackupRecovery={onOpenBackupRecovery}
             onOpenHelp={onOpenHelp}
+            onClosePanel={onCloseSettingsPanel ?? (() => undefined)}
             {...(onSignOut ? { onSignOut } : {})}
           />
         </div>
