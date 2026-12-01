@@ -5,7 +5,7 @@ export type PreviewIdentityState =
   | { kind: 'signed-out' }
   | { kind: 'error'; message: string }
   | { kind: 'development'; sessionGeneration: number }
-  | { kind: 'authenticated'; accountId: AccountId; sessionGeneration: number; email?: string };
+  | { kind: 'authenticated'; accountId: AccountId; sessionGeneration: number; email?: string; displayName?: string };
 
 export const DEVELOPMENT_PREVIEW_IDENTITY: PreviewIdentityState = Object.freeze({
   kind: 'development',
@@ -19,7 +19,8 @@ const accountIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a
 export function createAuthenticatedPreviewIdentity(
   accountId: string,
   sessionGeneration: number,
-  email?: string | null
+  email?: string | null,
+  displayName?: string | null
 ): PreviewIdentityState {
   if (!accountIdPattern.test(accountId) || !Number.isSafeInteger(sessionGeneration) || sessionGeneration < 0) {
     return {
@@ -31,7 +32,8 @@ export function createAuthenticatedPreviewIdentity(
     kind: 'authenticated',
     accountId: accountId.toLowerCase() as AccountId,
     sessionGeneration,
-    ...(typeof email === 'string' && email.trim() ? { email: email.trim() } : {})
+    ...(typeof email === 'string' && email.trim() ? { email: email.trim() } : {}),
+    ...(typeof displayName === 'string' && displayName.trim() ? { displayName: displayName.trim() } : {})
   };
 }
 
@@ -57,11 +59,13 @@ export function validatePreviewIdentity(value: unknown): PreviewIdentityState {
   if (value.kind === 'authenticated'
     && typeof value.accountId === 'string'
     && Number.isSafeInteger(value.sessionGeneration)
-    && (value.email === undefined || typeof value.email === 'string')) {
+    && (value.email === undefined || typeof value.email === 'string')
+    && (value.displayName === undefined || typeof value.displayName === 'string')) {
     return createAuthenticatedPreviewIdentity(
       value.accountId,
       Number(value.sessionGeneration),
-      value.email as string | undefined
+      value.email as string | undefined,
+      value.displayName as string | undefined
     );
   }
   return { kind: 'error', message: 'Preview identity is invalid.' };

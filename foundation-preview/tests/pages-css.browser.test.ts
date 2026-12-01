@@ -626,7 +626,7 @@ async function verifyHeaderSettingsMenuLayout(page: Page): Promise<void> {
       await panel.waitFor({ state: 'visible' });
       const closeControl = panel.getByRole('button', { name: 'Close settings' });
       const textSizeControl = panel.locator('.settings-text-size__cycle-button');
-      const lastAction = panel.locator('.settings-panel__action').last();
+      const lastAction = panel.locator('.settings-panel__sign-out, .settings-panel__row').last();
       await page.keyboard.press('Tab');
       assert.equal(await closeControl.evaluate(button => document.activeElement === button),
         true,

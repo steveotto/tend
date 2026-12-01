@@ -23,7 +23,9 @@ function SettingsMenuHarness({
   onSaveSync,
   onBackupRecovery,
   onHelp,
-  onSignOut
+  onSignOut,
+  accountName,
+  accountEmail
 }: {
   needsAttention: boolean;
   onSettings: () => void;
@@ -31,6 +33,8 @@ function SettingsMenuHarness({
   onBackupRecovery: () => void;
   onHelp: () => void;
   onSignOut: () => void;
+  accountName?: string;
+  accountEmail?: string;
 }) {
   const [textSize, setTextSize] = useState<PreviewTextSize>('medium');
   return (
@@ -43,6 +47,8 @@ function SettingsMenuHarness({
         textSize={textSize}
         syncNeedsAttention={needsAttention}
         accountLabel="sample.account@example.test"
+        {...(accountName ? { accountName } : {})}
+        {...(accountEmail ? { accountEmail } : {})}
         onNavigate={() => undefined}
         onSearchChange={() => undefined}
         onSearchClose={() => undefined}
@@ -60,7 +66,10 @@ function SettingsMenuHarness({
   );
 }
 
-function renderMenu(needsAttention = false) {
+function renderMenu(
+  needsAttention = false,
+  account: { name?: string; email?: string } = {}
+) {
   const actions = {
     settings: vi.fn(),
     saveSync: vi.fn(),
@@ -76,6 +85,8 @@ function renderMenu(needsAttention = false) {
       onBackupRecovery={actions.backupRecovery}
       onHelp={actions.help}
       onSignOut={actions.signOut}
+      {...(account.name ? { accountName: account.name } : {})}
+      {...(account.email ? { accountEmail: account.email } : {})}
     />
   );
   return actions;
@@ -91,6 +102,10 @@ describe('shared header settings menu', () => {
     await user.click(trigger);
     const panel = screen.getByRole('dialog', { name: 'Settings' });
     expect(screen.getByRole('heading', { name: 'Settings' })).toBe(document.activeElement);
+    expect(within(panel).getByRole('heading', { name: 'Display' })).toBeTruthy();
+    expect(within(panel).getByRole('heading', { name: 'Preferences' })).toBeTruthy();
+    expect(within(panel).getByRole('heading', { name: 'Account' })).toBeTruthy();
+    expect(screen.getByText('Tap Aa to change')).toBeTruthy();
     expect(screen.getByText('sample.account@example.test')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Close settings' })).toBeTruthy();
     const textSizeControl = within(panel).getByRole('button', {
@@ -122,10 +137,62 @@ describe('shared header settings menu', () => {
       name: 'Text size: Medium. Activate to change to Large.'
     }).getAttribute('data-text-size')).toBe('medium');
 
-    await user.click(screen.getByRole('button', { name: /^Settings$/ }));
+    await user.click(screen.getByRole('button', { name: /^App settings$/ }));
     expect(actions.settings).toHaveBeenCalledOnce();
     expect(screen.queryByRole('dialog', { name: 'Settings' })).toBeNull();
     await waitFor(() => expect(document.activeElement).toBe(trigger));
+  });
+
+  it('renders grouped preferences and authenticated identity without inventing a name', async () => {
+    const user = userEvent.setup();
+    renderMenu(false, { name: 'Jordan Bell', email: 'jordan.with.a.long.address@example.test' });
+    await user.click(screen.getByRole('button', { name: 'Open settings menu' }));
+    const panel = screen.getByRole('dialog', { name: 'Settings' });
+
+    expect(within(panel).getByText('Jordan Bell')).toBeTruthy();
+    expect(within(panel).getByText('jordan.with.a.long.address@example.test')).toBeTruthy();
+    expect(within(panel).getByRole('button', { name: 'App settings' })).toBeTruthy();
+    expect(within(panel).getByRole('button', { name: 'Save & sync' })).toBeTruthy();
+    expect(within(panel).getByRole('button', { name: 'Backup & recovery' })).toBeTruthy();
+    expect(within(panel).getByRole('button', { name: 'Help' })).toBeTruthy();
+  });
+
+  it('uses email alone when an account has no display name', async () => {
+    const user = userEvent.setup();
+    renderMenu(false, { email: 'account.only@example.test' });
+    await user.click(screen.getByRole('button', { name: 'Open settings menu' }));
+    const panel = screen.getByRole('dialog', { name: 'Settings' });
+    expect(within(panel).queryByText('Signed-in account')).toBeNull();
+    expect(within(panel).getByText('account.only@example.test')).toBeTruthy();
+  });
+
+  it('does not show fictional identity or Sign out when signed out', async () => {
+    const user = userEvent.setup();
+    render(
+      <AppNavigation
+        destination="today"
+        search=""
+        searchOpen={false}
+        searchResults={selectGlobalSearchResults('', searchData)}
+        textSize="medium"
+        syncNeedsAttention={false}
+        accountLabel="Signed-out"
+        onNavigate={() => undefined}
+        onSearchChange={() => undefined}
+        onSearchClose={() => undefined}
+        onSearchResult={() => undefined}
+        onSearchToggle={() => undefined}
+        onTextSizeChange={() => undefined}
+        onOpenSettings={() => undefined}
+        onOpenSaveSync={() => undefined}
+        onOpenBackupRecovery={() => undefined}
+        onOpenHelp={() => undefined}
+      />
+    );
+    await user.click(screen.getByRole('button', { name: 'Open settings menu' }));
+    const panel = screen.getByRole('dialog', { name: 'Settings' });
+    expect(within(panel).queryByRole('heading', { name: 'Account' })).toBeNull();
+    expect(within(panel).queryByRole('button', { name: 'Sign out' })).toBeNull();
   });
 
   it('shows and labels sync attention without removing the sync destination', async () => {

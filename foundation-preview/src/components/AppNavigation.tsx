@@ -21,6 +21,8 @@ type AppNavigationProps = {
   textSize: TextSize;
   syncNeedsAttention: boolean;
   accountLabel: string;
+  accountName?: string;
+  accountEmail?: string;
   onNavigate: (destination: Destination) => void;
   onSearchChange: (search: string) => void;
   onSearchClose: () => void;
@@ -42,6 +44,8 @@ export function AppNavigation({
   textSize,
   syncNeedsAttention,
   accountLabel,
+  accountName,
+  accountEmail,
   onNavigate,
   onSearchChange,
   onSearchClose,
@@ -218,6 +222,8 @@ export function AppNavigation({
             textSize={textSize}
             syncNeedsAttention={syncNeedsAttention}
             accountLabel={accountLabel}
+            {...(accountName ? { accountName } : {})}
+            {...(accountEmail ? { accountEmail } : {})}
             searchOpen={searchOpen}
             onTextSizeChange={onTextSizeChange}
             onOpenSettings={onOpenSettings}
