@@ -11,6 +11,8 @@
 
 **Validation:** Semantic typecheck passed; reader `7/7`, component `2071/2071`, Classic `177/177`, Chromium CSS/recovery contracts, both preview and production builds, and Pages artifact `10/10` passed. Browser coverage includes 320/375/390/430px, large text, landscape, desktop, keyboard focus, Escape/Close, scrolling, return context, and the final Sign out action. Account coverage includes display name, email-only, and signed-out states; sync attention and all Preferences destinations remain covered. Automated checks do not replace physical-device or assistive-technology audits.
 
+**Release:** PR [#204](https://github.com/steveotto/tend/pull/204) was squash-merged as `04c96329de70f75afef7ee71be7cc93a5db84771`. The post-merge Foundation validation and Cloudflare Pages deployment passed. `https://tendwhatmatters.com/` returned HTTP 200 and served `/assets/main-VDPg7bOu.js` and `/assets/main-Cvm5dVxC.css`; the JavaScript bundle contains build marker `04c9632`, `App settings`, `settings-panel__display-card`, and `settings-panel__preferences-card`. No live account or record was accessed or changed; `supabase/.temp/` and legacy worktrees were untouched.
+
 ## Single cycling text-size control (2026-12-01)
 
 **Working checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
