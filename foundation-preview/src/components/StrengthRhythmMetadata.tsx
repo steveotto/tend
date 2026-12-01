@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import type { DatedRhythmCompletion } from '../domain/rhythm-completion.ts';
 import { selectStrengthRhythmWorkoutPresentation } from '../domain/strength-rhythm-presentation.ts';
 import type { StrengthData, StrengthSavedWorkout } from '../domain/strength.ts';
+import type { StrengthWorkoutLog } from '../domain/strength.ts';
 import type { RhythmPreview } from '../domain/preview-data.ts';
 import { estimateStrengthWorkoutDurationMinutes } from '../domain/strength.ts';
 import { StrengthWorkoutDurationBadge } from './StrengthWorkoutDurationBadge.tsx';
@@ -30,6 +31,10 @@ export function StrengthRhythmMetadataProvider({
   );
 }
 
+export function useStrengthWorkoutLogs(): readonly StrengthWorkoutLog[] {
+  return useContext(StrengthRhythmMetadataContext)?.data.workouts ?? [];
+}
+
 function durationRange(workouts: readonly StrengthSavedWorkout[], data: StrengthData) {
   if (!workouts.length) return null;
   const estimates = workouts.map(workout =>
@@ -43,7 +48,26 @@ function durationRange(workouts: readonly StrengthSavedWorkout[], data: Strength
   };
 }
 
-export function StrengthRhythmMetadata({ rhythm }: { rhythm: RhythmPreview }) {
+export function RhythmActivityMetadata({ rhythm }: { rhythm: RhythmPreview }) {
+  if (rhythm.healthLogCapability === 'cardio') {
+    const activityLabel = rhythm.healthCardioActivityType === 'run'
+      ? 'Run'
+      : rhythm.healthCardioActivityType === 'walk'
+        ? 'Walk'
+        : 'Activity';
+    return (
+      <div className="today-rhythm-details__workout-plan" role="group" aria-label="Activity plan">
+        <span className="rhythm-card__details-summary-badge">{activityLabel}</span>
+        {rhythm.healthRunTarget && (
+          <span>
+            Target · {rhythm.healthRunTarget.distance} {rhythm.healthRunTarget.unit}
+          </span>
+        )}
+      </div>
+    );
+  }
+  if (rhythm.healthLogCapability !== 'workout') return null;
+
   const context = useContext(StrengthRhythmMetadataContext);
   if (!context) return null;
   const presentation = selectStrengthRhythmWorkoutPresentation({
@@ -54,33 +78,27 @@ export function StrengthRhythmMetadata({ rhythm }: { rhythm: RhythmPreview }) {
   });
   if (!presentation) return null;
 
-  const estimate = durationRange(presentation.workouts, context.data);
+  const estimate = presentation.mode === 'recommended' && presentation.workouts.length !== 1
+    ? null
+    : durationRange(presentation.workouts, context.data);
   const modeLabel = presentation.mode === 'recommended'
     ? 'Recommended'
     : presentation.mode === 'rotation'
       ? 'Rotation'
-      : presentation.mode === 'specific' ? 'Specific workout' : 'Custom workout';
+      : presentation.mode === 'specific' ? 'Specific' : 'Custom';
 
   return (
-    <div className="today-rhythm-details__workout-plan" aria-label="Workout plan">
-      <span className="today-rhythm-details__workout-mode">{modeLabel}</span>
+    <div className="today-rhythm-details__workout-plan" role="group" aria-label="Workout plan">
+      <span className="rhythm-card__details-summary-badge">{modeLabel}</span>
       {presentation.mode === 'recommended' && (
-        <>
-          <span>
-            {presentation.workouts[0]?.name ?? 'No eligible saved workouts'}
-          </span>
-          {presentation.additionalEligibleChoices > 0 && (
-            <span>
-              + {presentation.additionalEligibleChoices} more eligible{' '}
-              {presentation.additionalEligibleChoices === 1 ? 'choice' : 'choices'}
-            </span>
-          )}
-        </>
+        presentation.workouts.length === 0
+          ? <span>No eligible saved workouts</span>
+          : presentation.workouts.length === 1
+            ? <span>{presentation.workouts[0]!.name}</span>
+            : <span>{presentation.workouts.length} options</span>
       )}
       {presentation.mode === 'rotation' && (
-        <span>
-          Next: {presentation.workoutName ?? 'Unavailable'}
-        </span>
+        <span>Next: {presentation.workoutName ?? 'Unavailable'}</span>
       )}
       {presentation.mode === 'specific' && (
         <span>{presentation.workoutName ?? 'Saved workout unavailable'}</span>

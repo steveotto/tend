@@ -12718,10 +12718,6 @@ html[data-mobile-text-size="large"] .health-info-contribution-card {
   overflow: visible;
 }
 
-.today-rhythm-details-dialog--inline .today-rhythm-details__activity-target {
-  margin: 0 0 14px;
-}
-
 .today-rhythm-details__workout-plan {
   display: flex;
   flex-wrap: wrap;
@@ -12735,9 +12731,9 @@ html[data-mobile-text-size="large"] .health-info-contribution-card {
   overflow-wrap: anywhere;
 }
 
-.today-rhythm-details__workout-mode {
-  color: var(--tend-ink);
-  font-weight: 700;
+.today-rhythm-details__workout-plan > span:not(.rhythm-card__details-summary-badge) {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .today-rhythm-details__workout-unavailable {
@@ -18346,13 +18342,6 @@ button.strength-guided__performance:focus-visible {
   color: var(--tend-secondary);
   font-size: 1.5em;
   line-height: 1;
-}
-
-.today-rhythm-details__activity-target {
-  margin: 6px 0 0;
-  color: var(--tend-secondary);
-  font-size: calc(.88rem * var(--app-text-scale, 1));
-  font-weight: 600;
 }
 
 .strength-empty {
@@ -28429,6 +28418,52 @@ button.person-health-component-score:focus-visible {
   margin-left: auto;
 }
 
+.rhythm-history-view__seasons-toggle {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--tend-secondary, var(--ink-soft));
+  cursor: pointer;
+}
+
+.rhythm-history-view__seasons-toggle svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.75;
+}
+
+.rhythm-history-view__seasons-toggle:hover,
+.rhythm-history-view__seasons-toggle:focus-visible {
+  background: var(--tend-mist, #e5f2eb);
+  color: var(--tend-forest, var(--forest));
+}
+
+.rhythm-history-view__seasons-toggle:focus-visible {
+  outline: 2px solid var(--tend-forest, var(--forest));
+  outline-offset: 2px;
+}
+
+.rhythm-history-view__seasons-body {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.rhythm-history-view__seasons-body[hidden] {
+  display: none;
+}
+
 .rhythm-history-view__seasons-info-copy {
   margin: 0;
   padding: 8px 10px;
@@ -29594,11 +29629,13 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
 }
 
 .rhythm-history-view__logged-entry-date,
+.rhythm-history-view__logged-entry-workout,
 .rhythm-history-view__logged-entry-memory {
   margin: 4px 0 0;
 }
 
 .rhythm-history-view__logged-entry-date,
+.rhythm-history-view__logged-entry-workout,
 .rhythm-history-view__logged-entry-copy time {
   color: var(--tend-secondary, var(--ink-soft));
 }
@@ -30355,6 +30392,11 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
 }
 
 .tend-app-preview .rhythm-history-view__seasons-header {
+  min-height: 44px;
+}
+
+.tend-app-preview .rhythm-history-view__seasons-toggle {
+  min-width: 44px;
   min-height: 44px;
 }
 

@@ -4687,6 +4687,109 @@ try {
 }
 }
 
+async function verifyRhythmActivityMetadataResponsiveLayout(browser: Browser): Promise<void> {
+  const page = await browser.newPage({ viewport: { width: 375, height: 844 } });
+  try {
+    const [tokens, styles] = await Promise.all([
+      readFile(path.resolve(previewDirectory, '..', 'brand/tend-tokens.css'), 'utf8'),
+      readFile(path.resolve(previewDirectory, 'src/styles.css'), 'utf8')
+    ]);
+    await page.setContent(`<!doctype html>
+      <html lang="en">
+        <head><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+        <body style="margin:0">
+          <div class="wrap tend-app-preview" data-text-size="large">
+            <article class="today-rhythm-details-dialog today-rhythm-details-dialog--inline"
+              style="width:100%;max-width:430px">
+              <div class="today-rhythm-details__surface">
+                <div class="today-rhythm-details__body">
+                  <div class="today-rhythm-details__content today-rhythm-details__content--inline">
+                    <div class="today-rhythm-details__workout-plan" role="group" aria-label="Workout plan">
+                      <span class="rhythm-card__details-summary-badge">Recommended</span>
+                      <span>Full body strength and mobility for a longer recovery day</span>
+                      <span class="rhythm-card__details-summary-badge">47 min</span>
+                    </div>
+                    <div class="today-rhythm-details__workout-plan" role="group" aria-label="Activity plan">
+                      <span class="rhythm-card__details-summary-badge">Run</span>
+                      <span>Target · 6.2 mi</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </article>
+          </div>
+        </body>
+      </html>`);
+    await page.addStyleTag({ content: tokens });
+    await page.addStyleTag({ content: styles });
+
+    for (const viewportWidth of [320, 375, 390, 430] as const) {
+      await page.setViewportSize({ width: viewportWidth, height: 844 });
+      const layout = await page.evaluate(() => {
+        document.documentElement.style.setProperty('--app-text-scale', '1.5');
+        const content = document.querySelector<HTMLElement>('.today-rhythm-details__content');
+        const rows = [...document.querySelectorAll<HTMLElement>('.today-rhythm-details__workout-plan')];
+        if (!content || rows.length !== 2) throw new Error('Rhythm activity metadata fixture is incomplete.');
+        return {
+          viewportWidth: document.documentElement.clientWidth,
+          documentWidth: document.documentElement.scrollWidth,
+          contentWidth: content.clientWidth,
+          contentScrollWidth: content.scrollWidth,
+          rows: rows.map(row => {
+            const rowBounds = row.getBoundingClientRect();
+            const children = [...row.children].map(child => {
+              const bounds = child.getBoundingClientRect();
+              return {
+                left: bounds.left,
+                right: bounds.right,
+                top: bounds.top,
+                bottom: bounds.bottom,
+                scrollWidth: (child as HTMLElement).scrollWidth,
+                clientWidth: (child as HTMLElement).clientWidth
+              };
+            });
+            return {
+              left: rowBounds.left,
+              right: rowBounds.right,
+              width: row.clientWidth,
+              scrollWidth: row.scrollWidth,
+              children
+            };
+          })
+        };
+      });
+      assert.equal(layout.viewportWidth, viewportWidth);
+      assert.equal(layout.documentWidth, viewportWidth,
+        `Rhythm activity metadata must not overflow at ${viewportWidth}px / largest text.`);
+      assert.ok(layout.contentScrollWidth <= layout.contentWidth + 1,
+        `Rhythm card content must not overflow at ${viewportWidth}px / largest text.`);
+      for (const row of layout.rows) {
+        assert.ok(row.scrollWidth <= row.width + 1,
+          `Metadata row must wrap within its card at ${viewportWidth}px / largest text.`);
+        for (const child of row.children) {
+          assert.ok(child.left >= row.left - 1 && child.right <= row.right + 1,
+            `Badge and metadata text stay in bounds at ${viewportWidth}px / largest text.`);
+          assert.ok(child.scrollWidth <= child.clientWidth + 1,
+            `Metadata text remains reachable and wraps at ${viewportWidth}px / largest text.`);
+        }
+        for (let index = 0; index < row.children.length; index += 1) {
+          for (let nextIndex = index + 1; nextIndex < row.children.length; nextIndex += 1) {
+            const first = row.children[index]!;
+            const second = row.children[nextIndex]!;
+            const shareRow = first.top < second.bottom && second.top < first.bottom;
+            if (shareRow) {
+              assert.ok(first.right <= second.left + 1 || second.right <= first.left + 1,
+                `Metadata items do not overlap at ${viewportWidth}px / largest text.`);
+            }
+          }
+        }
+      }
+    }
+  } finally {
+    await page.close();
+  }
+}
+
 async function verifyRhythmConnectionIndicatorLayout(browser: Browser): Promise<void> {
   const page = await browser.newPage({ viewport: { width: 375, height: 844 } });
   try {
@@ -15014,6 +15117,7 @@ async function main() {
     await verifyFoundationAlignmentAndDialogScrolling(browser, baseUrl);
     await verifyDatingSuggestionPickerResponsiveLayout(browser);
     await verifyTodayNowEmptyStateResponsiveLayout(browser);
+    await verifyRhythmActivityMetadataResponsiveLayout(browser);
     await verifyFocusPageResponsiveLayout(browser);
     await verifyPeopleResponsiveLayout(browser);
     await verifyRhythmConnectionIndicatorLayout(browser);

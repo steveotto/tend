@@ -3,6 +3,10 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RhythmDetailsDialog } from '../src/components/RhythmDetailsDialog.tsx';
+import {
+  RhythmActivityMetadata,
+  StrengthRhythmMetadataProvider
+} from '../src/components/StrengthRhythmMetadata.tsx';
 import { RhythmHealthScoringDetails } from '../src/components/RhythmHealthScoringDetails.tsx';
 import { HealthScoreMeter, RhythmHistoryView } from '../src/components/RhythmHistoryView.tsx';
 import { RhythmMetadata } from '../src/components/RhythmMetadata.tsx';
@@ -36,6 +40,8 @@ import {
 import { localDateString } from '../src/domain/money-goals.ts';
 import { formatRhythmSchedule } from '../src/domain/rhythm-schedule.ts';
 import type { ScoredConsistencyMetric, ScoredOnTrackMetric } from '../src/domain/rhythm-scoring.ts';
+import { createStrengthData } from '../src/domain/strength.ts';
+import type { StrengthSavedWorkout, StrengthWorkoutLog } from '../src/domain/strength.ts';
 import {
   latestOnTrackHistoryEntries,
   onTrackHistoryDisplayEntries,
@@ -63,6 +69,11 @@ function savedRecord(id: string, effectiveDate: string, localTime: string, memor
     recordedAt: '2026-10-22T11:00:00.000Z',
     ...(memory === undefined ? {} : { memory })
   };
+}
+
+function expandSeasons(history: HTMLElement): void {
+  const toggle = within(history).getByRole('button', { name: /^(Show|Hide) Seasons$/ });
+  if (toggle.getAttribute('aria-expanded') !== 'true') fireEvent.click(toggle);
 }
 
 function seasonDateLabel(value: string): string {
@@ -526,8 +537,12 @@ describe('shared Rhythm history', () => {
     const history = screen.getByRole('region', { name: `History for ${todayConnection.title}` });
     expect(within(history).getByText('1 season')).toBeTruthy();
     expect(within(history).queryByRole('button', { name: 'Add a Season' })).toBeNull();
+    expect(within(history).getByRole('button', { name: 'Show Seasons' }).getAttribute('aria-expanded'))
+      .toBe('false');
+    expect(within(history).queryByRole('heading', { name: 'Daily' })).toBeNull();
     expect(within(history).getByRole('button', { name: 'Show Seasons explanation' }).getAttribute('aria-expanded'))
       .toBe('false');
+    expandSeasons(history);
     expect(within(history).getByRole('heading', { name: 'Daily' })).toBeTruthy();
     expect(within(history).queryByRole('heading', { name: 'Earlier Seasons' })).toBeNull();
     expect(within(history).queryByRole('group', { name: /schedule history timeline/i })).toBeNull();
@@ -559,6 +574,7 @@ describe('shared Rhythm history', () => {
     );
     const history = screen.getByRole('region', { name: `History for ${todayConnection.title}` });
     expect(within(history).getByText('1 season')).toBeTruthy();
+    expandSeasons(history);
     await user.click(within(history).getByRole('button', { name: 'Show Seasons explanation' }));
     expect(within(history).getByRole('heading', { name: 'Daily' })).toBeTruthy();
     expect(within(history).getByText('Start unknown – Present')).toBeTruthy();
@@ -591,6 +607,7 @@ describe('shared Rhythm history', () => {
     };
     render(<RhythmHistoryView rhythm={rhythm} onEditSeason={() => null} />);
     const history = screen.getByRole('region', { name: `History for ${todayConnection.title}` });
+    expandSeasons(history);
     await user.click(within(history).getByRole('button', { name: 'Show Seasons explanation' }));
     await user.click(within(history).getByRole('button', { name: 'Edit Daily' }));
 
@@ -598,13 +615,13 @@ describe('shared Rhythm history', () => {
       .toHaveProperty('value', localDateInTimeZone(new Date(), 'UTC'));
   });
 
-  it('keeps Add Season and season history visible while the Seasons explanation disclosure toggles', async () => {
+  it('collapses Season content by default and keeps its disclosure state through rerenders', async () => {
     const user = userEvent.setup();
     const startDate = localDateInTimeZone(new Date(), 'UTC');
     const schedule = { frequency: 'daily' as const };
     const season = createRhythmSeason(todayConnection.id, startDate, schedule);
     const onEditSeason = vi.fn(() => null);
-    render(
+    const { rerender } = render(
       <RhythmHistoryView
         rhythm={{
           ...todayConnection,
@@ -618,34 +635,49 @@ describe('shared Rhythm history', () => {
     const history = screen.getByRole('region', { name: `History for ${todayConnection.title}` });
     const header = within(history).getByRole('heading', { name: 'Seasons' }).parentElement!;
     expect(header.querySelector('.rhythm-history-view__seasons-count')?.textContent).toBe('1 season');
-    const toggle = within(header).getByRole('button', { name: 'Show Seasons explanation' });
+    const toggle = within(header).getByRole('button', { name: 'Show Seasons' });
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     expect(toggle.getAttribute('aria-controls')).toBeTruthy();
     expect(toggle.querySelector('svg path')?.getAttribute('d')).toBe('m3 6 5 5 5-5');
-    const addButton = within(history).getByRole('button', { name: 'Add a Season' });
-    const addRow = addButton.parentElement!;
-    expect(addRow.className).toContain('rhythm-history-view__season-add-row');
-    expect(header.compareDocumentPosition(addRow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    const seasonHeading = within(history).getByRole('heading', { name: 'Daily' });
-    expect(seasonHeading).toBeTruthy();
-    expect(seasonHeading.compareDocumentPosition(addRow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-
     const content = document.getElementById(toggle.getAttribute('aria-controls')!)!;
     expect(content.hidden).toBe(true);
-    expect(content.querySelectorAll('p')).toHaveLength(1);
-    expect(content.contains(addButton)).toBe(false);
-    expect(content.querySelector('.rhythm-history-view__seasons-content')).toBeNull();
-    toggle.focus();
-    await user.keyboard('{Enter}');
+    expect(within(history).queryByRole('button', { name: 'Add a Season' })).toBeNull();
+    expect(within(history).queryByRole('heading', { name: 'Daily' })).toBeNull();
+    await user.click(toggle);
     expect(content.hidden).toBe(false);
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
-    expect(toggle.getAttribute('aria-label')).toBe('Hide Seasons explanation');
-    expect(toggle.querySelector('svg path')?.getAttribute('d')).toBe('m3 10 5-5 5 5');
-    expect(history.contains(addButton)).toBe(true);
+    expect(within(history).getByRole('button', { name: 'Add a Season' })).toBeTruthy();
     expect(within(history).getByRole('heading', { name: 'Daily' })).toBeTruthy();
-    expect(within(content).getByText(
+    rerender(
+      <RhythmHistoryView
+        rhythm={{
+          ...todayConnection,
+          schedule,
+          completionHistory: [],
+          scoring: { trackingStartDate: startDate, timeZone: 'UTC', scheduleHistory: [season] }
+        }}
+        onEditSeason={onEditSeason}
+      />
+    );
+    expect(within(history).getByRole('button', { name: 'Hide Seasons' }).getAttribute('aria-expanded'))
+      .toBe('true');
+
+    const explanationToggle = within(header).getByRole('button', { name: 'Show Seasons explanation' });
+    expect(explanationToggle.getAttribute('aria-expanded')).toBe('false');
+    expect(explanationToggle.getAttribute('aria-controls')).toBeTruthy();
+    const explanation = document.getElementById(explanationToggle.getAttribute('aria-controls')!)!;
+    expect(explanation.hidden).toBe(true);
+    expect(explanation.querySelectorAll('p')).toHaveLength(1);
+    expect(explanation.contains(within(history).getByRole('button', { name: 'Add a Season' }))).toBe(false);
+    explanationToggle.focus();
+    await user.keyboard('{Enter}');
+    expect(explanation.hidden).toBe(false);
+    expect(explanationToggle.getAttribute('aria-expanded')).toBe('true');
+    expect(explanationToggle.getAttribute('aria-label')).toBe('Hide Seasons explanation');
+    expect(within(explanation).getByText(
       'Seasons organize your schedule as it changes. Your logs stay saved, and each is scored using the schedule in place at the time.'
     )).toBeTruthy();
+    const addButton = within(history).getByRole('button', { name: 'Add a Season' });
     addButton.focus();
     await user.keyboard('{Enter}');
     expect(screen.getByRole('dialog', { name: 'Add a season' })).toBeTruthy();
@@ -662,6 +694,7 @@ describe('shared Rhythm history', () => {
     };
     render(<RhythmHistoryView rhythm={rhythm} onEditSeason={() => null} />);
     const history = screen.getByRole('region', { name: `History for ${todayConnection.title}` });
+    expandSeasons(history);
     await user.click(within(history).getByRole('button', { name: 'Show Seasons explanation' }));
     const card = within(history).getByRole('heading', { name: 'Daily' }).closest('article')!;
     expect(card.querySelector('.rhythm-history-view__season-card-timeframe')?.textContent)
@@ -703,6 +736,7 @@ describe('shared Rhythm history', () => {
     expect(within(history).getByText('1 season')).toBeTruthy();
     expect(within(history).getByRole('button', { name: /Logged moments \(\d+\)/ }).getAttribute('aria-label'))
       .toBe('Logged moments (1)');
+    expandSeasons(history);
     await user.click(within(history).getByRole('button', { name: 'Show Seasons explanation' }));
     expect(within(history).getByRole('heading', { name: 'Daily' })).toBeTruthy();
     expect(within(history).queryByRole('button', { name: 'Edit Daily' })).toBeNull();
@@ -733,6 +767,7 @@ describe('shared Rhythm history', () => {
       );
       const history = screen.getByRole('region', { name: `History for ${todayConnection.title}` });
       expect(within(history).getByText(rhythm.scoring ? '1 season' : '0 seasons')).toBeTruthy();
+      expandSeasons(history);
       await user.click(within(history).getByRole('button', { name: 'Show Seasons explanation' }));
       expect(within(history).getByText('Choose a schedule to see your current Season.')).toBeTruthy();
       expect(within(history).queryByRole('button', { name: 'Choose a schedule' })).toBeNull();
@@ -756,6 +791,7 @@ describe('shared Rhythm history', () => {
       />
     );
     const history = screen.getByRole('region', { name: `History for ${todayConnection.title}` });
+    expandSeasons(history);
     await user.click(within(history).getByRole('button', { name: 'Show Seasons explanation' }));
     await user.click(within(history).getByRole('button', { name: 'Choose a schedule' }));
     expect(onChooseSchedule).toHaveBeenCalledOnce();
@@ -795,6 +831,8 @@ describe('shared Rhythm history', () => {
     expect(within(history).getByText('1 season')).toBeTruthy();
     expect(within(history).getByRole('button', { name: 'Show Seasons explanation' }).getAttribute('aria-expanded'))
       .toBe('false');
+    expect(within(history).queryByRole('button', { name: 'Undo' })).toBeNull();
+    expandSeasons(history);
     expect(within(history).getByRole('button', { name: 'Undo' })).toBeTruthy();
     await user.click(within(history).getByRole('button', { name: 'Show Seasons explanation' }));
     expect(within(history).getByRole('button', { name: 'Hide Seasons explanation' }).getAttribute('aria-expanded'))
@@ -820,6 +858,7 @@ describe('shared Rhythm history', () => {
     };
     const { rerender, unmount } = render(<RhythmHistoryView rhythm={rhythm} />);
     let history = screen.getByRole('region', { name: `History for ${todayConnection.title}` });
+    expandSeasons(history);
     await user.click(within(history).getByRole('button', { name: 'Show Seasons explanation' }));
     expect(within(history).getByRole('button', { name: 'Hide Seasons explanation' })).toBeTruthy();
 
@@ -839,6 +878,9 @@ describe('shared Rhythm history', () => {
     history = screen.getByRole('region', { name: 'History for Another Rhythm' });
     expect(within(history).getByRole('button', { name: 'Show Seasons explanation' }).getAttribute('aria-expanded'))
       .toBe('false');
+    expect(within(history).getByRole('button', { name: 'Show Seasons' }).getAttribute('aria-expanded'))
+      .toBe('false');
+    expandSeasons(history);
     expect(within(history).getByRole('heading', { name: 'Earlier Seasons' })).toBeTruthy();
 
     unmount();
@@ -846,6 +888,7 @@ describe('shared Rhythm history', () => {
     history = screen.getByRole('region', { name: 'History for Another Rhythm' });
     expect(within(history).getByRole('button', { name: 'Show Seasons explanation' }).getAttribute('aria-expanded'))
       .toBe('false');
+    expect(within(history).queryByRole('heading', { name: 'Earlier Seasons' })).toBeNull();
   });
 
   it('shows the expanded Seasons history, accessible info disclosure and clickable duration-based timeline', async () => {
@@ -884,6 +927,7 @@ describe('shared Rhythm history', () => {
       render(<RhythmHistoryView rhythm={rhythm} archived onDeleteSeason={() => null} />);
       const history = screen.getByRole('region', { name: `History for ${todayConnection.title}` });
       const seasonsHeading = within(history).getByRole('heading', { name: 'Seasons' });
+      expandSeasons(history);
       expect(within(history).queryByRole('button', { name: /Delete Season/ })).toBeNull();
       const completionHeading = within(history).getByRole('heading', { name: 'All completion history' });
       expect(completionHeading.compareDocumentPosition(seasonsHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -1007,6 +1051,7 @@ describe('shared Rhythm history', () => {
       cleanup();
       render(<RhythmHistoryView rhythm={rhythm} onEditSeason={() => null} />);
       const editableHistory = screen.getByRole('region', { name: `History for ${todayConnection.title}` });
+      expandSeasons(editableHistory);
       await user.click(within(editableHistory).getByRole('button', { name: 'Show Seasons explanation' }));
       expect(within(editableHistory).getByText('A preserved note.')).toBeTruthy();
       expect(within(editableHistory).queryByRole('button', { name: /details for/i })).toBeNull();
@@ -1063,6 +1108,7 @@ describe('shared Rhythm history', () => {
       />
     );
     const history = screen.getByRole('region', { name: `History for ${rhythm.title}` });
+    expandSeasons(history);
     fireEvent.click(within(history).getByRole('button', { name: 'Show Seasons explanation' }));
 
     const currentCard = within(history).getByRole('heading', { name: 'Current daily plan' }).closest('article')!;
@@ -1105,6 +1151,7 @@ describe('shared Rhythm history', () => {
     };
     render(<RhythmHistoryView rhythm={rhythm} archived />);
     const history = screen.getByRole('region', { name: `History for ${todayConnection.title}` });
+    expandSeasons(history);
     await user.click(within(history).getByRole('button', { name: 'Show Seasons explanation' }));
 
     const upcoming = within(history).getByRole('heading', { name: 'Upcoming Seasons' }).parentElement!;
@@ -1251,6 +1298,7 @@ describe('shared Rhythm history', () => {
     };
     render(<RhythmHistoryView rhythm={rhythm} onEditSeason={() => null} />);
     const history = screen.getByRole('region', { name: `History for ${todayConnection.title}` });
+    expandSeasons(history);
     await user.click(within(history).getByRole('button', { name: 'Show Seasons explanation' }));
     expect(within(history).getByRole('heading', { name: 'Earlier schedule needs details' })).toBeTruthy();
     expect(within(history).getByText('Original description: A few times weekly')).toBeTruthy();
@@ -1288,6 +1336,7 @@ describe('shared Rhythm history', () => {
     };
     render(<RhythmHistoryView rhythm={rhythm} />);
     const history = screen.getByRole('region', { name: `History for ${todayConnection.title}` });
+    expandSeasons(history);
     await user.click(within(history).getByRole('button', { name: 'Show Seasons explanation' }));
     const segments = within(history).getAllByRole('button', { name: /^Go to / });
     expect(segments).toHaveLength(2);
@@ -2934,6 +2983,7 @@ describe('shared Rhythm history', () => {
     expect(screen.queryByText('Dated completion history is unavailable for this Rhythm.')).toBeNull();
     let history = screen.getByRole('region', { name: `History for ${todayConnection.title}` });
     expect(within(history).getByText('1 season')).toBeTruthy();
+    expandSeasons(history);
     await user.click(within(history).getByRole('button', { name: 'Show Seasons explanation' }));
     expect(within(history).getByRole('heading', { name: 'Daily' })).toBeTruthy();
     expect(within(history).getByText('Start unknown – Present')).toBeTruthy();
@@ -2946,10 +2996,244 @@ describe('shared Rhythm history', () => {
     );
     history = screen.getByRole('region', { name: `History for ${todayConnection.title}` });
     expect(within(history).getByText('1 season')).toBeTruthy();
+    expandSeasons(history);
     await user.click(within(history).getByRole('button', { name: 'Show Seasons explanation' }));
     expect(within(history).getByRole('heading', { name: 'Daily' })).toBeTruthy();
     expect(document.querySelector('.rhythm-history-view__completion-total strong')?.textContent ?? '0')
       .toBe('0');
+  });
+
+  it('renders compact recommendation and rotation metadata and explicit Cardio targets', () => {
+    const rhythmId = 'metadata-workout-rhythm';
+    const workoutRhythm: RhythmPreview = {
+      ...todayConnection,
+      id: rhythmId,
+      title: 'Morning Abs',
+      categoryIds: ['health'],
+      healthLogCapability: 'workout',
+      schedule: { frequency: 'daily' },
+      scoring: {
+        trackingStartDate: '2026-06-01',
+        timeZone: 'UTC',
+        scheduleHistory: [createRhythmSeason(rhythmId, '2026-06-01', { frequency: 'daily' })]
+      }
+    };
+    const workout = (id: string, name: string): StrengthSavedWorkout => ({
+      id,
+      name,
+      muscleIds: ['abs'],
+      sharedWith: [],
+      includeWarmup: false,
+      exercises: [{
+        id: `${id}-exercise`,
+        name: 'Crunch',
+        muscleIds: ['abs'],
+        equipment: 'Bodyweight',
+        restDurationSeconds: 0,
+        sets: [{ id: `${id}-set`, targetReps: 8 }]
+      }]
+    });
+    const data = createStrengthData();
+    data.savedWorkouts = [workout('workout-a', 'Ab Roller')];
+    const { rerender } = render(
+      <StrengthRhythmMetadataProvider data={data} date="2026-06-01" completions={[]}>
+        <RhythmActivityMetadata rhythm={workoutRhythm} />
+      </StrengthRhythmMetadataProvider>
+    );
+    let plan = screen.getByRole('group', { name: 'Workout plan' });
+    expect(within(plan).getByText('Recommended')).toBeTruthy();
+    expect(within(plan).getByText('Ab Roller')).toBeTruthy();
+    expect(within(plan).getByLabelText('Estimated duration: 1 minute').textContent).toBe('1 min');
+
+    data.savedWorkouts.push(workout('workout-b', 'Back & Biceps'));
+    rerender(
+      <StrengthRhythmMetadataProvider data={data} date="2026-06-01" completions={[]}>
+        <RhythmActivityMetadata rhythm={workoutRhythm} />
+      </StrengthRhythmMetadataProvider>
+    );
+    plan = screen.getByRole('group', { name: 'Workout plan' });
+    expect(within(plan).getByText('2 options')).toBeTruthy();
+    expect(within(plan).queryByText('Ab Roller')).toBeNull();
+    expect(within(plan).queryByLabelText(/Estimated duration/)).toBeNull();
+    expect(within(plan).queryByText(/\+ \d+ more/)).toBeNull();
+
+    data.savedWorkouts = [];
+    rerender(
+      <StrengthRhythmMetadataProvider data={data} date="2026-06-01" completions={[]}>
+        <RhythmActivityMetadata rhythm={workoutRhythm} />
+      </StrengthRhythmMetadataProvider>
+    );
+    plan = screen.getByRole('group', { name: 'Workout plan' });
+    expect(within(plan).getByText('No eligible saved workouts')).toBeTruthy();
+    expect(within(plan).queryByLabelText(/Estimated duration/)).toBeNull();
+
+    data.savedWorkouts = [
+      workout('workout-a', 'Ab Roller'),
+      { ...workout('workout-b', 'Back & Biceps'), includeWarmup: true, warmupDurationMinutes: 10 }
+    ];
+    data.rhythmModes = [{
+      rhythmId,
+      mode: 'rotation',
+      rotationHistory: [{
+        effectiveFrom: '2026-06-01',
+        workoutIds: ['workout-a', 'workout-b'],
+        workoutNames: ['Ab Roller', 'Back & Biceps'],
+        advanceMode: 'after-completion',
+        startIndex: 0
+      }]
+    }];
+    const rotationCompletion: DatedRhythmCompletion = {
+      id: 'rotation-completion',
+      rhythmId,
+      effectiveDate: '2026-06-01',
+      localTime: '06:51',
+      timeZone: 'UTC',
+      completedAt: '2026-06-01T06:51:00.000Z',
+      recordedAt: '2026-06-01T06:51:00.000Z'
+    };
+    const completedWorkoutLog: StrengthWorkoutLog = {
+      id: 'rotation-log',
+      date: '2026-06-01',
+      muscleIds: ['abs'],
+      savedWorkoutId: 'workout-a',
+      workoutName: 'Ab Roller',
+      rhythmId,
+      rhythmOccurrence: '2026-06-01',
+      completionId: rotationCompletion.id
+    };
+    data.workouts = [completedWorkoutLog];
+    rerender(
+      <StrengthRhythmMetadataProvider data={data} date="2026-06-01" completions={[rotationCompletion]}>
+        <RhythmActivityMetadata rhythm={workoutRhythm} />
+      </StrengthRhythmMetadataProvider>
+    );
+    plan = screen.getByRole('group', { name: 'Workout plan' });
+    expect(within(plan).getByText('Rotation')).toBeTruthy();
+    expect(within(plan).getByText('Next: Back & Biceps')).toBeTruthy();
+    expect(within(plan).getByLabelText('Estimated duration: 11 minutes').textContent).toBe('11 min');
+
+    const cardioBase: RhythmPreview = {
+      ...workoutRhythm,
+      id: 'metadata-cardio-rhythm',
+      title: 'Cardio activity',
+      healthLogCapability: 'cardio'
+    };
+    rerender(
+      <StrengthRhythmMetadataProvider data={data} date="2026-06-01" completions={[]}>
+        <RhythmActivityMetadata rhythm={{
+          ...cardioBase,
+          healthCardioActivityType: 'run',
+          healthRunTarget: { distance: 6.2, unit: 'mi' }
+        }} />
+      </StrengthRhythmMetadataProvider>
+    );
+    let activity = screen.getByRole('group', { name: 'Activity plan' });
+    expect(within(activity).getByText('Run')).toBeTruthy();
+    expect(within(activity).getByText('Target · 6.2 mi')).toBeTruthy();
+
+    rerender(
+      <StrengthRhythmMetadataProvider data={data} date="2026-06-01" completions={[]}>
+        <RhythmActivityMetadata rhythm={{
+          ...cardioBase,
+          healthCardioActivityType: 'walk',
+          healthRunTarget: { distance: 2, unit: 'km' }
+        }} />
+      </StrengthRhythmMetadataProvider>
+    );
+    activity = screen.getByRole('group', { name: 'Activity plan' });
+    expect(within(activity).getByText('Walk')).toBeTruthy();
+    expect(within(activity).getByText('Target · 2 km')).toBeTruthy();
+
+    rerender(
+      <StrengthRhythmMetadataProvider data={data} date="2026-06-01" completions={[]}>
+        <RhythmActivityMetadata rhythm={{
+          ...cardioBase,
+          healthCardioActivityType: 'walk'
+        }} />
+      </StrengthRhythmMetadataProvider>
+    );
+    activity = screen.getByRole('group', { name: 'Activity plan' });
+    expect(within(activity).getByText('Walk')).toBeTruthy();
+    expect(within(activity).queryByText(/Target/)).toBeNull();
+    expect(activity.querySelectorAll('.rhythm-card__details-summary-badge')).toHaveLength(1);
+
+    rerender(
+      <StrengthRhythmMetadataProvider data={data} date="2026-06-01" completions={[]}>
+        <RhythmActivityMetadata rhythm={{
+          ...cardioBase,
+          healthRunTarget: { distance: 5, unit: 'km' }
+        }} />
+      </StrengthRhythmMetadataProvider>
+    );
+    activity = screen.getByRole('group', { name: 'Activity plan' });
+    expect(within(activity).getByText('Activity')).toBeTruthy();
+    expect(within(activity).getByText('Target · 5 km')).toBeTruthy();
+    expect(within(activity).queryByText('Run')).toBeNull();
+    expect(within(activity).queryByText('Walk')).toBeNull();
+  });
+
+  it('shows the workout name saved with the linked completion, not the renamed routine or current recommendation', async () => {
+    const user = userEvent.setup();
+    const asOfDate = localDateInTimeZone(new Date(), 'UTC');
+    const rhythmId = 'history-workout-rhythm';
+    const completionId = 'history-workout-completion';
+    const rhythm: RhythmPreview = {
+      ...todayConnection,
+      id: rhythmId,
+      title: 'Morning Abs',
+      categoryIds: ['health'],
+      healthLogCapability: 'workout',
+      completionHistory: [],
+      scoring: {
+        trackingStartDate: asOfDate,
+        timeZone: 'UTC',
+        scheduleHistory: [createRhythmSeason(rhythmId, asOfDate, { frequency: 'daily' })]
+      }
+    };
+    const completionRecord: DatedRhythmCompletion = {
+      id: completionId,
+      rhythmId,
+      effectiveDate: asOfDate,
+      localTime: '06:51',
+      timeZone: 'UTC',
+      completedAt: `${asOfDate}T06:51:00.000Z`,
+      recordedAt: `${asOfDate}T06:51:00.000Z`,
+      memory: 'Felt strong.'
+    };
+    const data = createStrengthData();
+    data.savedWorkouts = [{
+      id: 'workout-ab-roller',
+      name: 'Renamed routine',
+      muscleIds: ['abs'],
+      sharedWith: []
+    }];
+    data.workouts = [{
+      id: 'logged-workout',
+      date: asOfDate,
+      muscleIds: ['abs'],
+      savedWorkoutId: 'workout-ab-roller',
+      workoutName: 'Ab Roller',
+      rhythmId,
+      rhythmOccurrence: asOfDate,
+      completionId
+    }];
+
+    render(
+      <StrengthRhythmMetadataProvider data={data} date={asOfDate} completions={[completionRecord]}>
+        <RhythmHistoryView
+          rhythm={rhythm}
+          datedCompletions={[completionRecord]}
+          completionHistoryAvailable
+        />
+      </StrengthRhythmMetadataProvider>
+    );
+    const history = screen.getByRole('region', { name: `History for ${rhythm.title}` });
+    await user.click(within(history).getByRole('button', { name: 'Logged moments (1)' }));
+    const loggedEntry = within(history).getByText('Felt strong.').closest('li')!;
+    expect(within(loggedEntry).getByText('Ab Roller')).toBeTruthy();
+    expect(within(loggedEntry).queryByText('Renamed routine')).toBeNull();
+    expect(within(loggedEntry).getByText('Felt strong.')).toBeTruthy();
+    expect(within(loggedEntry).getByText(/6:51 AM/)).toBeTruthy();
   });
 
   it('shows the first missed Rhythm opportunity as zero with an honest never-tended explanation', async () => {

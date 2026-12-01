@@ -25,7 +25,11 @@ import { hasFoundationIcon } from '../src/components/MarriageIcon.tsx';
 import { withPreSparkSchema } from './legacy-preview-fixtures.ts';
 import { createStrengthGuidedSession, startStrengthSessionRestTimer } from '../src/domain/strength.ts';
 import { createFlexibilityData, flexibilityRoutineSuggestions } from '../src/domain/flexibility.ts';
-import type { StrengthSavedWorkout, StrengthWorkoutLog } from '../src/domain/strength.ts';
+import type {
+  StrengthRhythmMode,
+  StrengthSavedWorkout,
+  StrengthWorkoutLog
+} from '../src/domain/strength.ts';
 import type { SavedRhythm } from '../src/domain/rhythm-editor.ts';
 import type { DatedRhythmCompletion } from '../src/domain/rhythm-completion.ts';
 import {
@@ -304,6 +308,14 @@ async function saveCardCompletion(user: ReturnType<typeof userEvent.setup>, rhyt
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'When did you tend it?' })).toBeNull());
 }
 
+async function expandSeasons(
+  user: ReturnType<typeof userEvent.setup>,
+  history: HTMLElement
+) {
+  const toggle = within(history).queryByRole('button', { name: 'Show Seasons' });
+  if (toggle) await user.click(toggle);
+}
+
 function getTodayRhythmArticle(rhythmTitle: string): HTMLElement {
   let article = queryTodayRhythmArticle(rhythmTitle);
   if (!article) {
@@ -503,6 +515,49 @@ function savedHealthRhythm(
     primaryFoundationId: null,
     secondaryFoundationIds: []
   };
+}
+
+function strengthRotationIntegrationData(date: string) {
+  const rhythmId = 'user-rhythm-66666666-6666-4666-8666-666666666666';
+  const rhythm = {
+    ...savedHealthRhythm(rhythmId, 'Rotation integration', { healthLogCapability: 'workout' }),
+    primaryFoundationId: 'health-strength'
+  };
+  const savedWorkouts: StrengthSavedWorkout[] = ['Rotation A', 'Rotation B'].map((name, index) => ({
+    id: `rotation-integration-${index + 1}`,
+    name,
+    muscleIds: ['chest'],
+    sharedWith: [],
+    exercises: [{
+      id: `rotation-integration-exercise-${index + 1}`,
+      name: 'Bench Press',
+      muscleIds: ['chest'],
+      equipment: 'Barbell',
+      loadMeaning: 'total',
+      restDurationSeconds: 180,
+      sets: [{
+        id: `rotation-integration-set-${index + 1}`,
+        targetReps: 8,
+        targetLoad: { kind: 'external', meaning: 'total', value: 100, unit: 'lb' }
+      }]
+    }]
+  }));
+  const rotation: StrengthRhythmMode = {
+    rhythmId,
+    mode: 'rotation',
+    rotationHistory: [{
+      effectiveFrom: date,
+      workoutIds: savedWorkouts.map(workout => workout.id),
+      workoutNames: savedWorkouts.map(workout => workout.name),
+      advanceMode: 'after-completion',
+      startIndex: 0
+    }]
+  };
+  const data = createEmptyPreviewData();
+  data.savedRhythms = [rhythm];
+  data.strength.savedWorkouts = savedWorkouts;
+  data.strength.rhythmModes = [rotation];
+  return { data, rhythm, savedWorkouts };
 }
 
 function savedParentingRhythm(
@@ -3193,6 +3248,7 @@ describe('Tend Today preview', () => {
       name: historyButtonName('View scores and history for Season deletion fixture')
     }));
     const history = screen.getByRole('region', { name: 'History for Season deletion fixture' });
+    await expandSeasons(user, history);
     await user.click(within(history).getByRole('button', { name: 'Show Seasons explanation' }));
     await user.click(within(history).getByRole('button', { name: 'Add a Season' }));
     const editor = screen.getByRole('dialog', { name: 'Add a season' });
@@ -3231,6 +3287,7 @@ describe('Tend Today preview', () => {
       name: historyButtonName('View scores and history for Season deletion fixture')
     }));
     const reloaded = screen.getByRole('region', { name: 'History for Season deletion fixture' });
+    await expandSeasons(user, reloaded);
     await user.click(within(reloaded).getByRole('button', { name: 'Show Seasons explanation' }));
     expect(within(reloaded).getByText('3 seasons')).toBeTruthy();
     expect(parsePreviewBackup(window.localStorage.getItem(PREVIEW_STORAGE_KEY)!, asOfDate).valid).toBe(true);
@@ -3247,6 +3304,7 @@ describe('Tend Today preview', () => {
       name: historyButtonName('View scores and history for Season deletion fixture')
     }));
     let history = screen.getByRole('region', { name: 'History for Season deletion fixture' });
+    await expandSeasons(user, history);
     await user.click(within(history).getByRole('button', { name: 'Show Seasons explanation' }));
     await user.click(within(history).getByRole('button', { name: 'Add a Season' }));
     const editor = screen.getByRole('dialog', { name: 'Add a season' });
@@ -3307,6 +3365,7 @@ describe('Tend Today preview', () => {
     }));
     let history = within(screen.getByRole('dialog', { name: 'Season deletion fixture' }))
       .getByRole('region', { name: 'History for Season deletion fixture' });
+    await expandSeasons(user, history);
     await user.click(within(history).getByRole('button', { name: 'Show Seasons explanation' }));
 
     await user.click(within(history).getByRole('button', { name: 'Edit Middle Season' }));
@@ -3353,6 +3412,7 @@ describe('Tend Today preview', () => {
     }));
     history = within(screen.getByRole('dialog', { name: 'Season deletion fixture' }))
       .getByRole('region', { name: 'History for Season deletion fixture' });
+    await expandSeasons(user, history);
     await user.click(within(history).getByRole('button', { name: 'Show Seasons explanation' }));
     expect(within(history).getByRole('heading', { name: 'Mon · Wed · Fri' })).toBeTruthy();
     expect(within(history).getAllByText('Mon · Wed · Fri').length).toBeGreaterThan(0);
@@ -3373,6 +3433,7 @@ describe('Tend Today preview', () => {
     }));
     const details = screen.getByRole('dialog', { name: 'Season deletion fixture' });
     const history = within(details).getByRole('region', { name: 'History for Season deletion fixture' });
+    await expandSeasons(user, history);
     await expandHealthMeasureDisclosure(user, history);
     expect(within(history).getByRole('heading', { name: 'Seasons' })).toBeTruthy();
     expect(within(history).getByText('3 seasons')).toBeTruthy();
@@ -3519,6 +3580,7 @@ describe('Tend Today preview', () => {
       name: historyButtonName('View scores and history for Season deletion fixture')
     }));
     const history = screen.getByRole('region', { name: 'History for Season deletion fixture' });
+    await expandSeasons(user, history);
     await expandHealthMeasureDisclosure(user, history);
     await user.click(within(history).getByRole('button', { name: 'Show Seasons explanation' }));
     await user.click(within(history).getByRole('button', { name: 'Edit First Season' }));
@@ -3572,6 +3634,7 @@ describe('Tend Today preview', () => {
       name: historyButtonName('View scores and history for Season deletion fixture')
     }));
     const reloadedHistory = screen.getByRole('region', { name: 'History for Season deletion fixture' });
+    await expandSeasons(user, reloadedHistory);
     await expandHealthMeasureDisclosure(user, reloadedHistory);
     expect(['Health', 'Consistency', 'On Track'].map(metric =>
       within(reloadedHistory).getByRole('meter', { name: `${metric} score` }).getAttribute('aria-valuenow') ?? '—'
@@ -3603,6 +3666,7 @@ describe('Tend Today preview', () => {
       }));
       const details = screen.getByRole('dialog', { name: 'Season deletion fixture' });
       const history = within(details).getByRole('region', { name: 'History for Season deletion fixture' });
+      await expandSeasons(user, history);
       expect(within(history).getByText(`${seasonCount} ${seasonCount === 1 ? 'season' : 'seasons'}`)).toBeTruthy();
       await user.click(within(history).getByRole('button', { name: 'Show Seasons explanation' }));
       return { details, history };
@@ -3674,6 +3738,7 @@ describe('Tend Today preview', () => {
     }));
     const details = screen.getByRole('dialog', { name: 'Season deletion fixture' });
     const history = within(details).getByRole('region', { name: 'History for Season deletion fixture' });
+    await expandSeasons(user, history);
     await user.click(within(history).getByRole('button', { name: 'Show Seasons explanation' }));
     await user.click(within(history).getByRole('button', { name: 'Edit Middle Season' }));
     const edit = screen.getByRole('dialog', { name: 'Edit season' });
@@ -3728,6 +3793,7 @@ describe('Tend Today preview', () => {
     }));
     const details = screen.getByRole('dialog', { name: 'Season flow test' });
     const history = within(details).getByRole('region', { name: 'History for Season flow test' });
+    await expandSeasons(user, history);
     await user.click(within(history).getByRole('button', { name: 'Logged moments (0)' }));
     await user.click(within(history).getByRole('button', { name: '+ Log a moment' }));
     await user.click(screen.getByRole('button', { name: 'Save' }));
@@ -3786,6 +3852,7 @@ describe('Tend Today preview', () => {
     }));
     const reloadedDialog = screen.getByRole('dialog', { name: 'Season flow test' });
     const reloadedHistory = within(reloadedDialog).getByRole('region', { name: 'History for Season flow test' });
+    await expandSeasons(user, reloadedHistory);
     await user.click(within(reloadedHistory).getByRole('button', { name: 'Show Seasons explanation' }));
     expect(within(reloadedHistory).getByRole('button', { name: 'Logged moments (1)' })).toBeTruthy();
     expect(within(reloadedHistory).getByRole('heading', { name: 'New cadence' })).toBeTruthy();
@@ -3878,6 +3945,7 @@ describe('Tend Today preview', () => {
     }));
     const history = within(screen.getByRole('dialog', { name: 'Daily connection' }))
       .getByRole('region', { name: 'History for Daily connection' });
+    await expandSeasons(user, history);
     await user.click(within(history).getByRole('button', { name: 'Show Seasons explanation' }));
     const seasonPencil = within(history).getByRole('button', { name: 'Edit Daily' });
     await user.click(seasonPencil);
@@ -3919,6 +3987,7 @@ describe('Tend Today preview', () => {
     }));
     const historyDialog = screen.getByRole('dialog', { name: 'Daily connection' });
     const history = within(historyDialog).getByRole('region', { name: 'History for Daily connection' });
+    await expandSeasons(user, history);
     await expandHealthMeasureDisclosure(user, history);
     await user.click(within(history).getByRole('button', { name: 'Show Seasons explanation' }));
     await user.click(within(history).getByRole('button', { name: 'Edit Daily' }));
@@ -3991,6 +4060,7 @@ describe('Tend Today preview', () => {
     const reloadedHistory = within(reloadedDialog).getByRole('region', {
       name: 'History for Daily connection'
     });
+    await expandSeasons(user, reloadedHistory);
     await expandHealthMeasureDisclosure(user, reloadedHistory);
     const reloadedHealth = within(reloadedHistory).getByRole('meter', { name: 'Health score' });
     const reloadedHealthValue = reloadedHealth.getAttribute('aria-valuenow');
@@ -4063,6 +4133,7 @@ describe('Tend Today preview', () => {
     }));
     const history = within(screen.getByRole('dialog', { name: 'Season boundary fixture' }))
       .getByRole('region', { name: 'History for Season boundary fixture' });
+    await expandSeasons(user, history);
     await user.click(within(history).getByRole('button', { name: 'Show Seasons explanation' }));
     await user.click(within(history).getByRole('button', { name: 'Edit Daily' }));
 
@@ -4117,6 +4188,7 @@ describe('Tend Today preview', () => {
     }));
     const reloadedHistory = within(screen.getByRole('dialog', { name: 'Season boundary fixture' }))
       .getByRole('region', { name: 'History for Season boundary fixture' });
+    await expandSeasons(user, reloadedHistory);
     await user.click(within(reloadedHistory).getByRole('button', { name: 'Show Seasons explanation' }));
     expect(within(reloadedHistory).getByText('2 seasons')).toBeTruthy();
     expect(within(reloadedHistory).getByRole('heading', { name: 'Daily' })).toBeTruthy();
@@ -4185,6 +4257,7 @@ describe('Tend Today preview', () => {
       }));
       const history = within(screen.getByRole('dialog', { name: 'Legacy history fixture' }))
         .getByRole('region', { name: 'History for Legacy history fixture' });
+      await expandSeasons(user, history);
       await user.click(within(history).getByRole('button', { name: 'Show Seasons explanation' }));
       expect(within(history).getByText('2 seasons')).toBeTruthy();
       expect(within(history).getByRole('heading', { name: 'Earlier schedule needs details' })).toBeTruthy();
@@ -4255,6 +4328,7 @@ describe('Tend Today preview', () => {
     await user.click(within(card).getByRole('button', { name: historyButtonName('View scores and history for Escape fixture') }));
     const historyDialog = screen.getByRole('dialog', { name: 'Escape fixture' });
     const history = within(historyDialog).getByRole('region', { name: 'History for Escape fixture' });
+    await expandSeasons(user, history);
     await user.click(within(history).getByRole('button', { name: 'Show Seasons explanation' }));
     expect(within(history).queryByRole('button', { name: /Delete Season/ })).toBeNull();
     const opener = within(history).getByRole('button', { name: 'Set earlier schedule' });
@@ -11119,6 +11193,133 @@ describe('Tend Today preview', () => {
       expect(saved.envelope.data.calendarSources[0]?.name).toBe('Updated synthetic calendar');
     }
     expect(writeOrder).toEqual(['recovery', 'active', 'active']);
+  });
+
+  it.each([
+    { path: 'Quick log', fullWorkout: false },
+    { path: 'Full workout', fullWorkout: true }
+  ])('advances a same-day Rhythm rotation after a successful $path save and restores it after account switching', async ({ fullWorkout }) => {
+    const user = userEvent.setup();
+    const todayDate = localDateString(new Date());
+    const accountId = 'c0000000-0000-4000-8000-000000000188';
+    const identity = createAuthenticatedPreviewIdentity(accountId, 1);
+    const accountStorage = browserPreviewStorage(identity);
+    const otherIdentity = createAuthenticatedPreviewIdentity('c0000000-0000-4000-8000-000000000189', 1);
+    const otherStorage = browserPreviewStorage(otherIdentity);
+    const { data, rhythm, savedWorkouts } = strengthRotationIntegrationData(todayDate);
+    accountStorage.setItem(PREVIEW_STORAGE_KEY, JSON.stringify(createPreviewEnvelope(data)));
+    otherStorage.setItem(PREVIEW_STORAGE_KEY, JSON.stringify(createPreviewEnvelope(createEmptyPreviewData())));
+
+    let app = render(<App identity={identity} />);
+    await user.click(within(screen.getByRole('navigation', { name: 'Areas' }))
+      .getByRole('button', { name: 'Health & Fitness' }));
+    await user.click(screen.getByRole('tab', { name: 'Today' }));
+    const card = getTodayRhythmArticle(rhythm.title);
+    await user.click(within(card).getByRole('button', { name: /Start workout/ }));
+    const workoutChoice = await screen.findByRole('dialog', { name: savedWorkouts[0]!.name });
+    await user.click(within(workoutChoice).getByRole('button', {
+      name: fullWorkout ? /Full workout/ : /Quick log/
+    }));
+
+    if (fullWorkout) {
+      const session = await screen.findByRole('dialog', { name: savedWorkouts[0]!.name });
+      await user.click(within(session).getByRole('button', { name: 'Skip warmup' }));
+      await user.click(within(session).getByRole('button', { name: 'Log set 1' }));
+      await user.click(within(session).getByRole('button', { name: 'Finish & review' }));
+      await user.click(within(session).getByRole('button', { name: 'Finish & save' }));
+    } else {
+      const editor = await screen.findByRole('dialog', { name: savedWorkouts[0]!.name });
+      await user.click(within(editor).getByRole('button', { name: 'Save workout' }));
+    }
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: savedWorkouts[0]!.name })).toBeNull();
+      const saved = parsePreviewBackup(accountStorage.getItem(PREVIEW_STORAGE_KEY) ?? '', todayDate);
+      expect(saved.valid).toBe(true);
+      if (saved.valid) {
+        expect(saved.envelope.data.strength.workouts).toHaveLength(1);
+        const log = saved.envelope.data.strength.workouts[0]!;
+        expect(log).toMatchObject({
+          savedWorkoutId: savedWorkouts[0]!.id,
+          rhythmId: rhythm.id,
+          rhythmOccurrence: todayDate
+        });
+        expect(saved.envelope.data.datedRhythmCompletions.filter(item => item.id === log.completionId))
+          .toHaveLength(1);
+      }
+    });
+    const nextCard = getTodayRhythmArticle(rhythm.title);
+    expect(within(nextCard).getByRole('group', { name: 'Workout plan' }).textContent)
+      .toContain('Next: Rotation B');
+
+    app.unmount();
+    app = render(<App identity={otherIdentity} />);
+    await user.click(within(screen.getByRole('navigation', { name: 'Areas' }))
+      .getByRole('button', { name: 'Health & Fitness' }));
+    await user.click(screen.getByRole('tab', { name: 'Today' }));
+    expect(screen.queryByRole('heading', { name: rhythm.title })).toBeNull();
+    app.unmount();
+
+    app = render(<App identity={identity} />);
+    await user.click(within(screen.getByRole('navigation', { name: 'Areas' }))
+      .getByRole('button', { name: 'Health & Fitness' }));
+    await user.click(screen.getByRole('tab', { name: 'Today' }));
+    expect(within(getTodayRhythmArticle(rhythm.title))
+      .getByRole('group', { name: 'Workout plan' }).textContent).toContain('Next: Rotation B');
+    app.unmount();
+  });
+
+  it('does not advance a Rhythm rotation after a failed workout save and advances once on retry', async () => {
+    const user = userEvent.setup();
+    const todayDate = localDateString(new Date());
+    const accountId = 'c0000000-0000-4000-8000-000000000190';
+    const identity = createAuthenticatedPreviewIdentity(accountId, 1);
+    const storage = browserPreviewStorage(identity);
+    const accountKey = `${PREVIEW_ACCOUNT_STORAGE_PREFIX}:${accountId}`;
+    const { data, rhythm, savedWorkouts } = strengthRotationIntegrationData(todayDate);
+    storage.setItem(PREVIEW_STORAGE_KEY, JSON.stringify(createPreviewEnvelope(data)));
+
+    const app = render(<App identity={identity} />);
+    await user.click(within(screen.getByRole('navigation', { name: 'Areas' }))
+      .getByRole('button', { name: 'Health & Fitness' }));
+    await user.click(screen.getByRole('tab', { name: 'Today' }));
+    let failWrite = true;
+    const originalSetItem = window.localStorage.setItem.bind(window.localStorage);
+    vi.spyOn(window.localStorage, 'setItem').mockImplementation((key, value) => {
+      if (key === accountKey && failWrite) {
+        failWrite = false;
+        throw new DOMException('Synthetic quota failure', 'QuotaExceededError');
+      }
+      originalSetItem(key, value);
+    });
+    await user.click(within(getTodayRhythmArticle(rhythm.title))
+      .getByRole('button', { name: /Start workout/ }));
+    const workoutChoice = await screen.findByRole('dialog', { name: savedWorkouts[0]!.name });
+    await user.click(within(workoutChoice).getByRole('button', { name: /Quick log/ }));
+    const editor = await screen.findByRole('dialog', { name: savedWorkouts[0]!.name });
+    const saveButton = within(editor).getByRole('button', { name: 'Save workout' });
+    await user.click(saveButton);
+    expect((await screen.findAllByRole('alert')).length).toBeGreaterThan(0);
+    const stillFirst = parsePreviewBackup(storage.getItem(PREVIEW_STORAGE_KEY)!, todayDate);
+    expect(stillFirst.valid).toBe(true);
+    if (stillFirst.valid) {
+      expect(stillFirst.envelope.data.strength.workouts).toHaveLength(0);
+      expect(stillFirst.envelope.data.datedRhythmCompletions).toHaveLength(0);
+    }
+    expect(screen.getByRole('dialog', { name: savedWorkouts[0]!.name })).toBeTruthy();
+
+    await user.click(within(screen.getByRole('dialog', { name: savedWorkouts[0]!.name }))
+      .getByRole('button', { name: 'Save workout' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: savedWorkouts[0]!.name })).toBeNull());
+    const saved = parsePreviewBackup(storage.getItem(PREVIEW_STORAGE_KEY)!, todayDate);
+    expect(saved.valid).toBe(true);
+    if (saved.valid) {
+      expect(saved.envelope.data.strength.workouts).toHaveLength(1);
+      expect(saved.envelope.data.datedRhythmCompletions).toHaveLength(1);
+    }
+    expect(within(getTodayRhythmArticle(rhythm.title))
+      .getByRole('group', { name: 'Workout plan' }).textContent).toContain('Next: Rotation B');
+    app.unmount();
   });
 
   it('saves one guided workout through the authoritative linked-Strength Rhythm path', async () => {

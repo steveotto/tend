@@ -110,6 +110,10 @@ describe('Strength workout rotation', () => {
 
     const completedLog = log('2026-06-01', 'abs-1');
     const completed = completion('2026-06-01');
+    expect(assignment('2026-06-01', config, {
+      workouts: [completedLog],
+      completions: [completed]
+    })).toMatchObject({ kind: 'assigned', workoutId: 'abs-2' });
     expect(assignment('2026-06-02', config, {
       workouts: [completedLog],
       completions: [completed]

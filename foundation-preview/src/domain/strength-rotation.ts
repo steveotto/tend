@@ -102,13 +102,13 @@ function rotationIndexForDate(
   date: string
 ): { index: number } | { error: string } {
   let index = version.startIndex;
-  for (let cursor = version.effectiveFrom; cursor < date; cursor = addCalendarDays(cursor, 1)) {
+  for (let cursor = version.effectiveFrom; cursor <= date; cursor = addCalendarDays(cursor, 1)) {
     if (version.effectiveUntil !== undefined && cursor >= version.effectiveUntil) break;
     const due = dueOnDate(input.rhythm, cursor);
     if (due === null) return { error: 'The Rhythm schedule history is unavailable for this rotation.' };
     if (!due) continue;
     if (version.advanceMode === 'each-scheduled-occurrence') {
-      index = (index + 1) % version.workoutIds.length;
+      if (cursor < date) index = (index + 1) % version.workoutIds.length;
     } else if (matchingCompletedWorkout(input, cursor, version)) {
       index = (index + 1) % version.workoutIds.length;
     }
