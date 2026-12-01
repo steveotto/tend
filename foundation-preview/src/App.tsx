@@ -4721,7 +4721,7 @@ function PreviewWorkspace({
           : destination === 'more'
             ? (
               <main className="settings-page" aria-labelledby="more-page-title">
-                <header className={`settings-page__heading${isGearSaveSyncScreen ? ' settings-page__heading--save-sync' : ''}`}>
+                <header className="settings-page__heading">
                   <h2 id="more-page-title" ref={morePageHeading} tabIndex={-1}>
                     {isGearSaveSyncScreen ? 'Save & sync' : moreSettingsOpen ? 'Settings' : 'More'}
                   </h2>
@@ -4729,7 +4729,7 @@ function PreviewWorkspace({
                 {isGearSaveSyncScreen && (
                   <button
                     type="button"
-                    className="btn mini ghost settings-page__back settings-page__back--destination"
+                    className="btn mini ghost settings-page__back"
                     aria-label="Back to settings panel"
                     onClick={handleSettingsBack}
                   >

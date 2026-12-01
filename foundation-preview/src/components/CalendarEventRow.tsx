@@ -62,32 +62,20 @@ export function CalendarEventRow(props: CalendarEventRowProps) {
             <span className="calendar-event__day">{presentation.day}</span>
           </time>
           <span className="calendar-event__details">
-            <span className="calendar-event__occasion-person">
-              {person && (
-                <span className="calendar-event__occasion-avatar">
-                  <PersonAvatar person={person} />
-                </span>
-              )}
-              <strong>{occasionLabel} · {personNames}</strong>
+            <strong>{occasionLabel} · {personNames}</strong>
+            <span className="calendar-event__date-time">{presentation.dateTime}</span>
+          </span>
+          {person && (
+            <span className="calendar-event__occasion-avatar">
+              <PersonAvatar person={person} />
               <span className="calendar-event__occasion-badge" aria-hidden="true">
                 {occasion.kind === 'birthday' ? <BirthdayCakeIcon /> : <LinkedHeartsIcon />}
               </span>
             </span>
-            <span className="calendar-event__date-time">{presentation.dateTime}</span>
-          </span>
+          )}
           <span className="calendar-event__relative">{presentation.relativeDate}</span>
         </button>
       </li>
-    );
-  }
-
-  function LinkedHeartsIcon() {
-    return (
-      <svg viewBox="0 0 24 24" fill="none" focusable="false">
-        <path d="M10.9 8.2 9.5 6.8a3.3 3.3 0 0 0-4.7 4.7l5.1 5.1a3 3 0 0 0 4.2 0l.9-.9" />
-        <path d="m13.1 15.8 1.4 1.4a3.3 3.3 0 0 0 4.7-4.7l-5.1-5.1a3 3 0 0 0-4.2 0l-.9.9" />
-        <path d="m9.2 12.2 2.2 2.2 3.4-3.4" />
-      </svg>
     );
   }
 
@@ -106,5 +94,15 @@ export function CalendarEventRow(props: CalendarEventRowProps) {
       </span>
       <span className="calendar-event__relative">{presentation.relativeDate}</span>
     </li>
+  );
+}
+
+function LinkedHeartsIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" focusable="false">
+      <path d="M10.9 8.2 9.5 6.8a3.3 3.3 0 0 0-4.7 4.7l5.1 5.1a3 3 0 0 0 4.2 0l.9-.9" />
+      <path d="m13.1 15.8 1.4 1.4a3.3 3.3 0 0 0 4.7-4.7l-5.1-5.1a3 3 0 0 0-4.2 0l-.9.9" />
+      <path d="m9.2 12.2 2.2 2.2 3.4-3.4" />
+    </svg>
   );
 }

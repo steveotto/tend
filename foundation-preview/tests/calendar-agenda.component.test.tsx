@@ -100,7 +100,7 @@ describe('upcoming calendar agenda', () => {
     vi.setSystemTime(new Date('2026-11-30T23:30:00Z'));
     const allDay = event(
       'all-day',
-      'A synthetic all-day item with a title that should wrap instead of being clipped',
+      'Birthday celebration from the external calendar',
       'Synthetic calendar',
       Date.parse('2026-12-01T00:00:00Z'),
       true
@@ -120,6 +120,10 @@ describe('upcoming calendar agenda', () => {
 
     const rows = screen.getAllByRole('listitem');
     expect(rows).toHaveLength(2);
+    expect(rows[0]?.classList.contains('calendar-event--occasion')).toBe(false);
+    expect(rows[0]?.querySelector('.calendar-event__occasion-avatar')).toBeNull();
+    expect(rows[0]?.querySelector('.calendar-event__occasion-badge')).toBeNull();
+    expect(rows[0]?.querySelector('.calendar-event__details strong')?.textContent).toBe(allDay.title);
     expect(rows[0]?.querySelector('.calendar-event__month')?.textContent).toBe('DEC');
     expect(rows[0]?.querySelector('.calendar-event__day')?.textContent).toBe('1');
     expect(rows[0]?.querySelector('.calendar-event__date-time')?.textContent).toBe('Tue, Dec 1 · All day');
@@ -205,6 +209,52 @@ describe('upcoming calendar agenda', () => {
     );
     expect(await screen.findByText('Calendar events could not be loaded.')).toBeTruthy();
     expect(screen.getByText('Anniversary · Morgan')).toBeTruthy();
+  });
+
+  it('renders one shared-anniversary card with the first Person and opens that profile', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-11-30T12:00:00Z'));
+    const user = userEvent.setup();
+    const firstPerson: PersonPreview = {
+      id: 'person-avery',
+      displayName: 'Avery',
+      avatarUrl: 'data:image/png;base64,c3ludGhldGlj'
+    };
+    const secondPerson: PersonPreview = { id: 'person-morgan', displayName: 'Morgan' };
+    const onPersonSelect = vi.fn();
+    renderCalendar(
+      [],
+      false,
+      undefined,
+      {
+        people: [firstPerson, secondPerson],
+        personDetails: [
+          {
+            personId: firstPerson.id,
+            relationshipLabel: 'Spouse',
+            anniversary: { monthDay: '12-01', year: 2018 }
+          },
+          {
+            personId: secondPerson.id,
+            relationshipLabel: 'Spouse',
+            anniversary: { monthDay: '12-01', year: 2018 }
+          }
+        ],
+        peopleGroups: [{
+          id: 'marriage',
+          label: 'Marriage',
+          memberIds: [firstPerson.id, secondPerson.id]
+        }],
+        onPersonSelect
+      }
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Week' }));
+    const anniversaries = screen.getAllByRole('button', { name: /Anniversary for Avery & Morgan/ });
+    expect(anniversaries).toHaveLength(1);
+    expect(anniversaries[0]?.querySelector('.calendar-event__occasion-avatar img')?.getAttribute('src'))
+      .toBe(firstPerson.avatarUrl);
+    await user.click(anniversaries[0]!);
+    expect(onPersonSelect).toHaveBeenCalledWith(firstPerson.id);
   });
 
   it('filters occasions by the selected range and sorts all-day occasions before timed events', async () => {

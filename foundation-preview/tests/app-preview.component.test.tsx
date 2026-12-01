@@ -9468,7 +9468,8 @@ describe('Tend Today preview', () => {
     const syncContent = within(settingsPage).getByRole('region', { name: 'Save & sync' });
     expect(heading.compareDocumentPosition(back) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(back.compareDocumentPosition(syncContent) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(back.classList.contains('settings-page__back--destination')).toBe(true);
+    expect(back.classList.contains('settings-page__back')).toBe(true);
+    expect(back.classList.contains('settings-page__back--destination')).toBe(false);
     expect(settingsPage.querySelector('.settings-page__directory')).toBeNull();
     expect(settingsPage.querySelector('.settings-page__detail-slot')).toBeNull();
     expect(within(settingsPage).queryByRole('region', { name: 'Personalize' })).toBeNull();

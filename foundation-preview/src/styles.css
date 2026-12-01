@@ -2806,12 +2806,10 @@ a:focus-visible {
   }
 
   .calendar-event--occasion {
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    grid-template-areas: "date details person" "date relative person";
     border-color: #f0d7d0;
     background: #fff7f3;
-  }
-
-  .calendar-event--occasion-birthday .calendar-event__month {
-    background: #c7755e;
   }
 
   .calendar-event--occasion-anniversary {
@@ -2819,65 +2817,53 @@ a:focus-visible {
     background: #fff5f6;
   }
 
-  .calendar-event--occasion-anniversary .calendar-event__month {
-    background: #b66371;
-  }
-
   .calendar-event--occasion .calendar-event__details {
     gap: 5px;
   }
 
-  .calendar-event__occasion-person {
+  .calendar-event--occasion .calendar-event__relative {
+    grid-area: relative;
+    justify-self: start;
+  }
+
+  .calendar-event__occasion-avatar {
+    position: relative;
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    gap: 8px;
-    align-items: center;
-    min-width: 0;
+    grid-area: person;
+    width: 40px;
+    height: 40px;
+    place-items: center;
+    justify-self: end;
+    align-self: center;
   }
 
   .calendar-event__occasion-avatar .person-badge-avatar {
-    flex-basis: calc(32px * var(--app-text-scale, 1));
-    width: calc(32px * var(--app-text-scale, 1));
-    height: calc(32px * var(--app-text-scale, 1));
+    box-sizing: border-box;
+    flex-basis: 40px;
+    width: 40px;
+    height: 40px;
     border-color: #efc8bc;
     background: #ffebe3;
     color: #854d42;
   }
 
-  .calendar-event--occasion-anniversary .calendar-event__occasion-avatar .person-badge-avatar {
-    border-color: #ebc4cd;
-    background: #fbe7eb;
-    color: #824752;
-  }
-
-  .calendar-event__occasion-person strong {
-    min-width: 0;
-    overflow-wrap: anywhere;
-    font-weight: 600;
-    font-size: calc(1rem * var(--app-text-scale, 1));
-    line-height: 1.3;
-  }
-
   .calendar-event__occasion-badge {
+    position: absolute;
+    right: -3px;
+    bottom: -3px;
     display: grid;
-    width: 28px;
-    height: 28px;
+    width: 18px;
+    height: 18px;
     place-items: center;
     border: 1px solid #f0d3ca;
-    border-radius: 9px;
+    border-radius: 50%;
     background: #ffebe3;
     color: #a45649;
   }
 
-  .calendar-event--occasion-anniversary .calendar-event__occasion-badge {
-    border-color: #edcdd3;
-    background: #fbe7eb;
-    color: #a34f60;
-  }
-
   .calendar-event__occasion-badge svg {
-    width: 17px;
-    height: 17px;
+    width: 12px;
+    height: 12px;
     stroke: currentColor;
     stroke-linecap: round;
     stroke-linejoin: round;
@@ -2886,17 +2872,6 @@ a:focus-visible {
 
   .calendar-event__occasion-badge svg path {
     fill: none;
-  }
-
-  @media (max-width: 360px) {
-    .calendar-event--occasion {
-      grid-template-columns: 44px minmax(0, 1fr);
-      grid-template-areas: "date details" "date relative";
-    }
-
-    .calendar-event--occasion .calendar-event__relative {
-      justify-self: start;
-    }
   }
 
   .calendar-event__occasion-button:hover {
@@ -20790,16 +20765,6 @@ button.strength-guided__performance:focus-visible {
   font-size: calc(1.5rem * var(--app-text-scale, 1));
 }
 
-.settings-page__heading--save-sync {
-  display: grid;
-  justify-items: start;
-  gap: 8px;
-}
-
-.settings-page__back--header {
-  max-width: 100%;
-}
-
 .settings-page__version {
   margin: 8px 0 0;
   color: var(--ink-soft);
@@ -21052,14 +21017,10 @@ button.strength-guided__performance:focus-visible {
 }
 
 .settings-page__back {
-  min-height: 40px;
-}
-
-.settings-page__back--destination {
   box-sizing: border-box;
   width: 100%;
-  justify-content: flex-start;
-  text-align: left;
+  min-height: 40px;
+  justify-content: center;
 }
 
 .settings-link {

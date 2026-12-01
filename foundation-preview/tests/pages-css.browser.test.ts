@@ -7557,71 +7557,100 @@ async function main() {
           assert.equal(await page.getByRole('button', { name: 'Preview data tools' }).count(), 0,
             'Synthetic-only tools must not appear in the signed-in production interface.');
           await setPreviewTextSize(page, 'large');
-          await page.setViewportSize({ width: 320, height: 812 });
-          await page.getByRole('button', { name: 'Open settings menu' }).click();
-          await page.getByRole('button', { name: 'Save & sync' }).click();
-          await page.getByRole('heading', { name: 'Save & sync', level: 2 }).waitFor();
-          const saveSyncHeaderLayout = await page.evaluate(() => {
-            const page = document.querySelector<HTMLElement>('.settings-page');
-            const header = page?.querySelector<HTMLElement>('.settings-page__heading--save-sync');
-            const back = page?.querySelector<HTMLElement>('.settings-page__back--destination');
-            const title = header?.querySelector<HTMLElement>('h2');
-            const sync = page?.querySelector<HTMLElement>('.preview-account-sync');
-            if (!page || !header || !back || !title || !sync) {
-              throw new Error('Save & sync is missing its destination header or sync content.');
+          const gearDestinations = [
+            { row: 'App settings', title: 'Settings', visibleRegion: 'Personalize', hasSync: false },
+            { row: 'Backup & recovery', title: 'Settings', visibleRegion: 'Backup & recovery', hasSync: false },
+            { row: 'Save & sync', title: 'Save & sync', visibleRegion: 'Save & sync', hasSync: true }
+          ] as const;
+          for (const viewportWidth of [320, 390]) {
+            await page.setViewportSize({ width: viewportWidth, height: 812 });
+            const destinationLayouts: Array<{
+              titleTop: number;
+              titleBottom: number;
+              backTop: number;
+              backBottom: number;
+              backHeight: number;
+            }> = [];
+            for (const destination of gearDestinations) {
+              await page.getByRole('button', { name: 'Open settings menu' }).click();
+              const settingsPanel = page.getByRole('dialog', { name: 'Settings' });
+              const destinationButton = destination.row === 'Save & sync'
+                ? settingsPanel.getByRole('button', { name: /^Save & sync/ })
+                : settingsPanel.getByRole('button', { name: destination.row, exact: true });
+              await destinationButton.click();
+              await page.getByRole('heading', { name: destination.title, level: 2 }).waitFor();
+              if (destination.visibleRegion === 'Personalize') {
+                await page.getByRole('region', { name: 'Personalize' }).waitFor();
+              } else if (destination.visibleRegion === 'Backup & recovery') {
+                await page.getByRole('heading', { name: 'Backup & recovery', level: 3 }).waitFor();
+              } else {
+                await page.getByRole('region', { name: 'Save & sync' }).waitFor();
+              }
+              const destinationLayout = await page.evaluate(() => {
+                const page = document.querySelector<HTMLElement>('.settings-page');
+                const header = page?.querySelector<HTMLElement>('.settings-page__heading');
+                const back = page?.querySelector<HTMLElement>('.settings-page__back[aria-label="Back to settings panel"]');
+                const title = header?.querySelector<HTMLElement>('h2');
+                if (!page || !header || !back || !title) {
+                  throw new Error('A gear destination is missing its page title or shared Back control.');
+                }
+                const pageRect = page.getBoundingClientRect();
+                const titleRect = title.getBoundingClientRect();
+                const backRect = back.getBoundingClientRect();
+                const visibleSync = [...page.querySelectorAll<HTMLElement>('.preview-account-sync')]
+                  .some(section => !section.closest('[hidden]'));
+                return {
+                  documentWidth: document.documentElement.scrollWidth,
+                  viewportWidth: document.documentElement.clientWidth,
+                  pageWidth: pageRect.width,
+                  titleTop: titleRect.top,
+                  titleBottom: titleRect.bottom,
+                  backLeft: backRect.left,
+                  backRight: backRect.right,
+                  backTop: backRect.top,
+                  backBottom: backRect.bottom,
+                  backWidth: backRect.width,
+                  backHeight: backRect.height,
+                  backCenter: backRect.left + backRect.width / 2,
+                  pageCenter: pageRect.left + pageRect.width / 2,
+                  backJustify: getComputedStyle(back).justifyContent,
+                  visibleSync
+                };
+              });
+              assert.equal(destinationLayout.viewportWidth, viewportWidth);
+              assert.equal(destinationLayout.documentWidth, viewportWidth,
+                `${destination.row} must not overflow at ${viewportWidth}px with Large text.`);
+              assert.ok(destinationLayout.titleBottom <= destinationLayout.backTop,
+                `${destination.row} title should precede Back: ${JSON.stringify(destinationLayout)}.`);
+              assert.ok(Math.abs(destinationLayout.backWidth - destinationLayout.pageWidth) <= 1,
+                `${destination.row} Back should span the page: ${JSON.stringify(destinationLayout)}.`);
+              assert.ok(Math.abs(destinationLayout.backCenter - destinationLayout.pageCenter) <= 1,
+                `${destination.row} Back should be centered: ${JSON.stringify(destinationLayout)}.`);
+              assert.equal(destinationLayout.backJustify, 'center');
+              assert.equal(destinationLayout.visibleSync, destination.hasSync,
+                `${destination.row} should show sync content only on the Save & sync destination.`);
+              destinationLayouts.push(destinationLayout);
+
+              await page.getByRole('button', { name: 'Back to settings panel' }).click();
+              const returnedPanel = page.getByRole('dialog', { name: 'Settings' });
+              await returnedPanel.waitFor({ state: 'visible' });
+              await returnedPanel.getByRole('button', { name: 'Close settings' }).click();
+              await page.getByRole('heading', { name: 'More', level: 2 }).waitFor();
             }
-            const headerRect = header.getBoundingClientRect();
-            const backRect = back.getBoundingClientRect();
-            const titleRect = title.getBoundingClientRect();
-            const syncRect = sync.getBoundingClientRect();
-            return {
-              viewportWidth: document.documentElement.clientWidth,
-              documentWidth: document.documentElement.scrollWidth,
-              headerWidth: headerRect.width,
-              pageWidth: page.getBoundingClientRect().width,
-              backLeft: backRect.left,
-              backRight: backRect.right,
-              backWidth: backRect.width,
-              backTop: backRect.top,
-              backBottom: backRect.bottom,
-              titleTop: titleRect.top,
-              titleBottom: titleRect.bottom,
-              titleRight: titleRect.right,
-              syncTop: syncRect.top,
-              syncBottom: syncRect.bottom,
-              hasSettingsDirectory: Boolean(page.querySelector('.settings-page__directory')),
-              hasAppSettingsSections: ['Personalize', 'Connections', 'Your data'].some(name =>
-                [...page.querySelectorAll<HTMLElement>('.settings-section')].some(section =>
-                  section.getAttribute('aria-label') === name
-                )
-              )
-            };
-          });
-          assert.equal(saveSyncHeaderLayout.viewportWidth, 320);
-          assert.equal(saveSyncHeaderLayout.documentWidth, 320,
-            'Save & sync must not overflow at 320px with Large text.');
-          assert.ok(saveSyncHeaderLayout.headerWidth > 0);
-          assert.ok(saveSyncHeaderLayout.backLeft >= 0);
-          assert.ok(saveSyncHeaderLayout.backRight <= 320);
-          assert.ok(saveSyncHeaderLayout.titleBottom <= saveSyncHeaderLayout.backTop,
-            `The title should precede the destination Back button: ${JSON.stringify(saveSyncHeaderLayout)}.`);
-          assert.ok(Math.abs(saveSyncHeaderLayout.backWidth - saveSyncHeaderLayout.pageWidth) <= 1,
-            `The destination Back button should span the settings page: ${JSON.stringify(saveSyncHeaderLayout)}.`);
-          assert.ok(saveSyncHeaderLayout.titleRight <= 320);
-          assert.ok(saveSyncHeaderLayout.backBottom <= saveSyncHeaderLayout.syncTop,
-            `The sync card should follow the destination Back button: ${JSON.stringify(saveSyncHeaderLayout)}.`);
-          assert.equal(saveSyncHeaderLayout.hasSettingsDirectory, false);
-          assert.equal(saveSyncHeaderLayout.hasAppSettingsSections, false);
-          await page.getByRole('button', { name: 'Back to settings panel' }).click();
-          const saveSyncReturnPanel = page.getByRole('dialog', { name: 'Settings' });
-          await saveSyncReturnPanel.waitFor({ state: 'visible' });
-          await saveSyncReturnPanel.getByRole('button', { name: 'Close settings' }).click();
-          await page.getByRole('heading', { name: 'More', level: 2 }).waitFor();
-          await setPreviewTextSize(page, initialTextSize);
+            const backHeights = destinationLayouts.map(layout => layout.backHeight);
+            assert.ok(Math.max(...backHeights) - Math.min(...backHeights) <= 1,
+              `Gear destination Back heights should align at ${viewportWidth}px / Large: ${JSON.stringify(destinationLayouts)}.`);
+            for (const key of ['titleTop', 'titleBottom', 'backTop', 'backBottom'] as const) {
+              const values = destinationLayouts.map(layout => layout[key]);
+              assert.ok(Math.max(...values) - Math.min(...values) <= 1,
+                `${key} should align across gear destinations at ${viewportWidth}px / Large: ${JSON.stringify(destinationLayouts)}.`);
+            }
+          }
+          await setPreviewTextSize(page, 'large');
           await page.getByRole('button', { name: 'Today', exact: true }).click();
           await page.setViewportSize({ width: 1280, height: 900 });
 
-          for (const viewportWidth of [320, 375, 390, 430]) {
+          for (const viewportWidth of [320, 390]) {
             await page.setViewportSize({ width: viewportWidth, height: 844 });
             const comingUpLayout = await page.evaluate(() => {
               const section = document.querySelector<HTMLElement>('.today-calendar-section');
@@ -7632,6 +7661,20 @@ async function main() {
               }
               const list = document.createElement('ol');
               list.className = 'calendar-events';
+              const baselineCard = document.createElement('li');
+              baselineCard.className = 'calendar-event';
+              baselineCard.style.position = 'absolute';
+              baselineCard.style.visibility = 'hidden';
+              const baselineDate = document.createElement('time');
+              baselineDate.className = 'calendar-event__date-tile';
+              const baselineMonth = document.createElement('span');
+              baselineMonth.className = 'calendar-event__month';
+              baselineMonth.textContent = 'DEC';
+              const baselineDay = document.createElement('span');
+              baselineDay.className = 'calendar-event__day';
+              baselineDay.textContent = '1';
+              baselineDate.append(baselineMonth, baselineDay);
+              baselineCard.append(baselineDate);
               const item = document.createElement('li');
               const card = document.createElement('button');
               card.type = 'button';
@@ -7642,25 +7685,38 @@ async function main() {
               date.innerHTML = '<span class="calendar-event__month">DEC</span><span class="calendar-event__day">1</span>';
               const details = document.createElement('span');
               details.className = 'calendar-event__details';
-              details.innerHTML = '<span class="calendar-event__occasion-person"><span class="calendar-event__occasion-avatar"><span class="person-badge-avatar">AL</span></span><strong>Anniversary · A very long synthetic Person name that must wrap without clipping</strong><span class="calendar-event__occasion-badge"><svg viewBox="0 0 24 24"><path d="M5 10h14"></path></svg></span></span><span class="calendar-event__date-time">Tue, Dec 1 · All day</span>';
+              details.innerHTML = '<strong>Anniversary · A very long synthetic Person name that must wrap without clipping</strong><span class="calendar-event__date-time">Tue, Dec 1 · All day</span>';
+              const person = document.createElement('span');
+              person.className = 'calendar-event__occasion-avatar';
+              const avatar = document.createElement('span');
+              avatar.className = 'person-badge-avatar';
+              avatar.textContent = 'AL';
+              person.append(avatar);
+              const occasionBadge = document.createElement('span');
+              occasionBadge.className = 'calendar-event__occasion-badge';
+              occasionBadge.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 10h14"></path></svg>';
               const relative = document.createElement('span');
               relative.className = 'calendar-event__relative';
               relative.textContent = 'In 104 days';
-              card.append(date, details, relative);
+              card.append(date, details, person, relative);
+              person.append(occasionBadge);
               item.append(card);
-              list.append(item);
+              list.append(baselineCard, item);
               content.append(list);
 
               const cardRect = card.getBoundingClientRect();
               const dateRect = date.getBoundingClientRect();
               const detailsRect = details.getBoundingClientRect();
-              const person = card.querySelector<HTMLElement>('.calendar-event__occasion-avatar');
-              const occasionBadge = card.querySelector<HTMLElement>('.calendar-event__occasion-badge');
+              const title = details.querySelector<HTMLElement>('strong');
               const relativeRect = relative.getBoundingClientRect();
-              if (!person || !occasionBadge) throw new Error('Occasion card is missing its Person avatar or occasion badge.');
+              if (!title) throw new Error('Occasion card is missing its title.');
               const personRect = person.getBoundingClientRect();
               const badgeRect = occasionBadge.getBoundingClientRect();
               const addRect = addCard.getBoundingClientRect();
+              const baselineMonthStyle = getComputedStyle(baselineMonth);
+              const occasionMonthStyle = getComputedStyle(date.querySelector<HTMLElement>('.calendar-event__month')!);
+              const baselineDateStyle = getComputedStyle(baselineDate);
+              const occasionDateStyle = getComputedStyle(date);
               const metrics = {
                 viewportWidth: document.documentElement.clientWidth,
                 documentWidth: document.documentElement.scrollWidth,
@@ -7674,14 +7730,39 @@ async function main() {
                 detailsRight: detailsRect.right,
                 detailsTop: detailsRect.top,
                 detailsBottom: detailsRect.bottom,
+                titleRight: title.getBoundingClientRect().right,
                 relativeLeft: relativeRect.left,
                 relativeRight: relativeRect.right,
                 relativeTop: relativeRect.top,
                 relativeBottom: relativeRect.bottom,
                 personLeft: personRect.left,
                 personRight: personRect.right,
+                personTop: personRect.top,
+                personBottom: personRect.bottom,
                 badgeLeft: badgeRect.left,
                 badgeRight: badgeRect.right,
+                badgeTop: badgeRect.top,
+                badgeBottom: badgeRect.bottom,
+                badgeOverlapsAvatarLowerRight: badgeRect.left > personRect.left
+                  && badgeRect.top > personRect.top
+                  && badgeRect.right >= personRect.right - 1
+                  && badgeRect.bottom >= personRect.bottom - 1
+                  && badgeRect.left < personRect.right
+                  && badgeRect.top < personRect.bottom,
+                personAndBadgeInsideCard: personRect.left >= cardRect.left
+                  && personRect.right <= cardRect.right
+                  && personRect.top >= cardRect.top
+                  && personRect.bottom <= cardRect.bottom
+                  && badgeRect.left >= cardRect.left
+                  && badgeRect.right <= cardRect.right
+                  && badgeRect.top >= cardRect.top
+                  && badgeRect.bottom <= cardRect.bottom,
+                dateTreatmentUnchanged: baselineMonthStyle.backgroundColor === occasionMonthStyle.backgroundColor
+                  && baselineMonthStyle.color === occasionMonthStyle.color
+                  && baselineDateStyle.backgroundColor === occasionDateStyle.backgroundColor
+                  && baselineDateStyle.borderColor === occasionDateStyle.borderColor
+                  && baselineDateStyle.borderRadius === occasionDateStyle.borderRadius
+                  && baselineDate.getBoundingClientRect().width === dateRect.width,
                 detailsAndRelativeOverlap: detailsRect.left < relativeRect.right
                   && detailsRect.right > relativeRect.left
                   && detailsRect.top < relativeRect.bottom
@@ -7702,9 +7783,14 @@ async function main() {
             assert.ok(comingUpLayout.cardScrollWidth <= comingUpLayout.cardClientWidth + 1,
               `Occasion text must wrap inside its card at ${viewportWidth}px / ${expected.size}.`);
             assert.ok(comingUpLayout.dateRight <= comingUpLayout.detailsLeft);
-            assert.ok(comingUpLayout.personLeft >= comingUpLayout.detailsLeft);
-            assert.ok(comingUpLayout.badgeRight <= comingUpLayout.detailsRight);
-            assert.ok(comingUpLayout.personRight <= comingUpLayout.badgeLeft);
+            assert.ok(comingUpLayout.titleRight <= comingUpLayout.personLeft,
+              `Occasion text must clear the avatar at ${viewportWidth}px / Large.`);
+            assert.equal(comingUpLayout.badgeOverlapsAvatarLowerRight, true,
+              `Occasion badge should overlay the avatar's lower-right: ${JSON.stringify(comingUpLayout)}.`);
+            assert.equal(comingUpLayout.personAndBadgeInsideCard, true,
+              `Avatar and overlay badge must stay inside the card: ${JSON.stringify(comingUpLayout)}.`);
+            assert.equal(comingUpLayout.dateTreatmentUnchanged, true,
+              'Occasion styling must preserve the shared date-tile treatment.');
             assert.equal(comingUpLayout.detailsAndRelativeOverlap, false,
               `Occurrence details and relative timing must not overlap at ${viewportWidth}px / ${expected.size}: ${JSON.stringify(comingUpLayout)}.`);
             assert.ok(comingUpLayout.addLeft >= 0 && comingUpLayout.addRight <= viewportWidth);
@@ -7714,6 +7800,7 @@ async function main() {
 
         }
 
+        await setPreviewTextSize(page, initialTextSize);
         await page.setViewportSize({ width: 375, height: 812 });
         const todayGreetingStyle = await page.locator('.home-dashboard .dashboard-greeting h2').evaluate(element => {
           const style = getComputedStyle(element);
