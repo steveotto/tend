@@ -288,6 +288,7 @@ async function openChestTricepsCreateEditor(user: ReturnType<typeof userEvent.se
 beforeEach(() => {
   const historyState = { ...(window.history.state ?? {}) };
   delete historyState.tendPersonProfileId;
+  delete historyState.__tendGearSettingsDestination;
   window.history.replaceState(historyState, '', window.location.href);
   installMemoryStorage();
 });
@@ -295,6 +296,7 @@ afterEach(() => {
   cleanup();
   const historyState = { ...(window.history.state ?? {}) };
   delete historyState.tendPersonProfileId;
+  delete historyState.__tendGearSettingsDestination;
   window.history.replaceState(historyState, '', window.location.href);
   vi.restoreAllMocks();
   window.localStorage.removeItem(PREVIEW_STORAGE_KEY);
@@ -9392,35 +9394,132 @@ describe('Tend Today preview', () => {
     })).toBeTruthy();
   });
 
-  it('opens existing More destinations from the gear menu without triggering them on open', async () => {
+  it('returns each gear destination to the settings panel before closing to its original page', async () => {
     const user = userEvent.setup();
     render(<App />);
 
     await user.click(screen.getByRole('button', { name: 'Open settings menu' }));
-    expect(screen.getByRole('dialog', { name: 'Settings' })).toBeTruthy();
-    expect(within(screen.getByRole('navigation', { name: 'Tools and navigation' }))
-      .getByRole('button', { name: 'Today' }).getAttribute('aria-current')).toBe('page');
-    expect(screen.getByRole('heading', { name: 'Settings' })).toBeTruthy();
+    const destinations = [
+      { row: 'App settings', heading: 'Settings' },
+      { row: 'Save & sync', heading: 'Save & sync' },
+      { row: 'Backup & recovery', heading: 'Backup & recovery' },
+      { row: 'Help', heading: 'Help' }
+    ] as const;
 
-    await user.click(screen.getByRole('button', { name: 'Help' }));
-    expect(await screen.findByRole('heading', { name: 'Help' })).toBeTruthy();
-    expect(screen.queryByRole('dialog', { name: 'Settings' })).toBeNull();
+    for (const destination of destinations) {
+      const panel = screen.getByRole('dialog', { name: 'Settings' });
+      const row = within(panel).getByRole('button', { name: destination.row });
+      const scrollRegion = within(panel).getByRole('region', { name: 'Settings content' });
+      scrollRegion.scrollTop = 90;
+      await user.click(row);
 
+      expect(await screen.findByRole('heading', { name: destination.heading })).toBeTruthy();
+      expect(screen.queryByRole('dialog', { name: 'Settings' })).toBeNull();
+      const back = screen.getByRole('button', { name: 'Back to settings panel' });
+      expect(back).toBeTruthy();
+      await user.click(back);
+
+      const restoredPanel = await screen.findByRole('dialog', { name: 'Settings' });
+      const restoredRegion = within(restoredPanel).getByRole('region', { name: 'Settings content' });
+      const restoredRow = within(restoredPanel).getByRole('button', { name: destination.row });
+      await waitFor(() => {
+        expect(restoredRegion.scrollTop).toBe(90);
+        expect(document.activeElement).toBe(restoredRow);
+      });
+      await user.click(within(restoredPanel).getByRole('button', { name: 'Close settings' }));
+      expect(screen.queryByRole('dialog', { name: 'Settings' })).toBeNull();
+      await waitFor(() => expect(document.activeElement)
+        .toBe(screen.getByRole('button', { name: 'Open settings menu' })));
+      expect(within(screen.getByRole('navigation', { name: 'Tools and navigation' }))
+        .getByRole('button', { name: 'Today' }).getAttribute('aria-current')).toBe('page');
+      if (destination !== destinations[destinations.length - 1]) {
+        await user.click(screen.getByRole('button', { name: 'Open settings menu' }));
+      }
+    }
+
+    expect(screen.getByRole('navigation', { name: 'Tools and navigation' })).toBeTruthy();
+  });
+
+  it('preserves Focus and People navigation context when returning from gear destinations', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    const navigation = screen.getByRole('navigation', { name: 'Tools and navigation' });
+
+    await user.click(within(navigation).getByRole('button', { name: 'Focus' }));
     await user.click(screen.getByRole('button', { name: 'Open settings menu' }));
-    await user.click(screen.getByRole('button', { name: 'Backup & recovery' }));
-    expect(await screen.findByRole('heading', { name: 'Backup & recovery' })).toBeTruthy();
-    expect(screen.queryByRole('dialog', { name: 'Settings' })).toBeNull();
+    await user.click(within(screen.getByRole('dialog', { name: 'Settings' }))
+      .getByRole('button', { name: 'Save & sync' }));
+    await user.click(screen.getByRole('button', { name: 'Back to settings panel' }));
+    await screen.findByRole('dialog', { name: 'Settings' });
+    await user.click(screen.getByRole('button', { name: 'Close settings' }));
+    expect(screen.getByRole('main', { name: 'Focus' })).toBeTruthy();
+    expect(within(navigation).getByRole('button', { name: 'Focus' }).getAttribute('aria-current')).toBe('page');
 
+    await user.click(within(navigation).getByRole('button', { name: 'People' }));
+    const peopleFilters = screen.getByRole('group', { name: 'Filter People by classification' });
+    await user.click(within(peopleFilters).getByRole('button', { name: 'Friends' }));
     await user.click(screen.getByRole('button', { name: 'Open settings menu' }));
-    await user.click(screen.getByRole('button', { name: 'Save & sync' }));
-    expect(await screen.findByRole('heading', { name: 'Save & sync' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Preview data tools' })).toBeTruthy();
+    await user.click(within(screen.getByRole('dialog', { name: 'Settings' }))
+      .getByRole('button', { name: 'Help' }));
+    await user.click(screen.getByRole('button', { name: 'Back to settings panel' }));
+    await screen.findByRole('dialog', { name: 'Settings' });
+    await user.click(screen.getByRole('button', { name: 'Close settings' }));
+
+    expect(within(screen.getByRole('group', { name: 'Filter People by classification' }))
+      .getByRole('button', { name: 'Friends' }).getAttribute('aria-pressed')).toBe('true');
+    expect(within(navigation).getByRole('button', { name: 'People' }).getAttribute('aria-current')).toBe('page');
+  });
+
+  it('returns through browser Back from a gear destination without opening duplicate dialogs', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole('button', { name: 'Open settings menu' }));
+    await user.click(within(screen.getByRole('dialog', { name: 'Settings' }))
+      .getByRole('button', { name: 'Help' }));
+
+    await act(async () => {
+      window.history.back();
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+
+    const panel = await screen.findByRole('dialog', { name: 'Settings' });
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(within(panel).getByRole('button', { name: 'Help' })).toBe(document.activeElement);
+  });
+
+  it('returns to the existing More entry point when the gear was opened there', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    const navigation = screen.getByRole('navigation', { name: 'Tools and navigation' });
+    await user.click(within(navigation).getByRole('button', { name: 'More, settings' }));
+    expect(await screen.findByRole('heading', { name: 'More' })).toBeTruthy();
 
     await user.click(screen.getByRole('button', { name: 'Open settings menu' }));
     await user.click(within(screen.getByRole('dialog', { name: 'Settings' }))
-      .getByRole('button', { name: 'App settings' }));
-    expect(await screen.findByRole('heading', { name: 'Settings' })).toBeTruthy();
-    expect(screen.getByRole('navigation', { name: 'Tools and navigation' })).toBeTruthy();
+      .getByRole('button', { name: 'Help' }));
+    await user.click(screen.getByRole('button', { name: 'Back to settings panel' }));
+    await screen.findByRole('dialog', { name: 'Settings' });
+    await user.click(screen.getByRole('button', { name: 'Close settings' }));
+
+    expect(await screen.findByRole('heading', { name: 'More' })).toBeTruthy();
+    expect(within(navigation).getByRole('button', { name: 'More, settings' }).getAttribute('aria-current'))
+      .toBe('page');
+  });
+
+  it('backs out of a nested Save & sync tool one level at a time', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole('button', { name: 'Open settings menu' }));
+    await user.click(within(screen.getByRole('dialog', { name: 'Settings' }))
+      .getByRole('button', { name: 'Save & sync' }));
+    await user.click(screen.getByRole('button', { name: 'Preview data tools' }));
+    expect(await screen.findByRole('button', { name: 'Reset sample data' })).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: '‹ Settings' }));
+    expect(await screen.findByRole('button', { name: 'Preview data tools' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Back to settings panel' }));
+    const panel = await screen.findByRole('dialog', { name: 'Settings' });
+    expect(within(panel).getByRole('button', { name: 'Save & sync' })).toBeTruthy();
   });
 
   it('surfaces authenticated account-sync attention on the gear and keeps its status message visible', async () => {
