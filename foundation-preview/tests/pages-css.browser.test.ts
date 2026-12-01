@@ -533,22 +533,86 @@ async function colorsRenderIdentically(page: Page, first: string, second: string
 }
 
 async function setPreviewTextSize(page: Page, target: PreviewTextSize): Promise<void> {
-  await page.setViewportSize({ width: 375, height: 812 });
-  const sizes: readonly PreviewTextSize[] = ['small', 'medium', 'large'];
-  const button = page.locator('.mobile-display-toggle');
-  await button.waitFor({ state: 'visible' });
-  const current = await button.getAttribute('data-text-size');
-  const currentIndex = sizes.indexOf(current as PreviewTextSize);
-  const targetIndex = sizes.indexOf(target);
-  if (currentIndex < 0) throw new Error('The preview text-size control is unavailable.');
-
-  const clicks = (targetIndex - currentIndex + sizes.length) % sizes.length;
-  for (let index = 0; index < clicks; index += 1) {
-    await button.click();
+  const originalViewport = page.viewportSize() ?? { width: 375, height: 812 };
+  try {
+    await page.setViewportSize({ width: 375, height: 812 });
+    const trigger = page.getByRole('button', { name: 'Open settings menu' });
+    await trigger.waitFor({ state: 'visible' });
+    if (await trigger.getAttribute('data-text-size') !== target) {
+      await trigger.click();
+      await page.getByRole('radio', { name: target[0]!.toUpperCase() + target.slice(1) }).click();
+      await page.keyboard.press('Escape');
+    }
     await page.waitForFunction(
-      expected => document.querySelector('.mobile-display-toggle')?.getAttribute('data-text-size') === expected,
-      sizes[(currentIndex + index + 1) % sizes.length]
+      expected => document.querySelector('.app-head-settings-trigger')?.getAttribute('data-text-size') === expected,
+      target
     );
+  } finally {
+    await page.setViewportSize(originalViewport);
+  }
+}
+
+async function verifyHeaderSettingsMenuLayout(page: Page): Promise<void> {
+  const originalViewport = page.viewportSize() ?? { width: 375, height: 812 };
+  const trigger = page.getByRole('button', { name: 'Open settings menu' });
+  const originalSize = await trigger.getAttribute('data-text-size');
+  if (originalSize !== 'small' && originalSize !== 'medium' && originalSize !== 'large') {
+    throw new Error('The shared settings menu has no recognized text-size preference.');
+  }
+
+  try {
+    await setPreviewTextSize(page, 'large');
+    for (const viewport of [
+      { width: 320, height: 568 },
+      { width: 844, height: 390 },
+      { width: 1280, height: 900 }
+    ]) {
+      await page.setViewportSize(viewport);
+      await trigger.click();
+      const menu = page.getByRole('dialog', { name: 'Settings menu' });
+      await menu.waitFor({ state: 'visible' });
+      const layout = await menu.evaluate(element => {
+        const bounds = element.getBoundingClientRect();
+        const style = getComputedStyle(element);
+        return {
+          left: bounds.left,
+          right: bounds.right,
+          top: bounds.top,
+          bottom: bounds.bottom,
+          viewportWidth: document.documentElement.clientWidth,
+          viewportHeight: document.documentElement.clientHeight,
+          overflowY: style.overflowY,
+          scrollHeight: element.scrollHeight,
+          clientHeight: element.clientHeight,
+          scrollTop: element.scrollTop
+        };
+      });
+      assert.ok(layout.left >= 0 && layout.right <= layout.viewportWidth + 1,
+        `Settings menu must fit horizontally at ${viewport.width}×${viewport.height}: ${JSON.stringify(layout)}.`);
+      assert.ok(layout.top >= 0 && layout.bottom <= layout.viewportHeight + 1,
+        `Settings menu must fit vertically at ${viewport.width}×${viewport.height}: ${JSON.stringify(layout)}.`);
+      assert.equal(layout.overflowY, 'auto');
+
+      if (viewport.height === 390) {
+        assert.ok(layout.scrollHeight > layout.clientHeight,
+          'Largest text on a short landscape viewport should make the menu scrollable.');
+        const finalAction = menu.getByRole('button').last();
+        await finalAction.scrollIntoViewIfNeeded();
+        const finalActionBounds = await finalAction.boundingBox();
+        const menuBounds = await menu.boundingBox();
+        assert.ok(finalActionBounds && menuBounds);
+        assert.ok(finalActionBounds.y + finalActionBounds.height <= menuBounds.y + menuBounds.height + 1,
+          'The last menu destination must be reachable inside the scrollable menu.');
+        assert.ok(await menu.evaluate(element => element.scrollTop > 0),
+          'Reaching the final destination should scroll the menu body.');
+      }
+
+      await page.keyboard.press('Escape');
+      await menu.waitFor({ state: 'hidden' });
+    }
+  } finally {
+    await setPreviewTextSize(page, originalSize);
+    await page.setViewportSize(originalViewport);
   }
 }
 
@@ -716,7 +780,7 @@ async function verifyParticipantGrid(
 
 async function verifyStrengthReviewResponsiveLayout(page: Page): Promise<void> {
   const originalViewport = page.viewportSize() ?? { width: 375, height: 812 };
-  const sizeToggle = page.locator('.mobile-display-toggle');
+  const sizeToggle = page.locator('.app-head-settings-trigger');
   const initialTextSizeValue = await sizeToggle.getAttribute('data-text-size');
   if (initialTextSizeValue !== 'small' && initialTextSizeValue !== 'medium' && initialTextSizeValue !== 'large') {
     throw new Error('The preview text-size control is unavailable.');
@@ -857,7 +921,7 @@ async function verifyStrengthReviewResponsiveLayout(page: Page): Promise<void> {
           const currentRect = current.getBoundingClientRect();
           const deltaRect = delta.getBoundingClientRect();
           return {
-            textSize: document.querySelector('.mobile-display-toggle')?.getAttribute('data-text-size'),
+            textSize: document.querySelector('.app-head-settings-trigger')?.getAttribute('data-text-size'),
             dateAndTimeSideBySide: Math.abs(dateRect.top - timeRect.top) <= 1
               && dateRect.right <= timeRect.left + 1,
             inputsFit: dateInputRect.left >= dateRect.left - 1
@@ -916,7 +980,7 @@ async function verifyStrengthReviewResponsiveLayout(page: Page): Promise<void> {
 
 async function verifyFitnessSessionResumeBannerLayout(page: Page, viewSelector: string): Promise<void> {
   const originalViewport = page.viewportSize() ?? { width: 375, height: 844 };
-  const sizeToggle = page.locator('.mobile-display-toggle');
+  const sizeToggle = page.locator('.app-head-settings-trigger');
   const initialTextSize = await sizeToggle.getAttribute('data-text-size') as PreviewTextSize | null;
   assert.ok(initialTextSize === 'small' || initialTextSize === 'medium' || initialTextSize === 'large');
   const fixtureId = `fitness-session-resume-layout-${viewSelector.replace(/[^a-z]+/gi, '-')}`;
@@ -1011,7 +1075,7 @@ async function verifyFitnessSessionResumeBannerLayout(page: Page, viewSelector: 
 async function verifyGuidedSetActionSpacing(page: Page, textSize: PreviewTextSize): Promise<void> {
   const originalViewport = page.viewportSize() ?? { width: 375, height: 844 };
   const fixtureId = `guided-set-spacing-${textSize}`;
-  assert.equal(await page.locator('.mobile-display-toggle').getAttribute('data-text-size'), textSize);
+  assert.equal(await page.locator('.app-head-settings-trigger').getAttribute('data-text-size'), textSize);
   await page.evaluate(id => {
     const dialog = document.createElement('dialog');
     dialog.id = id;
@@ -1199,7 +1263,7 @@ async function verifyGuidedSetActionSpacing(page: Page, textSize: PreviewTextSiz
 async function verifyGuidedRhythmChoiceLayout(page: Page, textSize: PreviewTextSize): Promise<void> {
   const originalViewport = page.viewportSize() ?? { width: 375, height: 844 };
   const fixtureId = `guided-rhythm-choice-${textSize}`;
-  assert.equal(await page.locator('.mobile-display-toggle').getAttribute('data-text-size'), textSize);
+  assert.equal(await page.locator('.app-head-settings-trigger').getAttribute('data-text-size'), textSize);
   await page.evaluate(id => {
     const dialog = document.createElement('dialog');
     dialog.id = id;
@@ -5212,8 +5276,10 @@ async function verifyFocusPageResponsiveLayout(browser: Browser): Promise<void> 
               <div class="brand-copy"><div class="brand-tagline">Tend to what matters</div></div>
             </div>
             <div class="mobile-head-actions" aria-label="Quick controls">
-              <button class="mobile-head-button" aria-label="Open search">Search</button>
-              <button class="mobile-head-button mobile-display-toggle" aria-label="Text size">Aa</button>
+              <button class="mobile-head-button mobile-head-search" aria-label="Open search">Search</button>
+              <button class="settings-icon-button app-head-settings-trigger" aria-label="Open settings menu">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"></circle></svg>
+              </button>
             </div>
           </header>
           <div class="sticky-nav">
@@ -6019,10 +6085,11 @@ async function main() {
       } else {
         await page.locator('.home-dashboard').waitFor();
         await page.setViewportSize({ width: 375, height: 812 });
-        const initialTextSize = await page.locator('.mobile-display-toggle').getAttribute('data-text-size');
+        const initialTextSize = await page.locator('.app-head-settings-trigger').getAttribute('data-text-size');
         if (initialTextSize !== 'small' && initialTextSize !== 'medium' && initialTextSize !== 'large') {
           throw new Error('The preview has no recognized text-size preference.');
         }
+        await verifyHeaderSettingsMenuLayout(page);
 
         await page.getByRole('button', { name: 'Health & Fitness' }).click();
         await page.getByRole('tab', { name: 'Foundations' }).click();
@@ -6288,46 +6355,22 @@ async function main() {
         await page.getByRole('button', { name: 'Today', exact: true }).click();
         await page.locator('.home-dashboard').waitFor();
 
-        const mobileSizeToggle = page.locator('.mobile-display-toggle');
         const expectedSizes = [
-          {
-            size: 'small',
-            toggleBackground: 'rgb(255, 255, 255)',
-            toggleColor: 'rgb(32, 39, 35)',
-            toggleFontSize: '16px',
-            phoneFontSize: '13px',
-            desktopFontSize: '14px',
-            pressed: false
-          },
-          {
-            size: 'medium',
-            toggleBackground: 'rgb(229, 242, 235)',
-            toggleColor: 'rgb(36, 107, 82)',
-            toggleFontSize: '18px',
-            phoneFontSize: '14.625px',
-            desktopFontSize: '15.75px',
-            pressed: true
-          },
-          {
-            size: 'large',
-            toggleBackground: 'rgb(36, 107, 82)',
-            toggleColor: 'rgb(255, 255, 255)',
-            toggleFontSize: '20px',
-            phoneFontSize: '16.25px',
-            desktopFontSize: '17.5px',
-            pressed: true
-          }
+          { size: 'small', phoneFontSize: '13px', desktopFontSize: '14px' },
+          { size: 'medium', phoneFontSize: '14.625px', desktopFontSize: '15.75px' },
+          { size: 'large', phoneFontSize: '16.25px', desktopFontSize: '17.5px' }
         ] as const;
 
         for (const expected of expectedSizes) {
+          await setPreviewTextSize(page, expected.size);
           for (const viewportWidth of [375, 390, 430]) {
             await page.setViewportSize({ width: viewportWidth, height: 844 });
             await page.waitForTimeout(180);
             const phoneStyles = await page.evaluate(() => {
               const headerActions = document.querySelector<HTMLElement>('.mobile-head-actions');
               const appHeader = document.querySelector<HTMLElement>('.apphead');
-              const mobileSearch = document.querySelector<HTMLButtonElement>('.mobile-head-button:not(.mobile-display-toggle)');
-              const sizeToggle = document.querySelector<HTMLButtonElement>('.mobile-display-toggle');
+              const mobileSearch = document.querySelector<HTMLButtonElement>('.mobile-head-search');
+              const sizeToggle = document.querySelector<HTMLButtonElement>('.app-head-settings-trigger');
               const brandTagline = document.querySelector<HTMLElement>('.brand-tagline');
               const homeDashboard = document.querySelector<HTMLElement>('.home-dashboard');
               const dashboardGreeting = homeDashboard?.querySelector<HTMLElement>(':scope > .sectiontitle.dashboard-greeting');
@@ -6561,14 +6604,15 @@ async function main() {
                 },
                 toggle: {
                   textSize: sizeToggle.dataset.textSize,
-                  pressed: sizeToggle.getAttribute('aria-pressed'),
+                  label: sizeToggle.getAttribute('aria-label'),
+                  expanded: sizeToggle.getAttribute('aria-expanded'),
+                  popup: sizeToggle.getAttribute('aria-haspopup'),
                   width: toggleStyle.width,
                   height: toggleStyle.height,
                   borderStyle: toggleStyle.borderStyle,
                   borderRadius: toggleStyle.borderRadius,
                   background: toggleStyle.backgroundColor,
-                  color: toggleStyle.color,
-                  fontSize: toggleStyle.fontSize
+                  color: toggleStyle.color
                 },
                 primary: {
                   display: toolStyle.display,
@@ -6708,14 +6752,15 @@ async function main() {
             assert.equal(phoneStyles.mobileSearch.borderRadius, '13px');
             assert.equal(phoneStyles.mobileSearch.background, 'rgb(255, 255, 255)');
             assert.equal(phoneStyles.toggle.textSize, expected.size);
-            assert.equal(phoneStyles.toggle.pressed, String(expected.pressed));
+            assert.equal(phoneStyles.toggle.label, 'Open settings menu');
+            assert.equal(phoneStyles.toggle.expanded, 'false');
+            assert.equal(phoneStyles.toggle.popup, 'dialog');
             assert.equal(phoneStyles.toggle.width, '46px');
             assert.equal(phoneStyles.toggle.height, '46px');
             assert.equal(phoneStyles.toggle.borderStyle, 'solid');
             assert.equal(phoneStyles.toggle.borderRadius, '13px');
-            assert.equal(phoneStyles.toggle.background, expected.toggleBackground);
-            assert.equal(phoneStyles.toggle.color, expected.toggleColor);
-            assert.equal(phoneStyles.toggle.fontSize, expected.toggleFontSize);
+            assert.equal(phoneStyles.toggle.background, 'rgb(255, 255, 255)');
+            assert.equal(phoneStyles.toggle.color, 'rgb(32, 39, 35)');
             assert.equal(phoneStyles.primary.display, 'flex');
             assert.equal(phoneStyles.primary.current, 'page');
             assert.equal(phoneStyles.primary.background, 'rgb(229, 242, 235)');
@@ -6975,10 +7020,12 @@ async function main() {
           await page.setViewportSize({ width: 1280, height: 900 });
           const desktopStyles = await page.evaluate(() => {
             const headerActions = document.querySelector<HTMLElement>('.mobile-head-actions');
+            const headerGear = document.querySelector<HTMLElement>('.app-head-settings-trigger');
+            const mobileSearch = document.querySelector<HTMLElement>('.mobile-head-search');
             const currentTool = document.querySelector<HTMLButtonElement>('.utility-primary-button[aria-current="page"]');
             const areaShortcut = document.querySelector<HTMLButtonElement>('.areanav button');
             const search = document.querySelector<HTMLElement>('.utility-search');
-            if (!headerActions || !currentTool || !areaShortcut || !search) {
+            if (!headerActions || !headerGear || !mobileSearch || !currentTool || !areaShortcut || !search) {
               throw new Error('Dashboard is missing desktop shell navigation controls.');
             }
             const toolStyle = getComputedStyle(currentTool);
@@ -6987,6 +7034,8 @@ async function main() {
               viewportWidth: document.documentElement.clientWidth,
               documentWidth: document.documentElement.scrollWidth,
               headerActionsDisplay: getComputedStyle(headerActions).display,
+              headerGearDisplay: getComputedStyle(headerGear).display,
+              mobileSearchDisplay: getComputedStyle(mobileSearch).display,
               searchDisplay: getComputedStyle(search).display,
               primary: {
                 display: toolStyle.display,
@@ -7008,7 +7057,9 @@ async function main() {
           });
           assert.equal(desktopStyles.viewportWidth, 1280);
           assert.equal(desktopStyles.documentWidth, 1280, 'Desktop shell controls must not cause page-level horizontal overflow.');
-          assert.equal(desktopStyles.headerActionsDisplay, 'none');
+          assert.equal(desktopStyles.headerActionsDisplay, 'flex');
+          assert.equal(desktopStyles.headerGearDisplay, 'grid');
+          assert.equal(desktopStyles.mobileSearchDisplay, 'none');
           assert.equal(desktopStyles.searchDisplay, 'flex');
           assert.ok(desktopStyles.primary.display.includes('flex'));
           assert.equal(desktopStyles.primary.current, 'page');
@@ -7400,10 +7451,6 @@ async function main() {
               `Add calendars text must wrap at ${viewportWidth}px / ${expected.size}.`);
           }
 
-          if (expected.size !== 'large') {
-            await page.setViewportSize({ width: 375, height: 812 });
-            await mobileSizeToggle.click();
-          }
         }
 
         await page.setViewportSize({ width: 375, height: 812 });
@@ -7423,7 +7470,7 @@ async function main() {
           if (!(active instanceof HTMLButtonElement)) return null;
           const style = getComputedStyle(active);
           return {
-            matchesSearchToggle: active.matches('.mobile-head-button:not(.mobile-display-toggle)'),
+            matchesSearchToggle: active.matches('.mobile-head-search'),
             visibleFocus: active.matches(':focus-visible'),
             outlineStyle: style.outlineStyle,
             outlineColor: style.outlineColor,
@@ -7489,8 +7536,8 @@ async function main() {
           const heading = focus.querySelector<HTMLElement>('.dashboard-greeting h2');
           const headingStyle = heading ? getComputedStyle(heading) : null;
           const appHeader = document.querySelector<HTMLElement>('.apphead');
-          const searchToggle = appHeader?.querySelector('.mobile-head-button:not(.mobile-display-toggle)');
-          const textSizeToggle = appHeader?.querySelector('.mobile-display-toggle');
+          const searchToggle = appHeader?.querySelector('.mobile-head-search');
+          const textSizeToggle = appHeader?.querySelector('.app-head-settings-trigger');
           const nav = document.querySelector<HTMLElement>('.sticky-nav');
           return {
             left: rect.left,
@@ -7528,7 +7575,7 @@ async function main() {
         assert.ok(['small', 'medium', 'large'].includes(focusMobileLayout.sharedHeader.textSize ?? ''));
         assert.equal(
           focusMobileLayout.sharedHeader.textSizeLabel,
-          `Today dashboard text size: ${focusMobileLayout.sharedHeader.textSize}. Tap to increase`
+          'Open settings menu'
         );
         assert.equal(focusMobileLayout.navPosition, 'fixed');
         const selectedMobileTool = await page.locator('.utility-primary-button[aria-current="page"]').evaluate(element => {
@@ -7598,18 +7645,19 @@ async function main() {
           if (!(active instanceof HTMLButtonElement)) return null;
           const style = getComputedStyle(active);
           return {
-            label: active.innerText.trim(),
+            label: active.getAttribute('aria-label') ?? active.innerText.trim(),
             visibleFocus: active.matches(':focus-visible'),
             outlineColor: style.outlineColor,
             outlineWidth: style.outlineWidth
           };
         });
         assert.deepEqual(desktopKeyboardFocus, {
-          label: 'Today',
+          label: 'Open settings menu',
           visibleFocus: true,
-          outlineColor: 'rgb(36, 107, 82)',
+          outlineColor: 'rgb(28, 88, 68)',
           outlineWidth: '2px'
         });
+        await page.keyboard.press('Tab');
         await page.keyboard.press('Tab');
         await page.keyboard.press('Enter');
         await page.waitForFunction(() => document.querySelector('.utility-primary-button[aria-current="page"]')?.textContent?.includes('Focus'));
@@ -7699,11 +7747,11 @@ async function main() {
 
         await page.locator('.utility-primary-button').filter({ hasText: 'Today' }).click();
         await page.getByRole('tab', { name: 'Now', exact: true }).waitFor();
-        const timeframeSizeToggle = page.locator('.mobile-display-toggle');
+        const timeframeSizeToggle = page.locator('.app-head-settings-trigger');
         for (const textSize of ['small', 'medium', 'large'] as const) {
           for (let attempt = 0; attempt < 3; attempt += 1) {
             if (await timeframeSizeToggle.getAttribute('data-text-size') === textSize) break;
-            await timeframeSizeToggle.click();
+            await setPreviewTextSize(page, textSize);
           }
           assert.equal(await timeframeSizeToggle.getAttribute('data-text-size'), textSize);
           for (const viewportWidth of [375, 390, 430]) {
@@ -8668,11 +8716,11 @@ async function main() {
         await page.getByRole('button', { name: 'Categories', exact: true }).click();
         await page.getByRole('heading', { name: 'Categories' }).waitFor();
         await page.getByRole('button', { name: /Health & Fitness.*Show Foundations/ }).click();
-        const categorySizeToggle = page.locator('.mobile-display-toggle');
+        const categorySizeToggle = page.locator('.app-head-settings-trigger');
         for (const textSize of ['small', 'medium', 'large'] as const) {
           for (let attempt = 0; attempt < 3; attempt += 1) {
             if (await categorySizeToggle.getAttribute('data-text-size') === textSize) break;
-            await categorySizeToggle.click();
+            await setPreviewTextSize(page, textSize);
           }
           assert.equal(await categorySizeToggle.getAttribute('data-text-size'), textSize);
           for (const viewportWidth of [375, 390, 430]) {
@@ -8763,7 +8811,7 @@ async function main() {
         for (const textSize of ['small', 'medium', 'large'] as const) {
           for (let attempt = 0; attempt < 3; attempt += 1) {
             if (await categorySizeToggle.getAttribute('data-text-size') === textSize) break;
-            await categorySizeToggle.click();
+            await setPreviewTextSize(page, textSize);
           }
           assert.equal(await categorySizeToggle.getAttribute('data-text-size'), textSize);
           for (const viewportWidth of [375, 390, 430]) {
@@ -8943,7 +8991,7 @@ async function main() {
           for (const textSize of ['small', 'medium', 'large'] as const) {
             for (let attempt = 0; attempt < 3; attempt += 1) {
               if (await categorySizeToggle.getAttribute('data-text-size') === textSize) break;
-              await categorySizeToggle.click();
+              await setPreviewTextSize(page, textSize);
             }
             assert.equal(await categorySizeToggle.getAttribute('data-text-size'), textSize);
             const root = page.locator('main.category-page--segmented:not([hidden])');
@@ -9189,7 +9237,7 @@ async function main() {
         await healthTabs.getByRole('tab', { name: 'Foundations', exact: true }).click();
         await page.getByRole('button', { name: /Open Strength foundation details/ }).click();
         const strengthTabs = page.getByRole('tablist', { name: 'Strength sections' });
-        const strengthSizeToggle = page.locator('.mobile-display-toggle');
+        const strengthSizeToggle = page.locator('.app-head-settings-trigger');
         const workoutsTab = strengthTabs.getByRole('tab', { name: 'Workouts' });
         const insightsTab = strengthTabs.getByRole('tab', { name: 'Insights' });
         const rhythmsTab = strengthTabs.getByRole('tab', { name: 'Rhythms' });
@@ -9255,7 +9303,7 @@ async function main() {
           await page.setViewportSize({ width: 375, height: 844 });
           for (let attempt = 0; attempt < 3; attempt += 1) {
             if (await strengthSizeToggle.getAttribute('data-text-size') === textSize) break;
-            await strengthSizeToggle.click();
+            await setPreviewTextSize(page, textSize);
           }
           assert.equal(await strengthSizeToggle.getAttribute('data-text-size'), textSize);
           await insightsTab.click();
@@ -9897,7 +9945,7 @@ async function main() {
           await page.setViewportSize({ width: 375, height: 844 });
           for (let attempt = 0; attempt < 3; attempt += 1) {
             if (await categorySizeToggle.getAttribute('data-text-size') === textSize) break;
-            await categorySizeToggle.click();
+            await setPreviewTextSize(page, textSize);
           }
           assert.equal(await categorySizeToggle.getAttribute('data-text-size'), textSize);
           for (const viewportWidth of [375, 390, 430]) {
@@ -10343,7 +10391,7 @@ async function main() {
           await page.setViewportSize({ width: 375, height: 844 });
           for (let attempt = 0; attempt < 3; attempt += 1) {
             if (await categorySizeToggle.getAttribute('data-text-size') === textSize) break;
-            await categorySizeToggle.click();
+            await setPreviewTextSize(page, textSize);
           }
           assert.equal(await categorySizeToggle.getAttribute('data-text-size'), textSize);
           await page.getByRole('button', { name: 'Add Rhythm' }).click();
@@ -10544,7 +10592,7 @@ async function main() {
             await page.setViewportSize({ width: 375, height: 844 });
             for (let attempt = 0; attempt < 3; attempt += 1) {
               if (await categorySizeToggle.getAttribute('data-text-size') === textSize) break;
-              await categorySizeToggle.click();
+              await setPreviewTextSize(page, textSize);
             }
             assert.equal(await categorySizeToggle.getAttribute('data-text-size'), textSize);
 
@@ -11592,10 +11640,10 @@ async function main() {
 
       if (identity === 'dashboard') {
         await page.setViewportSize({ width: 375, height: 812 });
-        const categorySizeToggle = page.locator('.mobile-display-toggle');
+        const categorySizeToggle = page.locator('.app-head-settings-trigger');
         for (let attempt = 0; attempt < 3; attempt += 1) {
           if (await categorySizeToggle.getAttribute('data-text-size') === 'small') break;
-          await categorySizeToggle.click();
+          await setPreviewTextSize(page, 'small');
         }
         assert.equal(await categorySizeToggle.getAttribute('data-text-size'), 'small');
         const areaNavigation = page.getByRole('navigation', { name: 'Areas' });
@@ -11658,10 +11706,10 @@ async function main() {
         assert.equal(categoryHeroStyle.iconHeight, '44px');
         assert.equal(categoryHeroStyle.iconHiddenFromAccessibility, 'true');
         await page.setViewportSize({ width: 375, height: 844 });
-        for (const textSize of ['small', 'medium', 'large']) {
+        for (const textSize of ['small', 'medium', 'large'] as const) {
           for (let attempt = 0; attempt < 3; attempt += 1) {
             if (await categorySizeToggle.getAttribute('data-text-size') === textSize) break;
-            await categorySizeToggle.click();
+            await setPreviewTextSize(page, textSize);
           }
           const homeStyle = await categoryHome.evaluate(button => {
             const style = getComputedStyle(button);
@@ -11877,12 +11925,12 @@ async function main() {
         assert.equal(await foundationHero.locator('.page-hero-header__icon').evaluate(
           element => getComputedStyle(element).display
         ), 'grid');
-        const foundationSizeToggle = page.locator('.mobile-display-toggle');
+        const foundationSizeToggle = page.locator('.app-head-settings-trigger');
         for (const textSize of ['small', 'medium', 'large'] as const) {
           await page.setViewportSize({ width: 375, height: 844 });
           for (let attempt = 0; attempt < 3; attempt += 1) {
             if (await foundationSizeToggle.getAttribute('data-text-size') === textSize) break;
-            await foundationSizeToggle.click();
+            await setPreviewTextSize(page, textSize);
           }
           assert.equal(await foundationSizeToggle.getAttribute('data-text-size'), textSize);
           for (const viewportWidth of [320, 375, 430]) {
@@ -11932,17 +11980,17 @@ async function main() {
         const financeTabs = financePage.getByRole('tablist', { name: 'Finances' });
         let browserGoalCreated = false;
 
-        for (const [sizeIndex, textSize] of ['small', 'medium', 'large'].entries()) {
+        for (const [sizeIndex, textSize] of (['small', 'medium', 'large'] as const).entries()) {
           if (sizeIndex > 0) {
             await page.setViewportSize({ width: 375, height: 844 });
             await page.getByRole('button', { name: 'More, settings' }).click();
             await page.getByRole('button', { name: /^Settings/ }).click();
             await page.getByRole('button', { name: 'Categories', exact: true }).click();
           }
-          const financeSizeToggle = page.locator('.mobile-display-toggle');
+          const financeSizeToggle = page.locator('.app-head-settings-trigger');
           for (let attempt = 0; attempt < 3; attempt += 1) {
             if (await financeSizeToggle.getAttribute('data-text-size') === textSize) break;
-            await financeSizeToggle.click();
+            await setPreviewTextSize(page, textSize);
           }
           assert.equal(await financeSizeToggle.getAttribute('data-text-size'), textSize);
           await page.setViewportSize({ width: 1280, height: 900 });

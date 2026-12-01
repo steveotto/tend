@@ -134,6 +134,7 @@ type PreviewAccountSyncProps = {
   onRetryLocalSave: () => void;
   autoSyncEnabled: boolean;
   visible: boolean;
+  onAttentionChange?: (needsAttention: boolean) => void;
   onOpenRecovery: () => void;
   manualOperationLocked: boolean;
   isIdentityCurrent: () => boolean;
@@ -458,6 +459,7 @@ export function PreviewAccountSync({
   onRetryLocalSave,
   autoSyncEnabled,
   visible,
+  onAttentionChange,
   onOpenRecovery,
   manualOperationLocked,
   isIdentityCurrent,
@@ -516,6 +518,9 @@ export function PreviewAccountSync({
   useEffect(() => {
     statusRef.current = status;
   }, [status]);
+  useEffect(() => {
+    onAttentionChange?.(status.kind === 'attention' || status.kind === 'conflict');
+  }, [onAttentionChange, status.kind]);
   latest.current = {
     api,
     accountId,

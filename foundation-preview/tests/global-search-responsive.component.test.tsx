@@ -34,6 +34,8 @@ function MobileSearchHarness({ onResult }: { onResult: (result: GlobalSearchResu
       searchOpen={searchOpen}
       searchResults={selectGlobalSearchResults(query, searchData)}
       textSize="small"
+      syncNeedsAttention={false}
+      accountLabel="Development preview"
       onNavigate={() => undefined}
       onSearchChange={setQuery}
       onSearchClose={() => {
@@ -48,6 +50,10 @@ function MobileSearchHarness({ onResult }: { onResult: (result: GlobalSearchResu
         document.body.classList.toggle('mobile-search-open', next);
       }}
       onTextSizeChange={() => undefined}
+      onOpenSettings={() => undefined}
+      onOpenSaveSync={() => undefined}
+      onOpenBackupRecovery={() => undefined}
+      onOpenHelp={() => undefined}
     />
   );
 }

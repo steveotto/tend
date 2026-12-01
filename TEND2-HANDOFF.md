@@ -1,5 +1,20 @@
 # Tend 2 Foundation handoff
 
+## Shared header settings menu (2026-12-01)
+
+**Working checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
+**Branch:** `gh56-echoblocks-rhythm-account-isolation-fix`
+
+**Behavior:** The shared header now replaces its text-size shortcut with an accessible **Open settings menu** gear across the existing `AppNavigation` header consumers. The compact popover reuses the saved Small/Medium/Large text-size controls and provides Settings, Save & sync, Backup & recovery, Help, account information, and authenticated Sign out. Text-size selection is visibly radio-checked and persists through the existing preference path. Help is a detail in the existing More → Settings flow; other destinations also use their existing More pages/actions. More remains in bottom navigation. Opening the menu itself does not save, change settings, or start sync. Save & sync attention/conflict is shown accessibly on the gear and menu entry while existing alerts/status remain visible.
+
+**Interaction and layout:** Escape, outside click, keyboard tab wrapping, focus restoration on intentional dismissal, search-open dismissal, visual-viewport positioning, and constrained internal scrolling are handled by the shared menu. Search and the rest of the app header remain shared. Mobile menu layout was exercised at narrow widths, short landscape, large app text, and desktop viewport sizes.
+
+**Reuse map and limits:** `AppNavigation` → shared header across Today, Focus, People, More, and category views; `SettingsMenu` → gear popover; `SettingsGearButton` → shared gear icon/attention indicator; `TextSizeSettings` → existing persisted text-size choices, reused in compact form; `PreviewAccountSync` → existing authenticated sync attention status; `App` → existing More/Settings/backup/sign-out actions and Help detail. No settings destinations, storage, sync flow, or duplicate page implementation were added. Runtime component/App tests and browser CSS contracts protect the interactions and layout; they do not replace physical-device or assistive-technology audits, and no static source-duplication checker exists.
+
+**Validation:** Semantic typecheck passed; full component suite **2,068/2,068 across 124 files**, reader **7/7**, Classic compatibility **177/177**, browser CSS and IndexedDB recovery contracts passed; Pages/scoring production build, isolated preview build, and Pages artifact suite **10/10** passed. `git diff --check` passed. Tests cover destination navigation, text-size persistence, sync attention/conflict, sign-out visibility, keyboard/dismissal/focus, small/landscape/desktop positioning, scroll-to-final-entry, and narrow Focus header layout.
+
+**Release:** Local validation is complete; pull request, merge, and Cloudflare production verification are pending.
+
 ## Coming Up calendar (2026-12-01)
 
 **Working checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`

@@ -573,6 +573,7 @@ type SettingsDetail =
   | 'categories'
   | 'prayer'
   | 'appearance'
+  | 'help'
   | 'time-blocks'
   | 'calendar'
   | 'weather'
@@ -700,6 +701,7 @@ function PreviewWorkspace({
   const [manualBackupLocked, setManualBackupLocked] = useState(false);
   const [accountSyncTarget, setAccountSyncTarget] = useState<HTMLDivElement | null>(null);
   const [accountRecoveryTarget, setAccountRecoveryTarget] = useState<HTMLDivElement | null>(null);
+  const [accountSyncNeedsAttention, setAccountSyncNeedsAttention] = useState(false);
   const [persistedSatisfiedRhythmIds, setPersistedSatisfiedRhythmIds] = useState<ReadonlySet<string>>(new Set());
   const [persistedCompletedRhythmIds, setPersistedCompletedRhythmIds] = useState<ReadonlySet<string>>(new Set());
   const configuredRhythmTimeOptions = rhythmTimeOptionsForBlocks(previewData.timeBlocks);
@@ -1306,6 +1308,10 @@ function PreviewWorkspace({
   );
   const moneyGoals = previewData.goals;
   const textSize = previewData.textSize;
+
+  useEffect(() => {
+    setAccountSyncNeedsAttention(false);
+  }, [identity.kind, identity.kind === 'authenticated' ? identity.accountId : null]);
 
   function refreshRawRecoveryCopy() {
     const result = loadRawRecoveryCopy(previewStorage);
@@ -4258,6 +4264,7 @@ function PreviewWorkspace({
   const isPreviewSettings = destination === 'more' && moreSettingsOpen;
   const storageNeedsAttention = ['unavailable', 'error', 'corrupt', 'unsupported', 'conflict']
     .includes(persistenceStatus.kind);
+  const syncNeedsAttention = storageNeedsAttention || accountSyncNeedsAttention;
   const settingsGroups: { title: string; items: {
     detail: SettingsDetail;
     label: string;
@@ -4457,6 +4464,10 @@ function PreviewWorkspace({
         searchOpen={searchOpen}
         searchResults={searchResults}
         textSize={textSize}
+        syncNeedsAttention={syncNeedsAttention}
+        accountLabel={identity.kind === 'authenticated'
+          ? identity.email ?? 'Signed-in account'
+          : 'Development preview'}
         onNavigate={next => {
           if (next !== 'more') {
             setSettingsDetail(null);
@@ -4468,7 +4479,32 @@ function PreviewWorkspace({
         onSearchClose={closeSearch}
         onSearchResult={openSearchResult}
         onSearchToggle={toggleSearch}
-        onTextSizeChange={() => setTextSizePreference(textSize === 'small' ? 'medium' : textSize === 'medium' ? 'large' : 'small')}
+        onTextSizeChange={setTextSizePreference}
+        onOpenSettings={() => {
+          navigate('more');
+          setSettingsReturnTo(null);
+          setSettingsDetail(null);
+          setMoreSettingsOpen(true);
+        }}
+        onOpenSaveSync={() => {
+          navigate('more');
+          setSettingsReturnTo(null);
+          setSettingsDetail(null);
+          setMoreSettingsOpen(false);
+        }}
+        onOpenBackupRecovery={() => {
+          navigate('more');
+          setSettingsReturnTo(null);
+          setSettingsDetail('backup-recovery');
+          setMoreSettingsOpen(true);
+        }}
+        onOpenHelp={() => {
+          navigate('more');
+          setSettingsReturnTo(null);
+          setSettingsDetail('help');
+          setMoreSettingsOpen(true);
+        }}
+        {...(onSignOut ? { onSignOut: signOut } : {})}
       />
         {identity.kind === 'authenticated' && (
           <PreviewAccountSync
@@ -4506,6 +4542,7 @@ function PreviewWorkspace({
                   ? 'This browser’s saved data changed in another tab. Reload it or resolve the conflict before saving.'
                   : null
             }
+            onAttentionChange={setAccountSyncNeedsAttention}
             onRetryLocalSave={retrySave}
             autoSyncEnabled
             visible={destination === 'more'}
@@ -4825,6 +4862,15 @@ function PreviewWorkspace({
                       <div className="settings-page__detail-slot" hidden={settingsDetail !== 'save-sync'}>
                         {identity.kind === 'development' && <h3 className="settings-page__detail-heading">Save &amp; sync</h3>}
                       </div>
+                      <section className="settings-section" aria-labelledby="help-settings-title" hidden={settingsDetail !== 'help'}>
+                        <h3 id="help-settings-title">Help</h3>
+                        <p>
+                          Use Today, Focus, and People in the main navigation. More keeps the full settings and data pages available.
+                        </p>
+                        <p>
+                          Open the gear menu for text size, Save &amp; sync, and Backup &amp; recovery. Save &amp; sync shows the current device and account status; Backup &amp; recovery contains export, import, and restore tools.
+                        </p>
+                      </section>
                       <div className="settings-page__detail-slot" hidden={settingsDetail !== 'backup-recovery'}>
                         <h3 className="settings-page__detail-heading">Backup &amp; recovery</h3>
                         {identity.kind === 'authenticated'
@@ -5455,10 +5501,10 @@ function PreviewWorkspace({
       {storageNeedsAttention && !isPreviewSettings && (
         <p className="preview-storage-alert" role="alert">
           {persistenceStatus.kind === 'error'
-            ? 'Preview data was not saved on this device. Your changes remain in this tab; open More → Settings → Save & sync to retry before leaving.'
+            ? 'Preview data was not saved on this device. Your changes remain in this tab; open More → Save & sync to retry before leaving.'
             : persistenceStatus.kind === 'conflict'
               ? 'Another tab changed the saved preview. Your current changes remain here until you choose how to resolve it.'
-              : 'Preview data needs attention. Open More → Settings → Save & sync to review recovery and storage options.'}
+              : 'Preview data needs attention. Open More → Save & sync to review recovery and storage options.'}
         </p>
       )}
       {rhythmConnectionNotice && (
