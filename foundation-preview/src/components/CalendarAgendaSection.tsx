@@ -476,6 +476,10 @@ export function CalendarAgendaSection({
     ),
     [people, personDetails, peopleGroups, rangeEndDate, today]
   );
+  const peopleById = useMemo(
+    () => new Map(people.map(person => [person.id, person])),
+    [people]
+  );
   const agendaItems = useMemo(() => {
     const items = [
       ...visibleOccasions.map((occasion, order) => ({
@@ -581,6 +585,7 @@ export function CalendarAgendaSection({
                 <CalendarEventRow
                   key={item.key}
                   occasion={item.occasion}
+                  person={peopleById.get(item.occasion.personIds[0]!)}
                   now={now}
                   timeZone={timeZone}
                   onPersonSelect={onPersonSelect}

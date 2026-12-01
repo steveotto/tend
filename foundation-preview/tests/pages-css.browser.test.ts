@@ -7564,7 +7564,7 @@ async function main() {
           const saveSyncHeaderLayout = await page.evaluate(() => {
             const page = document.querySelector<HTMLElement>('.settings-page');
             const header = page?.querySelector<HTMLElement>('.settings-page__heading--save-sync');
-            const back = header?.querySelector<HTMLElement>('.settings-page__back--header');
+            const back = page?.querySelector<HTMLElement>('.settings-page__back--destination');
             const title = header?.querySelector<HTMLElement>('h2');
             const sync = page?.querySelector<HTMLElement>('.preview-account-sync');
             if (!page || !header || !back || !title || !sync) {
@@ -7578,13 +7578,17 @@ async function main() {
               viewportWidth: document.documentElement.clientWidth,
               documentWidth: document.documentElement.scrollWidth,
               headerWidth: headerRect.width,
+              pageWidth: page.getBoundingClientRect().width,
               backLeft: backRect.left,
               backRight: backRect.right,
+              backWidth: backRect.width,
+              backTop: backRect.top,
               backBottom: backRect.bottom,
               titleTop: titleRect.top,
+              titleBottom: titleRect.bottom,
               titleRight: titleRect.right,
               syncTop: syncRect.top,
-              headerBottom: headerRect.bottom,
+              syncBottom: syncRect.bottom,
               hasSettingsDirectory: Boolean(page.querySelector('.settings-page__directory')),
               hasAppSettingsSections: ['Personalize', 'Connections', 'Your data'].some(name =>
                 [...page.querySelectorAll<HTMLElement>('.settings-section')].some(section =>
@@ -7599,10 +7603,13 @@ async function main() {
           assert.ok(saveSyncHeaderLayout.headerWidth > 0);
           assert.ok(saveSyncHeaderLayout.backLeft >= 0);
           assert.ok(saveSyncHeaderLayout.backRight <= 320);
-          assert.ok(saveSyncHeaderLayout.backBottom <= saveSyncHeaderLayout.titleTop,
-            `Back should precede the title in the shared destination header: ${JSON.stringify(saveSyncHeaderLayout)}.`);
+          assert.ok(saveSyncHeaderLayout.titleBottom <= saveSyncHeaderLayout.backTop,
+            `The title should precede the destination Back button: ${JSON.stringify(saveSyncHeaderLayout)}.`);
+          assert.ok(Math.abs(saveSyncHeaderLayout.backWidth - saveSyncHeaderLayout.pageWidth) <= 1,
+            `The destination Back button should span the settings page: ${JSON.stringify(saveSyncHeaderLayout)}.`);
           assert.ok(saveSyncHeaderLayout.titleRight <= 320);
-          assert.ok(saveSyncHeaderLayout.syncTop >= saveSyncHeaderLayout.headerBottom);
+          assert.ok(saveSyncHeaderLayout.backBottom <= saveSyncHeaderLayout.syncTop,
+            `The sync card should follow the destination Back button: ${JSON.stringify(saveSyncHeaderLayout)}.`);
           assert.equal(saveSyncHeaderLayout.hasSettingsDirectory, false);
           assert.equal(saveSyncHeaderLayout.hasAppSettingsSections, false);
           await page.getByRole('button', { name: 'Back to settings panel' }).click();
@@ -7628,14 +7635,14 @@ async function main() {
               const item = document.createElement('li');
               const card = document.createElement('button');
               card.type = 'button';
-              card.className = 'calendar-event calendar-event__occasion-button';
+              card.className = 'calendar-event calendar-event--occasion calendar-event--occasion-anniversary calendar-event__occasion-button';
               const date = document.createElement('time');
               date.className = 'calendar-event__date-tile';
               date.dateTime = '2026-12-01';
               date.innerHTML = '<span class="calendar-event__month">DEC</span><span class="calendar-event__day">1</span>';
               const details = document.createElement('span');
               details.className = 'calendar-event__details';
-              details.innerHTML = '<strong>Anniversary · A very long synthetic Person name that must wrap without clipping</strong><span class="calendar-event__date-time">Tue, Dec 1 · All day</span>';
+              details.innerHTML = '<span class="calendar-event__occasion-person"><span class="calendar-event__occasion-avatar"><span class="person-badge-avatar">AL</span></span><strong>Anniversary · A very long synthetic Person name that must wrap without clipping</strong><span class="calendar-event__occasion-badge"><svg viewBox="0 0 24 24"><path d="M5 10h14"></path></svg></span></span><span class="calendar-event__date-time">Tue, Dec 1 · All day</span>';
               const relative = document.createElement('span');
               relative.className = 'calendar-event__relative';
               relative.textContent = 'In 104 days';
@@ -7647,7 +7654,12 @@ async function main() {
               const cardRect = card.getBoundingClientRect();
               const dateRect = date.getBoundingClientRect();
               const detailsRect = details.getBoundingClientRect();
+              const person = card.querySelector<HTMLElement>('.calendar-event__occasion-avatar');
+              const occasionBadge = card.querySelector<HTMLElement>('.calendar-event__occasion-badge');
               const relativeRect = relative.getBoundingClientRect();
+              if (!person || !occasionBadge) throw new Error('Occasion card is missing its Person avatar or occasion badge.');
+              const personRect = person.getBoundingClientRect();
+              const badgeRect = occasionBadge.getBoundingClientRect();
               const addRect = addCard.getBoundingClientRect();
               const metrics = {
                 viewportWidth: document.documentElement.clientWidth,
@@ -7666,6 +7678,10 @@ async function main() {
                 relativeRight: relativeRect.right,
                 relativeTop: relativeRect.top,
                 relativeBottom: relativeRect.bottom,
+                personLeft: personRect.left,
+                personRight: personRect.right,
+                badgeLeft: badgeRect.left,
+                badgeRight: badgeRect.right,
                 detailsAndRelativeOverlap: detailsRect.left < relativeRect.right
                   && detailsRect.right > relativeRect.left
                   && detailsRect.top < relativeRect.bottom
@@ -7686,6 +7702,9 @@ async function main() {
             assert.ok(comingUpLayout.cardScrollWidth <= comingUpLayout.cardClientWidth + 1,
               `Occasion text must wrap inside its card at ${viewportWidth}px / ${expected.size}.`);
             assert.ok(comingUpLayout.dateRight <= comingUpLayout.detailsLeft);
+            assert.ok(comingUpLayout.personLeft >= comingUpLayout.detailsLeft);
+            assert.ok(comingUpLayout.badgeRight <= comingUpLayout.detailsRight);
+            assert.ok(comingUpLayout.personRight <= comingUpLayout.badgeLeft);
             assert.equal(comingUpLayout.detailsAndRelativeOverlap, false,
               `Occurrence details and relative timing must not overlap at ${viewportWidth}px / ${expected.size}: ${JSON.stringify(comingUpLayout)}.`);
             assert.ok(comingUpLayout.addLeft >= 0 && comingUpLayout.addRight <= viewportWidth);

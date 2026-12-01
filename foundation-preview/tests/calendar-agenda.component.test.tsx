@@ -135,7 +135,11 @@ describe('upcoming calendar agenda', () => {
   it('keeps birthdays visible without calendars and opens the saved Person', async () => {
     vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-11-30T12:00:00Z'));
     const user = userEvent.setup();
-    const person: PersonPreview = { id: 'person-avery', displayName: 'Avery' };
+    const person: PersonPreview = {
+      id: 'person-avery',
+      displayName: 'Avery',
+      avatarUrl: 'data:image/png;base64,c3ludGhldGlj'
+    };
     const onPersonSelect = vi.fn();
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
@@ -154,6 +158,13 @@ describe('upcoming calendar agenda', () => {
     expect(screen.getByRole('heading', { name: 'Coming Up' })).toBeTruthy();
     expect(screen.getByText('Birthday · Avery')).toBeTruthy();
     expect(screen.getByText('Tue, Dec 1 · All day')).toBeTruthy();
+    const birthdayCard = screen.getByRole('button', {
+      name: 'Birthday for Avery, Tue, Dec 1 · All day, In 1 day'
+    });
+    expect(birthdayCard.classList.contains('calendar-event--occasion-birthday')).toBe(true);
+    expect(birthdayCard.querySelector('.calendar-event__occasion-badge svg')).toBeTruthy();
+    expect(birthdayCard.querySelector('.calendar-event__occasion-avatar img')?.getAttribute('src'))
+      .toBe(person.avatarUrl);
     const birthday = screen.getByRole('button', {
       name: 'Birthday for Avery, Tue, Dec 1 · All day, In 1 day'
     });
@@ -176,6 +187,12 @@ describe('upcoming calendar agenda', () => {
       { people: [person], personDetails: details }
     );
     expect(screen.getByText('Anniversary · Morgan')).toBeTruthy();
+    const anniversaryCard = screen.getByRole('button', {
+      name: 'Anniversary for Morgan, Mon, Nov 30 · All day, Today'
+    });
+    expect(anniversaryCard.classList.contains('calendar-event--occasion-anniversary')).toBe(true);
+    expect(anniversaryCard.querySelector('.calendar-event__occasion-avatar')?.textContent).toBe('M');
+    expect(anniversaryCard.querySelector('.calendar-event__occasion-badge svg path')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Manage calendars' })).toBeTruthy();
     disabled.unmount();
 
