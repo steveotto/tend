@@ -62,6 +62,7 @@ import { useRhythmTimeOptions, useTimeBlockSettings } from './TimeBlocksContext.
 import { isValidDate } from '../domain/money-goals.ts';
 import type { StrengthMode } from '../domain/strength.ts';
 import { MoneyGoalDialog } from './MoneyGoalDialog.tsx';
+import { useStrengthWorkoutLogs } from './StrengthRhythmMetadata.tsx';
 
 export function RhythmHistoryView({
   rhythm,
@@ -228,11 +229,18 @@ export function RhythmHistoryView({
   const scoreDetailsId = useId();
   const seasonsDisclosureId = useId();
   const seasonsContentId = useId();
+  const seasonsSectionContentId = useId();
   const [seasonsDisclosure, setSeasonsDisclosure] = useState({
     rhythmId: rhythm.id,
     expanded: false
   });
+  const [seasonsSectionDisclosure, setSeasonsSectionDisclosure] = useState({
+    rhythmId: rhythm.id,
+    expanded: false
+  });
   const seasonsInfoExpanded = seasonsDisclosure.rhythmId === rhythm.id && seasonsDisclosure.expanded;
+  const seasonsExpanded = seasonsSectionDisclosure.rhythmId === rhythm.id
+    && seasonsSectionDisclosure.expanded;
   const scheduleSeasons = rhythm.scoring?.scheduleHistory ?? [];
   const currentHistorySeason = [...scheduleSeasons].reverse().find(season => season.startDate <= asOfDate);
   const hasCurrentHistoricalSchedule = currentHistorySeason?.kind === 'scheduled';
@@ -263,6 +271,12 @@ export function RhythmHistoryView({
   const availableSeasonRangeUndo = seasonRangeUndo?.rhythmId === rhythm.id ? seasonRangeUndo : null;
   const seasonCount = scheduleSeasons.length
     + (effectiveSchedule && !hasCurrentHistoricalSchedule ? 1 : 0);
+  const strengthWorkoutLogs = useStrengthWorkoutLogs();
+  const strengthWorkoutNameByCompletionId = new Map(
+    strengthWorkoutLogs
+      .filter(log => log.rhythmId === rhythm.id && log.completionId && log.workoutName)
+      .map(log => [log.completionId!, log.workoutName!] as const)
+  );
   const unknownSeason = scheduleSeasons.find(season => season.kind === 'unknown');
   const scoreNotice = unknownSeason
     ? 'Some earlier dates have no known schedule. Use the action in Seasons to review those logs.'
@@ -317,6 +331,7 @@ export function RhythmHistoryView({
   const [focusAfterDeleteId, setFocusAfterDeleteId] = useState<string | null>(null);
   useEffect(() => {
     setSeasonsDisclosure({ rhythmId: rhythm.id, expanded: false });
+    setSeasonsSectionDisclosure({ rhythmId: rhythm.id, expanded: false });
   }, [rhythm.id]);
   const activityContext = activityLabel === 'Rhythm'
     ? undefined
@@ -773,56 +788,77 @@ export function RhythmHistoryView({
               <path d={seasonsInfoExpanded ? 'm3 10 5-5 5 5' : 'm3 6 5 5 5-5'} />
             </svg>
           </button>
+          <button
+            type="button"
+            className="rhythm-history-view__score-info rhythm-history-view__seasons-toggle"
+            aria-label={`${seasonsExpanded ? 'Hide' : 'Show'} Seasons`}
+            aria-expanded={seasonsExpanded}
+            aria-controls={seasonsSectionContentId}
+            onClick={() => setSeasonsSectionDisclosure({
+              rhythmId: rhythm.id,
+              expanded: !seasonsExpanded
+            })}
+          >
+            <svg className="disclosure-chevron" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+              <path d={seasonsExpanded ? 'm3 10 5-5 5 5' : 'm3 6 5 5 5-5'} />
+            </svg>
+          </button>
         </header>
         <div
-          id={seasonsContentId}
-          className="rhythm-history-view__seasons-explanation"
-          hidden={!seasonsInfoExpanded}
+          id={seasonsSectionContentId}
+          className="rhythm-history-view__seasons-body"
+          hidden={!seasonsExpanded}
         >
-          <p className="rhythm-history-view__seasons-info-copy">
-            Seasons organize your schedule as it changes. Your logs stay saved, and each is scored using the schedule in place at the time.
-          </p>
+          <div
+            id={seasonsContentId}
+            className="rhythm-history-view__seasons-explanation"
+            hidden={!seasonsInfoExpanded}
+          >
+            <p className="rhythm-history-view__seasons-info-copy">
+              Seasons organize your schedule as it changes. Your logs stay saved, and each is scored using the schedule in place at the time.
+            </p>
+          </div>
+          <SeasonsHistory
+            {...(displayOnlyCurrentSeason ? { displayOnlyCurrentSeason } : {})}
+            seasons={scheduleSeasons}
+            asOfDate={asOfDate}
+            scoreInput={scoringInput}
+            overallHealthScore={score.healthScore}
+            {...(onChooseSchedule ? { onChooseSchedule } : {})}
+            canChooseSchedule={!archived && Boolean(onChooseSchedule)}
+            historyBodyRef={historyBodyRef}
+            seasonCardRefs={seasonCardRefs.current}
+            canEdit={!archived && Boolean(onEditSeason)}
+            editButtonRefs={seasonEditButtonsRef.current}
+            onEditSeason={(season, opener) => openSeasonEditor(season, opener)}
+          />
+          {availableSeasonUndo && onUndoSeasonDeletion && (
+            <div className="rhythm-history-view__season-undo" role="status" aria-live="polite">
+              <span>{seasonDeleteStatus || 'A Season was removed. You can undo this change.'}</span>
+              <button
+                ref={seasonUndoButtonRef}
+                type="button"
+                className="rhythm-history-view__season-edit"
+                onClick={undoSeasonDeletion}
+              >
+                Undo
+              </button>
+              {seasonUndoError && <span role="alert">{seasonUndoError}</span>}
+            </div>
+          )}
+          {!archived && onEditSeason && detailSchedule && (
+            <div className="rhythm-history-view__season-add-row">
+              <button
+                type="button"
+                className="btn mini ghost rhythm-history-view__season-add"
+                aria-label="Add a Season"
+                onClick={event => openAddSeason(event.currentTarget)}
+              >
+                + Add Season
+              </button>
+            </div>
+          )}
         </div>
-        <SeasonsHistory
-          {...(displayOnlyCurrentSeason ? { displayOnlyCurrentSeason } : {})}
-          seasons={scheduleSeasons}
-          asOfDate={asOfDate}
-          scoreInput={scoringInput}
-          overallHealthScore={score.healthScore}
-          {...(onChooseSchedule ? { onChooseSchedule } : {})}
-          canChooseSchedule={!archived && Boolean(onChooseSchedule)}
-          historyBodyRef={historyBodyRef}
-          seasonCardRefs={seasonCardRefs.current}
-          canEdit={!archived && Boolean(onEditSeason)}
-          editButtonRefs={seasonEditButtonsRef.current}
-          onEditSeason={(season, opener) => openSeasonEditor(season, opener)}
-        />
-        {availableSeasonUndo && onUndoSeasonDeletion && (
-          <div className="rhythm-history-view__season-undo" role="status" aria-live="polite">
-            <span>{seasonDeleteStatus || 'A Season was removed. You can undo this change.'}</span>
-            <button
-              ref={seasonUndoButtonRef}
-              type="button"
-              className="rhythm-history-view__season-edit"
-              onClick={undoSeasonDeletion}
-            >
-              Undo
-            </button>
-            {seasonUndoError && <span role="alert">{seasonUndoError}</span>}
-          </div>
-        )}
-        {!archived && onEditSeason && detailSchedule && (
-          <div className="rhythm-history-view__season-add-row">
-            <button
-              type="button"
-              className="btn mini ghost rhythm-history-view__season-add"
-              aria-label="Add a Season"
-              onClick={event => openAddSeason(event.currentTarget)}
-            >
-              + Add Season
-            </button>
-          </div>
-        )}
       </section>
       <CollapsibleHistorySection
         className="rhythm-history-view__logged-moments rhythm-history-view__card"
@@ -856,6 +892,10 @@ export function RhythmHistoryView({
                 <div className="rhythm-history-view__logged-entry-content">
                   <div className="rhythm-history-view__logged-entry-copy">
                     <strong>{rhythm.title}</strong>
+                    {strengthWorkoutNameByCompletionId.get(item.id)
+                      && <p className="rhythm-history-view__logged-entry-workout">
+                        {strengthWorkoutNameByCompletionId.get(item.id)}
+                      </p>}
                     <p className="rhythm-history-view__logged-entry-date">
                       <time dateTime={item.effectiveDate}>{formatHistoryDate(item.effectiveDate)}</time>
                       <span aria-hidden="true"> · </span>

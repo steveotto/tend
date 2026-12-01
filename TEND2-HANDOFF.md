@@ -1,5 +1,24 @@
 # Tend 2 Foundation handoff
 
+## Rhythm card polish: Seasons, workout history, and compact metadata (2026-11-30)
+
+**Working checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
+**Branch:** `gh56-echoblocks-rhythm-account-isolation-fix`
+
+**Seasons:** Rhythm history/details now collapse the Seasons content by default, preserving the heading, season count, separate explanation disclosure, edit controls, and existing content. Expansion is retained for the displayed Rhythm and resets when the displayed Rhythm changes.
+
+**Logged workout names:** Logged moments linked to Strength workouts show the saved `workoutName` snapshot beneath the Rhythm title alongside date/time and notes. Matching uses Rhythm and completion IDs; older or unlinked logs retain the existing display and renamed/deleted routines do not relabel historical activity.
+
+**Rotation finding:** The shared rotation resolver computed from completed qualifying linked workout logs. It previously excluded the current date, so the same-day preview could remain on the completed workout while the stored log/completion was valid. The resolver now includes same-day qualifying completion for `after-completion` rotation versions. `each-scheduled-occurrence` retains occurrence-boundary behavior. Rotation remains derived from saved logs/completions, making retries idempotent and Undo/delete restore the previous assignment. A one-workout rotation legitimately resolves to the same workout again.
+
+**Compact metadata:** Shared Rhythm metadata now uses compact badge rows. Recommended renders one eligible workout plus duration or an `N options` state; multiple recommendations do not show a range or top-workout name. No eligible workout is an explicit empty state. Rotation renders the next workout and duration. Explicit Cardio Run/Walk types show the type badge plus actual configured target and unit; untyped legacy Cardio remains **Activity** with no inferred target.
+
+**Reuse map:** `RhythmHistoryView` owns the shared Seasons and Logged-moment views; `StrengthRhythmMetadataProvider`/`RhythmActivityMetadata` compose `RhythmDetailsDialog`, Strength presentation, and Cardio metadata. `strength-rotation.ts` remains the shared pure rotation resolver. `StrengthView` owns existing linked workout save/session flows. No category-specific card or parallel dropdown implementation was introduced.
+
+**Validation:** Semantic typecheck passed; full component suite passed **2051/2051 across 122 files**; reader **7/7**; legacy **177/177**; browser CSS and IndexedDB recovery contracts passed; production/scoring builds, isolated preview build, Pages artifacts **10/10**, and `git diff --check` passed. Focused coverage includes 13 Season/history cases, Quick log and Full workout same-day rotation, account switching, failed save/retry, 320/375/390/430px mobile metadata layout, and largest app text.
+
+**Release:** PR and deployment verification pending merge. No live account, database/RLS, DNS, billing, live-record, or `supabase/.temp/` operation was performed. Preserve unrelated work and legacy worktrees.
+
 ## Cardio Walk/Run setup, timer, and Activities layout (2026-11-30)
 
 **Working checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`

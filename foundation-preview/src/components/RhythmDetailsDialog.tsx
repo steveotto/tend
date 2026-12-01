@@ -30,7 +30,7 @@ import { scoreTone } from '../domain/score-tone.ts';
 import { rhythmHealthScore } from '../domain/rhythm-scoring.ts';
 import type { RhythmScoreResult } from '../domain/rhythm-scoring.ts';
 import type { StrengthMode } from '../domain/strength.ts';
-import { StrengthRhythmMetadata } from './StrengthRhythmMetadata.tsx';
+import { RhythmActivityMetadata } from './StrengthRhythmMetadata.tsx';
 import { useScrollLock } from '../hooks/useScrollLock.ts';
 
 type RhythmDetailsDialogProps = {
@@ -218,8 +218,8 @@ export function RhythmDetailsDialog({
   const activityCompletedActionLabel = usesRegularTend
     ? undefined
     : configuredActionLabels?.completed ?? completedActionLabel;
-  const workoutMetadata = rhythm.healthLogCapability === 'workout'
-    ? <StrengthRhythmMetadata rhythm={rhythm} />
+  const activityMetadata = rhythm.healthLogCapability === 'workout' || rhythm.healthLogCapability === 'cardio'
+    ? <RhythmActivityMetadata rhythm={rhythm} />
     : null;
   const timeLabel = rhythm.timeOfDay
     ? rhythmTimeLabel(rhythm.timeOfDay, timeOptions)
@@ -309,15 +309,6 @@ export function RhythmDetailsDialog({
               {(!inline || showInlineEdit) && editButton}
               {archived && <RhythmArchivedBadge />}
               {rhythm.personal && <RhythmPersonalBadge />}
-              {!inline && rhythm.healthLogCapability === 'cardio' && rhythm.healthRunTarget && (
-                <p className="today-rhythm-details__activity-target">
-                  {rhythm.healthCardioActivityType === 'walk'
-                    ? 'Walk'
-                    : rhythm.healthCardioActivityType === 'run'
-                      ? 'Run'
-                      : 'Activity'} target · {rhythm.healthRunTarget.distance} {rhythm.healthRunTarget.unit}
-                </p>
-              )}
             </div>
           )}
           {!embedded && !inline && (
@@ -396,16 +387,7 @@ export function RhythmDetailsDialog({
                 >
                   {inline ? (
                     <>
-                      {workoutMetadata}
-                      {rhythm.healthLogCapability === 'cardio' && rhythm.healthRunTarget && (
-                        <p className="today-rhythm-details__activity-target">
-                          {rhythm.healthCardioActivityType === 'walk'
-                            ? 'Walk'
-                            : rhythm.healthCardioActivityType === 'run'
-                              ? 'Run'
-                              : 'Activity'} target · {rhythm.healthRunTarget.distance} {rhythm.healthRunTarget.unit}
-                        </p>
-                      )}
+                      {activityMetadata}
                       {hasAssociations && (
                         <div
                           className="today-rhythm-details__association-row"
@@ -428,7 +410,7 @@ export function RhythmDetailsDialog({
                   ) : (
                     <>
                       <div className="today-rhythm-details__summary">
-                        {workoutMetadata}
+                        {activityMetadata}
                         {rhythm.description?.trim() && (
                           <p className="tend-type-description today-rhythm-details__description">{rhythm.description}</p>
                         )}
