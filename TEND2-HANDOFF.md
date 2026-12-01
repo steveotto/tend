@@ -1,5 +1,19 @@
 # Tend 2 Foundation handoff
 
+## Single cycling text-size control (2026-12-01)
+
+**Working checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
+**Branch:** `gh56-echoblocks-rhythm-account-isolation-fix`
+**Current main:** `1ae4b351e0c25b3250540c33083e3d9e620f5d65`
+
+**Behavior:** The full-screen gear panel now contains one compact Aa-and-bars button, replacing the three separate size tiles. It cycles Small → Medium → Large → Small; Small is white, Medium pale mint, and Large green with white lettering. A short adjacent label shows the current size, and the accessible name communicates current and next sizes. Activation updates the existing app-wide persisted preference immediately. More → Settings retains its existing radio controls.
+
+**Layout and reuse:** `SettingsMenu` composes the cycle variant of shared `TextSizeSettings` inside the existing `MoneyGoalDialog` shell; it reuses the established text-size preference callback and storage. The panel retains its header, Close, safe-area spacing, vertical scrolling, Escape handling, focus management, destination actions, sync attention, and return-to-origin behavior. Shared panel insets and body padding keep controls and focus outlines visible without shrinking text or creating horizontal overflow. No parallel component, route, or storage was added; no duplication exception remains.
+
+**Validation:** `npm run typecheck`, the full reader/component/Classic/browser/recovery test suites, `npm run build:preview`, `npm run build`, and Pages artifact tests passed. Component tests cover single-button rendering, accessible naming, Enter activation, all-size cycling, app-wide updates, and persistence across remount. Chromium checks cover 320px, common iPhone widths, landscape, and desktop at Large text, including focus-ring clearance, scrolling to the last action, and horizontal overflow. These automated checks do not replace physical-device or assistive-technology audits.
+
+**Release:** PR [#202](https://github.com/steveotto/tend/pull/202) was squash-merged as `1ae4b351e0c25b3250540c33083e3d9e620f5d65`. The production page and its current JavaScript and CSS assets returned HTTP 200. The served JavaScript bundle `/assets/main-Dq3yuDJw.js` contains build ID `1ae4b35` and `settings-text-size__cycle-button`; the stylesheet `/assets/main-DveKZjps.css` contains the cycle-control styles and safe-area rules. Post-merge Foundation validation run [46675444436](https://github.com/steveotto/tend/actions/runs/46675444436) was still in progress when this handoff entry was prepared. No live accounts or records were accessed or changed; `supabase/.temp/` and legacy worktrees were untouched.
+
 ## Full-screen settings panel (2026-12-01)
 
 **Working checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
