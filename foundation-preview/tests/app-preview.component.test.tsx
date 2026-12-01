@@ -9466,8 +9466,10 @@ describe('Tend Today preview', () => {
     const heading = within(settingsPage).getByRole('heading', { name: 'Save & sync', level: 2 });
     const back = within(settingsPage).getByRole('button', { name: 'Back to settings panel' });
     const syncContent = within(settingsPage).getByRole('region', { name: 'Save & sync' });
-    expect(heading.parentElement?.contains(back)).toBe(true);
+    expect(heading.compareDocumentPosition(back) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(back.compareDocumentPosition(syncContent) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(back.classList.contains('settings-page__back')).toBe(true);
+    expect(back.classList.contains('settings-page__back--destination')).toBe(false);
     expect(settingsPage.querySelector('.settings-page__directory')).toBeNull();
     expect(settingsPage.querySelector('.settings-page__detail-slot')).toBeNull();
     expect(within(settingsPage).queryByRole('region', { name: 'Personalize' })).toBeNull();
@@ -9534,7 +9536,9 @@ describe('Tend Today preview', () => {
 
     const panel = await screen.findByRole('dialog', { name: 'Settings' });
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
-    expect(within(panel).getByRole('button', { name: 'Help' })).toBe(document.activeElement);
+    await waitFor(() => {
+      expect(within(panel).getByRole('button', { name: 'Help' })).toBe(document.activeElement);
+    });
   });
 
   it('returns to the existing More entry point when the gear was opened there', async () => {

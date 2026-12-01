@@ -2805,6 +2805,75 @@ a:focus-visible {
     text-align: left;
   }
 
+  .calendar-event--occasion {
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    grid-template-areas: "date details person" "date relative person";
+    border-color: #f0d7d0;
+    background: #fff7f3;
+  }
+
+  .calendar-event--occasion-anniversary {
+    border-color: #efd4d9;
+    background: #fff5f6;
+  }
+
+  .calendar-event--occasion .calendar-event__details {
+    gap: 5px;
+  }
+
+  .calendar-event--occasion .calendar-event__relative {
+    grid-area: relative;
+    justify-self: start;
+  }
+
+  .calendar-event__occasion-avatar {
+    position: relative;
+    display: grid;
+    grid-area: person;
+    width: 40px;
+    height: 40px;
+    place-items: center;
+    justify-self: end;
+    align-self: center;
+  }
+
+  .calendar-event__occasion-avatar .person-badge-avatar {
+    box-sizing: border-box;
+    flex-basis: 40px;
+    width: 40px;
+    height: 40px;
+    border-color: #efc8bc;
+    background: #ffebe3;
+    color: #854d42;
+  }
+
+  .calendar-event__occasion-badge {
+    position: absolute;
+    right: -3px;
+    bottom: -3px;
+    display: grid;
+    width: 18px;
+    height: 18px;
+    place-items: center;
+    border: 1px solid #f0d3ca;
+    border-radius: 50%;
+    background: #ffebe3;
+    color: #a45649;
+  }
+
+  .calendar-event__occasion-badge svg {
+    width: 12px;
+    height: 12px;
+    stroke: currentColor;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 1.7;
+  }
+
+  .calendar-event__occasion-badge svg path {
+    fill: none;
+  }
+
   .calendar-event__occasion-button:hover {
     border-color: var(--tend-forest);
   }
@@ -20696,16 +20765,6 @@ button.strength-guided__performance:focus-visible {
   font-size: calc(1.5rem * var(--app-text-scale, 1));
 }
 
-.settings-page__heading--save-sync {
-  display: grid;
-  justify-items: start;
-  gap: 8px;
-}
-
-.settings-page__back--header {
-  max-width: 100%;
-}
-
 .settings-page__version {
   margin: 8px 0 0;
   color: var(--ink-soft);
@@ -20958,7 +21017,10 @@ button.strength-guided__performance:focus-visible {
 }
 
 .settings-page__back {
+  box-sizing: border-box;
+  width: 100%;
   min-height: 40px;
+  justify-content: center;
 }
 
 .settings-link {

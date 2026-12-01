@@ -1,7 +1,9 @@
 import type { CalendarEvent } from '../domain/calendar-events.ts';
 import { formatCalendarEventPresentation } from '../domain/calendar-event-presentation.ts';
 import type { PersonOccasion } from '../domain/person-occasions.ts';
-import type { PersonId } from '../domain/preview-data.ts';
+import type { PersonId, PersonPreview } from '../domain/preview-data.ts';
+import { BirthdayCakeIcon } from './BirthdayCakeIcon.tsx';
+import { PersonAvatar } from './PersonBadge.tsx';
 
 type CalendarEventRowProps = {
   now: number;
@@ -11,6 +13,7 @@ type CalendarEventRowProps = {
   | {
     event?: never;
     occasion: PersonOccasion;
+    person?: PersonPreview | undefined;
     onPersonSelect: (personId: PersonId) => void;
   }
 );
@@ -41,7 +44,7 @@ function formatPersonOccasionPresentation(occasion: PersonOccasion) {
 
 export function CalendarEventRow(props: CalendarEventRowProps) {
   if (props.occasion) {
-    const { occasion, onPersonSelect } = props;
+    const { occasion, person, onPersonSelect } = props;
     const presentation = formatPersonOccasionPresentation(occasion);
     const personNames = occasion.personNames.join(' & ');
     const occasionLabel = occasion.kind === 'birthday' ? 'Birthday' : 'Anniversary';
@@ -50,7 +53,7 @@ export function CalendarEventRow(props: CalendarEventRowProps) {
       <li>
         <button
           type="button"
-          className="calendar-event calendar-event__occasion-button"
+          className={`calendar-event calendar-event--occasion calendar-event--occasion-${occasion.kind} calendar-event__occasion-button`}
           aria-label={accessibleLabel}
           onClick={() => onPersonSelect(occasion.personIds[0]!)}
         >
@@ -62,6 +65,14 @@ export function CalendarEventRow(props: CalendarEventRowProps) {
             <strong>{occasionLabel} · {personNames}</strong>
             <span className="calendar-event__date-time">{presentation.dateTime}</span>
           </span>
+          {person && (
+            <span className="calendar-event__occasion-avatar">
+              <PersonAvatar person={person} />
+              <span className="calendar-event__occasion-badge" aria-hidden="true">
+                {occasion.kind === 'birthday' ? <BirthdayCakeIcon /> : <LinkedHeartsIcon />}
+              </span>
+            </span>
+          )}
           <span className="calendar-event__relative">{presentation.relativeDate}</span>
         </button>
       </li>
@@ -83,5 +94,15 @@ export function CalendarEventRow(props: CalendarEventRowProps) {
       </span>
       <span className="calendar-event__relative">{presentation.relativeDate}</span>
     </li>
+  );
+}
+
+function LinkedHeartsIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" focusable="false">
+      <path d="M10.9 8.2 9.5 6.8a3.3 3.3 0 0 0-4.7 4.7l5.1 5.1a3 3 0 0 0 4.2 0l.9-.9" />
+      <path d="m13.1 15.8 1.4 1.4a3.3 3.3 0 0 0 4.7-4.7l-5.1-5.1a3 3 0 0 0-4.2 0l-.9.9" />
+      <path d="m9.2 12.2 2.2 2.2 3.4-3.4" />
+    </svg>
   );
 }
