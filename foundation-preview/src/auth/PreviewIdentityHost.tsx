@@ -10,8 +10,25 @@ import type { CanonicalAccountSupabaseClient } from '../storage/canonical-accoun
 const classicUrl = 'https://steveotto.github.io/tend/';
 const authStorageKey = 'tend2:preview:auth-session';
 
-export type PreviewSession = { user: { id: string; email?: string } };
+export type PreviewSession = {
+  user: {
+    id: string;
+    email?: string;
+    user_metadata?: {
+      display_name?: string;
+      full_name?: string;
+      name?: string;
+    };
+  };
+};
 type AuthResult = { error: { message: string } | null };
+
+function previewUserDisplayName(user: PreviewSession['user']): string | undefined {
+  const metadata = user.user_metadata;
+  const candidate = metadata?.display_name ?? metadata?.full_name ?? metadata?.name;
+  return typeof candidate === 'string' && candidate.trim() ? candidate.trim() : undefined;
+}
+
 export type PreviewAuthClient = {
   auth: {
     onAuthStateChange(
@@ -154,7 +171,8 @@ export function PreviewIdentityHost({
         setIdentity(createAuthenticatedPreviewIdentity(
           userId ?? '',
           sessionGeneration.current,
-          session.user.email
+          session.user.email,
+          previewUserDisplayName(session.user)
         ));
       });
       return () => {
@@ -186,7 +204,12 @@ export function PreviewIdentityHost({
           sessionGeneration.current += 1;
           activeUserId.current = userId;
         }
-        setIdentity(createAuthenticatedPreviewIdentity(userId, sessionGeneration.current));
+        setIdentity(createAuthenticatedPreviewIdentity(
+          userId,
+          sessionGeneration.current,
+          result.data.session.user.email,
+          previewUserDisplayName(result.data.session.user)
+        ));
       } else {
         suppressSessionCallbacks.current = false;
       }
@@ -231,7 +254,8 @@ export function PreviewIdentityHost({
         setIdentity(createAuthenticatedPreviewIdentity(
           userId,
           sessionGeneration.current,
-          result.data.session.user.email
+          result.data.session.user.email,
+          previewUserDisplayName(result.data.session.user)
         ));
       } else {
         suppressSessionCallbacks.current = false;

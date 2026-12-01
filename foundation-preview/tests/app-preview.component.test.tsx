@@ -9418,7 +9418,7 @@ describe('Tend Today preview', () => {
 
     await user.click(screen.getByRole('button', { name: 'Open settings menu' }));
     await user.click(within(screen.getByRole('dialog', { name: 'Settings' }))
-      .getByRole('button', { name: 'Settings' }));
+      .getByRole('button', { name: 'App settings' }));
     expect(await screen.findByRole('heading', { name: 'Settings' })).toBeTruthy();
     expect(screen.getByRole('navigation', { name: 'Tools and navigation' })).toBeTruthy();
   });

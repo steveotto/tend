@@ -4468,6 +4468,8 @@ function PreviewWorkspace({
         accountLabel={identity.kind === 'authenticated'
           ? identity.email ?? 'Signed-in account'
           : 'Development preview'}
+        {...(identity.kind === 'authenticated' && identity.displayName ? { accountName: identity.displayName } : {})}
+        {...(identity.kind === 'authenticated' && identity.email ? { accountEmail: identity.email } : {})}
         onNavigate={next => {
           if (next !== 'more') {
             setSettingsDetail(null);

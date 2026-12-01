@@ -1,5 +1,16 @@
 # Tend 2 Foundation handoff
 
+## Structured gear settings panel (2026-12-01)
+
+**Working checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
+**Branch:** `gh56-echoblocks-rhythm-account-isolation-fix`
+
+**Behavior:** The shared gear Settings panel now uses structured `Display`, `Preferences`, and signed-in `Account` sections. Display keeps the single compact Aa-and-bars cycling control, “Tap Aa to change,” and the current Small/Medium/Large label. Preferences provides App settings, Save & sync, Backup & recovery, and Help as grouped full-row navigation actions with pale-sage icon containers, dividers, and chevrons. Save & sync keeps its attention indicator and existing destination. Account uses only authenticated identity data: the account display name when available, email beneath it, and an existing-avatar/initials fallback; if no display name is available, it does not derive one from People records. Signed-out and development states do not show fictional identity, and Sign out remains a restrained red full-row action when the existing sign-out callback is available.
+
+**Reuse and layout:** `SettingsMenu` remains the shared gear-panel owner and composes `TextSizeSettings`, `SettingsRowIcon`, and the existing `MoneyGoalDialog` shell. `SettingsRowIcon` centralizes the panel’s line icons; `AppNavigation` and `App` pass only existing account identity callbacks and no new storage. The panel uses off-white canvas, white cards, sage borders, 20px standard horizontal insets plus safe-area support, scrollable content, and existing focus/scroll/return behavior. No bottom navigation, parallel settings screen, mock wordmark, gradient, or duplicate storage was added. The approved-mockup layout is matched in structure and tones; the only visual limitation is that this environment did not provide a reviewable local mockup asset beyond the written layout specification.
+
+**Validation:** Semantic typecheck passed; reader `7/7`, component `2071/2071`, Classic `177/177`, Chromium CSS/recovery contracts, both preview and production builds, and Pages artifact `10/10` passed. Browser coverage includes 320/375/390/430px, large text, landscape, desktop, keyboard focus, Escape/Close, scrolling, return context, and the final Sign out action. Account coverage includes display name, email-only, and signed-out states; sync attention and all Preferences destinations remain covered. Automated checks do not replace physical-device or assistive-technology audits.
+
 ## Single cycling text-size control (2026-12-01)
 
 **Working checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`

@@ -22,17 +22,25 @@ export function TextSizeSettings({
   value,
   onChange,
   compact = false,
-  cycleButton = false
+  cycleButton = false,
+  legendHidden = false,
+  description
 }: {
   value: PreviewTextSize;
   onChange: (value: PreviewTextSize) => void;
   compact?: boolean;
   cycleButton?: boolean;
+  legendHidden?: boolean;
+  description?: string;
 }) {
   return (
-    <fieldset className="settings-text-size">
-      <legend>Text size</legend>
+    <fieldset
+      className="settings-text-size"
+      {...(legendHidden ? { 'aria-label': 'Text size' } : {})}
+    >
+      {!legendHidden && <legend>Text size</legend>}
       {!compact && <p>Adjust text throughout this Preview.</p>}
+      {description && <p className="settings-text-size__description">{description}</p>}
       {cycleButton ? (
         <div className="settings-text-size__cycle-row">
           <button
