@@ -5,6 +5,7 @@ import {
   parseCalendarFeedForLocalDate,
   parseCalendarFeedForRange,
   parseCalendarFeedForUpcoming,
+  selectCalendarEventsFromEnabledSources,
   selectCalendarEventsForRange
 } from '../src/domain/calendar-events.ts';
 import { formatCalendarEventPresentation } from '../src/domain/calendar-event-presentation.ts';
@@ -198,6 +199,28 @@ describe('calendar feed reader', () => {
       [same, duplicate, otherSource],
       { start: Date.parse('2026-11-09T00:00:00Z'), end: Date.parse('2026-11-10T00:00:00Z') }
     )).toEqual([duplicate, otherSource]);
+  });
+
+  it('keeps only events belonging to currently configured, enabled sources', () => {
+    const enabled = {
+      id: 'enabled-event',
+      sourceId: 'enabled-source',
+      sourceName: 'Enabled',
+      title: 'Enabled event',
+      startsAt: Date.parse('2026-11-09T09:00:00Z'),
+      endsAt: Date.parse('2026-11-09T09:30:00Z'),
+      allDay: false
+    };
+    const disabled = { ...enabled, id: 'disabled-event', sourceId: 'disabled-source' };
+    const removed = { ...enabled, id: 'removed-event', sourceId: 'removed-source' };
+
+    expect(selectCalendarEventsFromEnabledSources(
+      [enabled, disabled, removed],
+      [
+        { id: 'enabled-source', name: 'Enabled', url: 'https://p.icloud.com/enabled' },
+        { id: 'disabled-source', name: 'Disabled', url: 'https://p.icloud.com/disabled', enabled: false }
+      ]
+    )).toEqual([enabled]);
   });
 
   it('selects the next three events, including an in-progress event and a future all-day event', () => {

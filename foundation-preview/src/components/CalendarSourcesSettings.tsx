@@ -133,7 +133,7 @@ export function CalendarSourcesSettings({
     <div className="calendar-sources-settings">
       <SettingsSwitch
         variant="row"
-        label="Show calendar on Today"
+        label="Show calendar events on Today"
         checked={showOnToday}
         onChange={onShowOnTodayChange}
       />

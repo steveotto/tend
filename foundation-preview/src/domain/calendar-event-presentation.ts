@@ -25,6 +25,11 @@ function localDateParts(instant: number, timeZone: string): LocalDateParts {
   };
 }
 
+export function calendarLocalDateKey(instant: number, timeZone: string): string {
+  const { year, month, day } = localDateParts(instant, timeZone);
+  return `${year.toString().padStart(4, '0')}-${month.toString().padStart(2, '0')}-${day.toString().padStart(2, '0')}`;
+}
+
 function dateOrdinal({ year, month, day }: LocalDateParts): number {
   return Date.UTC(year, month - 1, day) / 86_400_000;
 }

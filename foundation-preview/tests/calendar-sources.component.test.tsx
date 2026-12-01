@@ -61,7 +61,7 @@ describe('synthetic calendar settings', () => {
     };
     render(<CalendarSettingsHarness initial={[source]} />);
 
-    const showOnToday = screen.getByRole('checkbox', { name: 'Show calendar on Today' }) as HTMLInputElement;
+    const showOnToday = screen.getByRole('checkbox', { name: 'Show calendar events on Today' }) as HTMLInputElement;
     expect(showOnToday.checked).toBe(true);
     await user.click(showOnToday);
     expect(showOnToday.checked).toBe(false);

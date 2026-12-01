@@ -1,5 +1,20 @@
 # Tend 2 Foundation handoff
 
+## Coming Up calendar (2026-12-01)
+
+**Working checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
+**Branch:** `gh56-echoblocks-rhythm-account-isolation-fix`
+
+**Behavior:** Today’s Calendar section is now **Coming Up**. It combines saved Person birthdays and anniversaries with events from configured, enabled calendar sources. Person dates remain visible when calendar events are disabled, sources are missing or disabled, or the calendar reader fails. Existing Today/Week/Month range controls apply to both. The shared `annualDateSummary()` policy is retained (including observing February 29 on March 1 in non-leap years), and annual dates are calculated and ordered by the browser’s established local time zone. Matching saved birthdays remain separate. Anniversary cards are grouped only when both saved records have the same month/day and year and each Person is explicitly labeled **Spouse** in the Marriage group; matching dates alone never deduplicate. A grouped card names both People and opens the first listed Person.
+
+**Source states:** External events are shown only when the saved source is enabled and **Show calendar events on Today** is on. The same enabled-source selector filters both the combined agenda and Focus events, including stale events after a source is disabled or removed. Reader errors and loading states are scoped to calendar events. **Add calendars** appears at the bottom only after source loading completes and no sources exist; saved-but-disabled sources instead show **Manage calendars**. No calendar fetch, parser, event store, or saved Person record was added or changed.
+
+**Reuse map and limits:** `CalendarAgendaSection` → Today’s Coming Up section; it combines the existing event reader with the pure `selectUpcomingPersonOccasions()` selector. `CalendarEventRow` → external event rows and clickable occasion cards, retaining the shared date tile and event-card presentation. `annualDateSummary()` and `calendarLocalDateKey()` → existing annual-date policy and local-time-zone range/order calculations. `App` supplies account-scoped People/details and remounts the section when identity changes. `CalendarSourcesSettings` retains the existing calendar setup/manage path. There is no second event store or category-specific card implementation. The model has no explicit shared-occasion identifier, so shared-anniversary grouping uses only the exact saved date/year plus explicit spouse and Marriage-group data; other matching occasions are left distinct. Runtime component tests and Chromium layout contracts cover 320/375/390/430px at large text; they are not physical-device or assistive-technology audits, and no static source-duplication checker exists.
+
+**Validation:** Semantic typecheck passed; component suite **2,063/2,063 across 123 files**; reader **7/7**; Classic compatibility **177/177**; browser CSS and IndexedDB recovery contracts passed; Pages/scoring production builds, isolated preview build, Pages artifact suite **10/10**, and `git diff --check` passed. Account-switch coverage uses synthetic accounts in the same browser storage context; no live account or record was accessed or changed.
+
+**Release:** Implementation is verified locally; PR, merge, and Cloudflare production deployment are pending. Update this entry with the merged revision and production asset check after release.
+
 ## Recommended workout chooser (2026-12-01)
 
 **Working checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`

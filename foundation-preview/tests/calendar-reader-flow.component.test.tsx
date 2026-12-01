@@ -34,6 +34,12 @@ function CalendarReaderHarness({ readerOrigin }: { readerOrigin: string }) {
         sources={sources}
         timeZone="UTC"
         readerEnabled
+        showCalendarEvents
+        sourcesLoading={false}
+        people={[]}
+        personDetails={[]}
+        peopleGroups={[]}
+        onPersonSelect={() => {}}
       />
       <output hidden>{readerOrigin}</output>
     </>
@@ -73,7 +79,17 @@ describe('Calendar settings to local-reader flow', () => {
       }));
     vi.stubGlobal('fetch', fetchImpl);
     const view = render(
-      <CalendarAgendaSection sources={[source]} timeZone="UTC" readerEnabled />
+      <CalendarAgendaSection
+        sources={[source]}
+        timeZone="UTC"
+        readerEnabled
+        showCalendarEvents
+        sourcesLoading={false}
+        people={[]}
+        personDetails={[]}
+        peopleGroups={[]}
+        onPersonSelect={() => {}}
+      />
     );
 
     expect(await screen.findByText('Synthetic appointment')).toBeTruthy();
@@ -82,6 +98,12 @@ describe('Calendar settings to local-reader flow', () => {
         sources={[{ ...source, name: 'Refreshed test calendar' }]}
         timeZone="UTC"
         readerEnabled
+        showCalendarEvents
+        sourcesLoading={false}
+        people={[]}
+        personDetails={[]}
+        peopleGroups={[]}
+        onPersonSelect={() => {}}
       />
     );
     expect(await screen.findByText(/Showing stale events from .* while updating\./)).toBeTruthy();
@@ -98,7 +120,7 @@ describe('Calendar settings to local-reader flow', () => {
     expect(screen.getByText(
       'Code: reader-http-failed · HTTP 503 · Ray ID: 1111111111111111-LAX · Request ID: 11111111-2222-4333-8444-555555555555'
     )).toBeTruthy();
-    expect(screen.queryByText('No events today.')).toBeNull();
+    expect(screen.queryByText('No upcoming occasions or calendar events in this range.')).toBeNull();
     expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
 
@@ -125,7 +147,7 @@ describe('Calendar settings to local-reader flow', () => {
       expect(await screen.findByText('Controlled all-day event')).toBeTruthy();
       expect(screen.getByText('Controlled timed event')).toBeTruthy();
       expect(screen.getByText('Controlled recurring event')).toBeTruthy();
-      const eventTimes = [...screen.getByRole('list', { name: 'Calendar events for today' })
+      const eventTimes = [...screen.getByRole('list', { name: 'Coming Up items for today' })
         .querySelectorAll('.calendar-event__date-time')]
         .map(element => element.textContent);
       expect(eventTimes).toHaveLength(3);
