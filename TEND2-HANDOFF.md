@@ -1,5 +1,16 @@
 # Tend 2 Foundation handoff
 
+## Save & sync destination screen (2026-12-01)
+
+**Maintained checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
+**Branch:** `gh56-echoblocks-rhythm-account-isolation-fix`
+
+**Confirmed cause and fix:** The existing `PreviewAccountSync` section is portaled into the More page before its previous Back control. Gear-origin Save & sync also fell through to the regular Settings directory and detail sections because that route has no `settingsDetail`. The gear-origin route now gets a dedicated **Save & sync** heading and shared destination Back control before the existing sync section, hides the App settings directory/details at render time, and suppresses the duplicate section heading. More-origin behavior and the nested development data-tools flow remain unchanged. Back returns to the settings panel; closing it restores the prior page context.
+
+**Reuse and checks:** `PreviewAccountSync` remains shared by More and the gear destination; the same App destination/header and Back handler are reused, with no parallel sync screen or duplicated sync actions. Component tests verify Back-before-content, exclusion of App settings sections from Save & sync, their continued presence in App settings, More return context, and no account API reads/writes caused by entering/leaving. The browser CSS contract checks header order, no horizontal overflow, and sync placement at 320px with Large text. Semantic typecheck, component **2,076/2,076**, reader **7/7**, Classic **177/177**, browser CSS/recovery contracts, Pages/scoring production build, isolated preview build, and Pages artifact **10/10** passed locally. PR validation [46738909499](https://github.com/steveotto/tend/actions/runs/46738909499) and Cloudflare Pages passed. These runtime/browser contracts cover the requested route and layout; no separate static architecture check or physical-device/assistive-technology audit was performed.
+
+**Release:** PR [#208](https://github.com/steveotto/tend/pull/208) was squash-merged as `c7f2f630d27d0ab68b2325f4c2b4bc73db48d2c3`. The Cloudflare-served `https://tendwhatmatters.com/` returned HTTP 200 and referenced `/assets/main-BPz6b-1_.js` and `/assets/main-CWAFbOrg.css`, both of which contain the new Save & sync header selectors; the JavaScript contains build marker `c7f2f63`. Post-merge Foundation validation [46741173066](https://github.com/steveotto/tend/actions/runs/46741173066) passed. No live account or data was accessed or changed; `supabase/.temp/` and legacy worktrees were untouched.
+
 ## Gear Settings navigation return context (2026-12-01)
 
 **Maintained checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
