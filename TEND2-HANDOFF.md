@@ -1,5 +1,21 @@
 # Tend 2 Foundation handoff
 
+## Coming Up occasion styling and Save & sync layout (2026-12-01)
+
+**Maintained checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
+**Handoff branch:** `steveotto-occasion-release-handoff`
+**Release branch:** `steveotto-release-occasion-sync`
+
+**Release:** PR [#211](https://github.com/steveotto/tend/pull/211) was squash-merged as `4ce97ab88381bf341964df0b9acdbeb6e2adfb16`. It contains the test-only focus `waitFor` stabilization from PR #210 (which was absent from `main` at release time), plus the approved Coming Up birthday/anniversary styling and Save & sync Back-button placement. No further merge attempt was made on PR #210.
+
+**Behavior:** Coming Up occasion cards use explicit birthday/anniversary source types, the associated Person's existing photo-or-initials avatar, and decorative cake/linked-hearts badges. Ordinary external calendar cards, date tiles, existing text, ordering, deduplication, and Person navigation remain unchanged. Save & sync retains its dedicated route and sync content; its title now precedes the shared full-width Back control.
+
+**Reuse map and duplication review:** `CalendarAgendaSection` composes the shared `CalendarEventRow`, which reuses `PersonAvatar` and the existing cake icon. Save & sync uses the existing destination heading/Back styling and `PreviewAccountSync`. No parallel occasion-card or Settings navigation implementation was added. The linked-hearts badge is a small inline SVG because no equivalent shared icon asset exists. Runtime component and browser layout contracts cover the changed behavior; no static duplication checker, physical-device run, or assistive-technology audit was performed.
+
+**Validation:** Semantic typecheck passed; reader **7/7**, component **2,077/2,077**, Classic **177/177**, browser CSS contracts, and recovery browser contract passed. Pages/scoring production build, isolated preview build, Pages artifact **10/10**, and `git diff --check` passed. PR Foundation validation [46757379123](https://github.com/steveotto/tend/actions/runs/46757379123) and Cloudflare Pages passed.
+
+**Production verification:** `https://tendwhatmatters.com/` returned HTTP 200 through Cloudflare. Its served JavaScript bundle `/assets/main-BDDYnmb4.js` contains build marker `4ce97ab`, matching the merged revision. No live account or data was accessed or changed; `supabase/.temp/` and legacy worktrees were untouched.
+
 ## Save & sync destination screen (2026-12-01)
 
 **Maintained checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
