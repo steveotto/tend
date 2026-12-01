@@ -2852,6 +2852,82 @@ a:focus-visible {
     line-height: 1.3;
   }
 
+  .calendar-event__occasion-button {
+    box-sizing: border-box;
+    width: 100%;
+    color: var(--tend-ink);
+    cursor: pointer;
+    font: inherit;
+    text-align: left;
+  }
+
+  .calendar-event__occasion-button:hover {
+    border-color: var(--tend-forest);
+  }
+
+  .calendar-event__occasion-button:focus-visible {
+    outline: 2px solid var(--tend-forest);
+    outline-offset: 2px;
+  }
+
+  .calendar-add-card {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-width: 0;
+    padding: 11px 13px;
+    border: 1px solid var(--tend-line);
+    border-radius: 12px;
+    background: var(--tend-surface);
+    color: var(--tend-ink);
+    cursor: pointer;
+    font: inherit;
+    text-align: left;
+  }
+
+  .calendar-add-card:hover {
+    border-color: var(--tend-forest);
+  }
+
+  .calendar-add-card:focus-visible {
+    outline: 2px solid var(--tend-forest);
+    outline-offset: 2px;
+  }
+
+  .calendar-add-card > svg {
+    flex: none;
+    width: 24px;
+    height: 24px;
+    fill: none;
+    stroke: var(--tend-forest);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 1.7;
+  }
+
+  .calendar-add-card > span {
+    display: grid;
+    min-width: 0;
+    gap: 2px;
+  }
+
+  .calendar-add-card strong {
+    font-weight: 650;
+  }
+
+  .calendar-add-card span span {
+    color: var(--ink-soft);
+    font-size: calc(.75rem * var(--app-text-scale, 1));
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+
+  .calendar-agenda-empty {
+    margin: 0;
+    line-height: 1.45;
+  }
+
   .calendar-event__date-time,
   .calendar-feed-failure,
   .calendar-feed-issue {

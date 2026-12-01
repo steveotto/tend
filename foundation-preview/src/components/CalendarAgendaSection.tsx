@@ -2,10 +2,16 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   formatCalendarRangeLabel,
   getCalendarRangeWindow,
-  selectCalendarEventsForRange
+  selectCalendarEventsForRange,
+  selectCalendarEventsFromEnabledSources
 } from '../domain/calendar-events.ts';
 import type { CalendarEvent, CalendarRange } from '../domain/calendar-events.ts';
+import { calendarLocalDateKey } from '../domain/calendar-event-presentation.ts';
+import type { PersonDetails } from '../domain/person-details.ts';
+import type { PersonPickerGroup, PersonPreview } from '../domain/preview-data.ts';
+import { selectUpcomingPersonOccasions } from '../domain/person-occasions.ts';
 import type { CalendarSource } from '../domain/calendar-sources.ts';
+import type { PersonId } from '../domain/preview-data.ts';
 import { useCurrentInstant } from './useCurrentInstant.ts';
 import {
   CalendarOutlineIcon,
@@ -327,12 +333,24 @@ export function CalendarAgendaSection({
   sources,
   timeZone,
   readerEnabled,
+  showCalendarEvents,
+  sourcesLoading,
+  people,
+  personDetails,
+  peopleGroups,
+  onPersonSelect,
   onOpenSetup,
   onEventsChange
 }: {
   sources: readonly CalendarSource[];
   timeZone: string;
   readerEnabled: boolean;
+  showCalendarEvents: boolean;
+  sourcesLoading: boolean;
+  people: readonly PersonPreview[];
+  personDetails: readonly PersonDetails[];
+  peopleGroups: readonly PersonPickerGroup[];
+  onPersonSelect: (personId: PersonId) => void;
   onOpenSetup?: () => void;
   onEventsChange?: (events: readonly CalendarEvent[]) => void;
 }) {
@@ -352,11 +370,15 @@ export function CalendarAgendaSection({
   );
 
   useEffect(() => {
-    onEventsChange?.(state.events);
-  }, [onEventsChange, state.events]);
+    onEventsChange?.(
+      showCalendarEvents && !sourcesLoading && readerEnabled
+        ? selectCalendarEventsFromEnabledSources(state.events, enabledSources)
+        : []
+    );
+  }, [enabledSources, onEventsChange, readerEnabled, showCalendarEvents, sourcesLoading, state.events]);
 
   useEffect(() => {
-    if (!readerEnabled || enabledSources.length === 0) {
+    if (!showCalendarEvents || sourcesLoading || !readerEnabled || enabledSources.length === 0) {
       setState({ kind: 'ready', events: [], failures: [], issueCount: 0 });
       setLastUpdatedAt(null);
       return;
@@ -422,90 +444,164 @@ export function CalendarAgendaSection({
     });
 
     return () => controller.abort();
-  }, [enabledSources, readerEnabled, retryCount, timeZone]);
+  }, [enabledSources, readerEnabled, retryCount, showCalendarEvents, sourcesLoading, timeZone]);
 
   const hasConfiguredSources = sources.length > 0;
   const hasEnabledSources = enabledSources.length > 0;
-  const busy = readerEnabled && hasEnabledSources && (state.kind === 'idle' || state.kind === 'loading');
+  const canDisplayCalendarEvents = showCalendarEvents
+    && !sourcesLoading
+    && readerEnabled
+    && hasEnabledSources;
+  const busy = canDisplayCalendarEvents
+    && (state.kind === 'idle' || state.kind === 'loading');
   const selectedWindow = getCalendarRangeWindow(selectedRange, now, timeZone);
   const visibleEvents = useMemo(
-    () => selectCalendarEventsForRange(state.events, selectedWindow),
-    [selectedWindow.start, selectedWindow.end, state.events]
+    () => canDisplayCalendarEvents
+      ? selectCalendarEventsFromEnabledSources(
+        selectCalendarEventsForRange(state.events, selectedWindow),
+        enabledSources
+      )
+      : [],
+    [canDisplayCalendarEvents, enabledSources, selectedWindow.start, selectedWindow.end, state.events]
   );
+  const today = calendarLocalDateKey(now, timeZone);
+  const rangeEndDate = calendarLocalDateKey(selectedWindow.end - 1, timeZone);
+  const visibleOccasions = useMemo(
+    () => selectUpcomingPersonOccasions(
+      people,
+      personDetails,
+      peopleGroups,
+      today,
+      rangeEndDate
+    ),
+    [people, personDetails, peopleGroups, rangeEndDate, today]
+  );
+  const agendaItems = useMemo(() => {
+    const items = [
+      ...visibleOccasions.map((occasion, order) => ({
+        kind: 'occasion' as const,
+        key: occasion.id,
+        date: occasion.occurrenceDate,
+        allDay: true,
+        order,
+        occasion
+      })),
+      ...visibleEvents.map((event, order) => ({
+        kind: 'event' as const,
+        key: `${event.sourceId}:${event.id}`,
+        date: calendarLocalDateKey(event.startsAt, timeZone),
+        allDay: event.allDay,
+        order,
+        event
+      }))
+    ];
+    return items.sort((left, right) =>
+      left.date.localeCompare(right.date)
+      || (left.allDay === right.allDay ? 0 : left.allDay ? -1 : 1)
+      || left.order - right.order
+    );
+  }, [timeZone, visibleEvents, visibleOccasions]);
   const rangeLabel = formatCalendarRangeLabel(selectedRange, selectedWindow, timeZone);
-  const emptyLabel = selectedRange === 'today'
-    ? 'No events today.'
-    : selectedRange === 'week'
-      ? 'No events in the next 7 days.'
-      : 'No events in the next month.';
-  const showRangeControl = hasConfiguredSources && hasEnabledSources;
-  const statusContent = !hasConfiguredSources
+  const statusContent = sourcesLoading
     ? {
-      title: 'Connect a calendar',
+      title: 'Loading calendar sources…',
       description: ''
     }
-    : !hasEnabledSources
+    : hasConfiguredSources && !hasEnabledSources
       ? {
-        title: 'Enable a calendar',
-        description: 'Choose a saved calendar to show events.'
+        title: 'No calendars are enabled',
+        description: 'Manage saved calendars to choose which events appear.',
+        action: 'Manage calendars'
       }
-      : !readerEnabled
-        ? {
-          title: 'Calendar reading is unavailable',
-          description: 'Calendar reading is available only in the isolated local preview.'
-        }
-        : busy
+      : !showCalendarEvents
+        ? null
+        : hasEnabledSources && !readerEnabled
           ? {
-            title: 'Loading events…',
-            description: ''
+            title: 'Calendar events are unavailable',
+            description: 'Calendar reading is available only in the isolated local preview.'
           }
-          : state.kind === 'error'
+          : busy
             ? {
-              title: 'Calendar events could not be loaded.',
-              description: failureDescription(state.failures[0]?.code ?? 'reader-unavailable')
+              title: 'Loading calendar events…',
+              description: ''
             }
-            : visibleEvents.length === 0
+            : state.kind === 'error'
               ? {
-                title: emptyLabel,
-                description: ''
+                title: 'Calendar events could not be loaded.',
+                description: failureDescription(state.failures[0]?.code ?? 'reader-unavailable')
               }
               : null;
+  const canShowEmptyState = agendaItems.length === 0
+    && !busy
+    && !sourcesLoading
+    && state.kind !== 'error'
+    && state.failures.length === 0
+    && state.issueCount === 0
+    && !(showCalendarEvents && hasEnabledSources && !readerEnabled);
+  const emptyLabel = showCalendarEvents
+    ? 'No upcoming occasions or calendar events in this range.'
+    : 'No upcoming occasions in this range.';
 
   return (
-    <section className="today-calendar-section" aria-labelledby="calendar-heading">
+    <section className="today-calendar-section" aria-labelledby="coming-up-heading">
       <div className="sectiontitle calendar-section-title">
         <div className="calendar-heading-row">
-          <h2 id="calendar-heading" className="today-plan__heading">Calendar</h2>
-          {showRangeControl && (
-            <div className="calendar-range-control" role="group" aria-label="Calendar date range">
-              {([
-                ['today', 'Today'],
-                ['week', 'Week'],
-                ['month', 'Month']
-              ] as const).map(([range, label]) => (
-                <button
-                  type="button"
-                  className="calendar-range-control__button"
-                  aria-label={label}
-                  aria-pressed={selectedRange === range}
-                  title={label}
-                  key={range}
-                  onClick={() => setSelectedRange(range)}
-                >
-                  {range === 'today'
-                    ? <CalendarTodayIcon />
-                    : range === 'week'
-                      ? <CalendarWeekIcon />
-                      : <CalendarMonthIcon />}
-                </button>
-              ))}
-            </div>
-          )}
+          <h2 id="coming-up-heading" className="today-plan__heading">Coming Up</h2>
+          <div className="calendar-range-control" role="group" aria-label="Coming Up date range">
+            {([
+              ['today', 'Today'],
+              ['week', 'Week'],
+              ['month', 'Month']
+            ] as const).map(([range, label]) => (
+              <button
+                type="button"
+                className="calendar-range-control__button"
+                aria-label={label}
+                aria-pressed={selectedRange === range}
+                title={label}
+                key={range}
+                onClick={() => setSelectedRange(range)}
+              >
+                {range === 'today'
+                  ? <CalendarTodayIcon />
+                  : range === 'week'
+                    ? <CalendarWeekIcon />
+                    : <CalendarMonthIcon />}
+              </button>
+            ))}
+          </div>
         </div>
-        {showRangeControl && <p className="calendar-range-label" aria-live="polite">{rangeLabel}</p>}
+        <p className="calendar-range-label" aria-live="polite">{rangeLabel}</p>
       </div>
-      <div className="calendar-agenda-content" aria-busy={busy}>
-        {statusContent && !(busy && visibleEvents.length > 0) ? (
+      <div className="calendar-agenda-content" aria-busy={busy || sourcesLoading}>
+        {agendaItems.length > 0 && (
+          <ol className="calendar-events" aria-label={`Coming Up items for ${selectedRange}`}>
+            {agendaItems.map(item => item.kind === 'occasion'
+              ? (
+                <CalendarEventRow
+                  key={item.key}
+                  occasion={item.occasion}
+                  now={now}
+                  timeZone={timeZone}
+                  onPersonSelect={onPersonSelect}
+                />
+              )
+              : (
+                <CalendarEventRow
+                  key={item.key}
+                  event={item.event}
+                  now={now}
+                  timeZone={timeZone}
+                />
+              ))}
+          </ol>
+        )}
+        {canShowEmptyState && (
+          <p className="empty calendar-agenda-empty" role="status" aria-live="polite">
+            {emptyLabel}
+          </p>
+        )}
+        {statusContent && !(busy && visibleEvents.length > 0) && (
           <div
             className={`calendar-event calendar-event--status${busy ? ' calendar-event--loading' : ''}`}
             role="status"
@@ -521,13 +617,13 @@ export function CalendarAgendaSection({
               {statusContent.description && (
                 <span className="calendar-event__date-time">{statusContent.description}</span>
               )}
-              {!hasConfiguredSources && onOpenSetup && (
+              {'action' in statusContent && onOpenSetup && (
                 <button
                   type="button"
-                  className="btn mini ghost calendar-setup-button"
+                  className="btn mini ghost calendar-manage-button"
                   onClick={onOpenSetup}
                 >
-                  Set up calendar
+                  {statusContent.action}
                 </button>
               )}
               {state.kind === 'error' && state.failures[0] && (
@@ -546,28 +642,20 @@ export function CalendarAgendaSection({
               )}
             </span>
           </div>
-        ) : (
-          <>
-            <ol className="calendar-events" aria-label={`Calendar events for ${selectedRange}`}>
-              {visibleEvents.map(event => (
-                <CalendarEventRow key={event.id} event={event} now={now} timeZone={timeZone} />
-              ))}
-            </ol>
-            {busy && visibleEvents.length > 0 && (
-              <p className="calendar-updating" role="status" aria-live="polite">
-                {lastUpdatedAt === null
-                  ? 'Updating events…'
-                  : `Showing stale events from ${formatLastUpdatedAt(lastUpdatedAt)} while updating.`}
-              </p>
-            )}
-          </>
         )}
-        {state.issueCount > 0 && (
+        {busy && visibleEvents.length > 0 && (
+          <p className="calendar-updating" role="status" aria-live="polite">
+            {lastUpdatedAt === null
+              ? 'Updating calendar events…'
+              : `Showing stale events from ${formatLastUpdatedAt(lastUpdatedAt)} while updating.`}
+          </p>
+        )}
+        {showCalendarEvents && state.issueCount > 0 && (
           <p className="calendar-feed-issue" role="status">
             Some calendar entries could not be read.
           </p>
         )}
-        {state.failures.length > 0 && state.kind !== 'error' && (
+        {showCalendarEvents && state.failures.length > 0 && state.kind !== 'error' && (
           <div className="calendar-partial-failure" role="status">
             <p className="calendar-feed-failure calendar-feed-failure--partial">
               Some calendars could not be loaded.
@@ -585,6 +673,15 @@ export function CalendarAgendaSection({
               Retry calendars
             </button>
           </div>
+        )}
+        {!sourcesLoading && !hasConfiguredSources && onOpenSetup && (
+          <button type="button" className="calendar-add-card" onClick={onOpenSetup}>
+            <CalendarOutlineIcon />
+            <span>
+              <strong>Add calendars</strong>
+              <span>Connect a calendar to see events here.</span>
+            </span>
+          </button>
         )}
       </div>
     </section>

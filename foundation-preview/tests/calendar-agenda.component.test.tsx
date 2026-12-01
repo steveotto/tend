@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CalendarAgendaSection } from '../src/components/CalendarAgendaSection.tsx';
 import { CalendarEventRow } from '../src/components/CalendarEventRow.tsx';
+import type { PersonDetails } from '../src/domain/person-details.ts';
+import type { PersonPreview } from '../src/domain/preview-data.ts';
 import type { CalendarEvent } from '../src/domain/calendar-events.ts';
 import type { CalendarSource } from '../src/domain/calendar-sources.ts';
 
@@ -43,13 +45,27 @@ function event(
 function renderCalendar(
   sources: CalendarSource[],
   readerEnabled = true,
-  onOpenSetup?: () => void
+  onOpenSetup?: () => void,
+  options: {
+    sourcesLoading?: boolean;
+    showCalendarEvents?: boolean;
+    people?: PersonPreview[];
+    personDetails?: PersonDetails[];
+    peopleGroups?: import('../src/domain/preview-data.ts').PersonPickerGroup[];
+    onPersonSelect?: (personId: string) => void;
+  } = {}
 ) {
   return render(
     <CalendarAgendaSection
       sources={sources}
       timeZone="UTC"
       readerEnabled={readerEnabled}
+      showCalendarEvents={options.showCalendarEvents ?? true}
+      sourcesLoading={options.sourcesLoading ?? false}
+      people={options.people ?? []}
+      personDetails={options.personDetails ?? []}
+      peopleGroups={options.peopleGroups ?? []}
+      onPersonSelect={options.onPersonSelect ?? vi.fn()}
       {...(onOpenSetup ? { onOpenSetup } : {})}
     />
   );
@@ -70,13 +86,13 @@ function expectNoCalendarOuterCard() {
 }
 
 describe('upcoming calendar agenda', () => {
-  it('uses the shared Today and Prayer heading treatment for Calendar', () => {
+  it('uses the shared Today and Prayer heading treatment for Coming Up', () => {
     renderCalendar([], false);
 
-    const heading = screen.getByRole('heading', { name: 'Calendar', level: 2 });
+    const heading = screen.getByRole('heading', { name: 'Coming Up', level: 2 });
     expect(heading.classList.contains('today-plan__heading')).toBe(true);
-    expect(heading.id).toBe('calendar-heading');
-    expect(heading.closest('section')?.getAttribute('aria-labelledby')).toBe('calendar-heading');
+    expect(heading.id).toBe('coming-up-heading');
+    expect(heading.closest('section')?.getAttribute('aria-labelledby')).toBe('coming-up-heading');
   });
 
   it('renders the date tile, long title, secondary date detail, and relative label', () => {
@@ -116,29 +132,138 @@ describe('upcoming calendar agenda', () => {
     expect(screen.getByText(future.title)).toBeTruthy();
   });
 
-  it('opens the existing Calendar settings directly when no Calendar is configured', async () => {
+  it('keeps birthdays visible without calendars and opens the saved Person', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-11-30T12:00:00Z'));
+    const user = userEvent.setup();
+    const person: PersonPreview = { id: 'person-avery', displayName: 'Avery' };
+    const onPersonSelect = vi.fn();
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    renderCalendar(
+      [],
+      false,
+      vi.fn(),
+      {
+        people: [person],
+        personDetails: [{ personId: person.id, birthday: { monthDay: '12-01' } }],
+        onPersonSelect
+      }
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Week' }));
+    expect(screen.getByRole('heading', { name: 'Coming Up' })).toBeTruthy();
+    expect(screen.getByText('Birthday · Avery')).toBeTruthy();
+    expect(screen.getByText('Tue, Dec 1 · All day')).toBeTruthy();
+    const birthday = screen.getByRole('button', {
+      name: 'Birthday for Avery, Tue, Dec 1 · All day, In 1 day'
+    });
+    expect(screen.getByRole('button', { name: /Add calendars/ })).toBeTruthy();
+    await user.click(birthday);
+    expect(onPersonSelect).toHaveBeenCalledWith(person.id);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('keeps occasions visible while calendar sources are disabled or calendar reads fail', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-11-30T12:00:00Z'));
+    const person: PersonPreview = { id: 'person-morgan', displayName: 'Morgan' };
+    const details: PersonDetails[] = [
+      { personId: person.id, anniversary: { monthDay: '11-30', year: 2018 } }
+    ];
+    const disabled = renderCalendar(
+      [{ id: 'disabled', name: 'Disabled', url: 'https://p.icloud.com/a', enabled: false }],
+      true,
+      vi.fn(),
+      { people: [person], personDetails: details }
+    );
+    expect(screen.getByText('Anniversary · Morgan')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Manage calendars' })).toBeTruthy();
+    disabled.unmount();
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ error: 'unavailable' }, 502)));
+    renderCalendar(
+      [{ id: 'calendar', name: 'Home', url: 'https://p.icloud.com/a' }],
+      true,
+      undefined,
+      { people: [person], personDetails: details }
+    );
+    expect(await screen.findByText('Calendar events could not be loaded.')).toBeTruthy();
+    expect(screen.getByText('Anniversary · Morgan')).toBeTruthy();
+  });
+
+  it('filters occasions by the selected range and sorts all-day occasions before timed events', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-11-30T08:00:00Z'));
+    const user = userEvent.setup();
+    const person: PersonPreview = { id: 'person-jordan', displayName: 'Jordan' };
+    const source = { id: 'calendar', name: 'Home', url: 'https://p.icloud.com/a' };
+    const fetchMock = vi.fn().mockResolvedValue(response({
+      events: [
+        event('timed', 'Timed event', 'calendar', Date.parse('2026-12-01T12:00:00Z')),
+        event('all-day', 'All-day event', 'calendar', Date.parse('2026-12-01T00:00:00Z'), true)
+      ],
+      issueCount: 0
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+    renderCalendar(
+      [source],
+      true,
+      undefined,
+      {
+        people: [person],
+        personDetails: [{ personId: person.id, birthday: { monthDay: '12-02' } }]
+      }
+    );
+
+    expect(screen.queryByText('Birthday · Jordan')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Week' }));
+    expect(await screen.findByText('Birthday · Jordan')).toBeTruthy();
+    const weekList = screen.getByRole('list', { name: 'Coming Up items for week' });
+    expect([...weekList.querySelectorAll('.calendar-event__details strong')].map(node => node.textContent))
+      .toEqual(['All-day event', 'Timed event', 'Birthday · Jordan']);
+    expect(screen.getByText('In 2 days')).toBeTruthy();
+  });
+
+  it('shows Add calendars only after sources finish loading and opens existing settings', async () => {
     const user = userEvent.setup();
     const onOpenSetup = vi.fn();
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
-    renderCalendar([], false, onOpenSetup);
+    const view = renderCalendar([], false, onOpenSetup, { sourcesLoading: true });
 
-    expect(screen.getByText('Connect a calendar')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Set up calendar' })).toBeTruthy();
-    expect(screen.queryByRole('group', { name: 'Calendar date range' })).toBeNull();
-    expect(screen.getByRole('status').classList.contains('calendar-event--status')).toBe(true);
+    expect(screen.getByText('Loading calendar sources…')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Add calendars' })).toBeNull();
+    view.rerender(
+      <CalendarAgendaSection
+        sources={[]}
+        timeZone="UTC"
+        readerEnabled={false}
+        showCalendarEvents
+        sourcesLoading={false}
+        people={[]}
+        personDetails={[]}
+        peopleGroups={[]}
+        onPersonSelect={vi.fn()}
+        onOpenSetup={onOpenSetup}
+      />
+    );
+    expect(screen.getByRole('button', { name: /Add calendars/ })).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Coming Up date range' })).toBeTruthy();
     expectNoCalendarSettingsInstructions();
     expectNoCalendarOuterCard();
-    await user.click(screen.getByRole('button', { name: 'Set up calendar' }));
+    await user.click(screen.getByRole('button', { name: /Add calendars/ }));
     expect(onOpenSetup).toHaveBeenCalledTimes(1);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('distinguishes configured but disabled calendars and hides setup', () => {
-    renderCalendar([{ id: 'disabled', name: 'Disabled', url: 'https://p.icloud.com/a', enabled: false }]);
-    expect(screen.getByText('Enable a calendar')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Set up calendar' })).toBeNull();
-    expect(screen.queryByRole('group', { name: 'Calendar date range' })).toBeNull();
+  it('distinguishes configured but disabled calendars and offers management, not setup', () => {
+    renderCalendar(
+      [{ id: 'disabled', name: 'Disabled', url: 'https://p.icloud.com/a', enabled: false }],
+      false,
+      vi.fn()
+    );
+    expect(screen.getByText('No calendars are enabled')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Manage calendars' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Add calendars' })).toBeNull();
+    expect(screen.getByRole('group', { name: 'Coming Up date range' })).toBeTruthy();
     expectNoCalendarSettingsInstructions();
   });
 
@@ -154,8 +279,8 @@ describe('upcoming calendar agenda', () => {
     expect(screen.getByRole('status').classList.contains('calendar-event--status')).toBe(true);
     const loadingStatus = screen.getByRole('status');
     expect(loadingStatus.getAttribute('aria-live')).toBe('polite');
-    expect(screen.getByText('Loading events…')).toBeTruthy();
-    expect(screen.getByRole('group', { name: 'Calendar date range' })).toBeTruthy();
+    expect(screen.getByText('Loading calendar events…')).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Coming Up date range' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Today' }).getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByRole('button', { name: 'Today' }).getAttribute('title')).toBe('Today');
     expectNoCalendarSettingsInstructions();
@@ -164,12 +289,12 @@ describe('upcoming calendar agenda', () => {
       resolveRead(response({ events: [], issueCount: 0 }));
       await Promise.resolve();
     });
-    expect(await screen.findByText('No events today.')).toBeTruthy();
+    expect(await screen.findByText('No upcoming occasions or calendar events in this range.')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Week' }));
-    expect(screen.getByText('No events in the next 7 days.')).toBeTruthy();
+    expect(screen.getByText('No upcoming occasions or calendar events in this range.')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Month' }));
-    expect(screen.getByText('No events in the next month.')).toBeTruthy();
-    expect(screen.getByRole('status').classList.contains('calendar-event--status')).toBe(true);
+    expect(screen.getByText('No upcoming occasions or calendar events in this range.')).toBeTruthy();
+    expect(screen.getByRole('status').classList.contains('calendar-agenda-empty')).toBe(true);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expectNoCalendarSettingsInstructions();
   });
@@ -177,7 +302,7 @@ describe('upcoming calendar agenda', () => {
   it('keeps visible events while refreshing and labels their last update time', async () => {
     vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-11-14T10:00:00Z'));
     const source = { id: 'calendar', name: 'Synthetic', url: 'https://p.icloud.com/a' };
-    const firstEvent = event('visible', 'Synthetic visible event', source.name, Date.parse('2026-11-14T12:00:00Z'));
+    const firstEvent = event('visible', 'Synthetic visible event', source.id, Date.parse('2026-11-14T12:00:00Z'));
     let resolveRefresh!: (value: Response) => void;
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(response({ events: [firstEvent], issueCount: 0 }))
@@ -193,13 +318,19 @@ describe('upcoming calendar agenda', () => {
         sources={[{ ...source }]}
         timeZone="UTC"
         readerEnabled
+        showCalendarEvents
+        sourcesLoading={false}
+        people={[]}
+        personDetails={[]}
+        peopleGroups={[]}
+        onPersonSelect={vi.fn()}
       />
     );
 
     expect(screen.getByText(firstEvent.title)).toBeTruthy();
     expect(screen.getByRole('status').textContent).toMatch(/^Showing stale events from .+ while updating\.$/);
-    expect(screen.queryByText('Loading events…')).toBeNull();
-    expect(screen.getByRole('list', { name: 'Calendar events for today' })).toBeTruthy();
+    expect(screen.queryByText('Loading calendar events…')).toBeNull();
+    expect(screen.getByRole('list', { name: 'Coming Up items for today' })).toBeTruthy();
 
     await act(async () => {
       resolveRefresh(response({ events: [firstEvent], issueCount: 0 }));
@@ -246,15 +377,15 @@ describe('upcoming calendar agenda', () => {
       if (request.source.id === 'first') {
         return response({
           events: [
-            event('later', 'Later tomorrow', 'First', Date.parse('2026-11-09T09:00:00Z')),
-            event('today', 'Later today', 'First', Date.parse('2026-11-08T13:00:00Z'))
+            event('later', 'Later tomorrow', 'first', Date.parse('2026-11-09T09:00:00Z')),
+            event('today', 'Later today', 'first', Date.parse('2026-11-08T13:00:00Z'))
           ],
           issueCount: 0
         });
       }
-      const allDay = event('all-day', 'All day tomorrow', 'Second', Date.parse('2026-11-09T00:00:00Z'), true);
+      const allDay = event('all-day', 'All day tomorrow', 'second', Date.parse('2026-11-09T00:00:00Z'), true);
       const inProgress = {
-        ...event('in-progress', 'In-progress event', 'Second', Date.parse('2026-11-08T11:30:00Z')),
+        ...event('in-progress', 'In-progress event', 'second', Date.parse('2026-11-08T11:30:00Z')),
         endsAt: Date.parse('2026-11-08T12:30:00Z')
       };
       return response({
@@ -275,7 +406,7 @@ describe('upcoming calendar agenda', () => {
       await Promise.resolve();
       await Promise.resolve();
     });
-    const todayList = screen.getByRole('list', { name: 'Calendar events for today' });
+    const todayList = screen.getByRole('list', { name: 'Coming Up items for today' });
     expect([...todayList.querySelectorAll('.calendar-event strong')].map(element => element.textContent)).toEqual([
       'In-progress event',
       'Later today'
@@ -284,7 +415,7 @@ describe('upcoming calendar agenda', () => {
     expect(screen.getByRole('button', { name: 'Today' }).getAttribute('aria-pressed')).toBe('true');
 
     await user.click(screen.getByRole('button', { name: 'Week' }));
-    const weekList = screen.getByRole('list', { name: 'Calendar events for week' });
+    const weekList = screen.getByRole('list', { name: 'Coming Up items for week' });
     expect([...weekList.querySelectorAll('.calendar-event strong')].map(element => element.textContent)).toEqual([
       'In-progress event',
       'Later today',
@@ -295,11 +426,11 @@ describe('upcoming calendar agenda', () => {
     expect(screen.getByText('Week · Nov 8–14')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Week' }).getAttribute('aria-pressed')).toBe('true');
     await user.click(screen.getByRole('button', { name: 'Month' }));
-    expect(screen.getByRole('list', { name: 'Calendar events for month' })).toBeTruthy();
+    expect(screen.getByRole('list', { name: 'Coming Up items for month' })).toBeTruthy();
     expect(screen.getByText('Month · Nov 8–Dec 7')).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledTimes(2);
 
-    const list = screen.getByRole('list', { name: 'Calendar events for month' });
+    const list = screen.getByRole('list', { name: 'Coming Up items for month' });
     expect([...list.querySelectorAll('.calendar-event strong')].map(element => element.textContent)).toEqual([
       'In-progress event',
       'Later today',
@@ -319,11 +450,11 @@ describe('upcoming calendar agenda', () => {
     vi.setSystemTime(new Date('2026-11-30T14:29:30Z'));
     const source = { id: 'calendar', name: 'Synthetic', url: 'https://p.icloud.com/a' };
     const recentlyEnded = {
-      ...event('ended', 'Synthetic event ending soon', source.name, Date.parse('2026-11-30T14:00:00Z')),
+      ...event('ended', 'Synthetic event ending soon', source.id, Date.parse('2026-11-30T14:00:00Z')),
       endsAt: Date.parse('2026-11-30T14:30:00Z')
     };
     const endingLater = {
-      ...event('ongoing', 'Synthetic event still ongoing', source.name, Date.parse('2026-11-30T14:00:00Z')),
+      ...event('ongoing', 'Synthetic event still ongoing', source.id, Date.parse('2026-11-30T14:00:00Z')),
       endsAt: Date.parse('2026-11-30T14:31:00Z')
     };
     const fetchMock = vi.fn().mockResolvedValue(response({
@@ -360,7 +491,7 @@ describe('upcoming calendar agenda', () => {
 
     for (const range of ['Week', 'Month'] as const) {
       fireEvent.click(screen.getByRole('button', { name: range }));
-      const eventList = screen.getByRole('list', { name: `Calendar events for ${range.toLowerCase()}` });
+      const eventList = screen.getByRole('list', { name: `Coming Up items for ${range.toLowerCase()}` });
       expect(eventList.querySelectorAll('.calendar-event--past')).toHaveLength(2);
     }
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -376,8 +507,8 @@ describe('upcoming calendar agenda', () => {
       if (request.source.id === 'broken') return response({ error: 'unavailable' }, 502);
       return response({
         events: [
-          event('later', '<img src=x> afternoon', 'Home', now + 2 * 60 * 60_000),
-          event('earlier', 'Morning appointment', 'Home', now)
+          event('later', '<img src=x> afternoon', 'home', now + 2 * 60 * 60_000),
+          event('earlier', 'Morning appointment', 'home', now)
         ],
         issueCount: 0
       });
@@ -427,7 +558,7 @@ describe('upcoming calendar agenda', () => {
     expect(screen.getByText(message)).toBeTruthy();
     expectDiagnostic(`Code: ${code} · HTTP 422`);
     expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
-    expect(screen.queryByRole('group', { name: 'Calendar date range' })).toBeTruthy();
+    expect(screen.queryByRole('group', { name: 'Coming Up date range' })).toBeTruthy();
     expectNoCalendarSettingsInstructions();
     expectNoCalendarOuterCard();
   });
@@ -558,7 +689,7 @@ describe('upcoming calendar agenda', () => {
 
   it('removes a source’s events from view when that source is disabled', async () => {
     const fetchMock = vi.fn(async () => response({
-      events: [event('event-1', 'A private synthetic appointment', 'Home', Date.now())],
+      events: [event('event-1', 'A private synthetic appointment', 'home', Date.now())],
       issueCount: 0
     }));
     vi.stubGlobal('fetch', fetchMock);
@@ -576,10 +707,16 @@ describe('upcoming calendar agenda', () => {
         sources={[{ ...sources[0]!, enabled: false }]}
         timeZone="UTC"
         readerEnabled
+        showCalendarEvents
+        sourcesLoading={false}
+        people={[]}
+        personDetails={[]}
+        peopleGroups={[]}
+        onPersonSelect={vi.fn()}
       />
     );
 
-    expect(await screen.findByText('Enable a calendar')).toBeTruthy();
+    expect(await screen.findByText('No calendars are enabled')).toBeTruthy();
     expectNoCalendarSettingsInstructions();
     expect(screen.queryByText('A private synthetic appointment')).toBeNull();
   });

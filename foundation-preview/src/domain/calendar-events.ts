@@ -322,6 +322,16 @@ export function selectCalendarEventsForRange(
   );
 }
 
+export function selectCalendarEventsFromEnabledSources(
+  events: readonly CalendarEvent[],
+  sources: readonly CalendarSource[]
+): CalendarEvent[] {
+  const enabledSourceIds = new Set(
+    sources.filter(source => source.enabled !== false).map(source => source.id)
+  );
+  return events.filter(event => enabledSourceIds.has(event.sourceId));
+}
+
 function dateOnlyKey(time: ICAL.Time): string {
   return `${time.year.toString().padStart(4, '0')}-${time.month.toString().padStart(2, '0')}-${time.day.toString().padStart(2, '0')}`;
 }

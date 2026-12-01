@@ -5437,7 +5437,7 @@ try {
         <div class="wrap tend-app-preview" data-text-size="small">
           <div class="calendar-sources-settings">
             <label class="settings-switch settings-switch--row">
-              <span class="settings-switch__label">Show calendar on Today</span>
+              <span class="settings-switch__label">Show calendar events on Today</span>
               <input type="checkbox" checked>
             </label>
             <section class="calendar-sources-settings__setup" aria-label="Calendar setup">
@@ -6750,7 +6750,7 @@ async function main() {
               `The tended control must remain in the title row at ${viewportWidth}px / ${expected.size}.`);
             assert.deepEqual(phoneStyles.calendarRange.buttonNames, ['Today', 'Week', 'Month']);
             assert.deepEqual(phoneStyles.calendarRange.buttonTitles, ['Today', 'Week', 'Month']);
-            assert.equal(phoneStyles.calendarRange.headingText, 'Calendar');
+            assert.equal(phoneStyles.calendarRange.headingText, 'Coming Up');
             assert.equal(phoneStyles.calendarRange.headingSectionClass, 'sectiontitle calendar-section-title');
             assert.equal(phoneStyles.calendarRange.headingFontFamily, phoneStyles.calendarRange.prayerHeadingFontFamily);
             assert.equal(phoneStyles.calendarRange.headingFontSize, phoneStyles.calendarRange.prayerHeadingFontSize);
@@ -7320,6 +7320,85 @@ async function main() {
             'Synthetic-only tools must not appear in the signed-in production interface.');
           await page.getByRole('button', { name: 'Today', exact: true }).click();
           await page.setViewportSize({ width: 1280, height: 900 });
+
+          for (const viewportWidth of [320, 375, 390, 430]) {
+            await page.setViewportSize({ width: viewportWidth, height: 844 });
+            const comingUpLayout = await page.evaluate(() => {
+              const section = document.querySelector<HTMLElement>('.today-calendar-section');
+              const content = section?.querySelector<HTMLElement>('.calendar-agenda-content');
+              const addCard = content?.querySelector<HTMLButtonElement>('.calendar-add-card');
+              if (!section || !content || !addCard) {
+                throw new Error('Coming Up is missing its Add calendars card.');
+              }
+              const list = document.createElement('ol');
+              list.className = 'calendar-events';
+              const item = document.createElement('li');
+              const card = document.createElement('button');
+              card.type = 'button';
+              card.className = 'calendar-event calendar-event__occasion-button';
+              const date = document.createElement('time');
+              date.className = 'calendar-event__date-tile';
+              date.dateTime = '2026-12-01';
+              date.innerHTML = '<span class="calendar-event__month">DEC</span><span class="calendar-event__day">1</span>';
+              const details = document.createElement('span');
+              details.className = 'calendar-event__details';
+              details.innerHTML = '<strong>Anniversary · A very long synthetic Person name that must wrap without clipping</strong><span class="calendar-event__date-time">Tue, Dec 1 · All day</span>';
+              const relative = document.createElement('span');
+              relative.className = 'calendar-event__relative';
+              relative.textContent = 'In 104 days';
+              card.append(date, details, relative);
+              item.append(card);
+              list.append(item);
+              content.append(list);
+
+              const cardRect = card.getBoundingClientRect();
+              const dateRect = date.getBoundingClientRect();
+              const detailsRect = details.getBoundingClientRect();
+              const relativeRect = relative.getBoundingClientRect();
+              const addRect = addCard.getBoundingClientRect();
+              const metrics = {
+                viewportWidth: document.documentElement.clientWidth,
+                documentWidth: document.documentElement.scrollWidth,
+                sectionWidth: section.getBoundingClientRect().width,
+                cardLeft: cardRect.left,
+                cardRight: cardRect.right,
+                cardScrollWidth: card.scrollWidth,
+                cardClientWidth: card.clientWidth,
+                dateRight: dateRect.right,
+                detailsLeft: detailsRect.left,
+                detailsRight: detailsRect.right,
+                detailsTop: detailsRect.top,
+                detailsBottom: detailsRect.bottom,
+                relativeLeft: relativeRect.left,
+                relativeRight: relativeRect.right,
+                relativeTop: relativeRect.top,
+                relativeBottom: relativeRect.bottom,
+                detailsAndRelativeOverlap: detailsRect.left < relativeRect.right
+                  && detailsRect.right > relativeRect.left
+                  && detailsRect.top < relativeRect.bottom
+                  && detailsRect.bottom > relativeRect.top,
+                addLeft: addRect.left,
+                addRight: addRect.right,
+                addScrollWidth: addCard.scrollWidth,
+                addClientWidth: addCard.clientWidth,
+                textScale: getComputedStyle(document.documentElement).getPropertyValue('--app-text-scale').trim()
+              };
+              list.remove();
+              return metrics;
+            });
+            assert.equal(comingUpLayout.viewportWidth, viewportWidth);
+            assert.equal(comingUpLayout.documentWidth, viewportWidth,
+              `Coming Up must not introduce horizontal page overflow at ${viewportWidth}px / ${expected.size}.`);
+            assert.ok(comingUpLayout.cardLeft >= 0 && comingUpLayout.cardRight <= viewportWidth);
+            assert.ok(comingUpLayout.cardScrollWidth <= comingUpLayout.cardClientWidth + 1,
+              `Occasion text must wrap inside its card at ${viewportWidth}px / ${expected.size}.`);
+            assert.ok(comingUpLayout.dateRight <= comingUpLayout.detailsLeft);
+            assert.equal(comingUpLayout.detailsAndRelativeOverlap, false,
+              `Occurrence details and relative timing must not overlap at ${viewportWidth}px / ${expected.size}: ${JSON.stringify(comingUpLayout)}.`);
+            assert.ok(comingUpLayout.addLeft >= 0 && comingUpLayout.addRight <= viewportWidth);
+            assert.ok(comingUpLayout.addScrollWidth <= comingUpLayout.addClientWidth + 1,
+              `Add calendars text must wrap at ${viewportWidth}px / ${expected.size}.`);
+          }
 
           if (expected.size !== 'large') {
             await page.setViewportSize({ width: 375, height: 812 });

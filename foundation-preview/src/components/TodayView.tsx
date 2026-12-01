@@ -9,6 +9,7 @@ import {
   type RhythmPreview
 } from '../domain/preview-data.ts';
 import type { FriendshipData } from '../domain/friendships.ts';
+import type { PersonDetails } from '../domain/person-details.ts';
 import type { PersonSpark, PersonSparkDraft } from '../domain/person-sparks.ts';
 import { activePersonSparkCompletion } from '../domain/person-sparks.ts';
 import {
@@ -121,6 +122,7 @@ function timeframeSubtitle(section: TodayPlanSection): string | undefined {
 type TodayViewProps = {
   people?: readonly PersonPreview[];
   peopleGroups?: readonly PersonPickerGroup[];
+  personDetails?: readonly PersonDetails[];
   personSparks?: readonly PersonSpark[];
   friendships?: FriendshipData;
   greeting: string;
@@ -166,12 +168,14 @@ type TodayViewProps = {
   localTimeZone?: string;
   calendarReaderEnabled?: boolean;
   showCalendarOnToday?: boolean;
+  calendarContextKey?: string;
   onCalendarEventsChange?: (events: readonly import('../domain/calendar-events.ts').CalendarEvent[]) => void;
 };
 
 export function TodayView({
   people = [],
   peopleGroups = [],
+  personDetails = [],
   personSparks = [],
   friendships,
   greeting,
@@ -213,6 +217,7 @@ export function TodayView({
   localTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
   calendarReaderEnabled = false,
   showCalendarOnToday = true,
+  calendarContextKey,
   onCalendarEventsChange,
 }: TodayViewProps) {
   const tendedRhythmIds = savedTendedRhythmIds
@@ -766,15 +771,20 @@ export function TodayView({
         onPray={onPrayForRequest}
       />
 
-      {showCalendarOnToday && (
-        <CalendarAgendaSection
-          sources={calendarSources}
-          timeZone={localTimeZone}
-          readerEnabled={calendarReaderEnabled}
-          {...(onOpenCalendarSetup ? { onOpenSetup: onOpenCalendarSetup } : {})}
-          {...(onCalendarEventsChange ? { onEventsChange: onCalendarEventsChange } : {})}
-        />
-      )}
+      <CalendarAgendaSection
+        key={calendarContextKey}
+        sources={calendarSources}
+        timeZone={localTimeZone}
+        readerEnabled={calendarReaderEnabled}
+        showCalendarEvents={showCalendarOnToday}
+        sourcesLoading={initializing}
+        people={people}
+        personDetails={personDetails}
+        peopleGroups={peopleGroups}
+        onPersonSelect={onPersonSelect}
+        {...(onOpenCalendarSetup ? { onOpenSetup: onOpenCalendarSetup } : {})}
+        {...(onCalendarEventsChange ? { onEventsChange: onCalendarEventsChange } : {})}
+      />
     </main>
   );
 }

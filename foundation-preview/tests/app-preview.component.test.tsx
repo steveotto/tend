@@ -891,13 +891,13 @@ describe('Tend Today preview', () => {
     }
   );
 
-  it('persists Calendar visibility and does not request events while hidden on Today', async () => {
+  it('persists Calendar event visibility without hiding Coming Up or requesting events', async () => {
     const user = userEvent.setup();
     const { unmount } = testingRender(<App />);
     await screen.findByText('Preview data saved in this browser.');
     await openPreviewSettings(user, 'calendar');
 
-    const showOnToday = screen.getByRole('checkbox', { name: 'Show calendar on Today' }) as HTMLInputElement;
+    const showOnToday = screen.getByRole('checkbox', { name: 'Show calendar events on Today' }) as HTMLInputElement;
     expect(showOnToday.checked).toBe(true);
     await user.click(showOnToday);
     await waitFor(() => {
@@ -910,7 +910,7 @@ describe('Tend Today preview', () => {
 
     const tools = screen.getByRole('navigation', { name: 'Tools and navigation' });
     await user.click(within(tools).getByRole('button', { name: 'Today' }));
-    expect(screen.queryByRole('heading', { name: 'Calendar' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Coming Up' })).toBeTruthy();
 
     await openPreviewSettings(user, 'calendar');
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(
@@ -934,24 +934,80 @@ describe('Tend Today preview', () => {
     });
     await user.click(within(screen.getByRole('navigation', { name: 'Tools and navigation' }))
       .getByRole('button', { name: 'Today' }));
-    expect(screen.queryByRole('heading', { name: 'Calendar' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Coming Up' })).toBeTruthy();
     const calendarReads = () => fetchMock.mock.calls.filter(([input]) => String(input) === '/api/calendar/read');
     expect(calendarReads()).toHaveLength(0);
 
     unmount();
     testingRender(<App />);
     await screen.findByText('Preview data saved in this browser.');
-    expect(screen.queryByRole('heading', { name: 'Calendar' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Coming Up' })).toBeTruthy();
     await openPreviewSettings(user, 'calendar');
-    const reloadedToggle = screen.getByRole('checkbox', { name: 'Show calendar on Today' }) as HTMLInputElement;
+    const reloadedToggle = screen.getByRole('checkbox', { name: 'Show calendar events on Today' }) as HTMLInputElement;
     expect(reloadedToggle.checked).toBe(false);
     await user.click(reloadedToggle);
     await user.click(within(screen.getByRole('navigation', { name: 'Tools and navigation' }))
       .getByRole('button', { name: 'Today' }));
 
-    expect(await screen.findByRole('heading', { name: 'Calendar' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Coming Up' })).toBeTruthy();
     await waitFor(() => expect(calendarReads()).toHaveLength(1));
-    expect(await screen.findByText('No events today.')).toBeTruthy();
+    expect(await screen.findByText('No upcoming occasions or calendar events in this range.')).toBeTruthy();
+  });
+
+  it('keeps Coming Up dates account-scoped when switching accounts in the same browser', async () => {
+    const user = userEvent.setup();
+    const today = localDateString(new Date());
+    const monthDay = today.slice(5);
+
+    function saveAccount(displayName: string, accountId: string, showCalendarOnToday: boolean) {
+      const identity = createAuthenticatedPreviewIdentity(accountId, 1);
+      const data = createEmptyPreviewData();
+      const personId = `10000000-0000-4000-8000-${accountId.slice(-12)}`;
+      data.people = [{ id: personId, displayName }];
+      data.peopleGroups = setPersonGroupMembership(
+        createPersonPickerGroups().map(group => ({ ...group, memberIds: [] })),
+        'friends',
+        personId,
+        true
+      );
+      data.personDetails = [{ personId, birthday: { monthDay } }];
+      data.showCalendarOnToday = showCalendarOnToday;
+      browserPreviewStorage(identity).setItem(
+        PREVIEW_STORAGE_KEY,
+        JSON.stringify(createPreviewEnvelope(data))
+      );
+      return identity;
+    }
+
+    const firstIdentity = saveAccount(
+      'Account Alpha Person',
+      'c0000000-0000-4000-8000-000000000221',
+      true
+    );
+    const secondIdentity = saveAccount(
+      'Account Beta Person',
+      'c0000000-0000-4000-8000-000000000222',
+      false
+    );
+    const firstView = testingRender(<App identity={firstIdentity} />);
+    expect(await screen.findByText('Birthday · Account Alpha Person')).toBeTruthy();
+    await user.click(screen.getByRole('button', {
+      name: /Birthday for Account Alpha Person/
+    }));
+    const profile = await screen.findByRole('main', { name: 'Account Alpha Person' });
+    await user.click(within(profile).getByRole('button', { name: 'Back to Today' }));
+    await waitFor(() => expect(screen.queryByRole('main', { name: 'Account Alpha Person' })).toBeNull());
+    firstView.unmount();
+
+    const secondView = testingRender(<App identity={secondIdentity} />);
+    expect(await screen.findByText('Birthday · Account Beta Person')).toBeTruthy();
+    expect(screen.queryByText('Birthday · Account Alpha Person')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Coming Up' })).toBeTruthy();
+    secondView.unmount();
+
+    testingRender(<App identity={firstIdentity} />);
+    expect(await screen.findByText('Birthday · Account Alpha Person')).toBeTruthy();
+    expect(screen.queryByText('Birthday · Account Beta Person')).toBeNull();
   });
 
   it('persists account-scoped category preferences and restores all categories for another account', async () => {
@@ -1630,7 +1686,7 @@ describe('Tend Today preview', () => {
 
     const enabled = screen.getByRole('checkbox', { name: 'Use Updated account calendar' }) as HTMLInputElement;
     await user.click(enabled);
-    const showOnToday = screen.getByRole('checkbox', { name: 'Show calendar on Today' }) as HTMLInputElement;
+    const showOnToday = screen.getByRole('checkbox', { name: 'Show calendar events on Today' }) as HTMLInputElement;
     await user.click(showOnToday);
     await waitFor(() => {
       const saved = parsePreviewBackup(
@@ -1644,7 +1700,7 @@ describe('Tend Today preview', () => {
 
     await user.click(within(screen.getByRole('navigation', { name: 'Tools and navigation' }))
       .getByRole('button', { name: 'Today' }));
-    expect(screen.queryByRole('heading', { name: 'Calendar' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Coming Up' })).toBeTruthy();
     expect(fetchMock.mock.calls.filter(([input]) => String(input) === '/api/calendar/read')).toHaveLength(0);
 
     firstView.unmount();
@@ -1653,19 +1709,19 @@ describe('Tend Today preview', () => {
     />);
     await openPreviewSettings(user, 'calendar');
     expect(screen.queryByText('Updated account calendar')).toBeNull();
-    expect((screen.getByRole('checkbox', { name: 'Show calendar on Today' }) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByRole('checkbox', { name: 'Show calendar events on Today' }) as HTMLInputElement).checked).toBe(true);
     otherAccountView.unmount();
 
     testingRender(<App identity={createAuthenticatedPreviewIdentity(accountId, 2)} />);
     await openPreviewSettings(user, 'calendar');
-    expect((screen.getByRole('checkbox', { name: 'Show calendar on Today' }) as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByRole('checkbox', { name: 'Show calendar events on Today' }) as HTMLInputElement).checked).toBe(false);
     expect((screen.getByRole('checkbox', { name: 'Use Updated account calendar' }) as HTMLInputElement).checked).toBe(false);
 
     await user.click(screen.getByRole('checkbox', { name: 'Use Updated account calendar' }));
-    await user.click(screen.getByRole('checkbox', { name: 'Show calendar on Today' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Show calendar events on Today' }));
     await user.click(within(screen.getByRole('navigation', { name: 'Tools and navigation' }))
       .getByRole('button', { name: 'Today' }));
-    expect(await screen.findByText('No events today.')).toBeTruthy();
+    expect(await screen.findByText('No upcoming occasions or calendar events in this range.')).toBeTruthy();
     const calendarRead = fetchMock.mock.calls.find(([input]) => String(input) === '/api/calendar/read');
     expect(calendarRead).toBeTruthy();
     const request = JSON.parse(String(calendarRead?.[1]?.body)) as {
@@ -12194,7 +12250,7 @@ describe('Tend Today preview', () => {
     const user = userEvent.setup();
     render(<App />);
     await screen.findByText('Preview data saved in this browser.');
-    await user.click(screen.getByRole('button', { name: 'Set up calendar' }));
+    await user.click(screen.getByRole('button', { name: /Add calendars/ }));
 
     expect(await screen.findByText('No calendars added yet.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Add calendar' })).toBeTruthy();

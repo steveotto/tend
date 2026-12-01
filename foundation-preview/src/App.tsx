@@ -184,7 +184,10 @@ import { localDateInTimeZone, localTimeInTimeZone } from './domain/rhythm-scorin
 import { hasRhythmOccurrenceForCompletion } from './domain/rhythm-occurrences.ts';
 import { rhythmScheduleForDate } from './domain/rhythm-schedule.ts';
 import { selectFocusData, selectFocusRhythms } from './domain/focus.ts';
-import type { CalendarEvent } from './domain/calendar-events.ts';
+import {
+  selectCalendarEventsFromEnabledSources,
+  type CalendarEvent
+} from './domain/calendar-events.ts';
 import { selectSatisfiedRhythmIds, selectTendedRhythmDisplayIds } from './domain/category-rhythms.ts';
 import { prepareDatedRhythmCompletion } from './domain/rhythm-completion.ts';
 import {
@@ -1058,6 +1061,9 @@ function PreviewWorkspace({
     [...allTodayRhythms, ...resolvedMarriageRhythms].map(rhythm => [rhythm.id, rhythm])
   ).values()];
   const localTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const calendarContextKey = identity.kind === 'authenticated'
+    ? `${identity.kind}:${identity.accountId}:${identity.sessionGeneration}`
+    : `${identity.kind}:${identity.sessionGeneration}`;
   const rhythmScoreResults = selectFoundationRhythmScores(
     scoredRhythms,
     previewData.archivedRhythmIds,
@@ -1272,7 +1278,9 @@ function PreviewWorkspace({
     personHealthScores: personOverallHealthScores,
     calendarAvailable: previewData.showCalendarOnToday
       && (identity.kind === 'development' || identity.kind === 'authenticated'),
-    calendarEvents: focusCalendarEvents,
+    calendarEvents: previewData.showCalendarOnToday
+      ? selectCalendarEventsFromEnabledSources(focusCalendarEvents, previewData.calendarSources)
+      : [],
     completedRhythmIds: completedRhythms,
     datedCompletions: previewData.datedRhythmCompletions
   });
@@ -4868,6 +4876,7 @@ function PreviewWorkspace({
             <TodayView
               people={peopleWithPhotos}
               peopleGroups={resolvedPeopleGroups}
+              personDetails={previewData.personDetails}
               personSparks={previewData.personSparks}
               friendships={previewData.friendships}
               greeting={greeting}
@@ -4923,6 +4932,7 @@ function PreviewWorkspace({
               calendarSources={previewData.calendarSources}
               onCalendarEventsChange={setFocusCalendarEvents}
               showCalendarOnToday={previewData.showCalendarOnToday}
+              calendarContextKey={calendarContextKey}
             />
           )
           : destination === 'marriage'
