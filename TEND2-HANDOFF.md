@@ -9,7 +9,7 @@
 
 **Validation:** Semantic typecheck, reader **7/7**, component **2,075/2,075**, Classic **177/177**, browser CSS/recovery contracts, Pages artifact **10/10**, and production Pages/scoring plus isolated preview builds passed locally. PR Foundation validation [46708256932](https://github.com/steveotto/tend/actions/runs/46708256932) and the Cloudflare PR check passed. Post-merge Foundation validation [46710492430](https://github.com/steveotto/tend/actions/runs/46710492430) was still running when checked.
 
-**Release:** PR [#206](https://github.com/steveotto/tend/pull/206) was squash-merged as `4c42cf1243c5f4c110a1322865b05b48c9d02130`. Manual verification at `https://tendwhatmatters.com/` returned HTTP 200; `/assets/main-glpTdQUv.js` and `/assets/main-Cvm5dVxC.css` returned HTTP 200, and the served JavaScript contains build marker `4c42cf1`, “Back to settings,” “Close settings,” and settings-panel classes. No live account or data changed; `supabase/.temp/` and legacy worktrees were untouched.
+**Release:** PR [#206](https://github.com/steveotto/tend/pull/206) was squash-merged as `4c42cf1243c5f4c110a1322865b05b48c9d02130`. Manual verification of the public Cloudflare-served production site at `https://tendwhatmatters.com/` returned HTTP 200; `/assets/main-glpTdQUv.js` and `/assets/main-Cvm5dVxC.css` returned HTTP 200, and the served JavaScript contains build marker `4c42cf1`, “Back to settings,” “Close settings,” and settings-panel classes. No live account or data changed; `supabase/.temp/` and legacy worktrees were untouched.
 
 ## Structured gear settings panel (2026-12-01)
 
