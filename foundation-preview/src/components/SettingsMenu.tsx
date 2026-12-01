@@ -75,7 +75,7 @@ export function SettingsMenu({
         >
           <TextSizeSettings
             compact
-            displayButtons
+            cycleButton
             value={textSize}
             onChange={onTextSizeChange}
           />
