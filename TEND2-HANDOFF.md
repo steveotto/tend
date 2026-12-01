@@ -1,5 +1,20 @@
 # Tend 2 Foundation handoff
 
+## Recommended workout chooser (2026-12-01)
+
+**Working checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
+**Branch:** `gh56-echoblocks-rhythm-account-isolation-fix`
+
+**Chooser:** The Recommended-workout flow now uses the exact title **Choose Recommended Workout**, retains the shared dialog’s persistent Close header, and shows saved workouts through the existing `FoundationRoutineSummary` with title, muscle groups, exercise/set counts, duration, and Choose action. Recommendation explanations and chooser-level Quick log/Cancel controls are removed; the empty state is concise and still has Close. Existing eligibility/ranking and the subsequent Full workout / Quick log choice remain unchanged.
+
+**Scrolling and navigation:** `MoneyGoalDialog`’s existing `scrollableBody` mode bounds the dialog to the viewport, keeps the header accessible, contains scrolling in the body, and locks background scroll. Selection, nested Cancel/Back, and Close preserve the originating context; the app-level regression verifies Today remains selected when closing. No parallel chooser or workout card was introduced.
+
+**Reuse map and limits:** `MoneyGoalDialog` (shared dialog and scrollable body) → Recommended-workout chooser; `FoundationRoutineSummary` (shared saved-workout summary) → chooser and existing My workouts views. `StrengthView` composes both. No duplicated card/editor implementation or new architecture exception. Runtime and browser layout contracts cover 320×568, 390×844, and landscape 844×390 at normal and 1.5× text scale, including final-option reachability, native/touch scrolling, and background scroll lock; this is browser emulation, not physical iOS device testing.
+
+**Validation:** Semantic typecheck passed; full component suite **2,053/2,053 across 122 files**; reader **7/7**; Classic compatibility **177/177**; browser CSS and recovery safeguards passed; production/scoring build, isolated preview build, Pages artifact suite **10/10**, and `git diff --check` passed. PR validation run [46556829685](https://github.com/steveotto/tend/actions/runs/46556829685) passed all jobs.
+
+**Release:** PR [#194](https://github.com/steveotto/tend/pull/194) merged as `7119e865a176326538cd2080e14ff78d6ed4d38c`. After merge, `https://tendwhatmatters.com/` returned HTTP 200 with Cloudflare response headers; `assets/main-DbD5btjd.js` (containing **Choose Recommended Workout**) and `assets/main-DyEp5NQ0.css` both returned HTTP 200. No live account or record was accessed or changed. Preserve the maintained checkout, unrelated work, `supabase/.temp/`, and legacy worktrees.
+
 ## Rhythm card polish: Seasons, workout history, and compact metadata (2026-11-30)
 
 **Working checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
