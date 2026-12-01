@@ -13478,6 +13478,8 @@ async function main() {
           await prayerPage.setViewportSize({ width: viewportWidth, height: 844 });
           await todayPrayer.getByRole('button', { name: 'Customize' }).click();
           const selection = prayerPage.getByRole('dialog', { name: 'Prayer selection' });
+          await selection.waitFor({ state: 'visible' });
+          await prayerPage.mouse.move(0, 0);
           const layout = await selection.evaluate(dialog => {
             const body = dialog.querySelector<HTMLElement>('[data-prayer-selection-body]');
             const picker = dialog.querySelector<HTMLElement>('.rhythm-association-picker');

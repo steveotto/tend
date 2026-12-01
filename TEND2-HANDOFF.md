@@ -13,7 +13,7 @@
 
 **Validation:** Semantic typecheck passed; component suite **2,063/2,063 across 123 files**; reader **7/7**; Classic compatibility **177/177**; browser CSS and IndexedDB recovery contracts passed; Pages/scoring production builds, isolated preview build, Pages artifact suite **10/10**, and `git diff --check` passed. Account-switch coverage uses synthetic accounts in the same browser storage context; no live account or record was accessed or changed.
 
-**Release:** Implementation is verified locally; PR, merge, and Cloudflare production deployment are pending. Update this entry with the merged revision and production asset check after release.
+**Release:** PR [#196](https://github.com/steveotto/tend/pull/196) merged to `main` as `7fb610a3f4720ccf4bd700e5265829abc1eb3386`. Required PR validation run [46564353843](https://github.com/steveotto/tend/actions/runs/46564353843) passed. On 2026-12-01, `https://tendwhatmatters.com/` returned HTTP 200 with Cloudflare response headers; `/assets/main-B46hP4L9.js` returned HTTP 200 and contains build ID `7fb610a`, **Coming Up**, and **Add calendars**. A post-merge CSS-contract rerun exposed a pointer-hover race in the selected Prayer-row assertion; the test now moves the pointer away before measuring the selected base color, and the local browser CSS contract passes. No live account or record was accessed or changed; `supabase/.temp/` and legacy worktrees were untouched.
 
 ## Recommended workout chooser (2026-12-01)
 
