@@ -13,7 +13,7 @@
 
 **Validation:** Semantic typecheck passed; full component suite **2,068/2,068 across 124 files**, reader **7/7**, Classic compatibility **177/177**, browser CSS and IndexedDB recovery contracts passed; Pages/scoring production build, isolated preview build, and Pages artifact suite **10/10** passed. `git diff --check` passed. Tests cover destination navigation, text-size persistence, sync attention/conflict, sign-out visibility, keyboard/dismissal/focus, small/landscape/desktop positioning, scroll-to-final-entry, and narrow Focus header layout.
 
-**Release:** Local validation is complete; pull request, merge, and Cloudflare production verification are pending.
+**Release:** PR [#198](https://github.com/steveotto/tend/pull/198) merged to `main` as `82569deaba1c85d7e85873d40ed7e06573f3b5d3`. Required PR checks passed in [46641104521](https://github.com/steveotto/tend/actions/runs/46641104521), and post-merge validation [46642551524](https://github.com/steveotto/tend/actions/runs/46642551524) passed all jobs. On 2026-12-01, a no-cache request to `https://tendwhatmatters.com/` returned HTTP 200 with Cloudflare headers; `/assets/main-CC561aXX.js` and `/assets/main-CH5_SPa0.css` both returned HTTP 200. The served JavaScript contains build ID `82569de` and the **Open settings menu** and **Settings menu** labels. No live account or record was accessed or changed; `supabase/.temp/` and legacy worktrees were untouched.
 
 ## Coming Up calendar (2026-12-01)
 
