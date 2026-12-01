@@ -2382,21 +2382,34 @@ describe('Strength preview presentation', () => {
 
   it('opens a linked workout log from a dispatched Rhythm request and restores focus on cancellation', async () => {
     const user = userEvent.setup();
-    const { onChange, opener } = renderStrength(createStrengthData(), 'recommended', null, undefined, true);
-    const picker = await screen.findByRole('dialog', { name: /Log workout for/ });
-    expect(within(picker).getByRole('button', { name: 'Quick log' })).toBeTruthy();
-    await user.click(within(picker).getByRole('button', { name: 'Quick log' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Log workout' });
-    const workoutDate = within(dialog).getByLabelText('Workout date');
-    expect(workoutDate).toHaveProperty('value', '2026-10-22');
-    fireEvent.change(workoutDate, { target: { value: '2026-10-20' } });
-    expect(within(dialog).getByLabelText('Saved workout (optional)')).toHaveProperty('value', '');
+    const data = createStrengthData();
+    data.savedWorkouts = [{
+      id: 'rhythm-close-test',
+      name: 'Close test workout',
+      muscleIds: ['chest'],
+      sharedWith: []
+    }];
+    const { onChange, opener } = renderStrength(data, 'recommended', null, undefined, true);
+    const picker = await screen.findByRole('dialog', { name: 'Choose Recommended Workout' });
+    expect(within(picker).getByRole('button', { name: 'Close recommended workout chooser' })).toBeTruthy();
+    expect(within(picker).queryByRole('button', { name: 'Quick log' })).toBeNull();
+    await user.click(within(picker).getByRole('button', { name: 'Choose workout' }));
+    const quickLogChoice = await screen.findByRole('button', { name: /Quick log/ });
+    const workoutChoice = quickLogChoice.closest('dialog')!;
+    expect(within(workoutChoice).getByRole('button', { name: /Quick log/ })).toBeTruthy();
+    await user.click(within(workoutChoice).getByRole('button', { name: /Quick log/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Close test workout' });
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    const returnedChoiceButton = await screen.findByRole('button', { name: /Quick log/ });
+    const returnedChoice = returnedChoiceButton.closest('dialog')!;
+    await user.click(within(returnedChoice).getByRole('button', { name: 'Cancel' }));
+    const returnedPickerAfterLog = await screen.findByRole('dialog', { name: 'Choose Recommended Workout' });
+    await user.click(within(returnedPickerAfterLog).getByRole('button', { name: 'Close recommended workout chooser' }));
     expect(onChange).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(opener);
   });
 
-  it('shows saved workout summaries and preserves nested Rhythm workout choices', async () => {
+  it('shows compact saved workout summaries and preserves nested Rhythm workout choices', async () => {
     const data = createStrengthData();
     data.savedWorkouts = [
       { id: 'rhythm-pick-1', name: 'Chest plan', muscleIds: ['chest'], sharedWith: [] },
@@ -2420,31 +2433,70 @@ describe('Strength preview presentation', () => {
     const user = userEvent.setup();
     const { onChange } = renderStrength(data, 'recommended', null, undefined, true);
 
-    const picker = await screen.findByRole('dialog', { name: /Log workout for/ });
+    const picker = await screen.findByRole('dialog', { name: 'Choose Recommended Workout' });
     expect(picker.classList.contains('dialog--phone-fullscreen')).toBe(true);
+    expect(picker.classList.contains('money-goal-dialog--scrollable-body')).toBe(true);
+    const header = picker.querySelector<HTMLElement>('.money-goal-dialog__persistent-header')!;
+    const scrollRegion = within(picker).getByRole('region', { name: 'Choose Recommended Workout content' });
+    expect(header.contains(scrollRegion)).toBe(false);
+    expect(within(header).getByRole('button', { name: 'Close recommended workout chooser' })).toBeTruthy();
+    expect(within(picker).queryByText('Choose a current recommendation or use Quick log.')).toBeNull();
+    expect(within(picker).queryByRole('button', { name: 'Quick log' })).toBeNull();
+    expect(within(picker).queryByRole('button', { name: 'Cancel' })).toBeNull();
+    expect(document.body.style.overflow).toBe('hidden');
     const recommendations = picker.querySelectorAll<HTMLElement>('.strength-rhythm-workout-choice');
     expect(recommendations).toHaveLength(4);
-    expect(within(picker).getByRole('button', { name: 'Quick log' })).toBeTruthy();
+    Object.defineProperties(scrollRegion, {
+      clientHeight: { configurable: true, value: 120 },
+      scrollHeight: { configurable: true, value: 800 }
+    });
+    fireEvent.keyDown(scrollRegion, { key: 'End' });
+    expect(scrollRegion.scrollTop).toBe(680);
     const backRecommendation = [...recommendations].find(card =>
       card.querySelector('h3')?.textContent === 'Back plan'
     )!;
     expect(within(backRecommendation).getByText(/1 exercise · 1 set/)).toBeTruthy();
     expect(within(backRecommendation).getByText('12 min')).toBeTruthy();
+    expect(backRecommendation.querySelectorAll('p')).toHaveLength(2);
     expect(within(backRecommendation).getByRole('button', { name: 'Choose workout' })).toBeTruthy();
     await user.click(within(backRecommendation).getByRole('button', { name: 'Choose workout' }));
 
     const choiceDialog = await screen.findByRole('dialog', { name: 'Back plan' });
     expect(within(choiceDialog).getByRole('button', { name: /Full workout/ })).toBeTruthy();
-    await user.click(within(choiceDialog).getByRole('button', { name: /Quick log/ }));
+    await user.click(within(choiceDialog).getByRole('button', { name: 'Cancel' }));
+    const returnedPicker = await screen.findByRole('dialog', { name: 'Choose Recommended Workout' });
+    expect(onChange).not.toHaveBeenCalled();
+    const returnedBackPlan = [...returnedPicker.querySelectorAll<HTMLElement>('.strength-rhythm-workout-choice')]
+      .find(card => card.querySelector('h3')?.textContent === 'Back plan')!;
+    await user.click(within(returnedBackPlan).getByRole('button', { name: 'Choose workout' }));
+    const reopenedChoice = await screen.findByRole('dialog', { name: 'Back plan' });
+    await user.click(within(reopenedChoice).getByRole('button', { name: /Quick log/ }));
 
     const workoutDialog = await screen.findByRole('dialog', { name: 'Back plan' });
     expect(workoutDialog.classList.contains('dialog--phone-fullscreen')).toBe(true);
     await user.click(within(workoutDialog).getByRole('button', { name: 'Cancel' }));
     const returnedChoice = await screen.findByRole('dialog', { name: 'Back plan' });
     await user.click(within(returnedChoice).getByRole('button', { name: 'Cancel' }));
-    const returnedPicker = await screen.findByRole('dialog', { name: /Log workout for/ });
-    await user.click(within(returnedPicker).getByRole('button', { name: 'Cancel' }));
+    const returnedPickerAfterLog = await screen.findByRole('dialog', { name: 'Choose Recommended Workout' });
+    await user.click(within(returnedPickerAfterLog).getByRole('button', { name: 'Close recommended workout chooser' }));
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('keeps Close in the recommended chooser when no saved workouts qualify', async () => {
+    const user = userEvent.setup();
+    const data = createStrengthData();
+    data.savedWorkouts = [];
+    renderStrength(data, 'recommended', null, undefined, true);
+
+    const picker = await screen.findByRole('dialog', { name: 'Choose Recommended Workout' });
+    expect(within(picker).getByRole('status').textContent).toBe('No recommended workouts are available right now.');
+    expect(within(picker).getByRole('button', { name: 'Close recommended workout chooser' })).toBeTruthy();
+    expect(within(picker).queryByRole('button', { name: 'Choose workout' })).toBeNull();
+    expect(within(picker).queryByRole('button', { name: 'Quick log' })).toBeNull();
+    expect(within(picker).queryByRole('button', { name: 'Cancel' })).toBeNull();
+
+    await user.click(within(picker).getByRole('button', { name: 'Close recommended workout chooser' }));
+    expect(screen.queryByRole('dialog', { name: 'Choose Recommended Workout' })).toBeNull();
   });
 
   it('preselects a contextual workout and lets the user edit the actual muscles trained', async () => {
