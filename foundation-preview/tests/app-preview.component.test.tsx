@@ -9351,16 +9351,16 @@ describe('Tend Today preview', () => {
     render(<App />);
 
     await user.click(screen.getByRole('button', { name: 'Open settings menu' }));
-    await user.click(screen.getByRole('radio', { name: 'Small' }));
+    await user.click(screen.getByRole('button', { name: 'Small text size' }));
     expect(document.documentElement.dataset.mobileTextSize).toBe('normal');
     expect(document.documentElement.dataset.mobileTextSizeLevel).toBe('small');
 
-    await user.click(screen.getByRole('radio', { name: 'Medium' }));
+    await user.click(screen.getByRole('button', { name: 'Medium text size' }));
     expect(document.documentElement.dataset.mobileTextSize).toBe('large');
     expect(document.documentElement.dataset.mobileTextSizeLevel).toBe('medium');
     expect(screen.getByRole('region', { name: 'Overall health summary' })).toBeTruthy();
 
-    await user.click(screen.getByRole('radio', { name: 'Large' }));
+    await user.click(screen.getByRole('button', { name: 'Large text size' }));
     expect(document.documentElement.dataset.mobileTextSize).toBe('larger');
     expect(document.documentElement.dataset.mobileTextSizeLevel).toBe('larger');
     expect(screen.getByRole('region', { name: 'Overall health summary' })).toBeTruthy();
@@ -9374,7 +9374,7 @@ describe('Tend Today preview', () => {
     const restoredTrigger = screen.getByRole('button', { name: 'Open settings menu' });
     await waitFor(() => expect(restoredTrigger.getAttribute('data-text-size')).toBe('large'));
     await user.click(restoredTrigger);
-    expect((screen.getByRole('radio', { name: 'Large' }) as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByRole('button', { name: 'Large text size' }).getAttribute('aria-pressed')).toBe('true');
   });
 
   it('opens existing More destinations from the gear menu without triggering them on open', async () => {
@@ -9382,19 +9382,19 @@ describe('Tend Today preview', () => {
     render(<App />);
 
     await user.click(screen.getByRole('button', { name: 'Open settings menu' }));
-    expect(screen.getByRole('dialog', { name: 'Settings menu' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'Settings' })).toBeTruthy();
     expect(within(screen.getByRole('navigation', { name: 'Tools and navigation' }))
       .getByRole('button', { name: 'Today' }).getAttribute('aria-current')).toBe('page');
-    expect(screen.queryByRole('heading', { name: 'Settings' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Settings' })).toBeTruthy();
 
     await user.click(screen.getByRole('button', { name: 'Help' }));
     expect(await screen.findByRole('heading', { name: 'Help' })).toBeTruthy();
-    expect(screen.queryByRole('dialog', { name: 'Settings menu' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Settings' })).toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'Open settings menu' }));
     await user.click(screen.getByRole('button', { name: 'Backup & recovery' }));
     expect(await screen.findByRole('heading', { name: 'Backup & recovery' })).toBeTruthy();
-    expect(screen.queryByRole('dialog', { name: 'Settings menu' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Settings' })).toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'Open settings menu' }));
     await user.click(screen.getByRole('button', { name: 'Save & sync' }));
@@ -9402,7 +9402,7 @@ describe('Tend Today preview', () => {
     expect(screen.getByRole('button', { name: 'Preview data tools' })).toBeTruthy();
 
     await user.click(screen.getByRole('button', { name: 'Open settings menu' }));
-    await user.click(within(screen.getByRole('dialog', { name: 'Settings menu' }))
+    await user.click(within(screen.getByRole('dialog', { name: 'Settings' }))
       .getByRole('button', { name: 'Settings' }));
     expect(await screen.findByRole('heading', { name: 'Settings' })).toBeTruthy();
     expect(screen.getByRole('navigation', { name: 'Tools and navigation' })).toBeTruthy();
