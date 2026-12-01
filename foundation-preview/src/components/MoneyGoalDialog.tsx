@@ -18,6 +18,7 @@ type MoneyGoalDialogProps = {
   initialFocusId?: string;
   stopEscapePropagation?: boolean;
   closeOnEscape?: boolean;
+  trapFocus?: boolean;
   portalToBody?: boolean;
   dialogId?: string;
   dismissOnBackdrop?: boolean;
@@ -44,6 +45,7 @@ export function MoneyGoalDialog({
   initialFocusId,
   stopEscapePropagation = false,
   closeOnEscape = false,
+  trapFocus = false,
   portalToBody = false,
   dialogId,
   dismissOnBackdrop = false,
@@ -261,6 +263,23 @@ export function MoneyGoalDialog({
           onClose();
         } else if (stopEscapePropagation && event.key === 'Escape') {
           event.stopPropagation();
+        } else if (trapFocus && event.key === 'Tab') {
+          const focusable = [...event.currentTarget.querySelectorAll<HTMLElement>(
+            'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]), [contenteditable="true"]'
+          )].filter(element => !element.closest('[hidden], [inert], [aria-hidden="true"]'));
+          const first = focusable[0];
+          const last = focusable[focusable.length - 1];
+          if (!first || !last) {
+            event.preventDefault();
+          } else if (event.shiftKey
+            && (document.activeElement === first || !event.currentTarget.contains(document.activeElement))) {
+            event.preventDefault();
+            last.focus();
+          } else if (!event.shiftKey
+            && (document.activeElement === last || !event.currentTarget.contains(document.activeElement))) {
+            event.preventDefault();
+            first.focus();
+          }
         }
       }}
       onClick={event => {

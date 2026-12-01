@@ -540,7 +540,7 @@ async function setPreviewTextSize(page: Page, target: PreviewTextSize): Promise<
     await trigger.waitFor({ state: 'visible' });
     if (await trigger.getAttribute('data-text-size') !== target) {
       await trigger.click();
-      await page.getByRole('radio', { name: target[0]!.toUpperCase() + target.slice(1) }).click();
+      await page.getByRole('button', { name: `${target[0]!.toUpperCase()}${target.slice(1)} text size` }).click();
       await page.keyboard.press('Escape');
     }
     await page.waitForFunction(
@@ -562,55 +562,145 @@ async function verifyHeaderSettingsMenuLayout(page: Page): Promise<void> {
 
   try {
     await setPreviewTextSize(page, 'large');
+    const scrollPosition = await page.evaluate(() => {
+      const maximum = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+      window.scrollTo(0, Math.min(160, maximum));
+      return window.scrollY;
+    });
+    assert.ok(scrollPosition > 0, 'The originating Today page should have a restorable scroll position.');
+    await trigger.evaluate(button => {
+      if (!(button instanceof HTMLButtonElement)) throw new Error('Settings trigger is not a button.');
+      button.click();
+    });
+    const scrollLockedPanel = page.getByRole('dialog', { name: 'Settings' });
+    await scrollLockedPanel.waitFor({ state: 'visible' });
+    assert.equal(await page.locator('body').evaluate(body => getComputedStyle(body).position), 'fixed',
+      'Opening the panel should lock background scrolling.');
+    assert.equal(await page.locator('body').evaluate(body => body.style.top), `-${scrollPosition}px`,
+      'The scroll lock should retain the originating page offset.');
+    await page.keyboard.press('Escape');
+    await scrollLockedPanel.waitFor({ state: 'hidden' });
+    assert.ok(Math.abs((await page.evaluate(() => window.scrollY)) - scrollPosition) <= 1,
+      'Closing the panel should restore the originating page scroll position.');
+    assert.equal(await trigger.evaluate(button => document.activeElement === button),
+      true,
+      'Closing the panel should restore focus to the gear.');
+
     for (const viewport of [
       { width: 320, height: 568 },
+      { width: 375, height: 812 },
+      { width: 390, height: 844 },
+      { width: 430, height: 932 },
       { width: 844, height: 390 },
       { width: 1280, height: 900 }
     ]) {
       await page.setViewportSize(viewport);
-      await trigger.click();
-      const menu = page.getByRole('dialog', { name: 'Settings menu' });
-      await menu.waitFor({ state: 'visible' });
-      const layout = await menu.evaluate(element => {
+      await trigger.evaluate(button => {
+        if (!(button instanceof HTMLButtonElement)) throw new Error('Settings trigger is not a button.');
+        button.click();
+      });
+      const panel = page.getByRole('dialog', { name: 'Settings' });
+      await panel.waitFor({ state: 'visible' });
+      const closeControl = panel.getByRole('button', { name: 'Close settings' });
+      const lastAction = panel.locator('.settings-panel__action').last();
+      await page.keyboard.press('Tab');
+      assert.equal(await closeControl.evaluate(button => document.activeElement === button),
+        true,
+        'Keyboard navigation should move from the heading to Close.');
+      let lastActionFocused = false;
+      for (let tab = 0; tab < 20 && !lastActionFocused; tab += 1) {
+        lastActionFocused = await lastAction.evaluate(button => document.activeElement === button);
+        if (!lastActionFocused) await page.keyboard.press('Tab');
+      }
+      assert.equal(lastActionFocused, true, 'Keyboard navigation should reach the final panel action.');
+      await page.keyboard.press('Tab');
+      const focusAfterLastAction = await panel.evaluate(element => ({
+        contained: element.contains(document.activeElement),
+        modal: element.matches(':modal'),
+        activeTag: document.activeElement?.tagName,
+        activeClass: document.activeElement instanceof HTMLElement ? document.activeElement.className : ''
+      }));
+      assert.equal(focusAfterLastAction.contained, true,
+        `Keyboard focus should remain within the modal after the final action: ${JSON.stringify(focusAfterLastAction)}.`);
+      const layout = await panel.evaluate(element => {
         const bounds = element.getBoundingClientRect();
         const style = getComputedStyle(element);
+        const surface = element.querySelector<HTMLElement>('.money-goal-dialog__surface');
+        const header = element.querySelector<HTMLElement>('.money-goal-dialog__persistent-header');
+        const scrollRegion = element.querySelector<HTMLElement>('.money-goal-dialog__scroll-region');
+        if (!surface || !header || !scrollRegion) throw new Error('Settings panel is missing its shared dialog layout.');
         return {
           left: bounds.left,
           right: bounds.right,
           top: bounds.top,
           bottom: bounds.bottom,
+          width: bounds.width,
+          height: bounds.height,
           viewportWidth: document.documentElement.clientWidth,
           viewportHeight: document.documentElement.clientHeight,
+          position: style.position,
           overflowY: style.overflowY,
-          scrollHeight: element.scrollHeight,
-          clientHeight: element.clientHeight,
-          scrollTop: element.scrollTop
+          scrollHeight: scrollRegion.scrollHeight,
+          clientHeight: scrollRegion.clientHeight,
+          scrollTop: scrollRegion.scrollTop,
+          bodyPaddingTop: Number.parseFloat(getComputedStyle(surface).paddingTop),
+          headerTop: header.getBoundingClientRect().top,
+          headerHeight: header.getBoundingClientRect().height,
+          hasTextSizeButtons: element.querySelectorAll('.settings-text-size__display-button').length === 3,
+          sizes: [...element.querySelectorAll<HTMLElement>('.settings-text-size__display-button')].map(button => ({
+            size: button.dataset.textSize,
+            pressed: button.getAttribute('aria-pressed'),
+            background: getComputedStyle(button).backgroundColor,
+            color: getComputedStyle(button).color,
+            marks: button.querySelectorAll('.settings-text-size__display-bar').length
+          }))
         };
       });
       assert.ok(layout.left >= 0 && layout.right <= layout.viewportWidth + 1,
-        `Settings menu must fit horizontally at ${viewport.width}×${viewport.height}: ${JSON.stringify(layout)}.`);
+        `Settings panel must fit horizontally at ${viewport.width}×${viewport.height}: ${JSON.stringify(layout)}.`);
       assert.ok(layout.top >= 0 && layout.bottom <= layout.viewportHeight + 1,
-        `Settings menu must fit vertically at ${viewport.width}×${viewport.height}: ${JSON.stringify(layout)}.`);
-      assert.equal(layout.overflowY, 'auto');
+        `Settings panel must fit vertically at ${viewport.width}×${viewport.height}: ${JSON.stringify(layout)}.`);
+      assert.equal(layout.position, 'fixed');
+      assert.ok(Math.abs(layout.width - layout.viewportWidth) <= 1);
+      assert.ok(Math.abs(layout.height - layout.viewportHeight) <= 1);
+      assert.ok(layout.bodyPaddingTop >= 16, 'The panel should keep header content clear of the top safe area.');
+      assert.equal(layout.overflowY, 'hidden');
+      assert.equal(layout.hasTextSizeButtons, true);
+      assert.equal(layout.sizes.length, 3);
+      assert.ok(layout.sizes.every(size => size.marks === 3));
+      assert.equal(layout.sizes.find(size => size.size === 'large')?.pressed, 'true');
+      assert.equal(layout.sizes.find(size => size.size === 'small')?.background, 'rgb(255, 255, 255)');
+      assert.equal(layout.sizes.find(size => size.size === 'medium')?.background, 'rgb(229, 242, 235)');
+      assert.equal(layout.sizes.find(size => size.size === 'large')?.color, 'rgb(255, 255, 255)');
 
-      if (viewport.height === 390) {
+      if (viewport.height <= 568 || viewport.height === 390) {
         assert.ok(layout.scrollHeight > layout.clientHeight,
-          'Largest text on a short landscape viewport should make the menu scrollable.');
-        const finalAction = menu.getByRole('button').last();
+          'Largest text on a short viewport should make the panel body scrollable.');
+        const finalAction = lastAction;
         await finalAction.scrollIntoViewIfNeeded();
         const finalActionBounds = await finalAction.boundingBox();
-        const menuBounds = await menu.boundingBox();
-        assert.ok(finalActionBounds && menuBounds);
-        assert.ok(finalActionBounds.y + finalActionBounds.height <= menuBounds.y + menuBounds.height + 1,
-          'The last menu destination must be reachable inside the scrollable menu.');
-        assert.ok(await menu.evaluate(element => element.scrollTop > 0),
-          'Reaching the final destination should scroll the menu body.');
+        const panelBounds = await panel.boundingBox();
+        const headerTopAfterScroll = await panel.locator('.money-goal-dialog__persistent-header').evaluate(
+          element => element.getBoundingClientRect().top
+        );
+        assert.ok(finalActionBounds && panelBounds);
+        assert.ok(finalActionBounds.y + finalActionBounds.height <= panelBounds.y + panelBounds.height + 1,
+          'The last panel action must be reachable inside its scrollable body.');
+        assert.ok(await panel.locator('.money-goal-dialog__scroll-region').evaluate(element => element.scrollTop > 0),
+          'Reaching the last panel action should scroll its body.');
+        assert.equal(headerTopAfterScroll, layout.headerTop,
+          'The heading and Close control should remain fixed while the body scrolls.');
       }
 
       await page.keyboard.press('Escape');
-      await menu.waitFor({ state: 'hidden' });
+      await panel.waitFor({ state: 'hidden' });
     }
   } finally {
+    const openPanel = page.getByRole('dialog', { name: 'Settings' });
+    if (await openPanel.count()) {
+      await page.keyboard.press('Escape');
+      await openPanel.waitFor({ state: 'hidden' });
+    }
     await setPreviewTextSize(page, originalSize);
     await page.setViewportSize(originalViewport);
   }
