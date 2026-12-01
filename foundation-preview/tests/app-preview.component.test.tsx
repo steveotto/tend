@@ -9534,7 +9534,9 @@ describe('Tend Today preview', () => {
 
     const panel = await screen.findByRole('dialog', { name: 'Settings' });
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
-    expect(within(panel).getByRole('button', { name: 'Help' })).toBe(document.activeElement);
+    await waitFor(() => {
+      expect(within(panel).getByRole('button', { name: 'Help' })).toBe(document.activeElement);
+    });
   });
 
   it('returns to the existing More entry point when the gear was opened there', async () => {
