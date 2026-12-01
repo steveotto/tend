@@ -532,6 +532,18 @@ async function colorsRenderIdentically(page: Page, first: string, second: string
   }, { first, second });
 }
 
+const textSizeLabels: Record<PreviewTextSize, string> = {
+  small: 'Small',
+  medium: 'Medium',
+  large: 'Large'
+};
+
+const nextTextSize: Record<PreviewTextSize, PreviewTextSize> = {
+  small: 'medium',
+  medium: 'large',
+  large: 'small'
+};
+
 async function setPreviewTextSize(page: Page, target: PreviewTextSize): Promise<void> {
   const originalViewport = page.viewportSize() ?? { width: 375, height: 812 };
   try {
@@ -540,7 +552,18 @@ async function setPreviewTextSize(page: Page, target: PreviewTextSize): Promise<
     await trigger.waitFor({ state: 'visible' });
     if (await trigger.getAttribute('data-text-size') !== target) {
       await trigger.click();
-      await page.getByRole('button', { name: `${target[0]!.toUpperCase()}${target.slice(1)} text size` }).click();
+      const control = page.locator('.settings-text-size__cycle-button');
+      await control.waitFor({ state: 'visible' });
+      for (let step = 0; step < 3; step += 1) {
+        const current = await control.getAttribute('data-text-size') as PreviewTextSize | null;
+        if (current === target) break;
+        if (current !== 'small' && current !== 'medium' && current !== 'large') {
+          throw new Error('The settings panel has no recognized text-size preference.');
+        }
+        await page.getByRole('button', {
+          name: `Text size: ${textSizeLabels[current]}. Activate to change to ${textSizeLabels[nextTextSize[current]]}.`
+        }).click();
+      }
       await page.keyboard.press('Escape');
     }
     await page.waitForFunction(
@@ -602,11 +625,64 @@ async function verifyHeaderSettingsMenuLayout(page: Page): Promise<void> {
       const panel = page.getByRole('dialog', { name: 'Settings' });
       await panel.waitFor({ state: 'visible' });
       const closeControl = panel.getByRole('button', { name: 'Close settings' });
+      const textSizeControl = panel.locator('.settings-text-size__cycle-button');
       const lastAction = panel.locator('.settings-panel__action').last();
       await page.keyboard.press('Tab');
       assert.equal(await closeControl.evaluate(button => document.activeElement === button),
         true,
         'Keyboard navigation should move from the heading to Close.');
+
+      if (viewport.width === 320) {
+        let textSizeControlFocused = false;
+        for (let tab = 0; tab < 20 && !textSizeControlFocused; tab += 1) {
+          textSizeControlFocused = await textSizeControl.evaluate(button => document.activeElement === button);
+          if (!textSizeControlFocused) await page.keyboard.press('Tab');
+        }
+        assert.equal(textSizeControlFocused, true, 'Keyboard navigation should reach the compact text-size control.');
+        const focusRing = await panel.evaluate(element => {
+          const control = element.querySelector<HTMLElement>('.settings-text-size__cycle-button');
+          const scrollRegion = element.querySelector<HTMLElement>('.money-goal-dialog__scroll-region');
+          if (!control || !scrollRegion) throw new Error('Settings panel is missing the text-size control or scroll region.');
+          const controlBounds = control.getBoundingClientRect();
+          const regionBounds = scrollRegion.getBoundingClientRect();
+          const style = getComputedStyle(control);
+          return {
+            focused: document.activeElement === control,
+            visible: control.matches(':focus-visible'),
+            outlineStyle: style.outlineStyle,
+            outlineWidth: Number.parseFloat(style.outlineWidth),
+            outlineOffset: Number.parseFloat(style.outlineOffset),
+            leftClearance: controlBounds.left - regionBounds.left,
+            rightClearance: regionBounds.right - controlBounds.right
+          };
+        });
+        assert.equal(focusRing.focused, true);
+        assert.equal(focusRing.visible, true);
+        assert.equal(focusRing.outlineStyle, 'solid');
+        const outlineClearance = focusRing.outlineWidth + focusRing.outlineOffset;
+        assert.ok(focusRing.leftClearance >= outlineClearance,
+          `The text-size focus ring must remain inside the scroll region: ${JSON.stringify(focusRing)}.`);
+        assert.ok(focusRing.rightClearance >= outlineClearance,
+          `The text-size focus ring must remain inside the scroll region: ${JSON.stringify(focusRing)}.`);
+
+        for (const expected of ['small', 'medium', 'large'] as const) {
+          await page.keyboard.press('Enter');
+          assert.equal(await textSizeControl.getAttribute('data-text-size'), expected,
+            `Keyboard activation should cycle to ${expected}.`);
+          const ariaLabel = `Text size: ${textSizeLabels[expected]}. Activate to change to ${textSizeLabels[nextTextSize[expected]]}.`;
+          assert.equal(await textSizeControl.getAttribute('aria-label'), ariaLabel);
+          const appearance = await textSizeControl.evaluate(button => ({
+            background: getComputedStyle(button).backgroundColor,
+            color: getComputedStyle(button).color,
+            markCount: button.querySelectorAll('.settings-text-size__cycle-bars i').length
+          }));
+          assert.equal(appearance.markCount, 3);
+          if (expected === 'small') assert.equal(appearance.background, 'rgb(255, 255, 255)');
+          if (expected === 'medium') assert.equal(appearance.background, 'rgb(229, 242, 235)');
+          if (expected === 'large') assert.equal(appearance.color, 'rgb(255, 255, 255)');
+        }
+      }
+
       let lastActionFocused = false;
       for (let tab = 0; tab < 20 && !lastActionFocused; tab += 1) {
         lastActionFocused = await lastAction.evaluate(button => document.activeElement === button);
@@ -643,17 +719,31 @@ async function verifyHeaderSettingsMenuLayout(page: Page): Promise<void> {
           scrollHeight: scrollRegion.scrollHeight,
           clientHeight: scrollRegion.clientHeight,
           scrollTop: scrollRegion.scrollTop,
+          scrollWidth: scrollRegion.scrollWidth,
+          scrollClientWidth: scrollRegion.clientWidth,
+          panelScrollWidth: element.scrollWidth,
+          panelClientWidth: element.clientWidth,
           bodyPaddingTop: Number.parseFloat(getComputedStyle(surface).paddingTop),
+          bodyPaddingLeft: Number.parseFloat(getComputedStyle(surface).paddingLeft),
+          bodyPaddingRight: Number.parseFloat(getComputedStyle(surface).paddingRight),
+          scrollPaddingLeft: Number.parseFloat(getComputedStyle(scrollRegion).paddingLeft),
+          scrollPaddingRight: Number.parseFloat(getComputedStyle(scrollRegion).paddingRight),
           headerTop: header.getBoundingClientRect().top,
           headerHeight: header.getBoundingClientRect().height,
-          hasTextSizeButtons: element.querySelectorAll('.settings-text-size__display-button').length === 3,
-          sizes: [...element.querySelectorAll<HTMLElement>('.settings-text-size__display-button')].map(button => ({
-            size: button.dataset.textSize,
-            pressed: button.getAttribute('aria-pressed'),
-            background: getComputedStyle(button).backgroundColor,
-            color: getComputedStyle(button).color,
-            marks: button.querySelectorAll('.settings-text-size__display-bar').length
-          }))
+          textSizeButtonCount: element.querySelectorAll('.settings-text-size__cycle-button').length,
+          textSize: (() => {
+            const button = element.querySelector<HTMLElement>('.settings-text-size__cycle-button');
+            const label = element.querySelector<HTMLElement>('.settings-text-size__cycle-label');
+            if (!button || !label) return null;
+            return {
+              size: button.dataset.textSize,
+              label: label.textContent?.trim(),
+              ariaLabel: button.getAttribute('aria-label'),
+              background: getComputedStyle(button).backgroundColor,
+              color: getComputedStyle(button).color,
+              marks: button.querySelectorAll('.settings-text-size__cycle-bars i').length
+            };
+          })()
         };
       });
       assert.ok(layout.left >= 0 && layout.right <= layout.viewportWidth + 1,
@@ -665,15 +755,22 @@ async function verifyHeaderSettingsMenuLayout(page: Page): Promise<void> {
       assert.ok(Math.abs(layout.height - layout.viewportHeight) <= 1);
       assert.ok(layout.bodyPaddingTop >= 16, 'The panel should keep header content clear of the top safe area.');
       assert.equal(layout.overflowY, 'hidden');
-      assert.equal(layout.hasTextSizeButtons, true);
-      assert.equal(layout.sizes.length, 3);
-      assert.ok(layout.sizes.every(size => size.marks === 3));
-      assert.equal(layout.sizes.find(size => size.size === 'large')?.pressed, 'true');
-      assert.equal(layout.sizes.find(size => size.size === 'small')?.background, 'rgb(255, 255, 255)');
-      assert.equal(layout.sizes.find(size => size.size === 'medium')?.background, 'rgb(229, 242, 235)');
-      assert.equal(layout.sizes.find(size => size.size === 'large')?.color, 'rgb(255, 255, 255)');
+      assert.equal(layout.bodyPaddingLeft >= 20, true, 'The panel should keep consistent horizontal content insets.');
+      assert.equal(layout.bodyPaddingRight >= 20, true, 'The panel should keep consistent horizontal content insets.');
+      assert.ok(layout.scrollPaddingLeft >= 8 && layout.scrollPaddingRight >= 8,
+        'The scrollable body should preserve room for focus outlines at both edges.');
+      assert.ok(layout.scrollWidth <= layout.scrollClientWidth,
+        `The settings body must not overflow horizontally: ${JSON.stringify(layout)}.`);
+      assert.ok(layout.panelScrollWidth <= layout.panelClientWidth,
+        `The settings panel must not overflow horizontally: ${JSON.stringify(layout)}.`);
+      assert.equal(layout.textSizeButtonCount, 1);
+      assert.equal(layout.textSize?.size, 'large');
+      assert.equal(layout.textSize?.label, 'Large');
+      assert.notEqual(layout.textSize?.background, 'rgb(255, 255, 255)');
+      assert.equal(layout.textSize?.color, 'rgb(255, 255, 255)');
+      assert.equal(layout.textSize?.marks, 3);
 
-      if (viewport.height <= 568 || viewport.height === 390) {
+      if (viewport.height === 390) {
         assert.ok(layout.scrollHeight > layout.clientHeight,
           'Largest text on a short viewport should make the panel body scrollable.');
         const finalAction = lastAction;

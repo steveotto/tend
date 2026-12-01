@@ -82,7 +82,7 @@ function renderMenu(needsAttention = false) {
 }
 
 describe('shared header settings menu', () => {
-  it('opens the full-screen panel, updates text size through its callback, and restores trigger focus', async () => {
+  it('cycles text size in one compact keyboard-accessible control and restores trigger focus', async () => {
     const user = userEvent.setup();
     const actions = renderMenu();
     const trigger = screen.getByRole('button', { name: 'Open settings menu' });
@@ -91,14 +91,36 @@ describe('shared header settings menu', () => {
     await user.click(trigger);
     const panel = screen.getByRole('dialog', { name: 'Settings' });
     expect(screen.getByRole('heading', { name: 'Settings' })).toBe(document.activeElement);
-    expect((screen.getByRole('button', { name: 'Medium text size' })).getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByText('sample.account@example.test')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Close settings' })).toBeTruthy();
+    const textSizeControl = within(panel).getByRole('button', {
+      name: 'Text size: Medium. Activate to change to Large.'
+    });
+    expect(textSizeControl.getAttribute('data-text-size')).toBe('medium');
+    expect(within(panel).getAllByRole('button', { name: /^Text size:/ })).toHaveLength(1);
+    expect(within(panel).getByText('Medium')).toBeTruthy();
 
-    await user.click(screen.getByRole('button', { name: 'Large text size' }));
-    expect(screen.getByRole('button', { name: 'Large text size' }).getAttribute('aria-pressed')).toBe('true');
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Close settings' })).toBe(document.activeElement);
+    await user.tab();
+    await user.tab();
+    expect(textSizeControl).toBe(document.activeElement);
+    await user.keyboard('{Enter}');
+    expect(within(panel).getByRole('button', {
+      name: 'Text size: Large. Activate to change to Small.'
+    }).getAttribute('data-text-size')).toBe('large');
     expect(trigger.getAttribute('data-text-size')).toBe('large');
     expect(screen.getByRole('dialog', { name: 'Settings' })).toBe(panel);
+    await user.keyboard('{Enter}');
+    expect(within(panel).getByRole('button', {
+      name: 'Text size: Small. Activate to change to Medium.'
+    }).getAttribute('data-text-size')).toBe('small');
+    await user.click(within(panel).getByRole('button', {
+      name: 'Text size: Small. Activate to change to Medium.'
+    }));
+    expect(within(panel).getByRole('button', {
+      name: 'Text size: Medium. Activate to change to Large.'
+    }).getAttribute('data-text-size')).toBe('medium');
 
     await user.click(screen.getByRole('button', { name: /^Settings$/ }));
     expect(actions.settings).toHaveBeenCalledOnce();

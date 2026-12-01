@@ -9351,30 +9351,45 @@ describe('Tend Today preview', () => {
     render(<App />);
 
     await user.click(screen.getByRole('button', { name: 'Open settings menu' }));
-    await user.click(screen.getByRole('button', { name: 'Small text size' }));
-    expect(document.documentElement.dataset.mobileTextSize).toBe('normal');
-    expect(document.documentElement.dataset.mobileTextSizeLevel).toBe('small');
+    const sizeOrder = ['small', 'medium', 'large'] as const;
+    const labels = { small: 'Small', medium: 'Medium', large: 'Large' } as const;
+    const mobileSizeValues = { small: 'normal', medium: 'large', large: 'larger' } as const;
+    const isTextSize = (size: string | null): size is (typeof sizeOrder)[number] =>
+      sizeOrder.some(option => option === size);
+    const textSizeTrigger = screen.getByRole('button', { name: 'Open settings menu' });
+    const initialSize = textSizeTrigger.getAttribute('data-text-size');
+    if (!isTextSize(initialSize)) {
+      throw new Error('The preview has no recognized text-size preference.');
+    }
+    let currentSize = initialSize;
 
-    await user.click(screen.getByRole('button', { name: 'Medium text size' }));
-    expect(document.documentElement.dataset.mobileTextSize).toBe('large');
-    expect(document.documentElement.dataset.mobileTextSizeLevel).toBe('medium');
-    expect(screen.getByRole('region', { name: 'Overall health summary' })).toBeTruthy();
+    for (let step = 0; step < sizeOrder.length; step += 1) {
+      const currentIndex = sizeOrder.indexOf(currentSize);
+      const nextSize = sizeOrder[(currentIndex + 1) % sizeOrder.length]!;
+      await user.click(screen.getByRole('button', {
+        name: `Text size: ${labels[currentSize]}. Activate to change to ${labels[nextSize]}.`
+      }));
+      currentSize = nextSize;
+      expect(textSizeTrigger.getAttribute('data-text-size')).toBe(currentSize);
+      expect(document.documentElement.dataset.mobileTextSizeLevel)
+        .toBe(currentSize === 'large' ? 'larger' : currentSize);
+      expect(document.documentElement.dataset.mobileTextSize).toBe(mobileSizeValues[currentSize]);
+      expect(screen.getByRole('region', { name: 'Overall health summary' })).toBeTruthy();
+      await waitFor(() => {
+        const saved = JSON.parse(window.localStorage.getItem(PREVIEW_STORAGE_KEY) ?? 'null');
+        expect(saved?.data?.textSize).toBe(currentSize);
+      });
+    }
 
-    await user.click(screen.getByRole('button', { name: 'Large text size' }));
-    expect(document.documentElement.dataset.mobileTextSize).toBe('larger');
-    expect(document.documentElement.dataset.mobileTextSizeLevel).toBe('larger');
-    expect(screen.getByRole('region', { name: 'Overall health summary' })).toBeTruthy();
-
-    await waitFor(() => {
-      const saved = JSON.parse(window.localStorage.getItem(PREVIEW_STORAGE_KEY) ?? 'null');
-      expect(saved?.data?.textSize).toBe('large');
-    });
     cleanup();
     render(<App />);
     const restoredTrigger = screen.getByRole('button', { name: 'Open settings menu' });
-    await waitFor(() => expect(restoredTrigger.getAttribute('data-text-size')).toBe('large'));
+    await waitFor(() => expect(restoredTrigger.getAttribute('data-text-size')).toBe(initialSize));
     await user.click(restoredTrigger);
-    expect(screen.getByRole('button', { name: 'Large text size' }).getAttribute('aria-pressed')).toBe('true');
+    const restoredNextSize = sizeOrder[(sizeOrder.indexOf(initialSize) + 1) % sizeOrder.length]!;
+    expect(screen.getByRole('button', {
+      name: `Text size: ${labels[initialSize]}. Activate to change to ${labels[restoredNextSize]}.`
+    })).toBeTruthy();
   });
 
   it('opens existing More destinations from the gear menu without triggering them on open', async () => {
