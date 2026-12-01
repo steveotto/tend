@@ -596,11 +596,11 @@ function savedSharedFaithMarriageRhythm(id: string, title: string): SavedRhythm 
 }
 
 function seasonDeletionFixture(middleIncludesToday = false) {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = '2026-11-30';
   const trackingStartDate = addCalendarDays(today, -30);
   const rhythmId = 'user-rhythm-60000000-0000-4000-8000-000000000001';
   const todayWeekday = new Date(`${today}T12:00:00Z`).getUTCDay() as RhythmWeekday;
-  const localToday = localDateString(new Date());
+  const localToday = today;
   const localWeekday = new Date(`${localToday}T12:00:00`).getDay() as RhythmWeekday;
   const firstSchedule = { frequency: 'daily' as const };
   const middleWeekdays: RhythmWeekday[] = middleIncludesToday
