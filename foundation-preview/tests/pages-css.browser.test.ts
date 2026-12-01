@@ -311,6 +311,103 @@ async function verifyRhythmLogDialogResponsiveLayout(browser: Browser): Promise<
   }
 }
 
+async function verifyRecommendedWorkoutChooserLayout(browser: Browser): Promise<void> {
+  const [tokens, styles] = await Promise.all([
+    readFile(path.resolve(previewDirectory, 'public/brand/tend-tokens.css'), 'utf8'),
+    readFile(path.resolve(previewDirectory, 'src/styles.css'), 'utf8')
+  ]);
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  try {
+    const workoutCards = Array.from({ length: 14 }, (_, index) => `
+      <article class="strength-rhythm-workout-choice">
+        <div class="strength-rhythm-workout-choice__content">
+          <h3>Workout ${index + 1} — upper body strength and mobility</h3>
+          <p>Chest · Back · Biceps · Shoulders</p>
+          <p class="strength-rhythm-workout-choice__metadata">
+            7 exercises · 18 sets <span class="strength-workout-duration-badge">35 min</span>
+          </p>
+          <button type="button" class="btn mini">Choose workout</button>
+        </div>
+      </article>
+    `).join('');
+    await page.setContent(`
+      <!doctype html>
+      <html lang="en">
+        <head><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+        <body>
+          <dialog class="money-goal-dialog money-goal-dialog--scrollable-body dialog--phone-fullscreen money-goal-dialog--strength-rhythm-workout-picker"
+            aria-labelledby="chooser-title" aria-modal="true" open>
+            <div class="money-goal-dialog__surface">
+              <header class="money-goal-dialog__persistent-header">
+                <div class="money-goal-dialog__heading"><h2 id="chooser-title">Choose Recommended Workout</h2></div>
+                <button type="button" class="money-goal-dialog__close" aria-label="Close recommended workout chooser">×</button>
+              </header>
+              <div class="money-goal-dialog__scroll-region" role="region" aria-label="Choose Recommended Workout content" tabindex="0">
+                <div class="strength-rhythm-workout-choices" aria-label="Current workout recommendations">${workoutCards}</div>
+              </div>
+            </div>
+          </dialog>
+        </body>
+      </html>
+    `);
+    await page.addStyleTag({ content: tokens });
+    await page.addStyleTag({ content: styles });
+
+    for (const [width, height] of [[320, 568], [390, 844], [844, 390]] as const) {
+      await page.setViewportSize({ width, height });
+      for (const textScale of [1, 1.5]) {
+        const layout = await page.locator('.money-goal-dialog--strength-rhythm-workout-picker').evaluate(
+          (dialog, scale) => {
+            dialog.style.setProperty('--app-text-scale', String(scale));
+            const header = dialog.querySelector<HTMLElement>('.money-goal-dialog__persistent-header')!;
+            const region = dialog.querySelector<HTMLElement>('.money-goal-dialog__scroll-region')!;
+            const actions = region.querySelectorAll<HTMLButtonElement>('.strength-rhythm-workout-choice button');
+            const lastAction = actions.item(actions.length - 1)!;
+            region.scrollTop = 0;
+            const dialogBounds = dialog.getBoundingClientRect();
+            const headerBounds = header.getBoundingClientRect();
+            const regionBounds = region.getBoundingClientRect();
+            const lastActionBeforeScroll = lastAction.getBoundingClientRect();
+            region.scrollTop = region.scrollHeight;
+            const lastActionAfterScroll = lastAction.getBoundingClientRect();
+            return {
+              dialog: {
+                top: dialogBounds.top,
+                bottom: dialogBounds.bottom,
+                width: dialogBounds.width,
+                height: dialogBounds.height
+              },
+              headerVisible: headerBounds.top >= dialogBounds.top
+                && headerBounds.bottom <= regionBounds.top,
+              regionScrolls: region.scrollHeight > region.clientHeight,
+              regionOverflowY: getComputedStyle(region).overflowY,
+              scrollStaysInside: getComputedStyle(region).overscrollBehaviorY === 'contain',
+              touchScrollsVertically: getComputedStyle(region).touchAction === 'pan-y',
+              lastActionWasScrollable: lastActionBeforeScroll.bottom > regionBounds.bottom,
+              lastActionReachable: lastActionAfterScroll.top >= regionBounds.top
+                && lastActionAfterScroll.bottom <= regionBounds.bottom,
+              noHorizontalClipping: region.scrollWidth <= region.clientWidth + 1
+            };
+          },
+          textScale
+        );
+        assert.ok(layout.dialog.top >= -1 && layout.dialog.bottom <= height + 1, `${width}x${height}, text ${textScale}: dialog stays in viewport`);
+        assert.ok(layout.dialog.width <= width + 1, `${width}x${height}, text ${textScale}: dialog fits width`);
+        assert.equal(layout.headerVisible, true, `${width}x${height}, text ${textScale}: header and Close stay visible`);
+        assert.equal(layout.regionScrolls, true, `${width}x${height}, text ${textScale}: chooser body scrolls`);
+        assert.equal(layout.regionOverflowY, 'auto', `${width}x${height}, text ${textScale}: chooser body uses native scrolling`);
+        assert.equal(layout.scrollStaysInside, true, `${width}x${height}, text ${textScale}: scroll is contained`);
+        assert.equal(layout.touchScrollsVertically, true, `${width}x${height}, text ${textScale}: touch scrolling remains enabled`);
+        assert.equal(layout.lastActionWasScrollable, true, `${width}x${height}, text ${textScale}: later workout is below the fold`);
+        assert.equal(layout.lastActionReachable, true, `${width}x${height}, text ${textScale}: final choice is reachable`);
+        assert.equal(layout.noHorizontalClipping, true, `${width}x${height}, text ${textScale}: content does not clip horizontally`);
+      }
+    }
+  } finally {
+    await page.close();
+  }
+}
+
 type PreviewTextSize = 'small' | 'medium' | 'large';
 
 async function measureHeroHeader(page: Page, selector: string) {
@@ -15124,6 +15221,7 @@ async function main() {
     await verifyConnectionHistoryRowResponsiveLayout(browser);
     await verifyRhythmConnectionCheckboxPalette(browser);
     await verifyRhythmLogDialogResponsiveLayout(browser);
+    await verifyRecommendedWorkoutChooserLayout(browser);
     await verifyCalendarSettingsResponsiveLayout(browser);
     console.log('Browser CSS contract passed: sign-in and dashboard layouts render without tend.css.');
   } finally {

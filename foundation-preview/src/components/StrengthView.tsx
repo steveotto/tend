@@ -326,6 +326,13 @@ export function StrengthView({
     ? estimateStrengthWorkoutDurationMinutes(dialog.workout, data.settings)
     : null;
   const recommendations = useMemo(() => rankStrengthWorkouts(scores, data.savedWorkouts), [data.savedWorkouts, scores]);
+  const recommendationChoices = useMemo(
+    () => recommendations.flatMap(recommendation => {
+      const workout = data.savedWorkouts.find(item => item.id === recommendation.id);
+      return workout ? [workout] : [];
+    }),
+    [data.savedWorkouts, recommendations]
+  );
   const recommendationIndexByWorkoutId = useMemo(
     () => new Map(recommendations.map((recommendation, index) => [recommendation.id, index] as const)),
     [recommendations]
@@ -2047,25 +2054,22 @@ export function StrengthView({
       )}
       {dialog?.kind === 'rhythm-workout-picker' && (
         <MoneyGoalDialog
-          title={`Log workout for ${dialog.rhythm.rhythm.title}`}
+          title="Choose Recommended Workout"
           labelledBy="strength-rhythm-workout-picker-title"
           titleId="strength-rhythm-workout-picker-title"
-          closeLabel="Close workout choices"
+          closeLabel="Close recommended workout chooser"
           dialogClassName="money-goal-dialog--strength-rhythm-workout-picker"
-          bodyClassName="strength-dialog-body"
           phoneFullScreen
+          scrollableBody
           onClose={closeDialog}
         >
-          <p>Choose a current recommendation or use Quick log.</p>
-          {recommendations.length > 0 ? (
+          {recommendationChoices.length > 0 ? (
             <div className="strength-rhythm-workout-choices" aria-label="Current workout recommendations">
-              {recommendations.flatMap(recommendation => {
-                const workout = data.savedWorkouts.find(item => item.id === recommendation.id);
-                if (!workout) return [];
+              {recommendationChoices.map(workout => {
                 const estimatedDuration = estimateStrengthWorkoutDurationMinutes(workout, data.settings);
                 const setCount = workout.exercises?.reduce((total, exercise) =>
                   total + exercise.sets.length, 0) ?? 0;
-                return [(
+                return (
                   <article className="strength-rhythm-workout-choice" key={workout.id}>
                     <FoundationRoutineSummary
                       className="strength-rhythm-workout-choice__content"
@@ -2086,13 +2090,12 @@ export function StrengthView({
                       )}
                       metadataClassName="strength-rhythm-workout-choice__metadata"
                     >
-                      <p>{recommendation.reason}</p>
                       <button
                         type="button"
                         className="btn mini"
                         onClick={() => startRhythmWorkout(
                           dialog.rhythm,
-                          recommendation.id,
+                          workout.id,
                           { returnToRhythmPicker: true }
                         )}
                       >
@@ -2100,20 +2103,14 @@ export function StrengthView({
                       </button>
                     </FoundationRoutineSummary>
                   </article>
-                )];
+                );
               })}
             </div>
           ) : (
             <p className="strength-rhythm-workout-picker__empty" role="status">
-              No current recommendations. You can still use Quick log.
+              No recommended workouts are available right now.
             </p>
           )}
-          <div className="money-goal-dialog__actions">
-            <button type="button" className="btn mini" onClick={() => startRhythmWorkout(dialog.rhythm)}>
-              Quick log
-            </button>
-            <button type="button" className="btn mini ghost" onClick={closeDialog}>Cancel</button>
-          </div>
         </MoneyGoalDialog>
       )}
       {dialog?.kind === 'workout-browser' && (

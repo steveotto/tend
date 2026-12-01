@@ -10728,8 +10728,46 @@ describe('Tend Today preview', () => {
     expect(saved.envelope.data.strength.workouts).toHaveLength(0);
   });
 
+  it('closes the Recommended chooser back to the originating Today tab', async () => {
+    const user = userEvent.setup();
+    const todayDate = localDateString(new Date());
+    const accountId = 'c0000000-0000-4000-8000-000000000191';
+    const identity = createAuthenticatedPreviewIdentity(accountId, 1);
+    const storage = browserPreviewStorage(identity);
+    const { data, rhythm } = strengthRotationIntegrationData(todayDate);
+    data.strength.rhythmModes = [];
+    storage.setItem(PREVIEW_STORAGE_KEY, JSON.stringify(createPreviewEnvelope(data)));
+
+    render(<App identity={identity} />);
+    await user.click(within(screen.getByRole('navigation', { name: 'Areas' }))
+      .getByRole('button', { name: 'Health & Fitness' }));
+    await user.click(screen.getByRole('tab', { name: 'Today' }));
+    await user.click(within(getTodayRhythmArticle(rhythm.title))
+      .getByRole('button', { name: /Start workout/ }));
+
+    const chooser = await screen.findByRole('dialog', { name: 'Choose Recommended Workout' });
+    expect(within(chooser).getAllByRole('button', { name: 'Choose workout' })).toHaveLength(2);
+    await user.click(within(chooser).getByRole('button', {
+      name: 'Close recommended workout chooser'
+    }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog', {
+      name: 'Choose Recommended Workout'
+    })).toBeNull());
+    expect(screen.getByRole('tab', { name: 'Today' }).getAttribute('aria-selected')).toBe('true');
+    expect(getTodayRhythmArticle(rhythm.title)).toBeTruthy();
+  });
+
   it('links one Strength workout log to exactly one shared Rhythm completion and deletes only that completion', async () => {
     const user = userEvent.setup();
+    const data = createSamplePreviewData();
+    data.strength.savedWorkouts = [{
+      id: 'rhythm-link-template',
+      name: 'Integration workout',
+      muscleIds: ['chest'],
+      sharedWith: []
+    }];
+    window.localStorage.setItem(PREVIEW_STORAGE_KEY, JSON.stringify(createPreviewEnvelope(data)));
     render(<App />);
     await user.click(
       within(screen.getByRole('navigation', { name: 'Areas' }))
@@ -10748,12 +10786,13 @@ describe('Tend Today preview', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
     await user.click(screen.getByRole('button', { name: /^Start workout/ }));
-    const workoutPicker = screen.getByRole('dialog', { name: /Log workout for/ });
+    const workoutPicker = await screen.findByRole('dialog', { name: 'Choose Recommended Workout' });
     expect(workoutPicker.classList.contains('dialog--phone-fullscreen')).toBe(true);
-    await user.click(within(workoutPicker).getByRole('button', { name: 'Quick log' }));
-    const workoutDialog = screen.getByRole('dialog', { name: 'Log workout' });
+    await user.click(within(workoutPicker).getAllByRole('button', { name: 'Choose workout' })[0]!);
+    const workoutChoice = await screen.findByRole('button', { name: /Quick log/ });
+    await user.click(workoutChoice);
+    const workoutDialog = screen.getByRole('dialog', { name: 'Integration workout' });
     expect(workoutDialog.classList.contains('dialog--phone-fullscreen')).toBe(true);
-    await user.click(within(workoutDialog).getByRole('checkbox', { name: 'Chest' }));
     await user.click(within(workoutDialog).getByRole('button', { name: 'Save workout' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Log workout' })).toBeNull());
 
@@ -10817,8 +10856,8 @@ describe('Tend Today preview', () => {
     expect(strengthDetailScore).toBe(Number(categoryScore));
     await user.click(screen.getByRole('tab', { name: 'Workouts' }));
     const history = screen.getByRole('region', { name: 'History' });
-    await user.click(within(history).getByRole('button', { name: /View Custom workout/ }));
-    const details = screen.getByRole('dialog', { name: 'Custom workout' });
+    await user.click(within(history).getByRole('button', { name: /View Integration workout/ }));
+    const details = screen.getByRole('dialog', { name: 'Integration workout' });
     await user.click(within(details).getByRole('button', { name: 'Delete' }));
     const confirmation = within(details).getByRole('alertdialog', { name: 'Delete this workout?' });
     await user.click(within(confirmation).getByRole('button', { name: 'Delete workout' }));
