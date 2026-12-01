@@ -1,5 +1,16 @@
 # Tend 2 Foundation handoff
 
+## Gear Settings navigation return context (2026-12-01)
+
+**Maintained checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
+**App branch:** `gh56-echoblocks-rhythm-account-isolation-fix`
+
+**Cause and behavior:** Gear destinations previously routed through More, losing their entry context; shared Back only covered More-internal details, and Save & sync status had no Back control. PR #206 adds one-level returns for App settings, Save & sync, Backup & recovery, and Help, restoring the originating route/state, settings-panel scroll position, and opening-row focus. Browser Back follows the same hierarchy. Repeated-cycle and nested-navigation regressions cover the return paths.
+
+**Validation:** Semantic typecheck, reader **7/7**, component **2,075/2,075**, Classic **177/177**, browser CSS/recovery contracts, Pages artifact **10/10**, and production Pages/scoring plus isolated preview builds passed locally. PR Foundation validation [46708256932](https://github.com/steveotto/tend/actions/runs/46708256932) and the Cloudflare PR check passed. Post-merge Foundation validation [46710492430](https://github.com/steveotto/tend/actions/runs/46710492430) was still running when checked.
+
+**Release:** PR [#206](https://github.com/steveotto/tend/pull/206) was squash-merged as `4c42cf1243c5f4c110a1322865b05b48c9d02130`. Manual verification at `https://tendwhatmatters.com/` returned HTTP 200; `/assets/main-glpTdQUv.js` and `/assets/main-Cvm5dVxC.css` returned HTTP 200, and the served JavaScript contains build marker `4c42cf1`, “Back to settings,” “Close settings,” and settings-panel classes. No live account or data changed; `supabase/.temp/` and legacy worktrees were untouched.
+
 ## Structured gear settings panel (2026-12-01)
 
 **Working checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
