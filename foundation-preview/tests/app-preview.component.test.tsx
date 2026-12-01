@@ -9440,6 +9440,56 @@ describe('Tend Today preview', () => {
     expect(screen.getByRole('navigation', { name: 'Tools and navigation' })).toBeTruthy();
   });
 
+  it('renders gear Save & sync as an isolated screen without syncing on navigation', async () => {
+    const user = userEvent.setup();
+    const identity = createAuthenticatedPreviewIdentity(
+      'c0000000-0000-4000-8000-000000000311',
+      1,
+      'synthetic.save-sync@example.test'
+    );
+    const storage = browserPreviewStorage(identity);
+    storage.setItem(PREVIEW_STORAGE_KEY, JSON.stringify(createPreviewEnvelope(createEmptyPreviewData())));
+    const read = vi.fn(async () => null);
+    const save = vi.fn(async () => 1);
+    const api: PreviewAccountBackupApi = { read, save };
+    testingRender(<App identity={identity} accountBackupApi={api} />);
+    await screen.findByRole('button', { name: 'Open settings menu' });
+    await act(async () => new Promise(resolve => setTimeout(resolve, 20)));
+    const readsBeforeNavigation = read.mock.calls.length;
+    const savesBeforeNavigation = save.mock.calls.length;
+
+    await user.click(screen.getByRole('button', { name: 'Open settings menu' }));
+    await user.click(within(screen.getByRole('dialog', { name: 'Settings' }))
+      .getByRole('button', { name: 'Save & sync' }));
+
+    const settingsPage = screen.getByRole('main');
+    const heading = within(settingsPage).getByRole('heading', { name: 'Save & sync', level: 2 });
+    const back = within(settingsPage).getByRole('button', { name: 'Back to settings panel' });
+    const syncContent = within(settingsPage).getByRole('region', { name: 'Save & sync' });
+    expect(heading.parentElement?.contains(back)).toBe(true);
+    expect(back.compareDocumentPosition(syncContent) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(settingsPage.querySelector('.settings-page__directory')).toBeNull();
+    expect(settingsPage.querySelector('.settings-page__detail-slot')).toBeNull();
+    expect(within(settingsPage).queryByRole('region', { name: 'Personalize' })).toBeNull();
+    expect(within(settingsPage).queryByRole('region', { name: 'Connections' })).toBeNull();
+    expect(within(settingsPage).queryByRole('region', { name: 'Your data' })).toBeNull();
+
+    await user.click(back);
+    const panel = await screen.findByRole('dialog', { name: 'Settings' });
+    await user.click(within(panel).getByRole('button', { name: 'Close settings' }));
+    expect(within(screen.getByRole('navigation', { name: 'Tools and navigation' }))
+      .getByRole('button', { name: 'Today' }).getAttribute('aria-current')).toBe('page');
+    expect(read).toHaveBeenCalledTimes(readsBeforeNavigation);
+    expect(save).toHaveBeenCalledTimes(savesBeforeNavigation);
+
+    await user.click(screen.getByRole('button', { name: 'Open settings menu' }));
+    await user.click(within(screen.getByRole('dialog', { name: 'Settings' }))
+      .getByRole('button', { name: 'App settings' }));
+    expect(await screen.findByRole('region', { name: 'Personalize' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Connections' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Your data' })).toBeTruthy();
+  });
+
   it('preserves Focus and People navigation context when returning from gear destinations', async () => {
     const user = userEvent.setup();
     render(<App />);
@@ -9496,7 +9546,8 @@ describe('Tend Today preview', () => {
 
     await user.click(screen.getByRole('button', { name: 'Open settings menu' }));
     await user.click(within(screen.getByRole('dialog', { name: 'Settings' }))
-      .getByRole('button', { name: 'Help' }));
+      .getByRole('button', { name: 'Save & sync' }));
+    expect(await screen.findByRole('heading', { name: 'Save & sync', level: 2 })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Back to settings panel' }));
     await screen.findByRole('dialog', { name: 'Settings' });
     await user.click(screen.getByRole('button', { name: 'Close settings' }));
