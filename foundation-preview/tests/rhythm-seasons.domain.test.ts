@@ -9,6 +9,12 @@ import {
   createUnknownRhythmSeason
 } from '../src/domain/rhythm-seasons.ts';
 import { validateRhythmScoringMetadata } from '../src/domain/rhythm-schedule.ts';
+import {
+  createPreviewEnvelope,
+  createSamplePreviewData,
+  parsePreviewBackup,
+  PREVIEW_SCHEMA_VERSION
+} from '../src/domain/preview-state.ts';
 
 describe('Rhythm Season schedule history', () => {
   const first = createRhythmSeason('season-fixture', '2024-03-09', { frequency: 'daily' });
@@ -207,5 +213,62 @@ describe('Rhythm Season schedule history', () => {
       timeZone: 'UTC',
       scheduleHistory: [{ ...schedule, paletteToken: 'rgb(0,0,0)' }]
     })).toBe(false);
+  });
+
+  it('validates explicit end dates for unknown history without allowing overlap', () => {
+    const unknown = createUnknownRhythmSeason('season-fixture', '2024-03-09');
+    const current = createRhythmSeason('season-fixture', '2024-04-01', { frequency: 'daily' });
+    const history = {
+      trackingStartDate: '2024-04-01',
+      timeZone: 'UTC',
+      scheduleHistory: [{ ...unknown, endDate: '2024-03-31' }, current]
+    };
+
+    expect(validateRhythmScoringMetadata(history)).toBe(true);
+    expect(rhythmSeasonForDate(history.scheduleHistory, '2024-03-31')?.id).toBe(unknown.id);
+    expect(rhythmSeasonForDate(history.scheduleHistory, '2024-04-01')?.id).toBe(current.id);
+    expect(validateRhythmScoringMetadata({
+      ...history,
+      scheduleHistory: [{ ...unknown, endDate: '2024-04-01' }, current]
+    })).toBe(false);
+    expect(validateRhythmScoringMetadata({
+      ...history,
+      scheduleHistory: [{ ...unknown, endDate: '2024-03-08' }, current]
+    })).toBe(false);
+    expect(validateRhythmScoringMetadata({
+      ...history,
+      scheduleHistory: [{ ...current, endDate: '2024-04-30' }]
+    })).toBe(false);
+  });
+
+  it('round-trips an explicit unknown-history end date through the current preview document', () => {
+    const data = createSamplePreviewData();
+    const rhythmId = 'user-rhythm-62000000-0000-4000-8000-000000000001';
+    const schedule = { frequency: 'daily' as const };
+    const current = createRhythmSeason(rhythmId, '2026-04-01', schedule, 'anytime');
+    const unknown = {
+      ...createUnknownRhythmSeason(rhythmId, '2026-03-01'),
+      endDate: '2026-03-31'
+    };
+    data.savedRhythms.push({
+      id: rhythmId,
+      title: 'Synthetic season gap',
+      cadence: 'Daily',
+      timeLabel: 'Anytime',
+      timeOfDay: 'anytime',
+      personIds: [],
+      categoryIds: [],
+      schedule,
+      scoring: { trackingStartDate: current.startDate, timeZone: 'UTC', scheduleHistory: [unknown, current] }
+    });
+    data.rhythmHistoryIds.push(rhythmId);
+
+    const parsed = parsePreviewBackup(JSON.stringify(createPreviewEnvelope(data)), '2026-11-30');
+
+    expect(parsed.valid).toBe(true);
+    if (!parsed.valid) return;
+    expect(parsed.envelope.schemaVersion).toBe(PREVIEW_SCHEMA_VERSION);
+    expect(parsed.envelope.data.savedRhythms.find(item => item.id === rhythmId)?.scoring?.scheduleHistory[0])
+      .toMatchObject({ id: unknown.id, endDate: '2026-03-31' });
   });
 });

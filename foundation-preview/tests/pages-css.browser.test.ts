@@ -17,6 +17,9 @@ import {
 } from '../src/domain/preview-state.ts';
 import { localDateString } from '../src/domain/money-goals.ts';
 import { localDateTimeInZone } from '../src/domain/rhythm-completion.ts';
+import { addCalendarDays } from '../src/domain/rhythm-occurrences.ts';
+import { createRhythmSeason } from '../src/domain/rhythm-seasons.ts';
+import type { RhythmSchedule } from '../src/domain/rhythm-schedule.ts';
 import {
   PREVIEW_ACCOUNT_STORAGE_PREFIX,
   PREVIEW_STORAGE_KEY
@@ -256,6 +259,8 @@ async function verifyAheadResponsiveLayout(
             async updateUser() { return { error: null }; },
             async signOut() { return { error: null }; }
           }
+
+
         })
       }
     });
@@ -312,6 +317,127 @@ async function verifyAheadResponsiveLayout(
       assert.equal(layout.planInsideViewport, true);
       assert.equal(layout.rangesInsideViewport, true);
     }
+  } finally {
+    await context.close();
+  }
+}
+
+async function verifySeasonImpactResponsiveLayout(
+  browser: Browser,
+  baseUrl: string,
+  previewData: ReturnType<typeof createSamplePreviewData>,
+  storageKey: string
+): Promise<void> {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await context.addInitScript(({ key, value }) => {
+    const session = {
+      user: { id: 'c0000000-0000-4000-8000-000000000003', email: 'browser-test@example.test' }
+    };
+    window.localStorage.setItem(key, value);
+    Object.assign(window, {
+      supabase: {
+        createClient: () => ({
+          auth: {
+            onAuthStateChange(callback: (event: string, value: typeof session) => void) {
+              callback('INITIAL_SESSION', session);
+              return { data: { subscription: { unsubscribe() {} } } };
+            },
+            async signInWithPassword() { return { error: null, data: { session } }; },
+            async resetPasswordForEmail() { return { error: null }; },
+            async updateUser() { return { error: null }; },
+            async signOut() { return { error: null }; }
+          }
+        })
+      }
+    });
+  }, {
+    key: storageKey,
+    value: JSON.stringify(createPreviewEnvelope(previewData))
+  });
+  const page = await context.newPage();
+  try {
+    await page.route('https://cdn.jsdelivr.net/**', route => route.abort());
+    await page.route('https://fonts.googleapis.com/**', route => route.abort());
+    await page.route('https://fonts.gstatic.com/**', route => route.abort());
+    await page.goto(`${baseUrl}/app-preview.html?identity=dashboard`);
+    await page.locator('.home-dashboard').waitFor();
+    await setPreviewTextSize(page, 'large');
+    await page.getByRole('tab', { name: 'All today' }).click();
+    await page.locator('.today-timeframe-header__disclosure[aria-expanded="false"]').evaluateAll(buttons => {
+      for (const button of buttons) (button as HTMLButtonElement).click();
+    });
+    await page.getByRole('button', { name: /View scores and history for Responsive season review/ })
+      .click({ timeout: 3000 });
+    const history = page.getByRole('region', { name: 'History for Responsive season review' });
+    await history.getByRole('button', { name: /Seasons/ }).click();
+    const editorOpener = history.getByRole('button', { name: 'Edit Middle Season' });
+    await editorOpener.click({ timeout: 3000 });
+    const dialog = page.getByRole('dialog', { name: 'Edit season' });
+    await dialog.getByRole('region', { name: 'Score impact preview' }).waitFor();
+    await page.getByText('Why the scores change').click();
+
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      const layout = await dialog.evaluate(element => {
+        const scroll = element.querySelector<HTMLElement>('.rhythm-season-correction__scroll');
+        const table = element.querySelector<HTMLElement>('.rhythm-season-impact__comparison--with-change');
+        const consistency = [...element.querySelectorAll<HTMLElement>('.rhythm-season-impact__metric')]
+          .find(metric => metric.textContent?.trim() === 'Consistency');
+        const rows = [...element.querySelectorAll<HTMLElement>('.rhythm-season-impact__row--change')];
+        const panels = [...element.querySelectorAll<HTMLElement>('.rhythm-season-impact__explanation-panel')];
+        if (!scroll || !table || !consistency || rows.length !== 3 || panels.length !== 4) {
+          throw new Error('Season impact layout is missing its scroll area, table, metrics, or detail cards.');
+        }
+        const metricStyle = getComputedStyle(consistency);
+        const metricLineHeight = Number.parseFloat(metricStyle.lineHeight);
+        const tableBounds = table.getBoundingClientRect();
+        const scrollBounds = scroll.getBoundingClientRect();
+        return {
+          clientWidth: scroll.clientWidth,
+          scrollWidth: scroll.scrollWidth,
+          tableLeft: tableBounds.left,
+          tableRight: tableBounds.right,
+          scrollLeft: scrollBounds.left,
+          scrollRight: scrollBounds.right,
+          consistencyHeight: consistency.getBoundingClientRect().height,
+          consistencyLineHeight: Number.isFinite(metricLineHeight) ? metricLineHeight : 0,
+          rows: rows.map(row => [...row.children].map(cell => {
+            const rect = cell.getBoundingClientRect();
+            return { left: rect.left, right: rect.right };
+          })),
+          detailsText: panels.map(panel => panel.textContent ?? '')
+        };
+      });
+      assert.equal(layout.scrollWidth, layout.clientWidth, `season review must not overflow at ${width}px`);
+      assert.ok(layout.tableLeft >= layout.scrollLeft - 1);
+      assert.ok(layout.tableRight <= layout.scrollRight + 1);
+      assert.ok(layout.consistencyHeight <= layout.consistencyLineHeight * 1.4,
+        `Consistency must stay on one line at ${width}px`);
+      for (const cells of layout.rows) {
+        for (let index = 0; index < cells.length - 1; index += 1) {
+          assert.ok(cells[index]!.right <= cells[index + 1]!.left + 1,
+            `metric table cells must remain aligned at ${width}px`);
+        }
+      }
+      assert.ok(layout.detailsText.every(text => text.includes('Weekly') && text.includes('Morning')));
+      assert.ok(layout.detailsText.slice(0, 2).every(text =>
+        /\d+ of \d+/.test(text)
+          && text.includes('scheduled')
+          && text.includes('completed')
+          && text.includes('Measured')
+      ));
+      assert.ok(layout.detailsText.slice(2).every(text =>
+        text.includes('Last tended:') && text.includes('incomplete')
+      ));
+      assert.ok(await dialog.getByRole('button', { name: 'Apply' }).isVisible());
+      assert.ok(await dialog.getByRole('button', { name: 'Cancel', exact: true }).isVisible());
+    }
+
+    await dialog.locator('.rhythm-season-correction__action-bar')
+      .getByRole('button', { name: 'Cancel' }).click();
+    await editorOpener.waitFor({ state: 'visible' });
+    assert.equal(await page.evaluate(() => (document.activeElement as HTMLElement | null)?.getAttribute('aria-label')),
+      'Edit Middle Season');
   } finally {
     await context.close();
   }
@@ -6233,6 +6359,64 @@ async function main() {
       planningLeadTime: '3-days'
     }];
     await verifyAheadResponsiveLayout(browser, baseUrl, aheadFixture, dashboardPrayerKey);
+
+    const seasonImpactFixture = createSamplePreviewData();
+    const seasonImpactRhythmId = 'user-rhythm-60000000-0000-4000-8000-000000000003';
+    const today = localDateString(new Date());
+    const firstSeasonStart = addCalendarDays(today, -90);
+    const middleSeasonStart = addCalendarDays(today, -60);
+    const currentSeasonStart = addCalendarDays(today, -30);
+    const weekdays = [0, 1, 2, 3, 4, 5, 6] as const;
+    const reviewSchedule: RhythmSchedule = {
+      frequency: 'weekly',
+      weekdays: [weekdays[new Date().getDay()]!]
+    };
+    seasonImpactFixture.todayView = 'all-today';
+    seasonImpactFixture.savedRhythms = [{
+      id: seasonImpactRhythmId,
+      title: 'Responsive season review',
+      description: 'Synthetic account Rhythm for impact layout checks.',
+      cadence: 'Monday, Wednesday, Friday',
+      timeLabel: 'Morning',
+      timeOfDay: 'morning',
+      personIds: [],
+      categoryIds: [],
+      schedule: reviewSchedule,
+      scoring: {
+        trackingStartDate: firstSeasonStart,
+        timeZone: 'UTC',
+        scheduleHistory: [
+          {
+            ...createRhythmSeason(seasonImpactRhythmId, firstSeasonStart, reviewSchedule, 'morning', 'browser-season-first'),
+            name: 'First Season'
+          },
+          {
+            ...createRhythmSeason(seasonImpactRhythmId, middleSeasonStart, reviewSchedule, 'morning', 'browser-season-middle'),
+            name: 'Middle Season'
+          },
+          {
+            ...createRhythmSeason(seasonImpactRhythmId, currentSeasonStart, reviewSchedule, 'morning', 'browser-season-current'),
+            name: 'Current Season'
+          }
+        ]
+      },
+      createdLocalDate: firstSeasonStart,
+      createdTimeZone: 'UTC'
+    }];
+    seasonImpactFixture.rhythmHistoryIds.push(seasonImpactRhythmId);
+    const loggedDate = addCalendarDays(middleSeasonStart, 2);
+    const completedAt = `${loggedDate}T08:00:00.000Z`;
+    seasonImpactFixture.datedRhythmCompletions = [{
+      id: 'browser-season-impact-log',
+      rhythmId: seasonImpactRhythmId,
+      effectiveDate: loggedDate,
+      localTime: '08:00',
+      timeZone: 'UTC',
+      completedAt,
+      recordedAt: new Date(Date.parse(completedAt) + 1_000).toISOString(),
+      memory: 'Synthetic impact layout log'
+    }];
+    await verifySeasonImpactResponsiveLayout(browser, baseUrl, seasonImpactFixture, dashboardPrayerKey);
 
     for (const identity of ['signed-out', 'dashboard'] as const) {
       const context = await browser.newContext({

@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import type { RhythmPreview } from '../domain/preview-data.ts';
 import type { RhythmCompletionRecord } from '../domain/rhythm-completion.ts';
 import type { RhythmScheduleHistorySegment } from '../domain/rhythm-schedule.ts';
+import { isValidDate } from '../domain/money-goals.ts';
 import type { SelectRhythmScoreInput } from '../domain/rhythm-scoring.ts';
 import { selectRhythmScore } from '../domain/rhythm-scoring.ts';
 import { deleteRhythmSeason } from '../domain/rhythm-season-delete.ts';
@@ -28,7 +29,7 @@ export function RhythmSeasonDeleteDialog({
   onClose
 }: {
   rhythm: RhythmPreview;
-  season: Extract<RhythmScheduleHistorySegment, { kind: 'scheduled' }>;
+  season: RhythmScheduleHistorySegment;
   scoringInput: SelectRhythmScoreInput;
   records: readonly RhythmCompletionRecord[];
   onDelete: (rhythmId: string, seasonId: string) => string | null;
@@ -61,17 +62,15 @@ export function RhythmSeasonDeleteDialog({
         scoring: result.scoring
       })
     : undefined;
-  const preservedLogs = records.filter(record => record.rhythmId === rhythm.id
-    && record.effectiveDate >= season.startDate
-    && (!next || record.effectiveDate < next.startDate));
   const affectedEnd = endDate ?? season.startDate;
+  const loggedActivityBeforeOrInSeason = records.filter(record => record.rhythmId === rhythm.id
+    && (!isValidDate(record.effectiveDate)
+      || record.effectiveDate <= affectedEnd));
   const previousEnd = index > 0
     ? rhythmSeasonInclusiveEndDate(scoring.scheduleHistory, index - 1)
     : undefined;
-  const afterEnd = result?.valid
-    ? index === 0
-      ? rhythmSeasonInclusiveEndDate(result.scoring.scheduleHistory, 0) ?? scoringInput.asOfDate
-      : rhythmSeasonInclusiveEndDate(result.scoring.scheduleHistory, index - 1) ?? scoringInput.asOfDate
+  const afterEnd = result?.valid && index > 0
+    ? rhythmSeasonInclusiveEndDate(result.scoring.scheduleHistory, index - 1) ?? affectedEnd
     : affectedEnd;
   const deletingFirstSeason = index === 0;
   const firstRemainingKnownSeason = result?.valid
@@ -105,20 +104,20 @@ export function RhythmSeasonDeleteDialog({
       <section className="rhythm-season-correction rhythm-season-delete" aria-labelledby={titleId}>
         <h2 id={titleId}>Remove this season?</h2>
         <p className="rhythm-season-correction__range">
-          {season.name?.trim() || formatRhythmSchedule(season.schedule, 'compact')} · {formatDate(season.startDate)} – {formatDate(affectedEnd)}
+          {(season.kind === 'scheduled'
+            ? season.name?.trim() || formatRhythmSchedule(season.schedule, 'compact')
+            : 'Earlier schedule needs details')} · {formatDate(season.startDate)} – {formatDate(affectedEnd)}
         </p>
         <p className="rhythm-season-correction__warning">
-          {deletingFirstSeason
-            ? 'This removes only this season. The next season will not extend backward, and these dates will no longer be treated as scheduled. All completion records stay saved.'
-            : 'The previous schedule will apply to these dates. Your logged moments will stay.'}
+          This removes only this Season. Its dates will no longer be treated as scheduled, later Seasons keep their dates, and all completion records stay saved.
         </p>
         <div className="rhythm-season-correction__transition">
           <p>
             <strong>Before</strong>
             <span>
               {deletingFirstSeason
-                ? `${formatDate(season.startDate)} – ${formatDate(affectedEnd)}: ${formatRhythmSchedule(season.schedule, 'detailed')}`
-                : `${previous?.kind === 'scheduled' ? `${formatDate(previous.startDate)} – ${formatDate(previousEnd ?? previous.startDate)}: ${formatRhythmSchedule(previous.schedule, 'detailed')}` : 'Earlier schedule needs details'}; ${formatDate(season.startDate)} – ${formatDate(affectedEnd)}: ${formatRhythmSchedule(season.schedule, 'detailed')}`}
+                ? `${formatDate(season.startDate)} – ${formatDate(affectedEnd)}: ${season.kind === 'scheduled' ? formatRhythmSchedule(season.schedule, 'detailed') : 'Schedule details unavailable'}`
+                : `${previous?.kind === 'scheduled' ? `${formatDate(previous.startDate)} – ${formatDate(previousEnd ?? previous.startDate)}: ${formatRhythmSchedule(previous.schedule, 'detailed')}` : 'Earlier schedule needs details'}; ${formatDate(season.startDate)} – ${formatDate(affectedEnd)}: ${season.kind === 'scheduled' ? formatRhythmSchedule(season.schedule, 'detailed') : 'Schedule details unavailable'}`}
             </span>
           </p>
           <p>
@@ -128,16 +127,14 @@ export function RhythmSeasonDeleteDialog({
                 ? `${firstRemainingKnownSeason
                     ? `${formatRhythmSchedule(firstRemainingKnownSeason.schedule, 'detailed')} starts ${formatDate(firstRemainingKnownSeason.startDate)}`
                     : 'No schedule is known yet'}; tracking starts ${formatDate(result?.valid ? result.scoring.trackingStartDate : scoring.trackingStartDate)}.`
-                : `${previous?.kind === 'scheduled' ? formatRhythmSchedule(previous.schedule, 'detailed') : 'Earlier schedule needs details'} applies from ${formatDate(previous?.startDate ?? season.startDate)} through ${formatDate(afterEnd)}${next ? `; next Season starts ${formatDate(next.startDate)}` : ''}`}
+                : `${previous?.kind === 'scheduled' ? formatRhythmSchedule(previous.schedule, 'detailed') : 'Earlier schedule needs details'} ends ${formatDate(afterEnd)}${next ? `; next Season starts ${formatDate(next.startDate)}` : ''}`}
             </span>
           </p>
         </div>
         <p className="rhythm-season-correction__preserved">
-          {deletingFirstSeason
-            ? preservedLogs.length === 0
-              ? 'No logged moments fall within this season. All completion records will be preserved.'
-              : `${preservedLogs.length} logged ${preservedLogs.length === 1 ? 'moment falls' : 'moments fall'} within this season; deletion is blocked.`
-            : `${preservedLogs.length} logged ${preservedLogs.length === 1 ? 'moment' : 'moments'} in this period will be preserved.`}
+          {loggedActivityBeforeOrInSeason.length === 0
+            ? 'No logged activity exists in or before this Season. Later logs stay saved.'
+            : `${loggedActivityBeforeOrInSeason.length} logged ${loggedActivityBeforeOrInSeason.length === 1 ? 'moment exists' : 'moments exist'} in or before this Season; deletion is blocked.`}
         </p>
         <RhythmSeasonImpact before={before} after={after} />
         {result && !result.valid && <p className="goal-field-error" role="alert">{result.error}</p>}

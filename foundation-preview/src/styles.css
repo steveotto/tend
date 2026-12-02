@@ -14217,6 +14217,34 @@ html[data-mobile-text-size="larger"] .tend-app-preview .calendar-event--occasion
   font-size: calc(0.625rem * var(--app-text-scale, 1));
 }
 
+.rhythm-season-impact__schedule-line {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: var(--tend-ink, var(--ink));
+  font-weight: 600;
+}
+
+.rhythm-season-impact__frequency-icon {
+  width: 13px;
+  height: 13px;
+  flex: 0 0 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.5;
+}
+
+.rhythm-season-impact__schedule-specifics {
+  padding-left: 18px;
+}
+
+.rhythm-season-impact__detail-line {
+  padding-left: 9px;
+}
+
 .rhythm-season-impact__explanation-panel > b {
   color: var(--tend-ink, var(--ink));
   font-size: calc(0.6875rem * var(--app-text-scale, 1));
@@ -14541,7 +14569,7 @@ html[data-mobile-text-size="larger"] .tend-app-preview .calendar-event--occasion
 }
 
 .rhythm-season-impact__comparison--with-change {
-  grid-template-columns: minmax(64px, .75fr) repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(94px, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) minmax(40px, .6fr);
   gap: 5px;
 }
 
@@ -14562,7 +14590,7 @@ html[data-mobile-text-size="larger"] .tend-app-preview .calendar-event--occasion
 }
 
 .rhythm-season-impact__row--change {
-  grid-template-columns: minmax(64px, .75fr) repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(94px, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) minmax(40px, .6fr);
   gap: 5px;
 }
 
@@ -14672,7 +14700,7 @@ html[data-mobile-text-size="larger"] .tend-app-preview .calendar-event--occasion
 
   .rhythm-season-impact__comparison--with-change,
   .rhythm-season-impact__row--change {
-    grid-template-columns: minmax(51px, .68fr) repeat(3, minmax(0, 1fr));
+    grid-template-columns: minmax(83px, 1.1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(35px, .55fr);
     gap: 3px;
   }
 
@@ -28943,11 +28971,6 @@ button.person-health-component-score:focus-visible {
   min-width: 0;
 }
 
-.rhythm-history-view__season-add-row > .rhythm-history-view__seasons-info-copy {
-  flex: 1 1 260px;
-  min-width: 0;
-}
-
 .rhythm-history-view__season-add-row > .rhythm-history-view__season-add {
   flex: 0 0 auto;
   margin-left: 0;
@@ -28977,14 +29000,11 @@ button.person-health-component-score:focus-visible {
   white-space: nowrap;
 }
 
-.rhythm-history-view__seasons-info {
-  margin-left: auto;
-}
-
 .rhythm-history-view__seasons-toggle {
   position: relative;
   display: grid;
   flex: none;
+  margin-left: auto;
   place-items: center;
   width: 44px;
   height: 44px;
@@ -29024,27 +29044,6 @@ button.person-health-component-score:focus-visible {
 }
 
 .rhythm-history-view__seasons-body[hidden] {
-  display: none;
-}
-
-.rhythm-history-view__seasons-info-copy {
-  margin: 0;
-  padding: 8px 10px;
-  border-radius: 8px;
-  background: #f4f7f4;
-  color: var(--tend-secondary, var(--ink-soft));
-  font-size: calc(0.75rem * var(--app-text-scale, 1));
-  line-height: 1.45;
-  overflow-wrap: anywhere;
-}
-
-.rhythm-history-view__seasons-explanation {
-  display: grid;
-  gap: 8px;
-  min-width: 0;
-}
-
-.rhythm-history-view__seasons-explanation[hidden] {
   display: none;
 }
 
@@ -29295,6 +29294,12 @@ button.person-health-component-score:focus-visible {
   justify-self: start;
   min-width: 44px;
   padding: 5px 10px;
+}
+
+.rhythm-history-view__unknown-schedule-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .rhythm-history-view__season-undo {

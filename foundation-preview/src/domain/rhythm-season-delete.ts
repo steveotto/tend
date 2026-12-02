@@ -1,13 +1,18 @@
 import type { RhythmSchedule, RhythmScheduleHistorySegment, RhythmScoringMetadata, RhythmTimeLabel, RhythmTimeValue } from './rhythm-schedule.ts';
 import { isRhythmTimeValue, validateRhythmSchedule, validateRhythmScoringMetadata } from './rhythm-schedule.ts';
-import { rhythmSchedulesEqual } from './rhythm-occurrences.ts';
-import { rhythmSeasonForDate, rhythmSeasonPaletteAssignments } from './rhythm-seasons.ts';
+import { addCalendarDays, rhythmSchedulesEqual } from './rhythm-occurrences.ts';
+import {
+  rhythmSeasonForDate,
+  rhythmSeasonInclusiveEndDate,
+  rhythmSeasonPaletteAssignments
+} from './rhythm-seasons.ts';
 import type { RhythmCompletionRecord } from './rhythm-completion.ts';
 import { isValidDate } from './money-goals.ts';
 
 export type RhythmSeasonDeletionUndo = {
   rhythmId: string;
-  season: Extract<RhythmScheduleHistorySegment, { kind: 'scheduled' }>;
+  season: RhythmScheduleHistorySegment;
+  restorePreviousSeason?: RhythmScheduleHistorySegment;
   index: number;
   expectedScoring: RhythmScoringMetadata;
   expectedSchedule: RhythmSchedule;
@@ -27,7 +32,8 @@ export type RhythmSeasonDeletionResult =
       scoring: RhythmScoringMetadata;
       schedule: RhythmSchedule;
       activeTimeOfDay?: RhythmTimeValue;
-      deletedSeason: Extract<RhythmScheduleHistorySegment, { kind: 'scheduled' }>;
+      deletedSeason: RhythmScheduleHistorySegment;
+      restorePreviousSeason?: RhythmScheduleHistorySegment;
       index: number;
       restoreTrackingStartDate: string;
     }
@@ -70,24 +76,37 @@ export function deleteRhythmSeason(
   if (index < 0) return { valid: false, error: 'This Season is no longer available.' };
 
   const selected = assignedHistory[index]!;
-  if (selected.kind !== 'scheduled') {
-    return { valid: false, error: 'Earlier schedule needs details; repair it instead of deleting it.' };
+  if (index === 0 && assignedHistory.length === 1) {
+    return { valid: false, error: 'The only remaining Season cannot be deleted. You can edit its schedule.' };
   }
+  if (selected.id === currentSeason.id) {
+    return { valid: false, error: 'The current Season cannot be deleted.' };
+  }
+  const endDate = rhythmSeasonInclusiveEndDate(assignedHistory, index);
+  if (!endDate) {
+    return { valid: false, error: 'This Season has no valid end date and cannot be deleted safely.' };
+  }
+  if (endDate >= referenceDate!) {
+    return { valid: false, error: 'The current or upcoming Season cannot be deleted.' };
+  }
+  const hasLoggedMoments = records.some(record => {
+    if (record.rhythmId !== rhythmId) return false;
+    if (!isValidDate(record.effectiveDate)) return true;
+    return record.effectiveDate <= endDate;
+  });
+  if (hasLoggedMoments) {
+    return {
+      valid: false,
+      error: selected.kind === 'unknown'
+        ? 'Logged activity exists in or before this Season, so it cannot be deleted.'
+        : 'This season contains logged moments and can’t be deleted. You can edit its schedule.'
+    };
+  }
+
   if (index === 0) {
     const next = assignedHistory[1];
     if (!next) {
       return { valid: false, error: 'The only remaining Season cannot be deleted. You can edit its schedule.' };
-    }
-    const hasLoggedMoments = records.some(record => {
-      if (record.rhythmId !== rhythmId) return false;
-      if (!isValidDate(record.effectiveDate)) return true;
-      return record.effectiveDate >= selected.startDate && record.effectiveDate < next.startDate;
-    });
-    if (hasLoggedMoments) {
-      return {
-        valid: false,
-        error: 'This season contains logged moments and can’t be deleted. You can edit its schedule.'
-      };
     }
     const scheduleHistory = assignedHistory.slice(1);
     const firstKnown = scheduleHistory.find(segment => segment.kind === 'scheduled');
@@ -117,14 +136,20 @@ export function deleteRhythmSeason(
   }
 
   const previous = assignedHistory[index - 1]!;
-  if (previous.kind !== 'scheduled') {
-    return { valid: false, error: 'The preceding schedule needs details, so this boundary cannot be removed safely.' };
-  }
-  if (previous.schedule.endDate !== undefined) {
-    return { valid: false, error: 'The preceding schedule has an end date and cannot safely cover this Season.' };
-  }
-
-  const scheduleHistory = assignedHistory.filter(season => season.id !== seasonId);
+  const preservedEndDate = addCalendarDays(selected.startDate, -1);
+  const restorePreviousSeason = previous;
+  const previousEndDate = previous.kind === 'scheduled'
+    ? previous.schedule.endDate
+    : previous.endDate;
+  const boundedPrevious = previousEndDate !== undefined
+    && previousEndDate < preservedEndDate
+    ? previous
+    : previous.kind === 'scheduled'
+      ? { ...previous, schedule: { ...previous.schedule, endDate: preservedEndDate } }
+      : { ...previous, endDate: preservedEndDate };
+  const scheduleHistory = assignedHistory
+    .filter(season => season.id !== seasonId)
+    .map(season => season.id === previous.id ? boundedPrevious : season);
   const nextScoring: RhythmScoringMetadata = { ...scoring, scheduleHistory };
   if (!validateRhythmScoringMetadata(nextScoring)) {
     return { valid: false, error: 'Removing this boundary would make the schedule history invalid.' };
@@ -133,18 +158,13 @@ export function deleteRhythmSeason(
   if (activeSeason?.kind !== 'scheduled') {
     return { valid: false, error: 'A known current schedule is required to remove this Season.' };
   }
-  const activeTimeOfDay = currentSeason.id === selected.id
-    ? activeSeason.timeOfDay ?? previous.timeOfDay
-    : undefined;
-  if (currentSeason.id === selected.id && activeTimeOfDay === undefined) {
-    return { valid: false, error: 'The preceding Season has no saved time of day. Edit it before deleting the current Season.' };
-  }
   return {
     valid: true,
     scoring: nextScoring,
     schedule: activeSeason.schedule,
-    ...(activeTimeOfDay === undefined ? {} : { activeTimeOfDay }),
+    ...(activeSeason.timeOfDay === undefined ? {} : { activeTimeOfDay: activeSeason.timeOfDay }),
     deletedSeason: selected,
+    restorePreviousSeason,
     index,
     restoreTrackingStartDate: scoring.trackingStartDate
   };
@@ -178,6 +198,13 @@ export function restoreDeletedRhythmSeason(
   }
 
   const scheduleHistory = [...scoring.scheduleHistory];
+  if (undo.restorePreviousSeason) {
+    const previousIndex = undo.index - 1;
+    if (previousIndex < 0 || scheduleHistory[previousIndex]?.id !== undo.restorePreviousSeason.id) {
+      return { valid: false, error: 'The preceding Season changed after deletion and cannot be restored safely.' };
+    }
+    scheduleHistory[previousIndex] = undo.restorePreviousSeason;
+  }
   const previous = scheduleHistory[undo.index - 1];
   const next = scheduleHistory[undo.index];
   if ((previous && previous.startDate >= undo.season.startDate)

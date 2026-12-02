@@ -1,10 +1,8 @@
 import { useId, useState } from 'react';
-import { formatScore } from '../domain/score-display.ts';
 import { rhythmDueTimeForValue } from '../domain/foundation-scoring.ts';
 import type { RhythmPreview } from '../domain/preview-data.ts';
 import type { RhythmCompletionRecord } from '../domain/rhythm-completion.ts';
 import { isValidDate } from '../domain/money-goals.ts';
-import { addCalendarDays } from '../domain/rhythm-scoring.ts';
 import type { OnTrackOccurrence, RhythmScoreResult } from '../domain/rhythm-scoring.ts';
 import type {
   RhythmSchedule,
@@ -74,43 +72,6 @@ function scoreDateRange(
       && record.effectiveDate <= asOfDate
     ),
     asOfDate
-  });
-}
-
-function scoreValuesDiffer(before: RhythmScoreResult | undefined, after: RhythmScoreResult | undefined): boolean {
-  if (!before || !after) return false;
-  const scoreValue = (result: RhythmScoreResult, metric: 'consistency' | 'onTrack' | 'health') => {
-    if (metric === 'health') {
-      return result.kind === 'rhythm-score' && result.healthScore !== null
-        ? result.healthScore
-        : 'unavailable';
-    }
-    const value = result[metric];
-    return value.kind === 'scored' ? value.score : `unavailable:${value.reasonCode}`;
-  };
-  return (['consistency', 'onTrack', 'health'] as const).some(metric =>
-    scoreValue(before, metric) !== scoreValue(after, metric)
-  );
-}
-
-function scoreChangeSummaries(before: RhythmScoreResult, after: RhythmScoreResult): string[] {
-  const label = (result: RhythmScoreResult, metric: 'consistency' | 'onTrack' | 'health') => {
-    if (metric === 'health') {
-      return result.kind === 'rhythm-score' && result.healthScore !== null
-        ? formatScore(result.healthScore)
-        : 'unavailable';
-    }
-    const value = result[metric];
-    return value.kind === 'scored' ? formatScore(value.score) : 'unavailable';
-  };
-  return ([
-    ['Consistency', 'consistency'],
-    ['On Track', 'onTrack'],
-    ['Health', 'health']
-  ] as const).flatMap(([name, metric]) => {
-    const beforeValue = label(before, metric);
-    const afterValue = label(after, metric);
-    return beforeValue === afterValue ? [] : [`${name} changes from ${beforeValue} to ${afterValue}.`];
   });
 }
 
@@ -441,36 +402,6 @@ export function RhythmSeasonCorrectionDialog({
   const savedSeasonHealthScore = savedSeasonScore?.kind === 'rhythm-score'
     ? savedSeasonScore.healthScore
     : null;
-  const proposedFullScore = resolvedResult?.valid
-    ? selectRhythmScore({
-        ...scoringInput,
-        schedule: resolvedResult.schedule,
-        scoring: resolvedResult.scoring
-      })
-    : undefined;
-  const baselineTrackingStartDate = currentScore.kind === 'rhythm-score'
-    ? currentScore.trackingStartDate
-    : [
-        scoring?.trackingStartDate,
-        scoringInput.createdLocalDate,
-        ...rhythmLogs.map(record => record.effectiveDate)
-      ].filter((date): date is string => date !== undefined && date <= scoringInput.asOfDate).sort()[0] ?? null;
-  const extendsTrackingHistory = Boolean(
-    resolvedResult?.valid
-    && baselineTrackingStartDate
-    && resolvedResult.scoring.trackingStartDate < baselineTrackingStartDate
-  );
-  const earlierScoringEndDate = extendsTrackingHistory && baselineTrackingStartDate
-    ? proposedEndDate && proposedEndDate < baselineTrackingStartDate
-      ? proposedEndDate
-      : addCalendarDays(baselineTrackingStartDate, -1)
-    : undefined;
-  const fullScoreChanged = extendsTrackingHistory && proposedFullScore
-    ? scoreValuesDiffer(currentScore, proposedFullScore)
-    : false;
-  const trackingScoreChangeSummaries = extendsTrackingHistory && proposedFullScore
-    ? scoreChangeSummaries(currentScore, proposedFullScore)
-    : [];
   const before = scoreDateRange(
     scoringInput,
     scoring,
@@ -489,8 +420,6 @@ export function RhythmSeasonCorrectionDialog({
     && (!selectedRangeEndDate || record.effectiveDate <= selectedRangeEndDate)
     && record.effectiveDate <= scoringInput.asOfDate
   );
-  const showScoreChangeWarning = (rangeHasScoredActivity && scoreValuesDiffer(before, after))
-    || fullScoreChanged;
   const summarySchedule = scheduleDraft.displaySchedule ?? schedule;
   let summaryCadence = scheduleDraft.validationMessage ?? 'Choose a schedule';
   if (summarySchedule) {
@@ -520,14 +449,6 @@ export function RhythmSeasonCorrectionDialog({
         ? formatDate(periodEndDate)
         : 'Present'}`
     : 'Choose a valid starting date';
-  const visibleSeasonChanges = rangeResult?.valid
-    ? [
-        ...(rangeResult.selectedChange && rangeResult.selectedChange.change !== 'replaced'
-          ? [rangeResult.selectedChange]
-          : []),
-        ...rangeResult.changes
-      ]
-    : [];
   const logSummary = logCreditSummary(rhythmLogs.length, affectedLogs, after, scoringInput.asOfDate);
 
   function confirm() {
@@ -714,29 +635,6 @@ export function RhythmSeasonCorrectionDialog({
             <RhythmCalendarIcon />
             <strong>{affectedDateLabel}</strong>
           </p>
-          {rangeResult?.valid && (visibleSeasonChanges.length > 0 || showScoreChangeWarning || extendsTrackingHistory) && (
-            <div className="rhythm-season-correction__range-preview" aria-live="polite">
-              {visibleSeasonChanges.length > 0 && (
-                <ul>
-                  {visibleSeasonChanges.map(change => (
-                    <li key={change.seasonId}>
-                      {change.label} will be {change.change === 'replaced' ? 'removed' : change.change}.
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {showScoreChangeWarning && <p>Affected historical scores may change.</p>}
-              {extendsTrackingHistory && earlierScoringEndDate && (
-                <>
-                  <p>This adds earlier scheduled dates to your scores. Dates without a log will count as missed.</p>
-                  <p>
-                    Earlier scheduled range: {formatDate(startDate)} – {formatDate(earlierScoringEndDate)}.
-                  </p>
-                  {trackingScoreChangeSummaries.map(summary => <p key={summary}>{summary}</p>)}
-                </>
-              )}
-            </div>
-          )}
           <div className="rhythm-season-correction__log-summary" role="group" aria-label="Log preservation and scoring credit">
             <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
               <path d="M10 2.5 16 4.7v4.6c0 3.7-2.5 6.3-6 8.2-3.5-1.9-6-4.5-6-8.2V4.7L10 2.5Z" />
@@ -768,6 +666,8 @@ export function RhythmSeasonCorrectionDialog({
             } : { detailsDisclosure: rangeHasScoredActivity, hideHeading: true })}
             beforeSchedule={season.kind === 'scheduled' ? season.schedule : undefined}
             afterSchedule={summarySchedule}
+            beforeTimeLabel={savedTimeLabel}
+            afterTimeLabel={rhythmTimeLabel(timeOfDay, timeOptions)}
             showChange={!isAddingSeason}
           />
           {error && <p className="goal-field-error" role="alert">{error}</p>}

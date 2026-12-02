@@ -3,9 +3,11 @@ import {
   createRhythmSeason,
   createUnknownRhythmSeason,
   rhythmSeasonPaletteAssignments,
-  rhythmSeasonPaletteForOrdinal
+  rhythmSeasonPaletteForOrdinal,
+  rhythmSeasonForDate
 } from '../src/domain/rhythm-seasons.ts';
 import { deleteRhythmSeason, restoreDeletedRhythmSeason } from '../src/domain/rhythm-season-delete.ts';
+import { isScheduledDate } from '../src/domain/rhythm-occurrences.ts';
 import type { RhythmScoringMetadata } from '../src/domain/rhythm-schedule.ts';
 
 function fixture() {
@@ -54,21 +56,27 @@ function fixture() {
 }
 
 describe('Rhythm Season deletion and scoped Undo', () => {
-  it('removes a middle boundary while preserving the next boundary and every surviving identity', () => {
+  it('deletes an empty middle Season without scheduling its dates or moving later boundaries', () => {
     const { first, middle, current, scoring } = fixture();
-    const result = deleteRhythmSeason('delete-fixture', current.schedule, scoring, middle.id, []);
+    const laterLog = {
+      id: 'later-log',
+      rhythmId: 'delete-fixture',
+      effectiveDate: '2024-03-02'
+    };
+    const result = deleteRhythmSeason('delete-fixture', current.schedule, scoring, middle.id, [laterLog]);
 
     expect(result.valid).toBe(true);
     if (!result.valid) return;
-    expect(result.scoring.scheduleHistory).toEqual([first, current]);
+    expect(result.scoring.scheduleHistory).toHaveLength(2);
     expect(result.scoring.trackingStartDate).toBe(scoring.trackingStartDate);
     expect(result.scoring.scheduleHistory[0]).toMatchObject({
       id: first.id,
       name: first.name,
       note: first.note,
       paletteToken: first.paletteToken,
-      schedule: first.schedule
+      schedule: { ...first.schedule, endDate: '2024-01-31' }
     });
+
     expect(result.scoring.scheduleHistory[1]).toMatchObject({
       id: current.id,
       name: current.name,
@@ -77,18 +85,61 @@ describe('Rhythm Season deletion and scoped Undo', () => {
       startDate: current.startDate
     });
     expect(result.schedule).toEqual(current.schedule);
-    expect(result.activeTimeOfDay).toBeUndefined();
+    expect(result.activeTimeOfDay).toBe('evening');
+    expect(result.restorePreviousSeason).toEqual(first);
+    expect(isScheduledDate(result.scoring.scheduleHistory[0]!.kind === 'scheduled'
+      ? result.scoring.scheduleHistory[0]!.schedule
+      : current.schedule, '2024-02-05')).toBe(false);
   });
 
-  it('makes the predecessor current and synchronizes its known schedule time metadata', () => {
-    const { first, middle, current, scoring } = fixture();
-    const result = deleteRhythmSeason('delete-fixture', current.schedule, scoring, current.id, []);
+  it('bounds an unknown predecessor so deleting a later empty Season leaves a real gap', () => {
+    const { current: currentTemplate } = fixture();
+    const priorUnknown = createUnknownRhythmSeason('delete-fixture', '2024-01-01', 'Earlier schedule needs details');
+    const selectedUnknown = createUnknownRhythmSeason('delete-fixture', '2024-02-01', 'Earlier schedule needs details');
+    const current = createRhythmSeason(
+      'delete-fixture',
+      '2024-03-01',
+      currentTemplate.schedule,
+      'evening',
+      'season-current'
+    );
+    const scoring: RhythmScoringMetadata = {
+      trackingStartDate: current.startDate,
+      timeZone: 'UTC',
+      scheduleHistory: [priorUnknown, selectedUnknown, current]
+    };
 
-    expect(result.valid).toBe(true);
-    if (!result.valid) return;
-    expect(result.scoring.scheduleHistory).toEqual([first, middle]);
-    expect(result.schedule).toEqual(middle.schedule);
-    expect(result.activeTimeOfDay).toBe('afternoon');
+    const deletion = deleteRhythmSeason(
+      'delete-fixture',
+      current.schedule,
+      scoring,
+      selectedUnknown.id,
+      [],
+      '2024-03-15'
+    );
+
+    expect(deletion.valid).toBe(true);
+    if (!deletion.valid) return;
+    expect(deletion.scoring.scheduleHistory).toHaveLength(2);
+    expect(deletion.scoring.scheduleHistory[0]).toMatchObject({
+      ...priorUnknown,
+      endDate: '2024-01-31'
+    });
+    expect(deletion.scoring.scheduleHistory[1]).toMatchObject({
+      id: current.id,
+      startDate: current.startDate,
+      schedule: current.schedule
+    });
+    expect(rhythmSeasonForDate(deletion.scoring.scheduleHistory, '2024-01-31')?.id).toBe(priorUnknown.id);
+    expect(rhythmSeasonForDate(deletion.scoring.scheduleHistory, '2024-02-01')).toBeUndefined();
+    expect(rhythmSeasonForDate(deletion.scoring.scheduleHistory, '2024-02-29')).toBeUndefined();
+    expect(rhythmSeasonForDate(deletion.scoring.scheduleHistory, '2024-03-01')?.id).toBe(current.id);
+  });
+
+  it('does not allow deleting the current Season', () => {
+    const { current, scoring } = fixture();
+    expect(deleteRhythmSeason('delete-fixture', current.schedule, scoring, current.id, []))
+      .toMatchObject({ valid: false, error: 'The current Season cannot be deleted.' });
   });
 
   it('allows deleting an empty first Season without extending the successor backward', () => {
@@ -123,6 +174,108 @@ describe('Rhythm Season deletion and scoped Undo', () => {
     }])).toMatchObject({ valid: true, scoring: { scheduleHistory: [middle, current] } });
   });
 
+  it('blocks a middle Season when any associated activity exists in or before it', () => {
+    const { middle, current, scoring } = fixture();
+    const record = (effectiveDate: string) => ({
+    id: `activity-${effectiveDate}`,
+    rhythmId: 'delete-fixture',
+    effectiveDate
+    });
+    expect(deleteRhythmSeason('delete-fixture', current.schedule, scoring, middle.id, [
+    record('2024-02-15')
+    ])).toMatchObject({
+    valid: false,
+    error: 'This season contains logged moments and can’t be deleted. You can edit its schedule.'
+    });
+    expect(deleteRhythmSeason('delete-fixture', current.schedule, scoring, middle.id, [
+    record('2024-01-15')
+    ])).toMatchObject({ valid: false });
+    expect(deleteRhythmSeason('delete-fixture', current.schedule, scoring, middle.id, [
+    record(current.startDate)
+    ])).toMatchObject({ valid: true });
+  });
+
+  it('deletes an empty earliest unknown Season without moving the next boundary or its activity', () => {
+    const { current: currentTemplate } = fixture();
+    const current = createRhythmSeason(
+      'delete-fixture',
+      '2024-11-01',
+      currentTemplate.schedule,
+      'evening',
+      'season-current'
+    );
+    const unknown = createUnknownRhythmSeason('delete-fixture', '2024-10-01', '3 times a week');
+    const scoring: RhythmScoringMetadata = {
+      trackingStartDate: current.startDate,
+      timeZone: 'UTC',
+      scheduleHistory: [unknown, current]
+    };
+    const record = (id: string, rhythmId: string, effectiveDate: string) => ({
+      id,
+      rhythmId,
+      effectiveDate
+    });
+
+    expect(deleteRhythmSeason('delete-fixture', current.schedule, scoring, unknown.id, [
+      record('before-unknown', 'delete-fixture', '2024-09-30')
+    ], '2024-11-15')).toMatchObject({
+      valid: false,
+      error: 'Logged activity exists in or before this Season, so it cannot be deleted.'
+    });
+    expect(deleteRhythmSeason('delete-fixture', current.schedule, scoring, unknown.id, [
+      record('inside-unknown', 'delete-fixture', '2024-10-31')
+    ], '2024-11-15')).toMatchObject({ valid: false });
+
+    const deletion = deleteRhythmSeason('delete-fixture', current.schedule, scoring, unknown.id, [
+      record('next-boundary', 'delete-fixture', '2024-11-01'),
+      record('unrelated-rhythm', 'another-rhythm', '2024-10-15')
+    ], '2024-11-15');
+    expect(deletion).toMatchObject({
+      valid: true,
+      scoring: {
+        trackingStartDate: current.startDate,
+        scheduleHistory: [expect.objectContaining({ id: current.id, startDate: current.startDate })]
+      },
+      deletedSeason: unknown,
+      schedule: current.schedule
+    });
+    if (!deletion.valid) return;
+
+    const undo = {
+      rhythmId: 'delete-fixture',
+      season: deletion.deletedSeason,
+      index: deletion.index,
+      expectedScoring: deletion.scoring,
+      expectedSchedule: deletion.schedule,
+      expectedCadence: 'Wednesday schedule',
+      expectedTimeLabel: 'Evening',
+      expectedTimeOfDay: 'evening' as const,
+      restoreSchedule: current.schedule,
+      restoreCadence: 'Wednesday schedule',
+      restoreTimeLabel: 'Evening' as const,
+      restoreTimeOfDay: 'evening' as const,
+      restoreTrackingStartDate: scoring.trackingStartDate
+    };
+    expect(restoreDeletedRhythmSeason(
+      'delete-fixture',
+      deletion.schedule,
+      deletion.scoring,
+      undo.expectedCadence,
+      undo.expectedTimeLabel,
+      undo.expectedTimeOfDay,
+      undo,
+      [record('next-boundary', 'delete-fixture', '2024-11-01')]
+    )).toMatchObject({
+      valid: true,
+      scoring: {
+        scheduleHistory: [
+          expect.objectContaining({ id: unknown.id, startDate: unknown.startDate, kind: 'unknown' }),
+          expect.objectContaining({ id: current.id, startDate: current.startDate, kind: 'scheduled' })
+        ]
+      }
+    });
+  });
+
   it('blocks deleting the sole remaining Season and retains other deletion restrictions', () => {
     const { first, middle, current, scoring } = fixture();
     expect(deleteRhythmSeason('delete-fixture', first.schedule, {
@@ -138,10 +291,23 @@ describe('Rhythm Season deletion and scoped Undo', () => {
       trackingStartDate: first.startDate,
       scheduleHistory: [first, unknown, current]
     };
-    expect(deleteRhythmSeason('delete-fixture', current.schedule, unknownHistory, unknown.id, []))
-      .toMatchObject({ valid: false, error: expect.stringContaining('repair it') });
+    const unknownDeletion = deleteRhythmSeason(
+      'delete-fixture', current.schedule, unknownHistory, unknown.id, [], '2024-03-15'
+    );
+    expect(unknownDeletion).toMatchObject({
+      valid: true,
+      scoring: {
+        scheduleHistory: [
+          expect.objectContaining({
+            id: first.id,
+            schedule: expect.objectContaining({ endDate: '2024-01-14' })
+          }),
+          expect.objectContaining({ id: current.id, startDate: current.startDate })
+        ]
+      }
+    });
     expect(deleteRhythmSeason('delete-fixture', current.schedule, unknownHistory, current.id, []))
-      .toMatchObject({ valid: false, error: expect.stringContaining('preceding schedule needs details') });
+      .toMatchObject({ valid: false, error: 'The current Season cannot be deleted.' });
 
     const missingTimeFirst = createRhythmSeason('delete-fixture', first.startDate, first.schedule);
     const missingTimeHistory: RhythmScoringMetadata = {
@@ -149,7 +315,7 @@ describe('Rhythm Season deletion and scoped Undo', () => {
       scheduleHistory: [missingTimeFirst, current]
     };
     expect(deleteRhythmSeason('delete-fixture', current.schedule, missingTimeHistory, current.id, []))
-      .toMatchObject({ valid: false, error: expect.stringContaining('no saved time of day') });
+      .toMatchObject({ valid: false, error: 'The current Season cannot be deleted.' });
 
     const endedFirst = {
       ...first,
@@ -159,13 +325,23 @@ describe('Rhythm Season deletion and scoped Undo', () => {
       ...scoring,
       scheduleHistory: [endedFirst, middle, current]
     };
-    expect(deleteRhythmSeason('delete-fixture', current.schedule, endedHistory, middle.id, []))
-      .toMatchObject({ valid: false, error: expect.stringContaining('end date') });
+    const endedDeletion = deleteRhythmSeason('delete-fixture', current.schedule, endedHistory, middle.id, []);
+    expect(endedDeletion).toMatchObject({
+      valid: true,
+      scoring: {
+        scheduleHistory: [
+          expect.objectContaining({
+            schedule: expect.objectContaining({ endDate: '2024-01-31' })
+          }),
+          expect.objectContaining({ id: current.id, startDate: current.startDate })
+        ]
+      }
+    });
   });
 
   it('restores the exact deleted Season and blocks Undo after a schedule edit', () => {
     const { first, middle, current, scoring } = fixture();
-    const deletion = deleteRhythmSeason('delete-fixture', current.schedule, scoring, current.id, []);
+    const deletion = deleteRhythmSeason('delete-fixture', current.schedule, scoring, middle.id, []);
     expect(deletion.valid).toBe(true);
     if (!deletion.valid) return;
     const undo = {
@@ -174,14 +350,17 @@ describe('Rhythm Season deletion and scoped Undo', () => {
       index: deletion.index,
       expectedScoring: deletion.scoring,
       expectedSchedule: deletion.schedule,
-      expectedCadence: 'Monday schedule' as const,
-      expectedTimeLabel: 'Afternoon' as const,
-      expectedTimeOfDay: 'afternoon' as const,
+      expectedCadence: 'Wednesday schedule' as const,
+      expectedTimeLabel: 'Evening' as const,
+      expectedTimeOfDay: 'evening' as const,
       restoreSchedule: current.schedule,
       restoreCadence: 'Wednesday schedule' as const,
       restoreTimeLabel: 'Evening' as const,
       restoreTimeOfDay: 'evening' as const,
-      restoreTrackingStartDate: scoring.trackingStartDate
+      restoreTrackingStartDate: scoring.trackingStartDate,
+      ...(deletion.restorePreviousSeason === undefined
+        ? {}
+        : { restorePreviousSeason: deletion.restorePreviousSeason })
     };
     const restored = restoreDeletedRhythmSeason(
       'delete-fixture',
@@ -313,7 +492,10 @@ describe('Rhythm Season deletion and scoped Undo', () => {
       restoreCadence: 'Daily',
       restoreTimeLabel: 'Morning' as const,
       restoreTimeOfDay: 'morning' as const,
-      restoreTrackingStartDate: scoring.trackingStartDate
+      restoreTrackingStartDate: scoring.trackingStartDate,
+      ...(deletion.restorePreviousSeason === undefined
+        ? {}
+        : { restorePreviousSeason: deletion.restorePreviousSeason })
     };
     const restored = restoreDeletedRhythmSeason(
       undo.rhythmId,
