@@ -6,7 +6,7 @@
 
 **Branch:** `steveotto-weekly-review-survey`
 
-**Status:** Implementation and local validation are complete; PR/release are pending.
+**Status:** Released through PR #215 as merge commit `0e8112d9221ad289d24cf5182779fb7bbfa36072`.
 
 **Implementation:** Survey replaces More in the bottom navigation and opens directly to Weekly Review. The scorecard uses Monday–Sunday local weeks, historical schedule and completion eligibility, compact Tended/Missed/Still open lists, unavailable-history notices, and the existing percentage convention. Missed occurrences open the shared completion editor with the occurrence date preselected, preserving forgotten-log save/cancel/failure and duplicate-credit protections and restoring Review focus/scroll afterward. Former More destinations remain available through the gear, and gear/Survey settings return behavior is preserved. Ahead, preparation reminders, and the optional Weekly Review Rhythm remain out of scope.
 
@@ -14,7 +14,7 @@
 
 **Validation:** `npm run typecheck`; `npm run test:components` (125 files, 2085 tests); `npm run test:reader` (7); `npm run test:legacy` (177); `npm run test:browser-css`; `npm run test:recovery-browser`; `npm run test:pages-artifact` (10); `npm run build`; `git diff --check`. All passed.
 
-**Release:** No commit, PR, merge, Cloudflare deployment, or production marker has been made in this turn yet.
+**Release:** PR [#215](https://github.com/steveotto/tend/pull/215) was squash-merged to `main` as `0e8112d9221ad289d24cf5182779fb7bbfa36072`. Required Foundation validation [46786081706](https://github.com/steveotto/tend/actions/runs/46786081706) and Cloudflare Pages passed. `https://tendwhatmatters.com/app-preview.html` returned the merged sign-in shell and displayed build marker `0e8112d`; the root and app-preview entry both returned HTTP 200 and referenced `/assets/main-BqSegyXZ.js` plus `/assets/main-B2a44DWy.css`. The live production route cannot expose the synthetic Survey view without a synthetic sign-in environment, so release verification used the build marker and synthetic browser/component contracts. No live account, record, calendar, database, or auth state was accessed or changed; `supabase/.temp/` and legacy worktrees were untouched.
 
 ## Coming Up occasion avatar alignment (2026-12-01)
 
