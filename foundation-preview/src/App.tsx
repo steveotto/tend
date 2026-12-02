@@ -19,6 +19,8 @@ import {
 } from './domain/foundation-rhythm-associations.ts';
 import type { FoundationRhythmAssociationChange } from './domain/foundation-rhythm-associations.ts';
 import { selectFoundationRhythmScores } from './domain/foundation-scoring.ts';
+import { selectAhead } from './domain/ahead.ts';
+import type { AheadRangeId } from './domain/ahead.ts';
 import {
   aggregateCategoryHealthScores,
   selectCategoryHealthScore,
@@ -30,6 +32,8 @@ import {
 import { RhythmDetailsDialog } from './components/RhythmDetailsDialog.tsx';
 import { RhythmCompletionDialog } from './components/RhythmCompletionDialog.tsx';
 import { WeeklyReviewView } from './components/WeeklyReviewView.tsx';
+import { AheadView } from './components/AheadView.tsx';
+import { SegmentedTabs } from './components/SegmentedTabs.tsx';
 import { FinanceGoalsView } from './components/FinanceGoalsView.tsx';
 import { PreviewDataControls } from './components/PreviewDataControls.tsx';
 import type { PreviewPersistenceStatus } from './components/PreviewDataControls.tsx';
@@ -124,7 +128,7 @@ import {
   isPreviewDataPristine,
   parsePreviewBackup
 } from './domain/preview-state.ts';
-import type { PreviewData, PreviewTextSize } from './domain/preview-state.ts';
+import type { PreviewData, PreviewTextSize, SurveyTabPreference } from './domain/preview-state.ts';
 import { validateCalendarSources } from './domain/calendar-sources.ts';
 import type { CalendarSource } from './domain/calendar-sources.ts';
 import {
@@ -334,6 +338,7 @@ function recoveryPreparationMessage(result: Exclude<PreviewRecoveryPreparationRe
   if (result.kind === 'conflict') {
     return 'immutable-recovery-copy-conflict at schemaVersion; no changes were written.';
   }
+
   const failure = result.failure;
   const detail = 'errorName' in failure
     ? `${failure.kind}: ${failure.errorName}`
@@ -502,6 +507,11 @@ function isFitnessLinkedCompletion(data: PreviewData, completionId: string | und
 const defaultPreviewIdentity = import.meta.env.DEV
   ? DEVELOPMENT_PREVIEW_IDENTITY
   : PREVIEW_AUTH_PENDING;
+
+const surveyTabs = [
+  { id: 'review', label: 'Review', tabId: 'survey-tab-review', panelId: 'survey-panel-review' },
+  { id: 'ahead', label: 'Ahead', tabId: 'survey-tab-ahead', panelId: 'survey-panel-ahead' }
+] as const;
 
 function resolveRhythmsForIdentity(
   identity: Extract<PreviewIdentityState, { kind: 'development' | 'authenticated' }>,
@@ -686,6 +696,7 @@ function PreviewWorkspace({
   const [weeklyReviewWeekStartDate, setWeeklyReviewWeekStartDate] = useState(
     () => mondayWeekStartForDate(localDateString(scoringInstant))
   );
+  const [aheadRange, setAheadRange] = useState<AheadRangeId>('four-weeks');
   const [weeklyReviewReturnRequest, setWeeklyReviewReturnRequest] = useState(0);
   const [peopleSelectedGroups, setPeopleSelectedGroups] = useState<readonly PersonPickerGroupId[]>(['marriage']);
   const [moreSettingsOpen, setMoreSettingsOpen] = useState(false);
@@ -1294,12 +1305,23 @@ function PreviewWorkspace({
     : null;
   const currentDate = localDateString(scoringInstant);
   const currentReviewWeekStartDate = mondayWeekStartForDate(currentDate);
+  const selectedSurveyTab = previewData.surveyTab ?? 'review';
   const weeklyReviewSelection = selectWeeklyReview({
     rhythms: editableTodayRhythms,
     people: peopleWithPhotos,
     archivedRhythmIds: new Set(previewData.archivedRhythmIds),
     recordsAvailableRhythmIds: new Set(allTodayRhythms.map(rhythm => rhythm.id)),
     weekStartDate: weeklyReviewWeekStartDate,
+    evaluationInstant: scoringInstant,
+    localTimeZone: localTimeZone || 'UTC',
+    timeBlockSettings: previewData.timeBlocks
+  });
+  const aheadSelection = selectAhead({
+    rhythms: editableTodayRhythms,
+    people: peopleWithPhotos,
+    archivedRhythmIds: new Set(previewData.archivedRhythmIds),
+    firstDate: currentDate,
+    range: aheadRange,
     evaluationInstant: scoringInstant,
     localTimeZone: localTimeZone || 'UTC',
     timeBlockSettings: previewData.timeBlocks
@@ -4196,6 +4218,12 @@ function PreviewWorkspace({
       : { ...previous, todayView });
   }
 
+  function setSurveyTabPreference(surveyTab: SurveyTabPreference) {
+    setPreviewData(previous => previous.surveyTab === surveyTab
+      ? previous
+      : { ...previous, surveyTab });
+  }
+
   function setTextSizePreference(textSize: PreviewTextSize) {
     setPreviewData(previous => previous.textSize === textSize
       ? previous
@@ -5199,13 +5227,41 @@ function PreviewWorkspace({
             )
           : destination === 'survey'
             ? (
-              <WeeklyReviewView
-                selection={weeklyReviewSelection}
-                currentWeekStartDate={currentReviewWeekStartDate}
-                onWeekChange={setWeeklyReviewWeekStartDate}
-                onOpenDetails={(occurrence, event) => openRhythmHistory(occurrence.rhythmId, event)}
-                onLogMoment={openWeeklyReviewLog}
-              />
+              <div className="survey-view">
+                <SegmentedTabs
+                  tabs={surveyTabs}
+                  selectedTabId={selectedSurveyTab}
+                  ariaLabel="Survey"
+                  onChange={setSurveyTabPreference}
+                  variant="navigation"
+                />
+                <div
+                  id={selectedSurveyTab === 'review' ? 'survey-panel-review' : 'survey-panel-ahead'}
+                  role="tabpanel"
+                  aria-labelledby={selectedSurveyTab === 'review' ? 'survey-tab-review' : 'survey-tab-ahead'}
+                >
+                  {selectedSurveyTab === 'review'
+                    ? (
+                      <WeeklyReviewView
+                        selection={weeklyReviewSelection}
+                        currentWeekStartDate={currentReviewWeekStartDate}
+                        onWeekChange={setWeeklyReviewWeekStartDate}
+                        onOpenDetails={(occurrence, event) => openRhythmHistory(occurrence.rhythmId, event)}
+                        onLogMoment={openWeeklyReviewLog}
+                      />
+                    )
+                    : (
+                      <AheadView
+                        selection={aheadSelection}
+                        range={aheadRange}
+                        onRangeChange={setAheadRange}
+                        onOpenDetails={(rhythmId, event) => openRhythmHistory(rhythmId, event)}
+                        onEditRhythm={(rhythm, event) => openRhythmEditor(event, rhythm)}
+                        onPersonSelect={openPersonProfile}
+                      />
+                    )}
+                </div>
+              </div>
             )
           : destination === 'today'
           ? (

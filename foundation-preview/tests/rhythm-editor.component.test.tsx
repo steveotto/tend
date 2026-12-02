@@ -404,7 +404,8 @@ describe('synthetic Rhythm editor domain', () => {
       schedule: { frequency: 'daily' },
       originalSchedule: { frequency: 'daily' },
       scheduleEditing: false,
-      alsoLogConnection: false
+      alsoLogConnection: false,
+      planningLeadTime: null
     });
   });
 

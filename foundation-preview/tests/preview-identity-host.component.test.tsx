@@ -668,10 +668,12 @@ describe('PreviewIdentityHost', () => {
     const storage = installMemoryStorage();
     const data = scoredFaithFixture();
     const currentEnvelope = createPreviewEnvelope(data);
+    const { surveyTab: _surveyTab, ...legacyData } = currentEnvelope.data;
     const rhythmId = data.savedRhythms[0]!.id;
     const originalRaw = JSON.stringify({
       ...currentEnvelope,
-      schemaVersion: PREVIEW_SCHEMA_VERSION - 1
+      schemaVersion: PREVIEW_SCHEMA_VERSION - 1,
+      data: legacyData
     });
     const parsedOriginal = parsePreviewBackup(originalRaw, localDateString(new Date()));
     expect(parsedOriginal.valid).toBe(true);

@@ -903,6 +903,7 @@ export type RhythmPreview = {
   healthRunTarget?: HealthRunTarget | null;
   healthCardioActivityType?: HealthCardioActivityType;
   alsoLogConnection?: boolean;
+  planningLeadTime?: 'same-day' | '3-days' | '1-week' | '1-month' | { kind: 'custom-days'; days: number } | null;
 };
 
 export type RhythmCompletion = {

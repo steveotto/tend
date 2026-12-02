@@ -5,6 +5,7 @@ import { migratePreviewToProposedV4, PROPOSED_PREVIEW_SCHEMA_VERSION } from '../
 import {
   createPreviewStorageScope,
   loadPreview,
+  loadV60RecoveryCopy,
   loadV59RecoveryCopy,
   PREVIEW_STORAGE_KEY,
   writePreview
@@ -15,6 +16,7 @@ import {
   PREVIEW_V48_RECOVERY_KEY,
   PREVIEW_V49_RECOVERY_KEY,
   PREVIEW_V50_RECOVERY_KEY,
+  PREVIEW_V60_RECOVERY_KEY,
   PREVIEW_V59_RECOVERY_KEY,
   PREVIEW_V3_RECOVERY_KEY,
   PREVIEW_V37_RECOVERY_KEY,
@@ -211,6 +213,31 @@ describe('v4 migration and recovery domain', () => {
     expect(proposedV4RecoveryKeyForRaw(raw)).toBe(PREVIEW_V59_RECOVERY_KEY);
     expect(values.get(`${scope.key}:v59-recovery`)).toBe(raw);
     expect(loadV59RecoveryCopy(scope.storage)).toEqual({ kind: 'loaded', raw });
+    expect(JSON.parse(scope.storage.getItem(PREVIEW_STORAGE_KEY)!).schemaVersion).toBe(PREVIEW_SCHEMA_VERSION);
+    expect(values.get(PREVIEW_STORAGE_KEY)).toBe(raw);
+  });
+
+  it('preserves schema v60 under the authenticated account scope before upgrading the envelope', () => {
+    const data = createSamplePreviewData();
+    const current = createPreviewEnvelope(data);
+    const raw = ` \n${JSON.stringify(withPreSparkSchema(current, 60))}\n`;
+    const identity = createAuthenticatedPreviewIdentity('11111111-1111-4111-8111-111111111111', 1);
+    if (identity.kind !== 'authenticated') throw new Error('Expected a synthetic authenticated identity.');
+    const { storage, values } = storageFixture(raw);
+    const scope = createPreviewStorageScope(storage, identity);
+    expect(scope).not.toBeNull();
+    if (!scope) return;
+    values.set(scope.key, raw);
+
+    const saved = writePreview(scope.storage, data, raw, {
+      currentDate,
+      operation: 'replace'
+    });
+
+    expect(saved.kind).toBe('saved');
+    expect(proposedV4RecoveryKeyForRaw(raw)).toBe(PREVIEW_V60_RECOVERY_KEY);
+    expect(values.get(`${scope.key}:v60-recovery`)).toBe(raw);
+    expect(loadV60RecoveryCopy(scope.storage)).toEqual({ kind: 'loaded', raw });
     expect(JSON.parse(scope.storage.getItem(PREVIEW_STORAGE_KEY)!).schemaVersion).toBe(PREVIEW_SCHEMA_VERSION);
     expect(values.get(PREVIEW_STORAGE_KEY)).toBe(raw);
   });
@@ -956,6 +983,7 @@ describe('v4 migration and recovery domain', () => {
       personDetails: _personDetails,
       personNotes: _personNotes,
       personSparks: _personSparks,
+      surveyTab: _surveyTab,
       ...dataBeforeWeight
     } = data;
     const savedRhythms = dataBeforeWeight.savedRhythms.map(({ healthLogCapability: _capability, ...rhythm }) => rhythm);

@@ -66,6 +66,12 @@ export type RhythmTime = (typeof rhythmTimes)[number];
 export type RhythmCategoryId = CategoryId;
 export type RhythmHealthLogCapability = 'weight' | 'cardio' | 'workout' | 'flexibility' | 'none';
 type SpecializedFitnessActivity = Exclude<RhythmHealthLogCapability, 'none'>;
+export type RhythmPlanningLeadTime =
+  | 'same-day'
+  | '3-days'
+  | '1-week'
+  | '1-month'
+  | { kind: 'custom-days'; days: number };
 
 const healthFoundationByCapability: Record<SpecializedFitnessActivity, string> = {
   workout: 'health-strength',
@@ -98,6 +104,7 @@ export type SavedRhythm = {
   healthRunTarget?: HealthRunTarget | null;
   healthCardioActivityType?: 'walk' | 'run';
   alsoLogConnection?: boolean;
+  planningLeadTime?: RhythmPlanningLeadTime;
 };
 
 export type RhythmDraft = {
@@ -124,6 +131,7 @@ export type RhythmDraft = {
   healthWorkoutRotationAdvanceMode?: StrengthRotationAdvanceMode;
   alsoLogConnection?: boolean;
   alsoLogConnectionExplicit?: boolean;
+  planningLeadTime?: RhythmPlanningLeadTime | null;
 };
 
 export type RhythmDraftErrors = Partial<Record<keyof RhythmDraft | 'schedule' | 'foundationIds' | 'form', string>>;
@@ -138,7 +146,8 @@ export function createRhythmDraft(categoryIds: readonly RhythmCategoryId[] = [])
     categoryIds: [...categoryIds],
     schedule: { frequency: 'daily' },
     scheduleEditing: true,
-    personal: false
+    personal: false,
+    planningLeadTime: null
   };
 }
 
@@ -200,6 +209,18 @@ const savedRhythmV53Keys = [
   'healthCardioActivityType',
   'alsoLogConnection'
 ];
+const savedRhythmV61Keys = [...savedRhythmV53Keys, 'planningLeadTime'];
+
+function isRhythmPlanningLeadTime(value: unknown): value is RhythmPlanningLeadTime {
+  if (value === 'same-day' || value === '3-days' || value === '1-week' || value === '1-month') return true;
+  return isRecord(value)
+    && hasOnlyKeys(value, ['kind', 'days'])
+    && value.kind === 'custom-days'
+    && typeof value.days === 'number'
+    && Number.isInteger(value.days)
+    && value.days >= 1
+    && value.days <= 365;
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -324,6 +345,14 @@ export function validateSavedRhythmsV53(value: unknown): value is SavedRhythm[] 
   if (!validateSavedRhythmsWithHealthTarget(value, savedRhythmV53Keys)) return false;
   return value.every(record =>
     record.alsoLogConnection === undefined || typeof record.alsoLogConnection === 'boolean'
+  );
+}
+
+export function validateSavedRhythmsV61(value: unknown): value is SavedRhythm[] {
+  if (!validateSavedRhythmsWithHealthTarget(value, savedRhythmV61Keys)) return false;
+  return value.every(record =>
+    (record.alsoLogConnection === undefined || typeof record.alsoLogConnection === 'boolean')
+    && (record.planningLeadTime === undefined || isRhythmPlanningLeadTime(record.planningLeadTime))
   );
 }
 
@@ -492,7 +521,10 @@ export function rhythmDraftFrom(
     ...(rhythm.healthRunTarget === undefined ? {} : { healthRunTarget: rhythm.healthRunTarget }),
     ...(rhythm.alsoLogConnection === undefined
       ? { alsoLogConnection: false }
-      : { alsoLogConnection: rhythm.alsoLogConnection, alsoLogConnectionExplicit: true })
+      : { alsoLogConnection: rhythm.alsoLogConnection, alsoLogConnectionExplicit: true }),
+    ...(rhythm.planningLeadTime === undefined ? { planningLeadTime: null } : {
+      planningLeadTime: rhythm.planningLeadTime
+    })
   };
 }
 
@@ -506,6 +538,10 @@ export function validateRhythmDraft(
   if (!draft.title.trim()) errors.title = 'Enter a Rhythm title.';
   else if (draft.title.trim().length > 80) errors.title = 'Use 80 characters or fewer.';
   if (draft.description.length > 1000) errors.description = 'Use 1,000 characters or fewer.';
+  if (draft.planningLeadTime !== undefined && draft.planningLeadTime !== null
+    && !isRhythmPlanningLeadTime(draft.planningLeadTime)) {
+    errors.planningLeadTime = 'Choose a valid planning lead time.';
+  }
   if ((draft.seasonName?.length ?? 0) > 80) errors.seasonName = 'Use 80 characters or fewer.';
   if (typeof draft.cadence !== 'string' || draft.cadence.trim().length === 0 || draft.cadence.length > 160) {
     errors.cadence = 'Choose a supported cadence.';
@@ -905,7 +941,12 @@ export function saveRhythmDraft(
         ? { alsoLogConnection: true }
         : existing?.alsoLogConnection === undefined
           ? {}
-          : { alsoLogConnection: existing.alsoLogConnection })
+          : { alsoLogConnection: existing.alsoLogConnection }),
+    ...(draft.planningLeadTime === null
+      ? {}
+      : draft.planningLeadTime === undefined
+        ? existing?.planningLeadTime === undefined ? {} : { planningLeadTime: existing.planningLeadTime }
+        : { planningLeadTime: draft.planningLeadTime })
   };
   return {
     savedRhythms: [
@@ -979,7 +1020,8 @@ export function applySavedRhythmOverrides(
       : { healthCardioActivityType: saved.healthCardioActivityType }),
     ...(saved.alsoLogConnection === undefined
       ? {}
-      : { alsoLogConnection: saved.alsoLogConnection })
+      : { alsoLogConnection: saved.alsoLogConnection }),
+    ...(saved.planningLeadTime === undefined ? {} : { planningLeadTime: saved.planningLeadTime })
   };
 }
 

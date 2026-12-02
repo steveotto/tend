@@ -86,7 +86,8 @@ function emptyDraft(): RhythmDraft {
     scheduleEditing: true,
     personal: false,
     alsoLogConnection: false,
-    alsoLogConnectionExplicit: false
+    alsoLogConnectionExplicit: false,
+    planningLeadTime: null
   };
 }
 
@@ -599,6 +600,11 @@ export function RhythmEditor({
   }
 
   const timeValue = timeOptions.find(option => option.label === draft.timeLabel)?.value ?? '';
+  const planningLeadValue = draft.planningLeadTime === undefined || draft.planningLeadTime === null
+    ? 'off'
+    : typeof draft.planningLeadTime === 'string'
+      ? draft.planningLeadTime
+      : 'custom';
   const effectiveSchedule = draft.originalSchedule ?? draft.schedule;
   const hasProtectedScheduleHistory = Boolean(rhythm && (hasDatedCompletionHistory || hasPreservedSeasonHistory));
   const showCadenceDescription = Boolean(
@@ -924,6 +930,55 @@ export function RhythmEditor({
               ? <>{protectedFrequencyField}{timeOfDayField}</>
               : timeOfDayField}
           </RhythmScheduleFields>
+          <div className="goal-field rhythm-editor__planning-lead">
+            <label>Start planning</label>
+            <StyledSelect
+              label="Start planning"
+              value={planningLeadValue}
+              options={[
+                { value: 'off', label: 'Off' },
+                { value: 'same-day', label: 'Same day' },
+                { value: '3-days', label: '3 days before' },
+                { value: '1-week', label: '1 week before' },
+                { value: '1-month', label: '1 month before' },
+                { value: 'custom', label: 'Custom lead time' }
+              ]}
+              onChange={value => {
+                if (value === 'off') update('planningLeadTime', null);
+                else if (value === 'custom') {
+                  update('planningLeadTime', draft.planningLeadTime
+                    && typeof draft.planningLeadTime !== 'string'
+                    ? draft.planningLeadTime
+                    : { kind: 'custom-days', days: 14 });
+                } else {
+                  update('planningLeadTime', value);
+                }
+              }}
+            />
+            {planningLeadValue === 'custom' && (
+              <div className="goal-field rhythm-editor__custom-planning-lead">
+                <label htmlFor="rhythm-custom-planning-days">Days before</label>
+                <input
+                  id="rhythm-custom-planning-days"
+                  type="number"
+                  min={1}
+                  max={365}
+                  step={1}
+                  value={draft.planningLeadTime && typeof draft.planningLeadTime !== 'string'
+                    ? draft.planningLeadTime.days
+                    : 14}
+                  aria-invalid={Boolean(errors.planningLeadTime)}
+                  aria-describedby={errors.planningLeadTime ? 'rhythm-error-planningLeadTime' : undefined}
+                  onChange={event => update('planningLeadTime', {
+                    kind: 'custom-days',
+                    days: Number(event.currentTarget.value)
+                  })}
+                />
+              </div>
+            )}
+            {fieldError('planningLeadTime')}
+            <small>Planning is a reminder window only; it does not change a Rhythm’s schedule or scores.</small>
+          </div>
         </section>
 
         <section className="rhythm-editor__section" aria-labelledby="rhythm-connections-heading">
