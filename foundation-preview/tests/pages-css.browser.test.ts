@@ -231,6 +231,92 @@ async function verifyRhythmConnectionCheckboxPalette(browser: Browser): Promise<
   }
 }
 
+async function verifyAheadResponsiveLayout(
+  browser: Browser,
+  baseUrl: string,
+  previewData: ReturnType<typeof createSamplePreviewData>,
+  storageKey: string
+): Promise<void> {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await context.addInitScript(({ key, value }) => {
+    const session = {
+      user: { id: 'c0000000-0000-4000-8000-000000000003', email: 'browser-test@example.test' }
+    };
+    window.localStorage.setItem(key, value);
+    Object.assign(window, {
+      supabase: {
+        createClient: () => ({
+          auth: {
+            onAuthStateChange(callback: (event: string, value: typeof session) => void) {
+              callback('INITIAL_SESSION', session);
+              return { data: { subscription: { unsubscribe() {} } } };
+            },
+            async signInWithPassword() { return { error: null, data: { session } }; },
+            async resetPasswordForEmail() { return { error: null }; },
+            async updateUser() { return { error: null }; },
+            async signOut() { return { error: null }; }
+          }
+        })
+      }
+    });
+  }, {
+    key: storageKey,
+    value: JSON.stringify(createPreviewEnvelope(previewData))
+  });
+  const page = await context.newPage();
+  try {
+    await page.route('https://cdn.jsdelivr.net/**', route => route.abort());
+    await page.route('https://fonts.googleapis.com/**', route => route.abort());
+    await page.route('https://fonts.gstatic.com/**', route => route.abort());
+    await page.goto(`${baseUrl}/app-preview.html?identity=dashboard`);
+    await page.locator('.home-dashboard').waitFor();
+    await page.getByRole('button', { name: 'Survey', exact: true }).click();
+    await page.getByRole('tab', { name: 'Ahead' }).click();
+    await page.locator('.ahead-view').waitFor();
+    await setPreviewTextSize(page, 'large');
+
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      const layout = await page.evaluate(() => {
+        const view = document.querySelector<HTMLElement>('.ahead-view');
+        const plan = view?.querySelector<HTMLElement>('.ahead-view__plan');
+        const title = plan?.querySelector<HTMLElement>('.ahead-view__rhythm-title');
+        const edit = plan?.querySelector<HTMLElement>('.ahead-view__edit');
+        const rangeTabs = view?.querySelector<HTMLElement>('.ahead-view__range-controls');
+        if (!view || !plan || !title || !edit || !rangeTabs) {
+          throw new Error('Ahead responsive fixture is missing its view, plan, title, edit action, or ranges.');
+        }
+        const titleBounds = title.getBoundingClientRect();
+        const editBounds = edit.getBoundingClientRect();
+        const planBounds = plan.getBoundingClientRect();
+        const rangeBounds = rangeTabs.getBoundingClientRect();
+        return {
+          viewportWidth: document.documentElement.clientWidth,
+          documentWidth: document.documentElement.scrollWidth,
+          textSize: document.querySelector('.tend-app-preview')?.getAttribute('data-text-size'),
+          titleHeight: titleBounds.height,
+          titleFontSize: Number.parseFloat(getComputedStyle(title).fontSize),
+          titleScrolls: title.scrollHeight > title.clientHeight + 1,
+          titleEditOverlap: titleBounds.right > editBounds.left + 1,
+          planInsideViewport: planBounds.left >= 0 && planBounds.right <= document.documentElement.clientWidth,
+          rangesInsideViewport: rangeBounds.left >= 0 && rangeBounds.right <= document.documentElement.clientWidth
+        };
+      });
+      assert.equal(layout.viewportWidth, width);
+      assert.equal(layout.documentWidth, width, `Ahead must not overflow horizontally at ${width}px.`);
+      assert.equal(layout.textSize, 'large');
+      assert.ok(layout.titleHeight > layout.titleFontSize * 1.5,
+        `The long Rhythm title should wrap at ${width}px with Large text.`);
+      assert.equal(layout.titleScrolls, false, `The Rhythm title must not be clipped at ${width}px.`);
+      assert.equal(layout.titleEditOverlap, false, `The title and Edit action must not overlap at ${width}px.`);
+      assert.equal(layout.planInsideViewport, true);
+      assert.equal(layout.rangesInsideViewport, true);
+    }
+  } finally {
+    await context.close();
+  }
+}
+
 async function verifyRhythmLogDialogResponsiveLayout(browser: Browser): Promise<void> {
   const [tokens, styles] = await Promise.all([
     readFile(path.resolve(previewDirectory, 'public/brand/tend-tokens.css'), 'utf8'),
@@ -6140,6 +6226,13 @@ async function main() {
     const dashboardPrayerEnvelope = createPreviewEnvelope(dashboardPrayerFixture);
     const dashboardPrayerKey = `${PREVIEW_ACCOUNT_STORAGE_PREFIX}:c0000000-0000-4000-8000-000000000003`;
     const dashboardPrayerValue = JSON.stringify(dashboardPrayerEnvelope);
+    const aheadFixture = structuredClone(dashboardPrayerFixture);
+    aheadFixture.savedRhythms = [{
+      ...aheadFixture.savedRhythms[0]!,
+      title: 'A deliberately long Rhythm name that must wrap cleanly at narrow phone widths',
+      planningLeadTime: '3-days'
+    }];
+    await verifyAheadResponsiveLayout(browser, baseUrl, aheadFixture, dashboardPrayerKey);
 
     for (const identity of ['signed-out', 'dashboard'] as const) {
       const context = await browser.newContext({

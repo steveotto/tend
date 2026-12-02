@@ -33,7 +33,8 @@ import {
   validateSavedRhythmsV18,
   validateSavedRhythmsV19,
   validateSavedRhythmsV20,
-  validateSavedRhythmsV53
+  validateSavedRhythmsV53,
+  validateSavedRhythmsV61
 } from './rhythm-editor.ts';
 import { validateSavedRhythmsV10 } from './rhythm-editor.ts';
 import type { SavedRhythm } from './rhythm-editor.ts';
@@ -114,7 +115,8 @@ import {
 import type { CategoryPreferences, FoundationPreferences } from './category-availability.ts';
 
 export const PREVIEW_BACKUP_FORMAT = 'tend.synthetic-preview';
-export const PREVIEW_SCHEMA_VERSION = 60;
+export const PREVIEW_SCHEMA_VERSION = 61;
+export type SurveyTabPreference = 'review' | 'ahead';
 export type PreviewTextSize = 'small' | 'medium' | 'large';
 
 export type PreviewData = {
@@ -145,6 +147,7 @@ export type PreviewData = {
   foundationPreferences: FoundationPreferences;
   prayerEnabled: boolean;
   todayView: TodayViewId;
+  surveyTab?: SurveyTabPreference;
   textSize: PreviewTextSize;
   calendarSources: CalendarSource[];
   [key: string]: unknown;
@@ -157,7 +160,7 @@ export type PreviewEnvelope = {
 };
 
 export type PreviewEnvelopeV4 = PreviewEnvelope;
-export type PreviewSchemaVersion = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 39 | 40 | 41 | 42 | 43 | 44 | 45 | 46 | 47 | 48 | 49 | 50 | 51 | 52 | 53 | 54 | 55 | 56 | 57 | 58 | 59 | 60;
+export type PreviewSchemaVersion = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 39 | 40 | 41 | 42 | 43 | 44 | 45 | 46 | 47 | 48 | 49 | 50 | 51 | 52 | 53 | 54 | 55 | 56 | 57 | 58 | 59 | 60 | 61;
 
 type PreviewEnvelopeV1 = {
   format: typeof PREVIEW_BACKUP_FORMAT;
@@ -432,6 +435,7 @@ const dataKeysV46 = dataKeysV45;
 const dataKeysV47 = [...dataKeysV46, 'foundationPreferences'];
 const dataKeysV48 = [...dataKeysV47, 'prayerEnabled'];
 const dataKeysV51 = [...dataKeysV48, 'personSparks'];
+const dataKeysV61 = [...dataKeysV51, 'surveyTab'];
 const envelopeKeys = ['format', 'schemaVersion', 'data'];
 const supportedRhythmIds = new Set(todayRhythms.map(rhythm => rhythm.id));
 const builtInRhythmIds = new Set(todayRhythms.map(rhythm => rhythm.id));
@@ -475,6 +479,7 @@ export function createSamplePreviewData(): PreviewData {
     foundationPreferences: { ...defaultFoundationPreferences },
     prayerEnabled: true,
     todayView: 'now',
+    surveyTab: 'review',
     textSize: 'small',
     calendarSources: []
   };
@@ -511,6 +516,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isPreviewTextSize(value: unknown): value is PreviewTextSize {
   return value === 'small' || value === 'medium' || value === 'large';
+}
+
+function isSurveyTabPreference(value: unknown): value is SurveyTabPreference {
+  return value === 'review' || value === 'ahead';
 }
 
 function hasOnlyKeys(record: Record<string, unknown>, allowed: readonly string[]): boolean {
@@ -675,6 +684,7 @@ export function createPreviewEnvelope(data: PreviewData): PreviewEnvelope {
       ),
       foundationPreferences: data.foundationPreferences ?? { ...defaultFoundationPreferences },
       prayerEnabled: data.prayerEnabled ?? true,
+      surveyTab: data.surveyTab ?? 'review',
       goals: data.goals.map(goal => {
         const checkIns = goal.checkIns.map(checkIn => ({
           id: checkIn.id,
@@ -739,7 +749,8 @@ export function createPreviewEnvelope(data: PreviewData): PreviewEnvelope {
           createdDueTime: rhythm.createdDueTime
         }),
         ...(rhythm.dailyBackfillAllowed === undefined ? {} : { dailyBackfillAllowed: rhythm.dailyBackfillAllowed }),
-        ...(rhythm.alsoLogConnection === undefined ? {} : { alsoLogConnection: rhythm.alsoLogConnection })
+        ...(rhythm.alsoLogConnection === undefined ? {} : { alsoLogConnection: rhythm.alsoLogConnection }),
+        ...(rhythm.planningLeadTime == null ? {} : { planningLeadTime: rhythm.planningLeadTime })
       })),
       archivedRhythmIds: [...data.archivedRhythmIds],
       datedRhythmCompletions: data.datedRhythmCompletions.map(record => ({
@@ -912,6 +923,7 @@ function validatePreviewEnvelopeInternal(value: unknown, currentDate: string): P
       && value.schemaVersion !== 57
       && value.schemaVersion !== 58
       && value.schemaVersion !== 59
+      && value.schemaVersion !== 60
       && value.schemaVersion !== PREVIEW_SCHEMA_VERSION)) {
     return { valid: false, kind: 'unsupported', message: 'This preview backup format or schema version is not supported.' };
   }
@@ -946,7 +958,8 @@ function validatePreviewEnvelopeInternal(value: unknown, currentDate: string): P
   const isV29 = value.schemaVersion === 29;
   const isV30 = value.schemaVersion === 30;
   const isV31 = value.schemaVersion === 31;
-  const isV60 = value.schemaVersion === PREVIEW_SCHEMA_VERSION;
+  const isV61 = value.schemaVersion === PREVIEW_SCHEMA_VERSION;
+  const isV60 = value.schemaVersion === 60 || isV61;
   const isV59 = value.schemaVersion === 59 || isV60;
   const isV58 = value.schemaVersion === 58 || isV59;
   const isV57 = value.schemaVersion === 57 || isV58;
@@ -992,7 +1005,7 @@ function validatePreviewEnvelopeInternal(value: unknown, currentDate: string): P
   const hasCardio = isV18 || hasCurrentFriendshipsData;
   const allowedDataKeys = isV1 ? dataKeysV1 : isV2 ? dataKeysV2
     : isV3 || isV4 ? dataKeysV3
-      : isV51 ? dataKeysV51 : isV48 ? dataKeysV48 : isV47 && value.schemaVersion === 47 ? dataKeysV47 : isV46 && value.schemaVersion === 46 ? dataKeysV46 : isV45 && value.schemaVersion === 45 ? dataKeysV45 : value.schemaVersion === 44 ? dataKeysV44 : isV43 && value.schemaVersion === 43 ? dataKeysV43 : isV42 && value.schemaVersion === 42 ? dataKeysV42 : isV41 && value.schemaVersion === 41 ? dataKeysV41 : isV40 ? dataKeysV40 : value.schemaVersion === 39 ? dataKeysV39 : isV38 ? dataKeysV38 : isV37 && value.schemaVersion === 37 ? dataKeysV37 : isV36 ? dataKeysV36 : value.schemaVersion === 35 ? dataKeysV35 : isV34 && value.schemaVersion === 34 ? dataKeysV34 : isV33 ? dataKeysV33 : isV32 ? dataKeysV32 : isV31 ? dataKeysV31 : isV30 ? dataKeysV30 : isV29 ? dataKeysV29 : isV28 ? dataKeysV28 : isV27 ? dataKeysV27 : isV26 ? dataKeysV26 : isV25 ? dataKeysV25 : isV24 ? dataKeysV24 : isV23 ? dataKeysV23 : isV22 ? dataKeysV22 : isV21 ? dataKeysV21 : isV20 ? dataKeysV20 : isV19 ? dataKeysV19 : isV18 ? dataKeysV18 : isV17 ? dataKeysV17 : isV16 ? dataKeysV16 : isV15 ? dataKeysV15 : isV14 ? dataKeysV14 : isV13 ? dataKeysV13
+      : isV61 ? dataKeysV61 : isV51 ? dataKeysV51 : isV48 ? dataKeysV48 : isV47 && value.schemaVersion === 47 ? dataKeysV47 : isV46 && value.schemaVersion === 46 ? dataKeysV46 : isV45 && value.schemaVersion === 45 ? dataKeysV45 : value.schemaVersion === 44 ? dataKeysV44 : isV43 && value.schemaVersion === 43 ? dataKeysV43 : isV42 && value.schemaVersion === 42 ? dataKeysV42 : isV41 && value.schemaVersion === 41 ? dataKeysV41 : isV40 ? dataKeysV40 : value.schemaVersion === 39 ? dataKeysV39 : isV38 ? dataKeysV38 : isV37 && value.schemaVersion === 37 ? dataKeysV37 : isV36 ? dataKeysV36 : value.schemaVersion === 35 ? dataKeysV35 : isV34 && value.schemaVersion === 34 ? dataKeysV34 : isV33 ? dataKeysV33 : isV32 ? dataKeysV32 : isV31 ? dataKeysV31 : isV30 ? dataKeysV30 : isV29 ? dataKeysV29 : isV28 ? dataKeysV28 : isV27 ? dataKeysV27 : isV26 ? dataKeysV26 : isV25 ? dataKeysV25 : isV24 ? dataKeysV24 : isV23 ? dataKeysV23 : isV22 ? dataKeysV22 : isV21 ? dataKeysV21 : isV20 ? dataKeysV20 : isV19 ? dataKeysV19 : isV18 ? dataKeysV18 : isV17 ? dataKeysV17 : isV16 ? dataKeysV16 : isV15 ? dataKeysV15 : isV14 ? dataKeysV14 : isV13 ? dataKeysV13
         : isV11 || isV12 ? dataKeysV12 : isV10 ? dataKeysV10
       : isV8 || isV9 ? dataKeysV8 : isV7 ? dataKeysV7 : isV6 ? dataKeysV6 : dataKeysV5;
   const incompatibleDataKey = isRecord(value.data) && !isV19 && !isV20
@@ -1068,6 +1081,9 @@ function validatePreviewEnvelopeInternal(value: unknown, currentDate: string): P
   if (isV48 && typeof value.data.prayerEnabled !== 'boolean') {
     return { valid: false, kind: 'invalid', message: 'The Prayer preference must be a boolean.' };
   }
+  if (isV61 && !isSurveyTabPreference(value.data.surveyTab)) {
+    return { valid: false, kind: 'invalid', message: 'The Survey tab preference must be Review or Ahead.' };
+  }
   const calendarSourcesResult = validateCalendarSources(isV36 ? value.data.calendarSources : []);
   if (!calendarSourcesResult.valid) {
     return { valid: false, kind: 'invalid', message: 'Calendar sources contain invalid links, names, or duplicate IDs.' };
@@ -1081,7 +1097,8 @@ function validatePreviewEnvelopeInternal(value: unknown, currentDate: string): P
   const timeBlocks = timeBlockValidation.settings;
   const people: PersonPreview[] = isV32 ? value.data.people as PersonPreview[] : createSamplePeople();
   if (!isV1 && !((isV4 || isV5 || isV6 || isV7 || isV8 || isV9 || isV10 || isV11 || isV12 || isV13 || isV14 || isV15 || isV16 || isV17 || isV18 || hasCurrentFriendshipsData)
-    ? isV53 ? validateSavedRhythmsV53(value.data.savedRhythms)
+    ? isV61 ? validateSavedRhythmsV61(value.data.savedRhythms)
+      : isV53 ? validateSavedRhythmsV53(value.data.savedRhythms)
       : isV40 || isV41 ? validateSavedRhythmsV20(value.data.savedRhythms)
       : isV37 ? validateSavedRhythmsV19(value.data.savedRhythms)
       : isV18 || hasCurrentFriendshipsData ? validateSavedRhythmsV18(value.data.savedRhythms)
@@ -1559,6 +1576,7 @@ function validatePreviewEnvelopeInternal(value: unknown, currentDate: string): P
     foundationPreferences: foundationPreferences as FoundationPreferences,
     prayerEnabled: isV48 ? value.data.prayerEnabled as boolean : true,
     todayView: migrateTodayViewSelection(value.data.todayView),
+    surveyTab: isSurveyTabPreference(value.data.surveyTab) ? value.data.surveyTab : 'review',
     textSize: isPreviewTextSize(value.data.textSize) ? value.data.textSize : 'small',
     calendarSources: calendarSourcesResult.sources
   };

@@ -71,7 +71,8 @@ describe('person Sparks', () => {
       }]
     };
     const legacyEnvelope = createPreviewEnvelope(data);
-    const raw = JSON.stringify({ ...legacyEnvelope, schemaVersion: 56 });
+    const { surveyTab: _surveyTab, ...legacyData } = legacyEnvelope.data;
+    const raw = JSON.stringify({ ...legacyEnvelope, schemaVersion: 56, data: legacyData });
 
     const parsed = parsePreviewBackup(raw, '2026-11-23');
     expect(parsed.valid).toBe(true);
@@ -121,9 +122,12 @@ describe('person Sparks', () => {
 
     const legacyData = createSamplePreviewData();
     legacyData.personSparks = created.value.map(({ dueDate: _dueDate, ...spark }) => spark);
+    const currentLegacyEnvelope = createPreviewEnvelope(legacyData);
+    const { surveyTab: _surveyTab, ...preferenceLegacyData } = currentLegacyEnvelope.data;
     const legacyEnvelope = {
-      ...createPreviewEnvelope(legacyData),
-      schemaVersion: 55
+      ...currentLegacyEnvelope,
+      schemaVersion: 55,
+      data: preferenceLegacyData
     };
     const migrated = parsePreviewBackup(JSON.stringify(legacyEnvelope), '2026-10-31');
     expect(migrated.valid).toBe(true);

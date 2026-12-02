@@ -83,6 +83,25 @@ async function choose(user: ReturnType<typeof userEvent.setup>, label: string, o
 }
 
 describe('shared structured Rhythm editor', () => {
+  it('keeps Start planning optional and saves preset and custom lead times', async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn((_draft: RhythmDraft) => ({}));
+    const editor = renderEditor(onSave);
+
+    expect(within(editor).getByRole('combobox', { name: 'Start planning: Off' })).toBeTruthy();
+    await choose(user, 'Start planning', '1 month before');
+    await user.click(within(editor).getByRole('button', { name: 'Save' }));
+    expect(onSave.mock.calls.at(-1)?.[0].planningLeadTime).toBe('1-month');
+
+    await choose(user, 'Start planning', 'Custom lead time');
+    const days = within(editor).getByRole('spinbutton', { name: 'Days before' }) as HTMLInputElement;
+    expect(days.value).toBe('14');
+    fireEvent.change(days, { target: { value: '45' } });
+    await user.click(within(editor).getByRole('button', { name: 'Save' }));
+    expect(onSave.mock.calls.at(-1)?.[0].planningLeadTime)
+      .toEqual({ kind: 'custom-days', days: 45 });
+  });
+
   it('uses the shared Person + Link icon for the Connections section', () => {
     const dialog = renderEditor();
     const heading = within(dialog).getByRole('heading', { name: 'Connections' });

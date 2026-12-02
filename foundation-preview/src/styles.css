@@ -33359,3 +33359,209 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
     width: 100%;
   }
 }
+
+.survey-view {
+  min-width: 0;
+}
+
+.survey-view > .faith-view-nav {
+  width: min(calc(100% - 32px), 860px);
+  margin: 20px auto -8px;
+}
+
+.survey-view > [role="tabpanel"] {
+  min-width: 0;
+}
+
+.ahead-view__range-controls {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ahead-view__range-controls .faith-view-nav {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.ahead-view__range-controls [role="tab"] {
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}
+
+.ahead-view__range-label {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: calc(.9375rem * var(--app-text-scale, 1));
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.ahead-view__plans {
+  display: grid;
+  min-width: 0;
+}
+
+.ahead-view__plan {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px 0;
+  border-top: 1px solid var(--tend-line);
+}
+
+.ahead-view__plan-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ahead-view__rhythm-title {
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px 2px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--tend-forest);
+  font: inherit;
+  font-size: calc(1rem * var(--app-text-scale, 1));
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.ahead-view__edit {
+  min-width: 54px;
+  min-height: 44px;
+}
+
+.ahead-view__rhythm-title:focus-visible,
+.ahead-view__people button:focus-visible,
+.ahead-view__occurrence:focus-visible,
+.ahead-view__more:focus-visible {
+  outline: 3px solid var(--tend-forest);
+  outline-offset: 2px;
+}
+
+.ahead-view__people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  min-width: 0;
+  color: var(--ink-soft);
+  font-size: calc(.875rem * var(--app-text-scale, 1));
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.ahead-view__people button {
+  min-height: 32px;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--tend-forest);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.ahead-view__unresolved {
+  color: var(--ink-soft);
+}
+
+.ahead-view__occurrences {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ahead-view__occurrences > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
+  padding: 8px 0;
+  border-top: 1px solid var(--tend-line);
+}
+
+.ahead-view__occurrence {
+  display: grid;
+  justify-items: start;
+  min-width: 0;
+  min-height: 44px;
+  padding: 3px 2px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: calc(.9375rem * var(--app-text-scale, 1));
+  font-weight: 650;
+  line-height: 1.35;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.ahead-view__occurrence small {
+  color: var(--ink-soft);
+  font-size: calc(.8125rem * var(--app-text-scale, 1));
+  font-weight: 400;
+}
+
+.ahead-view__planning {
+  color: var(--ink-soft);
+  font-size: calc(.8125rem * var(--app-text-scale, 1));
+  line-height: 1.35;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.ahead-view__planning--ready {
+  color: var(--tend-forest);
+  font-weight: 700;
+}
+
+.ahead-view__more {
+  justify-self: start;
+  min-height: 44px;
+  padding: 6px 2px;
+  border: 0;
+  background: transparent;
+  color: var(--tend-forest);
+  font: inherit;
+  font-size: calc(.875rem * var(--app-text-scale, 1));
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.ahead-view__unavailable {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: calc(.875rem * var(--app-text-scale, 1));
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 430px) {
+  .ahead-view__occurrences > li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ahead-view__planning {
+    text-align: left;
+  }
+}

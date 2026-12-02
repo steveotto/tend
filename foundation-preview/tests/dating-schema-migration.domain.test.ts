@@ -37,11 +37,12 @@ function preDatingEnvelopeV53() {
       ))
   );
   const peopleGroups = envelope.data.peopleGroups.filter(group => group.id !== 'dating');
+  const { surveyTab: _surveyTab, ...legacyData } = envelope.data;
   return {
     ...envelope,
     schemaVersion: 53,
     data: {
-      ...envelope.data,
+      ...legacyData,
       categoryPreferences,
       foundationPreferences,
       peopleGroups
@@ -117,11 +118,12 @@ describe('Dating schema migration', () => {
 
   it('normalizes legacy dual enablement without changing data and enforces the rule on import and restore', () => {
     const current = createPreviewEnvelope(createSamplePreviewData());
+    const { surveyTab: _surveyTab, ...legacyData } = current.data;
     const dualEnabledV54 = {
       ...current,
       schemaVersion: 54,
       data: {
-        ...current.data,
+        ...legacyData,
         categoryPreferences: {
           ...current.data.categoryPreferences,
           dating: true

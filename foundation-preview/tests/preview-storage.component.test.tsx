@@ -312,6 +312,7 @@ function versionSixRaw(data: PreviewData): string {
     personDetails: _personDetails,
     personNotes: _personNotes,
     personSparks: _personSparks,
+    surveyTab: _surveyTab,
     ...legacyData
   } = envelope.data;
   return JSON.stringify({
@@ -361,6 +362,7 @@ function versionEightRaw(data: PreviewData): string {
     personDetails: _personDetails,
     personNotes: _personNotes,
     personSparks: _personSparks,
+    surveyTab: _surveyTab,
     ...legacyData
   } = envelope.data;
   return JSON.stringify({
@@ -406,6 +408,7 @@ function versionNineRaw(data: PreviewData): string {
     personDetails: _personDetails,
     personNotes: _personNotes,
     personSparks: _personSparks,
+    surveyTab: _surveyTab,
     ...legacyData
   } = envelope.data;
   return JSON.stringify({ ...envelope, schemaVersion: 9, data: legacyData });
@@ -423,6 +426,7 @@ function versionTenRaw(data: PreviewData): string {
     personDetails: _personDetails,
     personNotes: _personNotes,
     personSparks: _personSparks,
+    surveyTab: _surveyTab,
     ...legacyData
   } = envelope.data;
   return JSON.stringify({
@@ -720,7 +724,7 @@ describe('synthetic preview storage adapter and envelope', () => {
 
   it('preserves the exact schema-56 source before writing the new preview schema', () => {
     const sourceEnvelope = createPreviewEnvelope(createSamplePreviewData());
-    const raw = JSON.stringify({ ...sourceEnvelope, schemaVersion: 56 });
+    const raw = JSON.stringify(withPreSparkSchema(sourceEnvelope, 56));
     const { storage, values } = storageFixture({ [PREVIEW_STORAGE_KEY]: raw });
 
     const loaded = loadPreview(storage, '2026-11-23');
@@ -746,7 +750,7 @@ describe('synthetic preview storage adapter and envelope', () => {
       prayerLogs: [{ id: 'legacy-log', prayedAt: '2026-10-31T12:00:00.000Z' }]
     }];
     const sourceEnvelope = createPreviewEnvelope(data);
-    const raw = JSON.stringify({ ...sourceEnvelope, schemaVersion: 57 });
+    const raw = JSON.stringify(withPreSparkSchema(sourceEnvelope, 57));
     const { storage, values } = storageFixture({ [PREVIEW_STORAGE_KEY]: raw });
 
     const loaded = loadPreview(storage, '2026-11-23');
@@ -782,7 +786,7 @@ describe('synthetic preview storage adapter and envelope', () => {
       updatedAt: '2026-11-01T10:00:00.000Z',
       prayerLogs: [{ id: 'schema-58-log', prayedAt: '2026-11-22T12:34:56.789Z' }]
     }];
-    const raw = ` \n${JSON.stringify({ ...createPreviewEnvelope(data), schemaVersion: 58 })}\n`;
+    const raw = ` \n${JSON.stringify(withPreSparkSchema(createPreviewEnvelope(data), 58))}\n`;
     const { storage, values } = storageFixture({ [PREVIEW_STORAGE_KEY]: raw });
     const loaded = loadPreview(storage, '2026-11-23');
     expect(loaded.kind).toBe('loaded');
@@ -819,7 +823,7 @@ describe('synthetic preview storage adapter and envelope', () => {
       updatedAt: '2026-11-01T10:00:00.000Z',
       prayerLogs: [{ id: 'schema-58-log', prayedAt: '2026-11-22T12:34:56.789Z' }]
     }];
-    const raw = ` \n${JSON.stringify({ ...createPreviewEnvelope(data), schemaVersion: 58 })}\n`;
+    const raw = ` \n${JSON.stringify(withPreSparkSchema(createPreviewEnvelope(data), 58))}\n`;
     const attempted = { ...data, showTended: true };
 
     const conflictingArchive = 'different schema-58 recovery';
@@ -1908,6 +1912,7 @@ describe('synthetic preview storage adapter and envelope', () => {
       personDetails: _personDetails,
       personNotes: _personNotes,
       personSparks: _personSparks,
+      surveyTab: _surveyTab,
       ...v21Data
     } = current.data;
     const v21Raw = ` \n${JSON.stringify(withPreSparkSchema(current, 21, v21Data))}\n`;
@@ -2207,6 +2212,7 @@ describe('synthetic preview storage adapter and envelope', () => {
       foundationPreferences: { ...defaultFoundationPreferences },
       prayerEnabled: true,
       todayView: 'now' as const,
+      surveyTab: 'review' as const,
       textSize: 'small' as const,
       calendarSources: []
     };
@@ -2272,6 +2278,7 @@ describe('synthetic preview storage adapter and envelope', () => {
       timeBlocks: createDefaultTimeBlockSettings(),
       showTended: false,
       todayView: 'now',
+      surveyTab: 'review',
       textSize: 'small',
       calendarSources: [],
       showCalendarOnToday: true,
@@ -2918,6 +2925,7 @@ describe('synthetic preview storage adapter and envelope', () => {
         personDetails: _personDetails,
         personNotes: _personNotes,
         personSparks: _personSparks,
+        surveyTab: _surveyTab,
         ...v16Data
       } = current.data;
       const source = JSON.stringify({ ...current, schemaVersion: 16, data: v16Data });
@@ -2951,6 +2959,7 @@ describe('synthetic preview storage adapter and envelope', () => {
       personDetails: _personDetails,
       personNotes: _personNotes,
       personSparks: _personSparks,
+      surveyTab: _surveyTab,
       ...v17Data
     } = current.data;
     const source = JSON.stringify({ ...current, schemaVersion: 17, data: v17Data });
@@ -2979,6 +2988,7 @@ describe('synthetic preview storage adapter and envelope', () => {
       personDetails: _personDetails,
       personNotes: _personNotes,
       personSparks: _personSparks,
+      surveyTab: _surveyTab,
       ...v18Data
     } = current.data;
     const originalRaw = ` \n${JSON.stringify({ ...current, schemaVersion: 18, data: v18Data })}\n`;
@@ -3008,6 +3018,7 @@ describe('synthetic preview storage adapter and envelope', () => {
       personDetails: _personDetails,
       personNotes: _personNotes,
       personSparks: _personSparks,
+      surveyTab: _surveyTab,
       ...v14Data
     } = envelope.data;
     const originalRaw = JSON.stringify({ ...envelope, schemaVersion: 14, data: v14Data });
@@ -3039,6 +3050,7 @@ describe('synthetic preview storage adapter and envelope', () => {
       personDetails: _personDetails,
       personNotes: _personNotes,
       personSparks: _personSparks,
+      surveyTab: _surveyTab,
       ...v12Data
     } = current.data;
     const source = JSON.stringify({
@@ -3189,6 +3201,7 @@ describe('synthetic preview storage adapter and envelope', () => {
         personDetails: _personDetails,
         personNotes: _personNotes,
         personSparks: _personSparks,
+        surveyTab: _surveyTab,
         ...versionElevenData
       } = versionTwelve.data;
       const originalRaw = ` \n${JSON.stringify({
