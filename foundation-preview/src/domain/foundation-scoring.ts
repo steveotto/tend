@@ -15,6 +15,7 @@ import type {
 import {
   effectiveRhythmSchedule,
   isValidTimeZone,
+  rhythmScheduleForDate,
   rhythmTimeValueFromLabel
 } from './rhythm-schedule.ts';
 import type { RhythmTimeValue } from './rhythm-schedule.ts';
@@ -23,6 +24,7 @@ import {
   timeBlockIdFromRhythmValue
 } from './time-blocks.ts';
 import type { TimeBlockSettings } from './time-blocks.ts';
+import { zonedWallTimeToInstant } from './calendar-events.ts';
 
 export type FoundationScoreSelection = {
   foundationId: string;
@@ -135,6 +137,54 @@ export function selectFoundationRhythmScores(
       selectSharedEngineRhythmScore(scoreInput)
     ] as const;
   }));
+}
+
+export function selectFoundationRhythmScoresAtLocalDate(
+  rhythms: readonly RhythmPreview[],
+  archivedRhythmIds: readonly string[],
+  historyAvailableRhythmIds: ReadonlySet<string>,
+  evaluationDate: string,
+  localTimeZone: string,
+  timeBlockSettings: TimeBlockSettings = DEFAULT_TIME_BLOCK_SETTINGS
+): ReadonlyMap<string, RhythmScoreResult> {
+  const [year, month, day] = evaluationDate.split('-').map(Number);
+  if (!year || !month || !day) throw new RangeError('A valid local scoring date is required.');
+
+  const scores = new Map<string, RhythmScoreResult>();
+  for (const rhythm of rhythms) {
+    const timeZone = rhythm.scoring?.timeZone ?? rhythm.createdTimeZone ?? localTimeZone;
+    if (!isValidTimeZone(timeZone)) continue;
+    const schedule = rhythmScheduleForDate(rhythm, evaluationDate);
+    if (!schedule) continue;
+    const historyThroughDate = rhythm.scoring?.scheduleHistory
+      .filter(segment => segment.startDate <= evaluationDate);
+    if (rhythm.scoring && historyThroughDate?.at(-1)?.kind !== 'scheduled') continue;
+    const evaluationInstant = new Date(zonedWallTimeToInstant({
+      year,
+      month,
+      day,
+      hour: 23,
+      minute: 59,
+      second: 59
+    }, timeZone));
+    const historicalRhythm = {
+      ...rhythm,
+      schedule,
+      ...(rhythm.scoring && historyThroughDate
+        ? { scoring: { ...rhythm.scoring, scheduleHistory: historyThroughDate } }
+        : {})
+    };
+    const selected = selectFoundationRhythmScores(
+      [historicalRhythm],
+      archivedRhythmIds,
+      historyAvailableRhythmIds,
+      evaluationInstant,
+      localTimeZone,
+      timeBlockSettings
+    ).get(rhythm.id);
+    if (selected) scores.set(rhythm.id, selected);
+  }
+  return scores;
 }
 
 function isScoredConsistency(

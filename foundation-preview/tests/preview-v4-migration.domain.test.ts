@@ -155,6 +155,33 @@ function strengthAtV24(data: StrengthData): StrengthData {
 }
 
 describe('v4 migration and recovery domain', () => {
+  it('accepts schema v62 without dropping its prior recovery format when adding Ahead pin support', () => {
+    const current = createPreviewEnvelope(createSamplePreviewData());
+    const { surveyAheadPinnedItems: _pins, ...dataBeforePins } = current.data;
+    const raw = JSON.stringify({ ...current, schemaVersion: 62, data: dataBeforePins });
+
+    const migrated = migratePreviewToProposedV4(raw, currentDate);
+
+    expect(migrated).toMatchObject({
+      valid: true,
+      sourceSchemaVersion: 62,
+      envelope: { data: { surveyAheadPinnedItems: [] } }
+    });
+  });
+
+  it('preserves valid Ahead pins when upgrading a known older schema envelope', () => {
+    const data = createSamplePreviewData();
+    data.surveyAheadPinnedItems = ['rhythm:seasonal-review:2027-01-15'];
+    const current = createPreviewEnvelope(data);
+    const parsed = parsePreviewBackup(JSON.stringify({ ...current, schemaVersion: 62 }), currentDate);
+
+    expect(parsed).toMatchObject({
+      valid: true,
+      sourceSchemaVersion: 62,
+      envelope: { data: { surveyAheadPinnedItems: ['rhythm:seasonal-review:2027-01-15'] } }
+    });
+  });
+
   it('migrates schema v48 without losing Strength history and preserves its immutable recovery source', () => {
     const data = createSamplePreviewData();
     const current = createPreviewEnvelope(data);

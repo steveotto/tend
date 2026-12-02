@@ -16,6 +16,7 @@ import {
   parsePreviewBackup
 } from '../src/domain/preview-state.ts';
 import { localDateString } from '../src/domain/money-goals.ts';
+import type { CategoryId } from '../src/domain/preview-data.ts';
 import { localDateTimeInZone } from '../src/domain/rhythm-completion.ts';
 import { addCalendarDays } from '../src/domain/rhythm-occurrences.ts';
 import { createRhythmSeason } from '../src/domain/rhythm-seasons.ts';
@@ -279,22 +280,45 @@ async function verifyAheadResponsiveLayout(
     await page.getByRole('tab', { name: 'Ahead' }).click();
     await page.locator('.ahead-view').waitFor();
     await setPreviewTextSize(page, 'large');
+    const planningSection = page.getByRole('region', { name: 'Coming up — time to plan' });
+    const planningItem = planningSection.locator('.ahead-view__item').filter({
+      hasText: 'A deliberately long Rhythm name that must wrap cleanly at narrow phone widths'
+    });
+    await planningItem.waitFor();
 
-    for (const width of [320, 390]) {
+    for (const width of [320, 375, 390, 430]) {
       await page.setViewportSize({ width, height: 844 });
-      const layout = await page.evaluate(() => {
+      const layout = await page.evaluate(titleText => {
         const view = document.querySelector<HTMLElement>('.ahead-view');
-        const plan = view?.querySelector<HTMLElement>('.ahead-view__plan');
-        const title = plan?.querySelector<HTMLElement>('.ahead-view__rhythm-title');
-        const edit = plan?.querySelector<HTMLElement>('.ahead-view__edit');
-        const rangeTabs = view?.querySelector<HTMLElement>('.ahead-view__range-controls');
-        if (!view || !plan || !title || !edit || !rangeTabs) {
-          throw new Error('Ahead responsive fixture is missing its view, plan, title, edit action, or ranges.');
+        const row = [...(view?.querySelectorAll<HTMLElement>('.ahead-view__item') ?? [])]
+          .find(item => item.textContent?.includes(titleText));
+        const title = row?.querySelector<HTMLElement>('.ahead-view__item-title');
+        const edit = row?.querySelector<HTMLElement>('.ahead-view__edit');
+        const routineRow = [...(view?.querySelectorAll<HTMLElement>('.ahead-view__item--routine') ?? [])]
+          .find(item => item.textContent?.includes('A compact daily routine for responsive layout'));
+        const routineToggle = routineRow?.querySelector<HTMLElement>('.ahead-view__routine-toggle');
+        if (!view || !row || !title || !edit) {
+          throw new Error('Ahead responsive fixture is missing its planning row, title, or Edit Rhythm action.');
+        }
+        if (!routineRow || !routineToggle) {
+          throw new Error('Ahead responsive fixture is missing its expandable daily routine row.');
         }
         const titleBounds = title.getBoundingClientRect();
         const editBounds = edit.getBoundingClientRect();
-        const planBounds = plan.getBoundingClientRect();
-        const rangeBounds = rangeTabs.getBoundingClientRect();
+        const rowBounds = row.getBoundingClientRect();
+        const routineBounds = routineRow.getBoundingClientRect();
+        const toggleBounds = routineToggle.getBoundingClientRect();
+        const routineTitle = routineRow.querySelector<HTMLElement>('.ahead-view__item-title');
+        const routineTitleBounds = routineTitle?.getBoundingClientRect();
+        if (!routineTitleBounds) throw new Error('Daily routine row has no Rhythm title.');
+        const routineTitleToggleOverlap = routineTitleBounds.left < toggleBounds.right
+          && routineTitleBounds.right > toggleBounds.left
+          && routineTitleBounds.top < toggleBounds.bottom
+          && routineTitleBounds.bottom > toggleBounds.top;
+        const titleEditOverlap = titleBounds.left < editBounds.right
+          && titleBounds.right > editBounds.left
+          && titleBounds.top < editBounds.bottom
+          && titleBounds.bottom > editBounds.top;
         return {
           viewportWidth: document.documentElement.clientWidth,
           documentWidth: document.documentElement.scrollWidth,
@@ -302,21 +326,157 @@ async function verifyAheadResponsiveLayout(
           titleHeight: titleBounds.height,
           titleFontSize: Number.parseFloat(getComputedStyle(title).fontSize),
           titleScrolls: title.scrollHeight > title.clientHeight + 1,
-          titleEditOverlap: titleBounds.right > editBounds.left + 1,
-          planInsideViewport: planBounds.left >= 0 && planBounds.right <= document.documentElement.clientWidth,
-          rangesInsideViewport: rangeBounds.left >= 0 && rangeBounds.right <= document.documentElement.clientWidth
+          titleEditOverlap,
+          rowInsideViewport: rowBounds.left >= 0 && rowBounds.right <= document.documentElement.clientWidth,
+          editVisible: editBounds.width > 0 && editBounds.height >= 40,
+          routineInsideViewport: routineBounds.left >= 0 && routineBounds.right <= document.documentElement.clientWidth,
+          routineToggleVisible: toggleBounds.width >= 44 && toggleBounds.height >= 44,
+          routineTitleToggleOverlap
         };
-      });
+      }, 'A deliberately long Rhythm name that must wrap cleanly at narrow phone widths');
       assert.equal(layout.viewportWidth, width);
       assert.equal(layout.documentWidth, width, `Ahead must not overflow horizontally at ${width}px.`);
       assert.equal(layout.textSize, 'large');
       assert.ok(layout.titleHeight > layout.titleFontSize * 1.5,
         `The long Rhythm title should wrap at ${width}px with Large text.`);
       assert.equal(layout.titleScrolls, false, `The Rhythm title must not be clipped at ${width}px.`);
-      assert.equal(layout.titleEditOverlap, false, `The title and Edit action must not overlap at ${width}px.`);
-      assert.equal(layout.planInsideViewport, true);
-      assert.equal(layout.rangesInsideViewport, true);
+      assert.equal(layout.titleEditOverlap, false, `The title and Edit Rhythm action must not overlap at ${width}px.`);
+      assert.equal(layout.rowInsideViewport, true);
+      assert.equal(layout.editVisible, true);
+      assert.equal(layout.routineInsideViewport, true);
+      assert.equal(layout.routineToggleVisible, true);
+      assert.equal(layout.routineTitleToggleOverlap, false);
     }
+  } finally {
+    await context.close();
+  }
+}
+
+async function verifySurveyReviewResponsiveLayout(
+  browser: Browser,
+  baseUrl: string,
+  previewData: ReturnType<typeof createSamplePreviewData>,
+  storageKey: string
+): Promise<void> {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await context.addInitScript(({ key, value }) => {
+    const session = {
+      user: { id: 'c0000000-0000-4000-8000-000000000003', email: 'browser-test@example.test' }
+    };
+    window.localStorage.setItem(key, value);
+    Object.assign(window, {
+      supabase: {
+        createClient: () => ({
+          auth: {
+            onAuthStateChange(callback: (event: string, value: typeof session) => void) {
+              callback('INITIAL_SESSION', session);
+              return { data: { subscription: { unsubscribe() {} } } };
+            },
+            async signInWithPassword() { return { error: null, data: { session } }; },
+            async resetPasswordForEmail() { return { error: null }; },
+            async updateUser() { return { error: null }; },
+            async signOut() { return { error: null }; }
+          }
+        })
+      }
+    });
+  }, {
+    key: storageKey,
+    value: JSON.stringify(createPreviewEnvelope(previewData))
+  });
+  const page = await context.newPage();
+  try {
+    await page.route('https://cdn.jsdelivr.net/**', route => route.abort());
+    await page.route('https://fonts.googleapis.com/**', route => route.abort());
+    await page.route('https://fonts.gstatic.com/**', route => route.abort());
+    await page.goto(`${baseUrl}/app-preview.html?identity=dashboard`);
+    await page.locator('.home-dashboard').waitFor();
+    await page.getByRole('button', { name: 'Survey', exact: true }).click();
+    await page.getByRole('tab', { name: 'Review' }).waitFor();
+    const reviewTab = page.getByRole('tab', { name: 'Review' });
+    const aheadTab = page.getByRole('tab', { name: 'Ahead' });
+    await reviewTab.focus();
+    await reviewTab.press('ArrowRight');
+    assert.equal(await aheadTab.getAttribute('aria-selected'), 'true');
+    assert.equal(await aheadTab.evaluate(element => element === document.activeElement), true);
+    await aheadTab.press('ArrowLeft');
+    assert.equal(await reviewTab.getAttribute('aria-selected'), 'true');
+    assert.equal(await reviewTab.evaluate(element => element === document.activeElement), true);
+    await setPreviewTextSize(page, 'medium');
+    const defaultCategoryColumns = await page.locator('.weekly-review__category-grid')
+      .evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length);
+    assert.equal(defaultCategoryColumns, 2, 'Normal phone text should use a two-column category grid.');
+    await setPreviewTextSize(page, 'large');
+
+    for (const width of [320, 375, 390, 430]) {
+      await page.setViewportSize({ width, height: 844 });
+      const layout = await page.evaluate(() => {
+        const view = document.querySelector<HTMLElement>('.weekly-review');
+        const grid = view?.querySelector<HTMLElement>('.weekly-review__category-grid');
+        const rows = [...(view?.querySelectorAll<HTMLElement>('.weekly-review__period-row') ?? [])];
+        const surveyTabs = [...(document.querySelectorAll<HTMLElement>(
+          '.survey-view > [role="tablist"] [role="tab"]'
+        ) ?? [])];
+        if (!view || !grid || rows.length === 0) {
+          throw new Error('Review responsive fixture is missing its category grid or Rhythm rows.');
+        }
+        const boundsWithinViewport = (element: HTMLElement) => {
+          const rect = element.getBoundingClientRect();
+          return rect.left >= 0 && rect.right <= document.documentElement.clientWidth;
+        };
+        return {
+          viewportWidth: document.documentElement.clientWidth,
+          documentWidth: document.documentElement.scrollWidth,
+          textSize: document.querySelector('.tend-app-preview')?.getAttribute('data-text-size'),
+          gridInsideViewport: boundsWithinViewport(grid),
+          surveyTabsShareRow: surveyTabs.length === 2
+            && Math.abs(surveyTabs[0]!.getBoundingClientRect().top - surveyTabs[1]!.getBoundingClientRect().top) < 1,
+          categoryColumnCount: getComputedStyle(grid).gridTemplateColumns.split(' ').length,
+          categoryCardsInsideViewport: [...grid.querySelectorAll<HTMLElement>('.weekly-review__category-card')]
+            .every(boundsWithinViewport),
+          rhythmRowsInsideViewport: rows.every(boundsWithinViewport),
+          categoryNames: [...grid.querySelectorAll('.weekly-review__category-name')]
+            .map(element => element.textContent?.trim() ?? '')
+        };
+      });
+      assert.equal(layout.viewportWidth, width);
+      assert.equal(layout.documentWidth, width, `Review must not overflow horizontally at ${width}px.`);
+      assert.equal(layout.textSize, 'large');
+      assert.equal(layout.gridInsideViewport, true);
+      assert.equal(layout.surveyTabsShareRow, true, 'Review and Ahead must stay in the shared segmented control.');
+      assert.equal(layout.categoryColumnCount, 1, 'Large text should keep category names and scores on separate rows.');
+      assert.equal(layout.categoryCardsInsideViewport, true);
+      assert.equal(layout.rhythmRowsInsideViewport, true);
+      assert.ok(layout.categoryNames.includes('Health & Fitness'));
+    }
+
+    await page.getByRole('tab', { name: 'Month' }).click();
+    const longPeriodRow = page.getByRole('button', { name: /Long period Review Rhythm period details/ });
+    await longPeriodRow.waitFor();
+    await longPeriodRow.focus();
+    await page.keyboard.press('Enter');
+    const sheet = page.getByRole('dialog', { name: 'Long period Review Rhythm' });
+    await sheet.waitFor({ state: 'visible' });
+    assert.ok(await sheet.getByText('What this Rhythm feeds').isVisible());
+    assert.ok(await sheet.getByRole('button', { name: 'Open full Rhythm details' }).isVisible());
+    assert.equal(await sheet.evaluate(element => element.contains(document.activeElement)), true);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => document.querySelector('.survey-period-sheet') === null);
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label')
+      === 'View Long period Review Rhythm period details');
+
+    await reviewTab.focus();
+    await page.keyboard.press('ArrowRight');
+    assert.equal(await page.getByRole('tab', { name: 'Ahead' }).evaluate(element =>
+      document.activeElement === element
+    ), true);
+    await page.keyboard.press('Enter');
+    await page.getByRole('heading', { name: 'Ahead', level: 1 }).waitFor();
+    await page.getByRole('tab', { name: 'Ahead' }).focus();
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('Enter');
+    await page.getByRole('heading', { name: 'Review', level: 1 }).waitFor();
+    assert.equal(await page.getByRole('tab', { name: 'Month' }).getAttribute('aria-selected'), 'true');
   } finally {
     await context.close();
   }
@@ -6353,12 +6513,133 @@ async function main() {
     const dashboardPrayerKey = `${PREVIEW_ACCOUNT_STORAGE_PREFIX}:c0000000-0000-4000-8000-000000000003`;
     const dashboardPrayerValue = JSON.stringify(dashboardPrayerEnvelope);
     const aheadFixture = structuredClone(dashboardPrayerFixture);
-    aheadFixture.savedRhythms = [{
+    const aheadToday = localDateString(new Date());
+    const aheadStart = addCalendarDays(aheadToday, -30);
+    const aheadTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    const aheadDueDate = addCalendarDays(aheadToday, 14);
+    const aheadSchedule: RhythmSchedule = {
+      frequency: 'monthly',
+      pattern: { kind: 'dayOfMonth', day: Number(aheadDueDate.slice(8, 10)) }
+    };
+    const aheadCategoryIds: CategoryId[] = ['faith'];
+    aheadFixture.textSize = 'large';
+    const planningRhythmId = 'user-rhythm-60000000-0000-4000-8000-000000000111';
+    const longPlanningRhythm = {
       ...aheadFixture.savedRhythms[0]!,
+      id: planningRhythmId,
       title: 'A deliberately long Rhythm name that must wrap cleanly at narrow phone widths',
-      planningLeadTime: '3-days'
-    }];
+      cadence: 'Monthly',
+      schedule: aheadSchedule,
+      timeOfDay: 'morning' as const,
+      categoryIds: aheadCategoryIds,
+      primaryFoundationId: 'faith-scripture',
+      planningLeadTime: 'same-day' as const,
+      createdLocalDate: aheadStart,
+      createdTimeZone: aheadTimeZone,
+      scoring: {
+        trackingStartDate: aheadStart,
+        timeZone: aheadTimeZone,
+        scheduleHistory: [
+          createRhythmSeason(planningRhythmId, aheadStart, aheadSchedule, 'morning')
+        ]
+      }
+    };
+    const dailyRhythmId = 'user-rhythm-60000000-0000-4000-8000-000000000112';
+    const dailyRoutine = {
+      ...longPlanningRhythm,
+      id: dailyRhythmId,
+      title: 'A compact daily routine for responsive layout',
+      cadence: 'Daily',
+      schedule: { frequency: 'daily' as const },
+      scoring: {
+        trackingStartDate: aheadStart,
+        timeZone: aheadTimeZone,
+        scheduleHistory: [
+          createRhythmSeason(dailyRhythmId, aheadStart, { frequency: 'daily' }, 'morning')
+        ]
+      }
+    };
+    aheadFixture.savedRhythms = [longPlanningRhythm, dailyRoutine];
+    aheadFixture.rhythmHistoryIds = [planningRhythmId, dailyRhythmId];
     await verifyAheadResponsiveLayout(browser, baseUrl, aheadFixture, dashboardPrayerKey);
+
+    const reviewFixture = structuredClone(dashboardPrayerFixture);
+    const reviewToday = localDateString(new Date());
+    const reviewStart = addCalendarDays(reviewToday, -30);
+    const reviewTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    const reviewDailyId = 'user-rhythm-60000000-0000-4000-8000-000000000101';
+    const reviewMonthlyId = 'user-rhythm-60000000-0000-4000-8000-000000000102';
+    const reviewDailySchedule: RhythmSchedule = { frequency: 'daily' };
+    const reviewMonthlySchedule: RhythmSchedule = {
+      frequency: 'monthly',
+      pattern: { kind: 'dayOfMonth', day: Number(addCalendarDays(reviewToday, 14).slice(8, 10)) }
+    };
+    const reviewRhythm = (
+      id: string,
+      title: string,
+      schedule: RhythmSchedule,
+      categoryIds: CategoryId[],
+      primaryFoundationId: string
+    ) => ({
+      id,
+      title,
+      automation: 'manual' as const,
+      status: 'Not confirmed' as const,
+      cadence: schedule.frequency === 'daily' ? 'Daily' : 'Monthly',
+      timeLabel: 'Morning' as const,
+      timeOfDay: 'morning' as const,
+      personIds: [],
+      categoryIds,
+      schedule,
+      primaryFoundationId,
+      secondaryFoundationIds: [],
+      createdLocalDate: reviewStart,
+      createdTimeZone: reviewTimeZone,
+      scoring: {
+        trackingStartDate: reviewStart,
+        timeZone: reviewTimeZone,
+        scheduleHistory: [createRhythmSeason(id, reviewStart, schedule, 'morning')]
+      }
+    });
+    reviewFixture.textSize = 'large';
+    reviewFixture.surveyTab = 'review';
+    reviewFixture.savedRhythms = [
+      reviewRhythm(
+        reviewDailyId,
+        'Daily Review Rhythm',
+        reviewDailySchedule,
+        ['faith'],
+        'faith-scripture'
+      ),
+      reviewRhythm(
+        reviewMonthlyId,
+        'Long period Review Rhythm',
+        reviewMonthlySchedule,
+        ['parenting'],
+        'parenting-guidance-equipping'
+      )
+    ];
+    reviewFixture.rhythmHistoryIds = [reviewDailyId, reviewMonthlyId];
+    const reviewCompletionDate = addCalendarDays(reviewToday, -1);
+    const reviewCompletionInstant = localDateTimeInZone(
+      reviewCompletionDate,
+      '09:00',
+      reviewTimeZone
+    ).toISOString();
+    reviewFixture.datedRhythmCompletions = [{
+      id: 'browser-survey-review-completion',
+      rhythmId: reviewDailyId,
+      effectiveDate: reviewCompletionDate,
+      localTime: '09:00',
+      timeZone: reviewTimeZone,
+      completedAt: reviewCompletionInstant,
+      recordedAt: reviewCompletionInstant
+    }];
+    reviewFixture.completedRhythmIds = [reviewDailyId];
+    const reviewPreview = JSON.stringify(createPreviewEnvelope(reviewFixture));
+    const reviewValidation = parsePreviewBackup(reviewPreview, reviewToday);
+    if (!reviewValidation.valid) throw new Error(reviewValidation.message);
+    await verifySurveyReviewResponsiveLayout(browser, baseUrl, reviewFixture, dashboardPrayerKey);
 
     const seasonImpactFixture = createSamplePreviewData();
     const seasonImpactRhythmId = 'user-rhythm-60000000-0000-4000-8000-000000000003';

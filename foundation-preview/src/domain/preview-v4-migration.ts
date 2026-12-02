@@ -84,6 +84,8 @@ export function migratePreviewToProposedV4(raw: string, currentDate: string): Pr
     || parsed.sourceSchemaVersion === 58
     || parsed.sourceSchemaVersion === 59
     || parsed.sourceSchemaVersion === 60
+    || parsed.sourceSchemaVersion === 61
+    || parsed.sourceSchemaVersion === 62
     || parsed.sourceSchemaVersion === PREVIEW_SCHEMA_VERSION) {
     return { valid: true, envelope: parsed.envelope, sourceSchemaVersion: parsed.sourceSchemaVersion };
   }
@@ -160,6 +162,7 @@ export function migratePreviewToProposedV4(raw: string, currentDate: string): Pr
         prayerEnabled: true,
         todayView: 'now',
         surveyTab: 'review',
+        surveyAheadPinnedItems: [],
         textSize: 'small',
         calendarSources: parsed.envelope.data.calendarSources
       }

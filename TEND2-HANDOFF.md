@@ -1,5 +1,21 @@
 # Tend 2 Foundation handoff
 
+## Survey Review and Ahead local preview (2026-12-02)
+
+**Maintained checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
+
+**Implementation branch:** `seasons-impact-review`
+
+**Status and preview:** Review is complete; release is proceeding through the protected PR flow. The synthetic preview remains available at `http://127.0.0.1:5315/app-preview.html` (HTTP 200). Only synthetic test data was used; no live account or records were accessed or changed. The referenced interactive HTML mockup was not available in the workspace, so implementation follows the written requirements and existing Tend UI patterns.
+
+**Implementation:** Survey keeps Weekly Review and presents a horizontal Review | Ahead segment control. Review includes the selected week’s Tended, Missed, and open occurrence counts, configured category score cards with comparable weekly deltas, compact Rhythm rows, Worth a look for multiple closed misses, and the existing forgotten-log flow. Week/Month affects only the Rhythm list and detail sheet: Month is the calendar month containing the selected week’s end (explicit when the week spans months), historical months are full-month, and the current month is month-to-date. Ahead uses This week / Coming up — time to plan / Later this year; saved preparation lead times determine readiness, recurring daily/prayer items can expand as groups, and each eligible upcoming occurrence appears in only one group. The December density strip and star/pin controls are intentionally absent. The legacy `surveyAheadPinnedItems` field remains inert in the synthetic envelope and is not read or written by this UI.
+
+**Scoring and limits:** Rhythm-period scores and category rollups reuse existing scorers, saved schedule history, occurrence eligibility, and local boundaries. Past windows score at their period end; current windows score through the current time. Comparable deltas are omitted if either side is not meaningfully scored; unsupported windows remain gray/unscored, including Finances where the current policy has no supported scorer. “Worth a look” includes only scored Rhythms with at least two closed missed opportunities; still-open opportunities never qualify. Derived values are read-only and do not alter overall Health, stored scores, schedule, or completion records.
+
+**Reuse map and architecture notes:** `SegmentedTabs` → Review/Ahead and Week/Month controls; `AreaIcon` → configured category cards and Rhythm context; `FoundationIcon` → period details; existing `RhythmDetailsDialog`, `RhythmEditor`, and forgotten-log actions → full details, editing, and corrections. `SurveyRhythmPeriodSheet` is intentionally distinct because it shows period-scoped score, breakdown, trend, and feeds rather than overall Rhythm details. Review/Ahead compose shared controls, icons, editors, detail flows, and pure selectors; no category-specific card/editor/dialog implementation was added. Component and browser contracts cover the behavior, responsive layout, keyboard access, and focus restoration; they do not statically prevent every future duplication or replace physical-device and assistive-technology testing.
+
+**Validation:** Semantic typecheck passed; focused Survey tests **19/19**; full component suite **2,132/2,132** (129 files); reader **7/7**; Classic **177/177**; browser CSS contracts; IndexedDB recovery browser contract; Pages artifact **10/10**; Pages and scoring production builds; and `git diff --check` passed. Browser layout contracts cover 320px and 375/390/430px at Large text, keyboard navigation, and sheet focus restoration. Builds retain the existing large-chunk warning and the Classic runtime `/tend.css` reference warning.
+
 ## Safe account-copy download when device data is invalid (2026-12-02)
 
 **Maintained checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`

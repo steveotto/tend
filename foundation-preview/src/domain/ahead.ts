@@ -82,7 +82,7 @@ export function planningStartDate(
   return addCalendarDays(occurrenceDate, -leadTime.days);
 }
 
-function periodLabel(schedule: NonNullable<ReturnType<typeof effectiveRhythmSchedule>>,
+export function aheadPeriodLabel(schedule: NonNullable<ReturnType<typeof effectiveRhythmSchedule>>,
   occurrenceDate: string, today: string): string {
   if (schedule.frequency === 'monthly' || schedule.frequency === 'custom' && schedule.unit === 'months') {
     return new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric', timeZone: 'UTC' })
@@ -220,7 +220,7 @@ export function selectAhead(input: {
       const start = planningStartDate(date, rhythm.planningLeadTime);
       occurrences.push({
         date,
-        periodLabel: periodLabel(occurrenceSchedule, date, today),
+        periodLabel: aheadPeriodLabel(occurrenceSchedule, date, today),
         planningStartDate: start,
         isReady: start !== null && start <= today
       });

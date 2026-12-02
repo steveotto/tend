@@ -1,246 +1,364 @@
 import { useState } from 'react';
 import type { MouseEvent } from 'react';
-import type { AheadHistoryWarning, AheadRangeId, AheadRhythmPlan, AheadSelection } from '../domain/ahead.ts';
 import type { PersonPreview, RhythmPreview } from '../domain/preview-data.ts';
-import { SegmentedTabs } from './SegmentedTabs.tsx';
-
-const aheadRanges = [
-  { id: 'four-weeks', label: 'Next 4 weeks', tabId: 'ahead-range-four-weeks', panelId: 'ahead-plans' },
-  { id: 'three-months', label: 'Next 3 months', tabId: 'ahead-range-three-months', panelId: 'ahead-plans' },
-  { id: 'one-year', label: 'Next year', tabId: 'ahead-range-one-year', panelId: 'ahead-plans' }
-] as const;
+import { areas } from '../domain/preview-data.ts';
+import type { SurveyAheadGroupId, SurveyAheadItem, SurveyAheadSelection } from '../domain/survey-ahead.ts';
+import { rhythmScheduleSummary } from '../domain/rhythm-schedule.ts';
+import { AreaIcon } from './AreaIcon.tsx';
 
 function dateParts(value: string) {
   const [year, month, day] = value.split('-').map(Number);
   return { year: year!, month: month!, day: day! };
 }
 
-function rangeLabel(startDate: string, endDate: string): string {
-  const start = dateParts(startDate);
-  const end = dateParts(endDate);
-  const monthLabel = (month: number) => new Intl.DateTimeFormat(undefined, {
-    month: 'short',
-    timeZone: 'UTC'
-  }).format(new Date(Date.UTC(2020, month - 1, 1)));
-  if (start.year === end.year && start.month === end.month) {
-    return `${monthLabel(start.month)} ${start.day}–${end.day}, ${end.year}`;
-  }
-  if (start.year === end.year) {
-    return `${monthLabel(start.month)} ${start.day} – ${monthLabel(end.month)} ${end.day}, ${end.year}`;
-  }
-  return `${monthLabel(start.month)} ${start.day}, ${start.year} – ${monthLabel(end.month)} ${end.day}, ${end.year}`;
-}
-
-function formatPlanningDate(value: string): string {
+function formatDate(value: string, options: Intl.DateTimeFormatOptions = {}): string {
   const { year, month, day } = dateParts(value);
   return new Intl.DateTimeFormat(undefined, {
     month: 'short',
     day: 'numeric',
-    year: 'numeric',
-    timeZone: 'UTC'
+    timeZone: 'UTC',
+    ...options
   }).format(new Date(Date.UTC(year, month - 1, day, 12)));
 }
 
-function HistoryWarning({ warning }: { warning: AheadHistoryWarning }) {
-  return <li key={`${warning.rhythmId}:${warning.reason}`}>{warning.rhythmTitle}: {warning.reason}</li>;
+function relativeDay(value: string, currentDate: string): string {
+  if (value === currentDate) return 'Today';
+  const tomorrow = new Date(`${currentDate}T12:00:00Z`);
+  tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+  if (value === tomorrow.toISOString().slice(0, 10)) return 'Tomorrow';
+  return formatDate(value, { weekday: 'short' });
 }
 
-function RhythmPlan({
-  plan,
+function isDailyRhythm(item: SurveyAheadItem): boolean {
+  return item.kind === 'rhythm' && (
+    item.schedule?.frequency === 'daily'
+    || item.schedule?.frequency === 'custom'
+      && item.schedule.unit === 'days'
+      && item.schedule.interval === 1
+  );
+}
+
+function isBroadSchedule(item: SurveyAheadItem): boolean {
+  const schedule = item.schedule;
+  return Boolean(schedule && (
+    schedule.frequency === 'monthly'
+    || schedule.frequency === 'quarterly'
+    || schedule.frequency === 'yearly'
+    || schedule.frequency === 'custom' && (schedule.unit === 'months' || schedule.unit === 'years')
+  ));
+}
+
+type ThisWeekRowData = {
+  id: string;
+  item: SurveyAheadItem;
+  occurrences: readonly SurveyAheadItem[];
+  expandable: boolean;
+};
+
+function groupThisWeek(items: readonly SurveyAheadItem[]): ThisWeekRowData[] {
+  const groups = new Map<string, ThisWeekRowData>();
+  for (const item of items) {
+    const rhythmId = item.rhythm?.id;
+    const prayerId = item.prayerRequest?.id;
+    const expandable = isDailyRhythm(item) || item.kind === 'prayer';
+    const id = isDailyRhythm(item) && rhythmId
+      ? `daily:${rhythmId}`
+      : item.kind === 'prayer' && prayerId
+        ? `prayer:${prayerId}`
+        : item.id;
+    const current = groups.get(id);
+    if (current) {
+      groups.set(id, { ...current, occurrences: [...current.occurrences, item] });
+    } else {
+      groups.set(id, { id, item, occurrences: [item], expandable });
+    }
+  }
+  return [...groups.values()].sort((left, right) =>
+    left.occurrences[0]!.date.localeCompare(right.occurrences[0]!.date)
+    || left.item.title.localeCompare(right.item.title)
+  );
+}
+
+function ItemTitle({
+  item,
+  onOpenDetails
+}: {
+  item: SurveyAheadItem;
+  onOpenDetails: (rhythmId: string, event: MouseEvent<HTMLButtonElement>) => void;
+}) {
+  const category = item.rhythm?.categoryIds
+    ?.map(id => areas.find(candidate => candidate.id === id))
+    .find(Boolean);
+  if (!item.rhythm) return <strong className="ahead-view__item-title">{item.title}</strong>;
+  return (
+    <button
+      type="button"
+      className="ahead-view__item-title"
+      aria-label={`Open ${item.title} details`}
+      onClick={event => onOpenDetails(item.rhythm!.id, event)}
+    >
+      {category && <AreaIcon id={category.id} />}
+      {item.title}
+    </button>
+  );
+}
+
+function ItemRow({
+  item,
+  currentDate,
+  group,
   onOpenDetails,
   onEditRhythm,
   onPersonSelect
 }: {
-  plan: AheadRhythmPlan;
+  item: SurveyAheadItem;
+  currentDate: string;
+  group: SurveyAheadGroupId;
   onOpenDetails: (rhythmId: string, event: MouseEvent<HTMLButtonElement>) => void;
   onEditRhythm: (rhythm: RhythmPreview, event: MouseEvent<HTMLButtonElement>) => void;
   onPersonSelect: (personId: PersonPreview['id']) => void;
 }) {
-  const [showAll, setShowAll] = useState(false);
-  const occurrences = showAll ? plan.occurrences : plan.occurrences.slice(0, 1);
-  const laterCount = Math.max(0, plan.occurrences.length - 1);
+  const categories = areas.filter(candidate => item.rhythm?.categoryIds?.includes(candidate.id));
+  const dateContext = item.rhythm && item.schedule
+    ? rhythmScheduleSummary(item.schedule).replace(/\.$/, '')
+    : item.kind === 'prayer'
+      ? 'Prayer'
+      : item.kind === 'information'
+        ? item.periodLabel
+        : '';
+  const dueLabel = group === 'later' && isBroadSchedule(item)
+    ? item.periodLabel
+    : group === 'plan'
+      ? formatDate(item.date, { weekday: 'short' })
+      : relativeDay(item.date, currentDate);
+
   return (
-    <article className="ahead-view__plan" data-ahead-rhythm={plan.rhythm.id}>
-      <header className="ahead-view__plan-heading">
-        <button
-          type="button"
-          className="ahead-view__rhythm-title"
-          aria-label={`Open ${plan.rhythm.title} details`}
-          onClick={event => onOpenDetails(plan.rhythm.id, event)}
-        >
-          {plan.rhythm.title}
-        </button>
-        <button
-          type="button"
-          className="btn mini ghost ahead-view__edit"
-          aria-label={`Edit ${plan.rhythm.title}`}
-          onClick={event => onEditRhythm(plan.rhythm, event)}
-        >
-          Edit
-        </button>
-      </header>
-      {(plan.people.length > 0 || plan.unresolvedPersonCount > 0) && (
-        <div className="ahead-view__people">
-          {plan.people.map((person, index) => (
-            <span key={person.id}>
-              {index > 0 && ', '}
-              <button type="button" onClick={() => onPersonSelect(person.id)}>{person.displayName}</button>
+    <li className="ahead-view__item">
+      <div className="ahead-view__item-main">
+        <div className="ahead-view__item-title-line">
+          <ItemTitle item={item} onOpenDetails={onOpenDetails} />
+          <span className="ahead-view__due-day">{dueLabel}</span>
+        </div>
+        <div className="ahead-view__item-context">
+          {categories.map(category => (
+            <span className="ahead-view__category-context" key={category.id}>
+              <AreaIcon id={category.id} />
+              {category.label}
             </span>
           ))}
-          {plan.unresolvedPersonCount > 0 && (
-            <span className="ahead-view__unresolved">
-              {plan.people.length > 0 ? ' · ' : ''}
-              {plan.unresolvedPersonCount} associated {plan.unresolvedPersonCount === 1 ? 'Person' : 'People'} unavailable
-            </span>
-          )}
-        </div>
-      )}
-      {plan.unavailableReason ? (
-        <p className="ahead-view__unavailable">
-          Schedule history is unavailable; no specific planning date can be shown.
-        </p>
-      ) : (
-        <>
-          <ul className="ahead-view__occurrences">
-            {occurrences.map(occurrence => (
-              <li key={occurrence.date}>
-                <button
-                  type="button"
-                  className="ahead-view__occurrence"
-                  aria-label={`Open ${plan.rhythm.title} details for ${occurrence.periodLabel}`}
-                  onClick={event => onOpenDetails(plan.rhythm.id, event)}
-                >
-                  <span>{occurrence.periodLabel}</span>
-                  {occurrence.periodLabel !== formatPlanningDate(occurrence.date)
-                    && <small>{formatPlanningDate(occurrence.date)}</small>}
-                </button>
-                <span className={`ahead-view__planning${occurrence.isReady ? ' ahead-view__planning--ready' : ''}`}>
-                  {occurrence.isReady
-                    ? 'Ready to plan'
-                    : occurrence.planningStartDate
-                      ? `Start planning ${formatPlanningDate(occurrence.planningStartDate)}`
-                      : 'Planning is off'}
-                </span>
-              </li>
-            ))}
-          </ul>
-          {laterCount > 0 && (
-            <button
-              type="button"
-              className="ahead-view__more"
-              aria-expanded={showAll}
-              onClick={() => setShowAll(value => !value)}
-            >
-              {showAll ? 'Show next occurrence only' : `Show ${laterCount} later ${laterCount === 1 ? 'occurrence' : 'occurrences'}`}
+          {dateContext && <span>{dateContext}</span>}
+          {item.person && (
+            <button type="button" onClick={() => onPersonSelect(item.person!.id)}>
+              {item.person.displayName}
             </button>
           )}
-        </>
+          {group === 'plan' && item.prepareOnDate && item.prepareOnDate > currentDate && (
+            <span>Preparation opens {formatDate(item.prepareOnDate)}</span>
+          )}
+        </div>
+      </div>
+      {group === 'plan' && item.rhythm && (
+        <div className="ahead-view__item-actions">
+          {item.readyToPrepare && <span className="ahead-view__prepare">Prepare</span>}
+          <button
+            type="button"
+            className="btn mini ghost ahead-view__edit"
+            aria-label={`Edit Rhythm ${item.title}`}
+            onClick={event => onEditRhythm(item.rhythm!, event)}
+          >
+            Edit Rhythm
+          </button>
+        </div>
       )}
-    </article>
+    </li>
   );
 }
 
-function PlanSection({
+function ThisWeekRow({
+  row,
+  selection,
+  onOpenDetails,
+  onEditRhythm,
+  onPersonSelect
+}: {
+  row: ThisWeekRowData;
+  selection: SurveyAheadSelection;
+  onOpenDetails: (rhythmId: string, event: MouseEvent<HTMLButtonElement>) => void;
+  onEditRhythm: (rhythm: RhythmPreview, event: MouseEvent<HTMLButtonElement>) => void;
+  onPersonSelect: (personId: PersonPreview['id']) => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  if (!row.expandable) {
+    return (
+      <ItemRow
+        item={row.item}
+        currentDate={selection.currentDate}
+        group="this-week"
+        onOpenDetails={onOpenDetails}
+        onEditRhythm={onEditRhythm}
+        onPersonSelect={onPersonSelect}
+      />
+    );
+  }
+  const count = row.occurrences.length;
+  const firstDate = row.occurrences[0]!.date;
+  const lastDate = row.occurrences.at(-1)!.date;
+  const span = firstDate === lastDate
+    ? formatDate(firstDate, { weekday: 'long' })
+    : `${formatDate(firstDate)}–${formatDate(lastDate)}`;
+
+  return (
+    <li className="ahead-view__item ahead-view__item--routine">
+      <div className="ahead-view__item-main">
+        <div className="ahead-view__item-title-line">
+          <ItemTitle item={row.item} onOpenDetails={onOpenDetails} />
+          <span className="ahead-view__routine-range">{span}</span>
+        </div>
+        <div className="ahead-view__item-context">
+          {row.item.kind === 'rhythm' ? 'Daily Rhythm' : 'Scheduled prayer'}
+        </div>
+      </div>
+      <button
+        type="button"
+        className="ahead-view__routine-toggle"
+        aria-expanded={expanded}
+        aria-label={`${expanded ? 'Hide' : 'Show'} ${count} dates for ${row.item.title}`}
+        onClick={() => setExpanded(value => !value)}
+      >
+        {count} {count === 1 ? 'date' : 'dates'}
+        <span aria-hidden="true">{expanded ? '−' : '+'}</span>
+      </button>
+      {expanded && (
+        <ul className="ahead-view__routine-dates">
+          {row.occurrences.map(item => (
+            <li key={item.id}>
+              <span>{formatDate(item.date, { weekday: 'long' })}</span>
+              <span>{relativeDay(item.date, selection.currentDate)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </li>
+  );
+}
+
+function AheadSection({
   title,
   group,
-  plans,
+  items,
+  selection,
   onOpenDetails,
   onEditRhythm,
   onPersonSelect
 }: {
   title: string;
-  group: 'ready' | 'later';
-  plans: readonly AheadRhythmPlan[];
+  group: SurveyAheadGroupId;
+  items: readonly SurveyAheadItem[];
+  selection: SurveyAheadSelection;
   onOpenDetails: (rhythmId: string, event: MouseEvent<HTMLButtonElement>) => void;
   onEditRhythm: (rhythm: RhythmPreview, event: MouseEvent<HTMLButtonElement>) => void;
   onPersonSelect: (personId: PersonPreview['id']) => void;
 }) {
-  const headingId = `ahead-${group}-heading`;
+  const [showAll, setShowAll] = useState(false);
+  const isLater = group === 'later';
+  const visibleItems = isLater && !showAll ? items.slice(0, 3) : items;
+  const hiddenCount = Math.max(0, items.length - visibleItems.length);
+  const thisWeekRows = group === 'this-week' ? groupThisWeek(items) : [];
+  const emptyMessage = group === 'this-week'
+    ? 'No dated commitments due this week.'
+    : group === 'plan'
+      ? 'No upcoming Rhythms to prepare in the next six weeks.'
+      : 'No later Rhythm occurrences this year.';
   return (
-    <section className={`weekly-review__section ahead-view__section ahead-view__section--${group}`}
-      aria-labelledby={headingId}>
-      <h2 id={headingId}>
+    <section className="weekly-review__section ahead-view__section" aria-labelledby={`ahead-${group}-heading`}>
+      <h2 id={`ahead-${group}-heading`}>
         <span>{title}</span>
-        <span className="weekly-review__count" aria-label={`${plans.length} Rhythms`}>{plans.length}</span>
+        <span className="weekly-review__count" aria-label={`${items.length} items`}>{items.length}</span>
       </h2>
-      {plans.length === 0
-        ? <p className="weekly-review__empty">No Rhythms in this time range.</p>
-        : <div className="ahead-view__plans">
-            {plans.map(plan => (
-              <RhythmPlan
-                key={plan.rhythm.id}
-                plan={plan}
-                onOpenDetails={onOpenDetails}
-                onEditRhythm={onEditRhythm}
-                onPersonSelect={onPersonSelect}
-              />
-            ))}
-          </div>}
+      {items.length === 0
+        ? <p className="weekly-review__empty">{emptyMessage}</p>
+        : group === 'this-week'
+          ? (
+            <ul className="ahead-view__items">
+              {thisWeekRows.map(row => (
+                <ThisWeekRow
+                  key={row.id}
+                  row={row}
+                  selection={selection}
+                  onOpenDetails={onOpenDetails}
+                  onEditRhythm={onEditRhythm}
+                  onPersonSelect={onPersonSelect}
+                />
+              ))}
+            </ul>
+          )
+          : (
+            <ul className="ahead-view__items">
+              {visibleItems.map(item => (
+                <ItemRow
+                  key={item.id}
+                  item={item}
+                  currentDate={selection.currentDate}
+                  group={group}
+                  onOpenDetails={onOpenDetails}
+                  onEditRhythm={onEditRhythm}
+                  onPersonSelect={onPersonSelect}
+                />
+              ))}
+            </ul>
+          )}
+      {isLater && items.length > 3 && (
+        <button
+          type="button"
+          className="ahead-view__show-more"
+          aria-expanded={showAll}
+          onClick={() => setShowAll(value => !value)}
+        >
+          {showAll ? 'Show less' : `Show ${hiddenCount} more Rhythms`}
+        </button>
+      )}
     </section>
   );
 }
 
 export function AheadView({
   selection,
-  range,
-  onRangeChange,
   onOpenDetails,
   onEditRhythm,
   onPersonSelect
 }: {
-  selection: AheadSelection;
-  range: AheadRangeId;
-  onRangeChange: (range: AheadRangeId) => void;
+  selection: SurveyAheadSelection;
   onOpenDetails: (rhythmId: string, event: MouseEvent<HTMLButtonElement>) => void;
   onEditRhythm: (rhythm: RhythmPreview, event: MouseEvent<HTMLButtonElement>) => void;
   onPersonSelect: (personId: PersonPreview['id']) => void;
 }) {
-  const todayDate = selection.firstDate;
   return (
     <main className="weekly-review ahead-view" aria-labelledby="ahead-title">
-      <header className="weekly-review__heading">
-        <p className="weekly-review__eyebrow">Survey</p>
-        <h1 id="ahead-title" tabIndex={-1}>Ahead</h1>
-      </header>
-      <div className="ahead-view__range-controls">
-        <SegmentedTabs
-          tabs={aheadRanges}
-          selectedTabId={range}
-          ariaLabel="Ahead time range"
-          onChange={onRangeChange}
-          variant="compact"
-        />
-        <p className="ahead-view__range-label" aria-live="polite">
-          {rangeLabel(todayDate, selection.lastDate)}
-        </p>
-      </div>
-      {selection.historyWarnings.length > 0 && (
-        <aside className="weekly-review__history-warning" role="status" aria-label="Schedule history unavailable">
-          <strong>Some schedule history is unavailable</strong>
-          <ul>
-            {selection.historyWarnings.map(warning => (
-              <HistoryWarning
-                key={`${warning.rhythmId}:${warning.reason}`}
-                warning={warning}
-              />
-            ))}
-          </ul>
-          <p>These Rhythms remain in Coming later without an assumed planning date.</p>
-        </aside>
-      )}
-      <div className="weekly-review__sections ahead-view__sections" id="ahead-plans">
-        <PlanSection
-          title="Ready to plan"
-          group="ready"
-          plans={selection.readyToPlan}
+      <h1 className="sr-only" id="ahead-title">Ahead</h1>
+      <div className="weekly-review__sections ahead-view__sections">
+        <AheadSection
+          title="This week"
+          group="this-week"
+          items={selection.thisWeek}
+          selection={selection}
           onOpenDetails={onOpenDetails}
           onEditRhythm={onEditRhythm}
           onPersonSelect={onPersonSelect}
         />
-        <PlanSection
-          title="Coming later"
+        <AheadSection
+          title="Coming up — time to plan"
+          group="plan"
+          items={selection.timeToPlan}
+          selection={selection}
+          onOpenDetails={onOpenDetails}
+          onEditRhythm={onEditRhythm}
+          onPersonSelect={onPersonSelect}
+        />
+        <AheadSection
+          title="Later this year"
           group="later"
-          plans={selection.comingLater}
+          items={selection.laterThisYear}
+          selection={selection}
           onOpenDetails={onOpenDetails}
           onEditRhythm={onEditRhythm}
           onPersonSelect={onPersonSelect}

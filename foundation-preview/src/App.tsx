@@ -18,9 +18,10 @@ import {
   saveFoundationRhythmAssociations
 } from './domain/foundation-rhythm-associations.ts';
 import type { FoundationRhythmAssociationChange } from './domain/foundation-rhythm-associations.ts';
-import { selectFoundationRhythmScores } from './domain/foundation-scoring.ts';
-import { selectAhead } from './domain/ahead.ts';
-import type { AheadRangeId } from './domain/ahead.ts';
+import {
+  selectFoundationRhythmScores,
+  selectFoundationRhythmScoresAtLocalDate
+} from './domain/foundation-scoring.ts';
 import {
   aggregateCategoryHealthScores,
   selectCategoryHealthScore,
@@ -90,6 +91,7 @@ import { APP_DISPLAY_VERSION } from './domain/app-version.ts';
 import { resolvePersonCategory, resolvePersonCategoryGroups, setPersonCategory } from './domain/person-categories.ts';
 import {
   marriageRhythms,
+  areas,
   financeFoundations,
   foundationCatalogue,
   faithRhythmSuggestionGroups,
@@ -186,12 +188,19 @@ import {
 } from './domain/weekly-review.ts';
 import type { WeeklyReviewOccurrence } from './domain/weekly-review.ts';
 import {
+  selectSurveyMonthRange,
+  selectSurveyPeriodRhythms,
+  selectSurveyWorthALook
+} from './domain/survey-review.ts';
+import type { SurveyReviewScope } from './domain/survey-review.ts';
+import { selectSurveyAhead } from './domain/survey-ahead.ts';
+import {
   deleteDatedCompletion,
   removeActionCompletion,
   rhythmCompletionStateForDate
 } from './domain/rhythm-completion.ts';
 import { resolveSeedCompletionRecords } from './domain/rhythm-history.ts';
-import { localDateInTimeZone, localTimeInTimeZone } from './domain/rhythm-scoring.ts';
+import { addCalendarDays, localDateInTimeZone, localTimeInTimeZone } from './domain/rhythm-scoring.ts';
 import { hasRhythmOccurrenceForCompletion } from './domain/rhythm-occurrences.ts';
 import { rhythmScheduleForDate } from './domain/rhythm-schedule.ts';
 import { selectFocusData, selectFocusRhythms } from './domain/focus.ts';
@@ -513,6 +522,31 @@ const surveyTabs = [
   { id: 'ahead', label: 'Ahead', tabId: 'survey-tab-ahead', panelId: 'survey-panel-ahead' }
 ] as const;
 
+function previousMonthEquivalentDate(value: string): string {
+  const [year, month, day] = value.split('-').map(Number);
+  const previousMonth = month === 1 ? 12 : month! - 1;
+  const previousYear = month === 1 ? year! - 1 : year!;
+  const maximumDay = new Date(Date.UTC(previousYear, previousMonth, 0)).getUTCDate();
+  return `${previousYear}-${String(previousMonth).padStart(2, '0')}-${String(Math.min(day!, maximumDay)).padStart(2, '0')}`;
+}
+
+function surveyWeekLabel(startDate: string, endDate: string): string {
+  const parts = (value: string) => value.split('-').map(Number);
+  const [startYear, startMonth, startDay] = parts(startDate);
+  const [endYear, endMonth, endDay] = parts(endDate);
+  const formatMonth = (year: number, month: number) => new Intl.DateTimeFormat(undefined, {
+    month: 'short',
+    timeZone: 'UTC'
+  }).format(new Date(Date.UTC(year, month - 1, 1)));
+  if (startYear === endYear && startMonth === endMonth) {
+    return `${formatMonth(startYear!, startMonth!)} ${startDay}–${endDay}, ${endYear}`;
+  }
+  if (startYear === endYear) {
+    return `${formatMonth(startYear!, startMonth!)} ${startDay} – ${formatMonth(endYear!, endMonth!)} ${endDay}, ${endYear}`;
+  }
+  return `${formatMonth(startYear!, startMonth!)} ${startDay}, ${startYear} – ${formatMonth(endYear!, endMonth!)} ${endDay}, ${endYear}`;
+}
+
 function resolveRhythmsForIdentity(
   identity: Extract<PreviewIdentityState, { kind: 'development' | 'authenticated' }>,
   savedRhythms: readonly SavedRhythm[]
@@ -696,7 +730,7 @@ function PreviewWorkspace({
   const [weeklyReviewWeekStartDate, setWeeklyReviewWeekStartDate] = useState(
     () => mondayWeekStartForDate(localDateString(scoringInstant))
   );
-  const [aheadRange, setAheadRange] = useState<AheadRangeId>('four-weeks');
+  const [weeklyReviewScope, setWeeklyReviewScope] = useState<SurveyReviewScope>('week');
   const [weeklyReviewReturnRequest, setWeeklyReviewReturnRequest] = useState(0);
   const [peopleSelectedGroups, setPeopleSelectedGroups] = useState<readonly PersonPickerGroupId[]>(['marriage']);
   const [moreSettingsOpen, setMoreSettingsOpen] = useState(false);
@@ -1316,15 +1350,101 @@ function PreviewWorkspace({
     localTimeZone: localTimeZone || 'UTC',
     timeBlockSettings: previewData.timeBlocks
   });
-  const aheadSelection = selectAhead({
+  const reviewMonthRange = selectSurveyMonthRange(weeklyReviewSelection.weekEndDate, currentDate);
+  const reviewFirstDate = weeklyReviewScope === 'week'
+    ? weeklyReviewSelection.weekStartDate
+    : reviewMonthRange.firstDate;
+  const reviewLastDate = weeklyReviewScope === 'week'
+    ? weeklyReviewSelection.weekEndDate
+    : reviewMonthRange.lastDate;
+  const reviewEvaluationDate = reviewLastDate > currentDate ? currentDate : reviewLastDate;
+  const previousReviewEvaluationDate = weeklyReviewScope === 'week'
+    ? reviewEvaluationDate === currentDate && currentDate < weeklyReviewSelection.weekEndDate
+      ? addCalendarDays(currentDate, -7)
+      : addCalendarDays(weeklyReviewSelection.weekStartDate, -1)
+    : reviewMonthRange.partial
+      ? previousMonthEquivalentDate(currentDate)
+      : addCalendarDays(reviewFirstDate, -1);
+  const reviewHistoryAvailableIds = new Set([
+    ...editableTodayRhythms.map(rhythm => rhythm.id),
+    ...archivedRhythms.map(rhythm => rhythm.id)
+  ]);
+  const scoresAtReviewDate = (date: string) => date === currentDate
+    ? rhythmScoreResults
+    : selectFoundationRhythmScoresAtLocalDate(
+        scoredRhythms,
+        previewData.archivedRhythmIds,
+        reviewHistoryAvailableIds,
+        date,
+        localTimeZone || 'UTC',
+        previewData.timeBlocks
+      );
+  const reviewScores = scoresAtReviewDate(reviewEvaluationDate);
+  const previousReviewScores = scoresAtReviewDate(previousReviewEvaluationDate);
+  const categoryScoresFor = (scores: ReadonlyMap<string, import('./domain/rhythm-scoring.ts').RhythmScoreResult>) =>
+    areas.map(area => {
+      let score: number | null = null;
+      if (area.id === 'health') {
+        const cardio = selectFoundationCategoryScore(
+          'health-cardio', healthCategoryRhythms, scores, previewData.archivedRhythmIds
+        );
+        const weight = selectWeightCategoryScore(healthCategoryRhythms, scores, previewData.archivedRhythmIds);
+        const strength = selectStrengthCategoryScore(healthCategoryRhythms, scores, previewData.archivedRhythmIds);
+        const flexibility = selectFoundationCategoryScore(
+          'health-flexibility', healthCategoryRhythms, scores, previewData.archivedRhythmIds
+        );
+        score = selectHealthFitnessCategoryScore(
+          cardio, weight, strength, flexibility, availableFoundationIds
+        ).health;
+      } else if (area.id !== 'finances') {
+        const categoryRhythmsForScore = categoryRhythms[area.id];
+        score = selectCategoryHealthScore(
+          availableFoundations.filter(foundation => foundation.categoryId === area.id),
+          categoryRhythmsForScore,
+          scores,
+          previewData.archivedRhythmIds
+        ).health;
+      }
+      return { categoryId: area.id, score };
+    });
+  const currentReviewCategoryScores = categoryScoresFor(reviewScores);
+  const previousReviewCategoryScores = new Map(
+    categoryScoresFor(previousReviewScores).map(item => [item.categoryId, item.score] as const)
+  );
+  const reviewCategoryScores = currentReviewCategoryScores.map(item => ({
+    ...item,
+    delta: item.score !== null && previousReviewCategoryScores.get(item.categoryId) !== null
+      && previousReviewCategoryScores.get(item.categoryId) !== undefined
+      ? item.score - previousReviewCategoryScores.get(item.categoryId)!
+      : null
+  }));
+  const periodRhythms = selectSurveyPeriodRhythms({
     rhythms: editableTodayRhythms,
-    people: peopleWithPhotos,
     archivedRhythmIds: new Set(previewData.archivedRhythmIds),
-    firstDate: currentDate,
-    range: aheadRange,
+    recordsAvailableRhythmIds: reviewHistoryAvailableIds,
+    scope: weeklyReviewScope,
+    firstDate: reviewFirstDate,
+    lastDate: reviewLastDate,
     evaluationInstant: scoringInstant,
     localTimeZone: localTimeZone || 'UTC',
-    timeBlockSettings: previewData.timeBlocks
+    timeBlockSettings: previewData.timeBlocks,
+    scores: reviewScores,
+    previousScores: previousReviewScores,
+    weeklySelection: weeklyReviewSelection
+  });
+  const worthALook = selectSurveyWorthALook(weeklyReviewSelection, periodRhythms);
+  const reviewPeriodLabel = weeklyReviewScope === 'week'
+    ? surveyWeekLabel(weeklyReviewSelection.weekStartDate, weeklyReviewSelection.weekEndDate)
+    : reviewMonthRange.label;
+  const aheadSelection = selectSurveyAhead({
+    rhythms: editableTodayRhythms,
+    prayerRequests: previewData.prayerRequests,
+    people: peopleWithPhotos,
+    calendarEvents: previewData.showCalendarOnToday
+      ? selectCalendarEventsFromEnabledSources(focusCalendarEvents, previewData.calendarSources)
+      : [],
+    currentDate,
+    localTimeZone: localTimeZone || 'UTC'
   });
   const initialLoadDate = useRef(currentDate).current;
   const completionStates = new Map(allTodayRhythms.map(rhythm => [
@@ -2875,9 +2995,10 @@ function PreviewWorkspace({
       recommendedFrequency?: RhythmFrequencyRecommendation;
       frequencyGuidance?: string;
       returnToSuggestions?: (saved: boolean) => void;
+      returnFocusElement?: HTMLButtonElement | null;
     }
   ) {
-    rhythmEditorOpener.current = event?.currentTarget ?? null;
+    rhythmEditorOpener.current = options?.returnFocusElement ?? event?.currentTarget ?? null;
     rhythmEditorReturnsToSuggestions.current = false;
     setRhythmEditor({
       id: options?.id ?? rhythm?.id ?? `user-rhythm-${globalThis.crypto.randomUUID()}`,
@@ -5236,7 +5357,7 @@ function PreviewWorkspace({
                   selectedTabId={selectedSurveyTab}
                   ariaLabel="Survey"
                   onChange={setSurveyTabPreference}
-                  variant="navigation"
+                  variant="compact"
                 />
                 <div
                   id={selectedSurveyTab === 'review' ? 'survey-panel-review' : 'survey-panel-ahead'}
@@ -5248,16 +5369,31 @@ function PreviewWorkspace({
                       <WeeklyReviewView
                         selection={weeklyReviewSelection}
                         currentWeekStartDate={currentReviewWeekStartDate}
+                        categoryScores={reviewCategoryScores}
+                        categoryIds={availableCategories.map(area => area.id)}
+                        periodRhythms={periodRhythms}
+                        worthALook={worthALook}
+                        periodLabel={reviewPeriodLabel}
+                        selectedWeekLabel={surveyWeekLabel(
+                          weeklyReviewSelection.weekStartDate,
+                          weeklyReviewSelection.weekEndDate
+                        )}
+                        scope={weeklyReviewScope}
+                        onScopeChange={setWeeklyReviewScope}
                         onWeekChange={setWeeklyReviewWeekStartDate}
                         onOpenDetails={(occurrence, event) => openRhythmHistory(occurrence.rhythmId, event)}
                         onLogMoment={openWeeklyReviewLog}
+                        onOpenFullDetails={(item, event) => openRhythmHistory(item.rhythm.id, event)}
+                        onEditRhythm={(item, event, returnFocusElement) => openRhythmEditor(
+                          event,
+                          item.rhythm,
+                          { returnFocusElement }
+                        )}
                       />
                     )
                     : (
                       <AheadView
                         selection={aheadSelection}
-                        range={aheadRange}
-                        onRangeChange={setAheadRange}
                         onOpenDetails={(rhythmId, event) => openRhythmHistory(rhythmId, event)}
                         onEditRhythm={(rhythm, event) => openRhythmEditor(event, rhythm)}
                         onPersonSelect={openPersonProfile}
