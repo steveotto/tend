@@ -229,7 +229,7 @@ describe('shared Season correction score preview', () => {
     await user.click(screen.getByLabelText('Set an end date'));
     fireEvent.change(screen.getByLabelText('End date'), { target: { value: '2026-10-20' } });
 
-    expect(screen.getByText('Scheduled season will be split.')).toBeTruthy();
+    expect(screen.queryByText('Scheduled season will be split.')).toBeNull();
     const impact = screen.getByRole('region', { name: 'Score impact preview' });
     expect(within(impact).getByRole('heading', { name: 'Score' })).toBeTruthy();
     expect(within(impact).queryByRole('heading', { name: 'Before' })).toBeNull();
@@ -314,7 +314,7 @@ describe('shared Season correction score preview', () => {
     expect(within(impact).getByRole('group', { name: 'Score On Track' })
       .querySelector('.rhythm-season-impact__score strong')?.textContent).not.toBe('—');
     expect(within(impact).queryByText('Why the scores change')).toBeNull();
-    expect(screen.getByText('Affected historical scores may change.')).toBeTruthy();
+    expect(screen.queryByText('Affected historical scores may change.')).toBeNull();
   });
 
   it('does not score future-only activity in a future Add Season range', async () => {
@@ -335,7 +335,7 @@ describe('shared Season correction score preview', () => {
     expect(screen.queryByText('Affected historical scores may change.')).toBeNull();
   });
 
-  it('shows the earlier-scoring warning only for a valid extending draft and retains it after a failed Apply', async () => {
+  it('keeps generated history and score narrative out of the impact review after a failed Apply', async () => {
     const user = userEvent.setup();
     const current = createRhythmSeason(rhythmId, '2026-10-01', daily, 'morning', 'season-current');
     const onSave = vi.fn(() => 'Synthetic persistence failure.');
@@ -344,14 +344,14 @@ describe('shared Season correction score preview', () => {
     expect(screen.queryByText('This adds earlier scheduled dates to your scores. Dates without a log will count as missed.')).toBeNull();
     await user.clear(screen.getByLabelText('Starting date'));
     fireEvent.change(screen.getByLabelText('Starting date'), { target: { value: '2026-09-01' } });
-    expect(screen.getByText('This adds earlier scheduled dates to your scores. Dates without a log will count as missed.')).toBeTruthy();
-    expect(screen.getByText('Earlier scheduled range: Sep 1, 2026 – Sep 30, 2026.')).toBeTruthy();
+    expect(screen.queryByText('This adds earlier scheduled dates to your scores. Dates without a log will count as missed.')).toBeNull();
+    expect(screen.queryByText(/Earlier scheduled range:/)).toBeNull();
     expect(onSave).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole('button', { name: 'Apply' }));
     expect(onSave).toHaveBeenCalledTimes(1);
     expect(screen.getByText('Synthetic persistence failure.')).toBeTruthy();
-    expect(screen.getByText('This adds earlier scheduled dates to your scores. Dates without a log will count as missed.')).toBeTruthy();
+    expect(screen.queryByText('This adds earlier scheduled dates to your scores. Dates without a log will count as missed.')).toBeNull();
   });
 
   it('does not show an earlier-scoring warning when a draft starts at the existing tracking boundary', async () => {
@@ -688,7 +688,7 @@ describe('shared Season correction score preview', () => {
     expect(document.querySelectorAll('.rhythm-season-impact__change')).toHaveLength(3);
     expect(document.querySelectorAll('.rhythm-season-impact__change').length).toBe(3);
     expect([...document.querySelectorAll('.rhythm-season-impact__change')].every(cell =>
-      cell.textContent === 'No change'
+      cell.textContent === '-'
     )).toBe(true);
 
     await choose(user, 'Frequency', 'Weekly');
@@ -705,7 +705,7 @@ describe('shared Season correction score preview', () => {
     });
     expect(deltas.some(delta => delta.difference !== 0)).toBe(true);
     expect(deltas.find(delta => delta.metric === 'Health')?.displayed).toBe('+35');
-    expect(deltas.every(delta => delta.difference !== 0 || delta.displayed === 'No change')).toBe(true);
+    expect(deltas.every(delta => delta.difference !== 0 || delta.displayed === '-')).toBe(true);
   });
 
   it('shows the selected earlier Season as a read-only saved baseline while its draft changes', async () => {
@@ -790,7 +790,7 @@ describe('shared Season correction score preview', () => {
     expect(details.textContent).not.toContain('Derived from');
   });
 
-  it('explains the daily-to-weekdays 9/3-to-5/1 change without excluding saved logs', async () => {
+  it('shows separate schedule totals without narrative score summaries', async () => {
     const user = userEvent.setup();
     const season = createRhythmSeason(rhythmId, '2026-10-17', daily);
     renderCorrection([season], [
@@ -802,15 +802,17 @@ describe('shared Season correction score preview', () => {
     await user.click(within(details).getByText('Why the scores change'));
 
     expect(details.textContent).toContain('3 of 9 · 34%');
-    expect(details.textContent).toContain('9 scheduled days · 3 completed');
+    expect(details.textContent).toContain('9 scheduled days');
+    expect(details.textContent).toContain('3 completed');
     await choose(user, 'Frequency', 'Select Days');
     for (const day of ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']) {
       await user.click(screen.getByRole('checkbox', { name: day }));
     }
     expect(details.textContent).toContain('1 of 5 · 20%');
-    expect(details.textContent).toContain('5 scheduled days · 1 completed');
-    expect(details.textContent).toContain('scheduled count decreases by 4 days');
-    expect(details.textContent).toContain('completed occurrences decreases from 3 to 1');
+    expect(details.textContent).toContain('5 scheduled days');
+    expect(details.textContent).toContain('1 completed');
+    expect(details.textContent).not.toContain('scheduled count decreases');
+    expect(details.textContent).not.toContain('completed occurrences decreases');
     expect(screen.getByText(/All 3 logs stay saved · 1 of 3 logs qualify for 1 schedule credit/)).toBeTruthy();
     const logDetails = screen.getByText('Log details').closest('details')!;
     await user.click(within(logDetails).getByText('Log details'));
@@ -892,11 +894,11 @@ describe('shared Season correction score preview', () => {
     ]);
     const details = screen.getByText('Why the scores change').closest('details')!;
     await user.click(within(details).getByText('Why the scores change'));
-    expect(details.textContent).toContain('Last qualifying Tend Oct 20, 2026');
+    expect(details.textContent).toContain('Last tended: Oct 20, 2026');
 
     await choose(user, 'Frequency', 'Select Days');
     await user.click(screen.getByRole('checkbox', { name: 'Monday' }));
-    expect(details.textContent).toContain('Last qualifying Tend Oct 19, 2026');
+    expect(details.textContent).toContain('Last tended: Oct 19, 2026');
   });
 
   it('recomputes selector scores and evidence from changed weekday drafts and rejects invalid drafts', async () => {

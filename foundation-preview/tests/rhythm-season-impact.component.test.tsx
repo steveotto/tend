@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { RhythmSeasonImpact } from '../src/components/RhythmSeasonImpact.tsx';
 import { selectRhythmScore } from '../src/domain/rhythm-scoring.ts';
 import type { RhythmCompletionRecord } from '../src/domain/rhythm-completion.ts';
-import type { RhythmScoringMetadata } from '../src/domain/rhythm-schedule.ts';
+import type { RhythmSchedule, RhythmScoringMetadata } from '../src/domain/rhythm-schedule.ts';
 import type { RhythmScoreResult, UnscoredRhythmSelection } from '../src/domain/rhythm-scoring.ts';
 import { createRhythmSeason } from '../src/domain/rhythm-seasons.ts';
 
@@ -94,6 +94,68 @@ describe('shared Rhythm season impact comparison', () => {
     expect(screen.getByRole('heading', { name: 'After' }).tagName).toBe('H4');
   });
 
+  it('presents each supported frequency and keeps time-only changes visible in both cards', async () => {
+    const user = userEvent.setup();
+    const schedules: Array<[string, RhythmSchedule, string]> = [
+      ['Daily', { frequency: 'daily' }, ''],
+      ['Weekly', { frequency: 'weekly', weekdays: [0, 3, 5] }, 'Sunday'],
+      ['Monthly', { frequency: 'monthly', pattern: { kind: 'dayOfMonth', day: 1 } }, ''],
+      ['Quarterly', {
+        frequency: 'quarterly',
+        monthInQuarter: 2,
+        pattern: { kind: 'dayOfMonth', day: 1 }
+      }, ''],
+      ['Yearly', {
+        frequency: 'yearly',
+        month: 11,
+        pattern: { kind: 'dayOfMonth', day: 1 }
+      }, ''],
+      ['Every 3 months', {
+        frequency: 'custom',
+        unit: 'months',
+        interval: 3,
+        startDate: '2026-10-01',
+        pattern: { kind: 'dayOfMonth', day: 1 }
+      }, '']
+    ];
+
+    for (const [label, frequency, specificity] of schedules) {
+      cleanup();
+      render(
+        <RhythmSeasonImpact
+          before={score()}
+          after={score()}
+          beforeSchedule={frequency}
+          afterSchedule={frequency}
+          beforeTimeLabel="Morning"
+          afterTimeLabel="Evening"
+          detailsDisclosure
+        />
+      );
+      await user.click(screen.getByText('Why the scores change'));
+      const impact = screen.getByRole('region', { name: 'Score impact preview' });
+      const cards = impact.querySelectorAll('.rhythm-season-impact__explanation-panel');
+      expect(cards).toHaveLength(4);
+      for (const card of cards) {
+        expect(card.querySelector('.rhythm-season-impact__schedule-line')?.textContent).toContain(label);
+        const details = card.querySelector('.rhythm-season-impact__schedule-specifics')?.textContent ?? '';
+        expect(details).toContain(card.className.includes('--before') ? 'Morning' : 'Evening');
+        if (specificity) expect(details).toContain(specificity);
+      }
+      expect(impact.textContent).not.toContain('In the measured ranges above');
+      expect(impact.textContent).not.toContain('per incomplete opportunity');
+    }
+  });
+
+  it('uses a dash for unchanged score comparisons', () => {
+    const unchanged = score([completed('one', '2026-10-01')]);
+    render(<RhythmSeasonImpact before={unchanged} after={unchanged} showChange />);
+
+    const table = screen.getByRole('table', { name: 'Score comparison' });
+    const changes = table.querySelectorAll('.rhythm-season-impact__change');
+    expect([...changes].map(change => change.textContent)).toEqual(['-', '-', '-']);
+  });
+
   it('shows lower numeric scores without a success or failure judgment and keeps changed evidence distinct', () => {
     const before = score([completed('first', '2026-10-01'), completed('second', '2026-10-02')]);
     const after = score();
@@ -154,7 +216,7 @@ describe('shared Rhythm season impact comparison', () => {
       />
     );
     await user.click(screen.getByText('Why the scores change'));
-    expect(screen.getAllByText(/0 until the first qualifying Tend/)).toHaveLength(2);
+    expect(screen.getAllByText(/max\(0, 100 − 10 × 20\) = 0/)).toHaveLength(2);
     expect(screen.getAllByText(/20\s+incomplete\s+days/)).toHaveLength(2);
   });
 

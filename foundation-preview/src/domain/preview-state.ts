@@ -115,7 +115,7 @@ import {
 import type { CategoryPreferences, FoundationPreferences } from './category-availability.ts';
 
 export const PREVIEW_BACKUP_FORMAT = 'tend.synthetic-preview';
-export const PREVIEW_SCHEMA_VERSION = 61;
+export const PREVIEW_SCHEMA_VERSION = 62;
 export type SurveyTabPreference = 'review' | 'ahead';
 export type PreviewTextSize = 'small' | 'medium' | 'large';
 
@@ -160,7 +160,7 @@ export type PreviewEnvelope = {
 };
 
 export type PreviewEnvelopeV4 = PreviewEnvelope;
-export type PreviewSchemaVersion = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 39 | 40 | 41 | 42 | 43 | 44 | 45 | 46 | 47 | 48 | 49 | 50 | 51 | 52 | 53 | 54 | 55 | 56 | 57 | 58 | 59 | 60 | 61;
+export type PreviewSchemaVersion = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 39 | 40 | 41 | 42 | 43 | 44 | 45 | 46 | 47 | 48 | 49 | 50 | 51 | 52 | 53 | 54 | 55 | 56 | 57 | 58 | 59 | 60 | 61 | 62;
 
 type PreviewEnvelopeV1 = {
   format: typeof PREVIEW_BACKUP_FORMAT;
@@ -924,6 +924,7 @@ function validatePreviewEnvelopeInternal(value: unknown, currentDate: string): P
       && value.schemaVersion !== 58
       && value.schemaVersion !== 59
       && value.schemaVersion !== 60
+      && value.schemaVersion !== 61
       && value.schemaVersion !== PREVIEW_SCHEMA_VERSION)) {
     return { valid: false, kind: 'unsupported', message: 'This preview backup format or schema version is not supported.' };
   }
@@ -958,7 +959,8 @@ function validatePreviewEnvelopeInternal(value: unknown, currentDate: string): P
   const isV29 = value.schemaVersion === 29;
   const isV30 = value.schemaVersion === 30;
   const isV31 = value.schemaVersion === 31;
-  const isV61 = value.schemaVersion === PREVIEW_SCHEMA_VERSION;
+  const isV62 = value.schemaVersion === PREVIEW_SCHEMA_VERSION;
+  const isV61 = value.schemaVersion === 61 || isV62;
   const isV60 = value.schemaVersion === 60 || isV61;
   const isV59 = value.schemaVersion === 59 || isV60;
   const isV58 = value.schemaVersion === 58 || isV59;

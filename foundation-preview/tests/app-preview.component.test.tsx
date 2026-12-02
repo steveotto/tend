@@ -10,7 +10,11 @@ import { cardioWeekStart } from '../src/domain/cardio.ts';
 import { formatScore } from '../src/domain/score-display.ts';
 import { localDateTimeInZone } from '../src/domain/rhythm-completion.ts';
 import { localDateInTimeZone, localTimeInTimeZone } from '../src/domain/rhythm-occurrences.ts';
-import { createRhythmSeason, rhythmSeasonPaletteForOrdinal } from '../src/domain/rhythm-seasons.ts';
+import {
+  createRhythmSeason,
+  createUnknownRhythmSeason,
+  rhythmSeasonPaletteForOrdinal
+} from '../src/domain/rhythm-seasons.ts';
 import type { RhythmSchedule, RhythmWeekday } from '../src/domain/rhythm-schedule.ts';
 import { activeIdForMarriageSuggestion } from '../src/domain/category-rhythms.ts';
 import { mondayWeekStartForDate } from '../src/domain/weekly-review.ts';
@@ -731,6 +735,65 @@ function seasonDeletionFixture(middleIncludesToday = false) {
 }
 
 describe('Tend Today preview', () => {
+  it('deletes an empty earliest unknown Season, preserves the next Season, and keeps the deletion after reload', async () => {
+    const user = userEvent.setup();
+    const fixture = seasonDeletionFixture();
+    const savedRhythm = fixture.data.savedRhythms.find(entry => entry.id === fixture.rhythmId)!;
+    const unknown = createUnknownRhythmSeason(fixture.rhythmId, fixture.first.startDate);
+    savedRhythm.scoring = {
+      ...savedRhythm.scoring!,
+      trackingStartDate: fixture.current.startDate,
+      scheduleHistory: [unknown, fixture.current]
+    };
+    fixture.data.datedRhythmCompletions = fixture.data.datedRhythmCompletions.filter(
+      record => record.rhythmId !== fixture.rhythmId
+    );
+    const originalLogs = fixture.data.datedRhythmCompletions.map(record => ({ ...record }));
+    window.localStorage.setItem(PREVIEW_STORAGE_KEY, JSON.stringify(createPreviewEnvelope(fixture.data)));
+    render(<App />);
+    await screen.findByText('Preview data saved in this browser.');
+
+    const openHistory = async () => {
+      await user.click(screen.getByRole('button', {
+        name: historyButtonName('View scores and history for Season deletion fixture')
+      }));
+      const history = screen.getByRole('region', { name: 'History for Season deletion fixture' });
+      await expandSeasons(user, history);
+      return history;
+    };
+    let history = await openHistory();
+    const deleteButton = within(history).getByRole('button', { name: 'Delete Season' });
+    await user.click(deleteButton);
+    const confirmation = screen.getByRole('dialog', { name: 'Remove this season?' });
+    expect(confirmation.textContent).toContain('Oct');
+    expect(confirmation.textContent).toContain('Nov');
+    await user.click(within(confirmation).getByRole('button', { name: 'Cancel' }));
+    expect(document.activeElement).toBe(deleteButton);
+    expect(parsePreviewBackup(window.localStorage.getItem(PREVIEW_STORAGE_KEY)!, fixture.today).valid).toBe(true);
+
+    await user.click(deleteButton);
+    await user.click(within(screen.getByRole('dialog', { name: 'Remove this season?' }))
+      .getByRole('button', { name: 'Delete season' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Remove this season?' })).toBeNull());
+    const deleted = parsePreviewBackup(window.localStorage.getItem(PREVIEW_STORAGE_KEY)!, fixture.today);
+    expect(deleted.valid).toBe(true);
+    if (!deleted.valid) return;
+    const persistedRhythm = deleted.envelope.data.savedRhythms.find(entry => entry.id === fixture.rhythmId)!;
+    expect(persistedRhythm.scoring?.scheduleHistory.map(season => season.id)).toEqual([fixture.current.id]);
+    expect(persistedRhythm.scoring?.scheduleHistory[0]?.startDate).toBe(fixture.current.startDate);
+    expect(deleted.envelope.data.datedRhythmCompletions).toEqual(originalLogs);
+
+    cleanup();
+    render(<App />);
+    await screen.findByText('Preview data saved in this browser.');
+    history = await openHistory();
+    expect(within(history).getByText('1 season')).toBeTruthy();
+    expect(within(history).queryByRole('heading', { name: 'Earlier schedule needs details' })).toBeNull();
+    expect(within(history).getByText('Current Season', {
+      selector: '.rhythm-history-view__season-group-title'
+    })).toBeTruthy();
+  });
+
   it('returns from Rhythm editing to the score and history card without an inline edit action', async () => {
     const user = userEvent.setup();
     testingRender(<App />);
@@ -3083,7 +3146,6 @@ describe('Tend Today preview', () => {
     });
     await user.click(historyOpener);
     const history = screen.getByRole('region', { name: 'History for Morning prayer' });
-    await user.click(within(history).getByRole('button', { name: 'Show Seasons explanation' }));
     expect(within(history).getByRole('heading', { name: 'Seasons' })).toBeTruthy();
     await user.click(within(history).getByRole('button', { name: 'Close details' }));
     await waitFor(() => expect(document.activeElement).toBe(historyOpener));
@@ -3339,7 +3401,6 @@ describe('Tend Today preview', () => {
     }));
     const history = screen.getByRole('region', { name: 'History for Season deletion fixture' });
     await expandSeasons(user, history);
-    await user.click(within(history).getByRole('button', { name: 'Show Seasons explanation' }));
     await user.click(within(history).getByRole('button', { name: 'Add a Season' }));
     const editor = screen.getByRole('dialog', { name: 'Add a season' });
     const asOfDate = localDateString(new Date());
@@ -3348,7 +3409,8 @@ describe('Tend Today preview', () => {
     fireEvent.change(within(editor).getByLabelText('Starting date'), { target: { value: rangeStart } });
     await user.click(within(editor).getByLabelText('Set an end date'));
     fireEvent.change(within(editor).getByLabelText('End date'), { target: { value: rangeEnd } });
-    expect(within(editor).getByText(/will be split/)).toBeTruthy();
+    expect(within(editor).queryByText(/will be split/)).toBeNull();
+    expect(within(editor).getByRole('region', { name: 'Score impact preview' })).toBeTruthy();
     await user.click(within(editor).getByRole('button', { name: 'Apply' }));
 
     let saved = parsePreviewBackup(window.localStorage.getItem(PREVIEW_STORAGE_KEY)!, asOfDate);
@@ -3378,7 +3440,6 @@ describe('Tend Today preview', () => {
     }));
     const reloaded = screen.getByRole('region', { name: 'History for Season deletion fixture' });
     await expandSeasons(user, reloaded);
-    await user.click(within(reloaded).getByRole('button', { name: 'Show Seasons explanation' }));
     expect(within(reloaded).getByText('3 seasons')).toBeTruthy();
     expect(parsePreviewBackup(window.localStorage.getItem(PREVIEW_STORAGE_KEY)!, asOfDate).valid).toBe(true);
   });
@@ -3395,7 +3456,6 @@ describe('Tend Today preview', () => {
     }));
     let history = screen.getByRole('region', { name: 'History for Season deletion fixture' });
     await expandSeasons(user, history);
-    await user.click(within(history).getByRole('button', { name: 'Show Seasons explanation' }));
     await user.click(within(history).getByRole('button', { name: 'Add a Season' }));
     const editor = screen.getByRole('dialog', { name: 'Add a season' });
     const rangeStart = addCalendarDays(localDateString(new Date()), -5);
@@ -3419,7 +3479,6 @@ describe('Tend Today preview', () => {
       name: historyButtonName('View scores and history for Season deletion fixture')
     }));
     history = screen.getByRole('region', { name: 'History for Season deletion fixture' });
-    await user.click(within(history).getByRole('button', { name: 'Show Seasons explanation' }));
     expect(within(history).getByText('5 seasons')).toBeTruthy();
     expect(window.localStorage.getItem(PREVIEW_STORAGE_KEY)).toBe(savedRaw);
     expect(history.querySelector('.rhythm-history-view__seasons')?.querySelectorAll('article'))
@@ -3456,7 +3515,6 @@ describe('Tend Today preview', () => {
     let history = within(screen.getByRole('dialog', { name: 'Season deletion fixture' }))
       .getByRole('region', { name: 'History for Season deletion fixture' });
     await expandSeasons(user, history);
-    await user.click(within(history).getByRole('button', { name: 'Show Seasons explanation' }));
 
     await user.click(within(history).getByRole('button', { name: 'Edit Middle Season' }));
     let correction = screen.getByRole('dialog', { name: 'Edit season' });
@@ -3503,7 +3561,6 @@ describe('Tend Today preview', () => {
     history = within(screen.getByRole('dialog', { name: 'Season deletion fixture' }))
       .getByRole('region', { name: 'History for Season deletion fixture' });
     await expandSeasons(user, history);
-    await user.click(within(history).getByRole('button', { name: 'Show Seasons explanation' }));
     expect(within(history).getByRole('heading', { name: 'Mon · Wed · Fri' })).toBeTruthy();
     expect(within(history).getAllByText('Mon · Wed · Fri').length).toBeGreaterThan(0);
     expect(within(history).queryByRole('heading', { name: 'Revised middle' })).toBeNull();
@@ -3513,6 +3570,10 @@ describe('Tend Today preview', () => {
   it('reviews and cancels a middle Season deletion, then persists it and safely restores it with Undo', async () => {
     const user = userEvent.setup();
     const fixture = seasonDeletionFixture();
+    fixture.data.datedRhythmCompletions = fixture.records.filter(
+      record => record.effectiveDate >= fixture.current.startDate
+    );
+    const retainedLogs = fixture.data.datedRhythmCompletions.map(record => ({ ...record }));
     window.localStorage.setItem(PREVIEW_STORAGE_KEY, JSON.stringify(createPreviewEnvelope(fixture.data)));
     const originalRaw = window.localStorage.getItem(PREVIEW_STORAGE_KEY);
     const { unmount } = render(<App />);
@@ -3527,22 +3588,6 @@ describe('Tend Today preview', () => {
     await expandHealthMeasureDisclosure(user, history);
     expect(within(history).getByRole('heading', { name: 'Seasons' })).toBeTruthy();
     expect(within(history).getByText('3 seasons')).toBeTruthy();
-    await user.click(within(history).getByRole('button', { name: 'Show Seasons explanation' }));
-    expect(within(history).getByRole('button', { name: 'Hide Seasons explanation' }).getAttribute('aria-expanded'))
-      .toBe('true');
-    const firstSeasonEdit = within(history).getByRole('button', { name: 'Edit First Season' });
-    await user.click(firstSeasonEdit);
-    const firstSeasonDialog = screen.getByRole('dialog', { name: 'Edit season' });
-    expect(within(firstSeasonDialog).getByText(
-      'This season contains logged moments and can’t be deleted. You can edit its schedule.'
-    )).toBeTruthy();
-    expect(within(firstSeasonDialog).queryByRole('button', { name: 'Delete season' })).toBeNull();
-    await user.click(within(firstSeasonDialog).getByRole('button', { name: 'Cancel' }));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit season' })).toBeNull());
-    expect(document.activeElement).toBe(firstSeasonEdit);
-    expect(within(history).getByRole('button', { name: 'Hide Seasons explanation' }).getAttribute('aria-expanded'))
-      .toBe('true');
-
     const opener = within(history).getByRole('button', { name: 'Edit Middle Season' });
     const openDelete = async (draftName?: string) => {
       await user.click(opener);
@@ -3557,7 +3602,9 @@ describe('Tend Today preview', () => {
     };
     await openDelete('Unsaved deletion draft');
     let review = screen.getByRole('dialog', { name: 'Remove this season?' });
-    expect(within(review).getByText('2 logged moments in this period will be preserved.')).toBeTruthy();
+    expect(within(review).getByText(
+      'No logged activity exists in or before this Season. Later logs stay saved.'
+    )).toBeTruthy();
     expect(within(review).getByRole('region', { name: 'Score impact preview' })).toBeTruthy();
     const impact = within(review).getByRole('region', { name: 'Score impact preview' });
     expect(within(impact).getByRole('heading', { name: 'Before' })).toBeTruthy();
@@ -3566,9 +3613,15 @@ describe('Tend Today preview', () => {
       const comparison = within(impact).getByRole('group', { name: `${metric} comparison` });
       const afterCell = within(comparison).getByRole('group', { name: `After ${metric}` });
       const scoreContent = afterCell.querySelector('.rhythm-season-impact__score');
-      const score = scoreContent?.querySelector('strong')?.textContent ?? null;
-      expect(scoreContent?.textContent).not.toContain('/ 100');
-      expect(scoreContent?.querySelector('.visually-hidden')?.textContent).toBe('out of 100');
+      const score = scoreContent?.querySelector('strong')?.textContent
+        ?? (afterCell.querySelector('.rhythm-season-impact__unavailable') ? 'Unavailable' : null);
+      if (scoreContent) {
+        expect(scoreContent.textContent).not.toContain('/ 100');
+        expect(scoreContent.querySelector('.visually-hidden')?.textContent).toBe('out of 100');
+      } else {
+        expect(afterCell.querySelector('.rhythm-season-impact__unavailable')?.textContent)
+          .toContain('Unavailable');
+      }
       return [metric, score] as const;
     }));
     expect(previewAfterValues.get('Consistency')).not.toBeNull();
@@ -3616,20 +3669,28 @@ describe('Tend Today preview', () => {
     const deletedRhythm = deleted.envelope.data.savedRhythms.find(item => item.id === fixture.rhythmId)!;
     expect(deletedRhythm.scoring?.scheduleHistory.map(season => season.id))
       .toEqual([fixture.first.id, fixture.current.id]);
-    expect(deletedRhythm.scoring?.scheduleHistory[0]).toEqual(fixture.first);
+    expect(deletedRhythm.scoring?.scheduleHistory[0]).toMatchObject({
+      ...fixture.first,
+      schedule: { ...fixture.first.schedule, endDate: addCalendarDays(fixture.middle.startDate, -1) }
+    });
     expect(deletedRhythm.scoring?.scheduleHistory[1]).toEqual(fixture.current);
-    expect(deleted.envelope.data.datedRhythmCompletions).toEqual(fixture.records);
+    expect(deleted.envelope.data.datedRhythmCompletions).toEqual(retainedLogs);
     const undoButton = within(history).getByRole('button', { name: 'Undo' });
-    expect(within(history).getByRole('button', { name: 'Hide Seasons explanation' }).getAttribute('aria-expanded'))
-      .toBe('true');
     await waitFor(() => expect(document.activeElement).toBe(undoButton));
     await waitFor(() => {
-      expect(formatScore(Number(within(history).getByRole('meter', { name: 'Consistency score' })
-        .getAttribute('aria-valuenow')))).toBe(previewAfterValues.get('Consistency'));
-      expect(formatScore(Number(within(history).getByRole('meter', { name: 'On Track score' })
-        .getAttribute('aria-valuenow')))).toBe(previewAfterValues.get('On Track'));
-      expect(formatScore(Number(within(history).getByRole('meter', { name: 'Health score' })
-        .getAttribute('aria-valuenow')))).toBe(previewAfterValues.get('Health'));
+      for (const metric of ['Consistency', 'On Track', 'Health']) {
+        const expected = previewAfterValues.get(metric)!;
+        const meter = within(history).queryByRole('meter', { name: `${metric} score` });
+        if (expected === 'Unavailable') {
+          expect(meter).toBeNull();
+          expect(history.querySelector(metric === 'Health'
+            ? '.health-score-meter.neutral'
+            : '.rhythm-score-circle.is-unscored, .rhythm-score-circle.is-unavailable')).toBeTruthy();
+        } else {
+          expect(meter).toBeTruthy();
+          expect(formatScore(Number(meter?.getAttribute('aria-valuenow')))).toBe(expected);
+        }
+      }
     });
 
     await user.click(within(history).getAllByRole('button', {
@@ -3638,7 +3699,7 @@ describe('Tend Today preview', () => {
     fireEvent.change(screen.getByLabelText(/Notes/), { target: { value: 'Edited after deletion' } });
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(screen.queryByRole('heading', { name: 'Edit logged moment' })).toBeNull());
-    const logsAfterEdit = fixture.records.map(record => record.id === 'season-delete-log-5'
+    const logsAfterEdit = retainedLogs.map(record => record.id === 'season-delete-log-5'
       ? { ...record, memory: 'Edited after deletion' }
       : record);
     const afterLogEdit = parsePreviewBackup(window.localStorage.getItem(PREVIEW_STORAGE_KEY)!, fixture.today);
@@ -3672,7 +3733,6 @@ describe('Tend Today preview', () => {
     const history = screen.getByRole('region', { name: 'History for Season deletion fixture' });
     await expandSeasons(user, history);
     await expandHealthMeasureDisclosure(user, history);
-    await user.click(within(history).getByRole('button', { name: 'Show Seasons explanation' }));
     await user.click(within(history).getByRole('button', { name: 'Edit First Season' }));
     let editor = screen.getByRole('dialog', { name: 'Edit season' });
     const deleteButton = within(editor).getByRole('button', { name: 'Delete season' });
@@ -3680,10 +3740,10 @@ describe('Tend Today preview', () => {
     await user.click(deleteButton);
 
     const confirmation = screen.getByRole('dialog', { name: 'Remove this season?' });
-    expect(within(confirmation).getByText(/The next season will not extend backward/)).toBeTruthy();
+    expect(within(confirmation).getByText(/Its dates will no longer be treated as scheduled/)).toBeTruthy();
     expect(confirmation.textContent).toContain('tracking starts');
     expect(within(confirmation).getByText(
-      'No logged moments fall within this season. All completion records will be preserved.'
+      'No logged activity exists in or before this Season. Later logs stay saved.'
     )).toBeTruthy();
     const impact = within(confirmation).getByRole('region', { name: 'Score impact preview' });
     const previewScores = ['Health', 'Consistency', 'On Track'].map(metric => {
@@ -3742,11 +3802,12 @@ describe('Tend Today preview', () => {
     expect(reloaded.envelope.data.datedRhythmCompletions).toEqual(retainedLogs);
   });
 
-  it('deletes the current Season durably and reloads with its predecessor schedule and time active', async () => {
+  it('protects the current Season from deletion and preserves it after reload', async () => {
     const user = userEvent.setup();
     const fixture = seasonDeletionFixture(true);
     const envelope = createPreviewEnvelope(fixture.data);
-    window.localStorage.setItem(PREVIEW_STORAGE_KEY, JSON.stringify(envelope));
+    const original = JSON.stringify(envelope);
+    window.localStorage.setItem(PREVIEW_STORAGE_KEY, original);
     const { unmount } = render(<App />);
     await screen.findByText('Preview data saved in this browser.');
     const openHistory = async (seasonCount = 3) => {
@@ -3758,65 +3819,34 @@ describe('Tend Today preview', () => {
       const history = within(details).getByRole('region', { name: 'History for Season deletion fixture' });
       await expandSeasons(user, history);
       expect(within(history).getByText(`${seasonCount} ${seasonCount === 1 ? 'season' : 'seasons'}`)).toBeTruthy();
-      await user.click(within(history).getByRole('button', { name: 'Show Seasons explanation' }));
       return { details, history };
     };
     let { history } = await openHistory();
     await user.click(within(history).getByRole('button', { name: 'Edit Current Season' }));
     const currentEdit = screen.getByRole('dialog', { name: 'Edit season' });
-    await user.click(within(currentEdit).getByRole('button', { name: 'Delete season' }));
-    let review = screen.getByRole('dialog', { name: 'Remove this season?' });
-    await user.click(within(review).getByRole('button', { name: 'Delete season' }));
-    await waitFor(() => {
-      const saved = parsePreviewBackup(window.localStorage.getItem(PREVIEW_STORAGE_KEY)!, fixture.today);
-      expect(saved.valid && saved.envelope.data.savedRhythms.find(item => item.id === fixture.rhythmId))
-        .toMatchObject({
-          schedule: fixture.middle.schedule,
-          timeOfDay: 'afternoon',
-          timeLabel: 'Afternoon'
-        });
-    });
-    const persisted = parsePreviewBackup(window.localStorage.getItem(PREVIEW_STORAGE_KEY)!, fixture.today);
-    expect(persisted.valid && persisted.envelope.data.datedRhythmCompletions).toEqual(fixture.records);
-    const backupRoundTrip = parsePreviewBackup(
-      JSON.stringify(persisted.valid ? persisted.envelope : {}),
-      fixture.today
-    );
-    expect(backupRoundTrip.valid && backupRoundTrip.envelope.data.savedRhythms
-      .find(item => item.id === fixture.rhythmId)?.scoring?.scheduleHistory.map(season => season.id))
-      .toEqual([fixture.first.id, fixture.middle.id]);
-    expect(backupRoundTrip.valid && backupRoundTrip.envelope.data.datedRhythmCompletions).toEqual(fixture.records);
+    expect(within(currentEdit).queryByRole('button', { name: 'Delete season' })).toBeNull();
+    expect(within(currentEdit).getByText('The current Season cannot be deleted.')).toBeTruthy();
+    await user.click(within(currentEdit).getByRole('button', { name: 'Cancel' }));
+    expect(window.localStorage.getItem(PREVIEW_STORAGE_KEY)).toBe(original);
     unmount();
 
     render(<App />);
     await screen.findByText('Preview data saved in this browser.');
-    ({ history } = await openHistory(2));
-    expect(within(history).getByRole('heading', { name: 'Middle Season' })).toBeTruthy();
-    expect(within(history).queryByRole('button', { name: 'Undo' })).toBeNull();
+    ({ history } = await openHistory());
+    expect(within(history).getByText('3 seasons')).toBeTruthy();
     const afterReload = parsePreviewBackup(window.localStorage.getItem(PREVIEW_STORAGE_KEY)!, fixture.today);
     expect(afterReload.valid && afterReload.envelope.data.savedRhythms
       .find(item => item.id === fixture.rhythmId)?.scoring?.scheduleHistory.map(season => season.id))
-      .toEqual([fixture.first.id, fixture.middle.id]);
-
-    await user.click(within(history).getByRole('button', { name: 'Edit Middle Season' }));
-    const middleEdit = screen.getByRole('dialog', { name: 'Edit season' });
-    await user.click(within(middleEdit).getByRole('button', { name: 'Delete season' }));
-    const finalSeasonReview = screen.getByRole('dialog', { name: 'Remove this season?' });
-    await user.click(within(finalSeasonReview).getByRole('button', { name: 'Delete season' }));
-    const undoButton = within(history).getByRole('button', { name: 'Undo' });
-    expect(undoButton).toBeTruthy();
-    await user.click(undoButton);
-    await waitFor(() => {
-      const restored = parsePreviewBackup(window.localStorage.getItem(PREVIEW_STORAGE_KEY)!, fixture.today);
-      expect(restored.valid && restored.envelope.data.savedRhythms
-        .find(item => item.id === fixture.rhythmId)?.scoring?.scheduleHistory.map(season => season.id))
-        .toEqual([fixture.first.id, fixture.middle.id]);
-    });
+      .toEqual([fixture.first.id, fixture.middle.id, fixture.current.id]);
+    unmount();
   });
 
   it('keeps the deletion review open and the saved history intact after persistence failure', async () => {
     const user = userEvent.setup();
     const fixture = seasonDeletionFixture();
+    fixture.data.datedRhythmCompletions = fixture.records.filter(
+      record => record.effectiveDate >= fixture.current.startDate
+    );
     const storage = window.localStorage as unknown as MemoryStorage;
     storage.setItem(PREVIEW_STORAGE_KEY, JSON.stringify(createPreviewEnvelope(fixture.data)));
     const originalRaw = storage.getItem(PREVIEW_STORAGE_KEY);
@@ -3829,7 +3859,6 @@ describe('Tend Today preview', () => {
     const details = screen.getByRole('dialog', { name: 'Season deletion fixture' });
     const history = within(details).getByRole('region', { name: 'History for Season deletion fixture' });
     await expandSeasons(user, history);
-    await user.click(within(history).getByRole('button', { name: 'Show Seasons explanation' }));
     await user.click(within(history).getByRole('button', { name: 'Edit Middle Season' }));
     const edit = screen.getByRole('dialog', { name: 'Edit season' });
     await user.click(within(edit).getByRole('button', { name: 'Delete season' }));
@@ -3943,7 +3972,6 @@ describe('Tend Today preview', () => {
     const reloadedDialog = screen.getByRole('dialog', { name: 'Season flow test' });
     const reloadedHistory = within(reloadedDialog).getByRole('region', { name: 'History for Season flow test' });
     await expandSeasons(user, reloadedHistory);
-    await user.click(within(reloadedHistory).getByRole('button', { name: 'Show Seasons explanation' }));
     expect(within(reloadedHistory).getByRole('button', { name: 'Logged moments (1)' })).toBeTruthy();
     expect(within(reloadedHistory).getByRole('heading', { name: 'New cadence' })).toBeTruthy();
     expect(within(reloadedHistory).getByRole('heading', { name: 'Daily' })).toBeTruthy();
@@ -4036,7 +4064,6 @@ describe('Tend Today preview', () => {
     const history = within(screen.getByRole('dialog', { name: 'Daily connection' }))
       .getByRole('region', { name: 'History for Daily connection' });
     await expandSeasons(user, history);
-    await user.click(within(history).getByRole('button', { name: 'Show Seasons explanation' }));
     const seasonPencil = within(history).getByRole('button', { name: 'Edit Daily' });
     await user.click(seasonPencil);
 
@@ -4079,7 +4106,6 @@ describe('Tend Today preview', () => {
     const history = within(historyDialog).getByRole('region', { name: 'History for Daily connection' });
     await expandSeasons(user, history);
     await expandHealthMeasureDisclosure(user, history);
-    await user.click(within(history).getByRole('button', { name: 'Show Seasons explanation' }));
     await user.click(within(history).getByRole('button', { name: 'Edit Daily' }));
 
     const editor = screen.getByRole('dialog', { name: 'Edit season' });
@@ -4103,7 +4129,8 @@ describe('Tend Today preview', () => {
     const calculationDetails = within(editor).getByText('Why the scores change').closest('details')!;
     await user.click(within(calculationDetails).getByText('Why the scores change'));
     expect(calculationDetails.textContent).toContain('1 of 1 · 100%');
-    expect(calculationDetails.textContent).toContain('1 scheduled day · 1 completed');
+    expect(calculationDetails.textContent).toContain('1 scheduled day');
+    expect(calculationDetails.textContent).toContain('1 completed');
 
     await user.click(within(editor).getByRole('button', { name: 'Apply' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit season' })).toBeNull());
@@ -4159,7 +4186,6 @@ describe('Tend Today preview', () => {
       .toBe(scoreValues[1]);
     expect(within(reloadedHistory).getByRole('meter', { name: 'On Track score' }).getAttribute('aria-valuenow'))
       .toBe(scoreValues[2]);
-    await user.click(within(reloadedHistory).getByRole('button', { name: 'Show Seasons explanation' }));
     expect(within(reloadedHistory).getByRole('heading', { name: 'Special Season' })).toBeTruthy();
     expect(within(reloadedHistory).getByText('Select days · Su')).toBeTruthy();
     expect(within(reloadedHistory).getByRole('button', { name: 'Logged moments (3)' })).toBeTruthy();
@@ -4224,7 +4250,6 @@ describe('Tend Today preview', () => {
     const history = within(screen.getByRole('dialog', { name: 'Season boundary fixture' }))
       .getByRole('region', { name: 'History for Season boundary fixture' });
     await expandSeasons(user, history);
-    await user.click(within(history).getByRole('button', { name: 'Show Seasons explanation' }));
     await user.click(within(history).getByRole('button', { name: 'Edit Daily' }));
 
     const editor = screen.getByRole('dialog', { name: 'Edit season' });
@@ -4279,7 +4304,6 @@ describe('Tend Today preview', () => {
     const reloadedHistory = within(screen.getByRole('dialog', { name: 'Season boundary fixture' }))
       .getByRole('region', { name: 'History for Season boundary fixture' });
     await expandSeasons(user, reloadedHistory);
-    await user.click(within(reloadedHistory).getByRole('button', { name: 'Show Seasons explanation' }));
     expect(within(reloadedHistory).getByText('2 seasons')).toBeTruthy();
     expect(within(reloadedHistory).getByRole('heading', { name: 'Daily' })).toBeTruthy();
     expect(within(reloadedHistory).getByRole('heading', { name: 'Mon · Wed · Fri' })).toBeTruthy();
@@ -4348,7 +4372,6 @@ describe('Tend Today preview', () => {
       const history = within(screen.getByRole('dialog', { name: 'Legacy history fixture' }))
         .getByRole('region', { name: 'History for Legacy history fixture' });
       await expandSeasons(user, history);
-      await user.click(within(history).getByRole('button', { name: 'Show Seasons explanation' }));
       expect(within(history).getByText('2 seasons')).toBeTruthy();
       expect(within(history).getByRole('heading', { name: 'Earlier schedule needs details' })).toBeTruthy();
       expect(within(history).getByText('Oct 1 – Oct 23, 2026')).toBeTruthy();
@@ -4419,8 +4442,7 @@ describe('Tend Today preview', () => {
     const historyDialog = screen.getByRole('dialog', { name: 'Escape fixture' });
     const history = within(historyDialog).getByRole('region', { name: 'History for Escape fixture' });
     await expandSeasons(user, history);
-    await user.click(within(history).getByRole('button', { name: 'Show Seasons explanation' }));
-    expect(within(history).queryByRole('button', { name: /Delete Season/ })).toBeNull();
+    expect(within(history).getByRole('button', { name: 'Delete Season' })).toBeTruthy();
     const opener = within(history).getByRole('button', { name: 'Set earlier schedule' });
     await user.click(opener);
 

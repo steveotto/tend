@@ -228,17 +228,11 @@ export function RhythmHistoryView({
   const previousDeleteIdRef = useRef<string | null>(null);
   const scoreDetailsId = useId();
   const seasonsDisclosureId = useId();
-  const seasonsContentId = useId();
   const seasonsSectionContentId = useId();
-  const [seasonsDisclosure, setSeasonsDisclosure] = useState({
-    rhythmId: rhythm.id,
-    expanded: false
-  });
   const [seasonsSectionDisclosure, setSeasonsSectionDisclosure] = useState({
     rhythmId: rhythm.id,
     expanded: false
   });
-  const seasonsInfoExpanded = seasonsDisclosure.rhythmId === rhythm.id && seasonsDisclosure.expanded;
   const seasonsExpanded = seasonsSectionDisclosure.rhythmId === rhythm.id
     && seasonsSectionDisclosure.expanded;
   const scheduleSeasons = rhythm.scoring?.scheduleHistory ?? [];
@@ -330,7 +324,6 @@ export function RhythmHistoryView({
   const [deleteError, setDeleteError] = useState('');
   const [focusAfterDeleteId, setFocusAfterDeleteId] = useState<string | null>(null);
   useEffect(() => {
-    setSeasonsDisclosure({ rhythmId: rhythm.id, expanded: false });
     setSeasonsSectionDisclosure({ rhythmId: rhythm.id, expanded: false });
   }, [rhythm.id]);
   const activityContext = activityLabel === 'Rhythm'
@@ -350,12 +343,15 @@ export function RhythmHistoryView({
   const editingSeasonIndex = editingSeason
     ? scheduleSeasons.findIndex(season => season.id === editingSeason.id)
     : -1;
-  const editingSeasonPrevious = editingSeasonIndex > 0 ? scheduleSeasons[editingSeasonIndex - 1] : undefined;
-  const editingSeasonDeletePreview = editingSeason?.kind === 'scheduled'
+  const editingSeasonDeleteSchedule = effectiveSchedule
+    ?? rhythm.schedule
+    ?? (editingSeason?.kind === 'scheduled' ? editingSeason.schedule : undefined);
+  const editingSeasonDeletePreview = editingSeason
     && rhythm.scoring
+    && editingSeasonDeleteSchedule
     ? deleteRhythmSeason(
         rhythm.id,
-        effectiveSchedule ?? editingSeason.schedule,
+        editingSeasonDeleteSchedule,
         rhythm.scoring,
         editingSeason.id,
         scoringRecords,
@@ -364,21 +360,25 @@ export function RhythmHistoryView({
     : undefined;
   const canDeleteEditingSeason = !archived
     && Boolean(onDeleteSeason)
-    && editingSeason?.kind === 'scheduled'
-    && (editingSeasonIndex === 0
-      ? editingSeasonDeletePreview?.valid === true
-      : editingSeasonIndex > 0 && editingSeasonPrevious?.kind === 'scheduled');
-  const editingSeasonDeleteRestriction = editingSeasonIndex === 0
-    ? editingSeasonDeletePreview && !editingSeasonDeletePreview.valid
+    && editingSeasonIndex >= 0
+    && editingSeasonDeletePreview?.valid === true;
+  const editingSeasonDeleteRestriction = editingSeasonIndex < 0
+    ? 'Choose a starting date to establish this current Season.'
+    : editingSeasonDeletePreview && !editingSeasonDeletePreview.valid
       ? editingSeasonDeletePreview.error
-      : 'The first Season cannot be deleted.'
-    : editingSeasonIndex < 0
-      ? 'Choose a starting date to establish this current Season.'
-    : editingSeason?.kind === 'unknown'
-      ? 'An unknown-history interval cannot be deleted until its schedule is set.'
-      : editingSeasonPrevious?.kind === 'unknown'
-        ? 'This Season cannot be deleted until the earlier schedule is set.'
-        : 'This Season cannot be deleted.';
+      : undefined;
+
+  function canDeleteSeason(season: RhythmScheduleHistorySegment): boolean {
+    if (!editingSeasonDeleteSchedule || !rhythm.scoring) return false;
+    return deleteRhythmSeason(
+      rhythm.id,
+      editingSeasonDeleteSchedule,
+      rhythm.scoring,
+      season.id,
+      scoringRecords,
+      asOfDate
+    ).valid;
+  }
 
   function dismissEditingRecord() {
     setEditingRecord(null);
@@ -506,6 +506,13 @@ export function RhythmHistoryView({
     transitioningToDeleteRef.current = true;
     setEditingSeasonId(null);
     setDeletingSeasonId(seasonId);
+  }
+
+  function requestUnknownSeasonDeletion(season: RhythmScheduleHistorySegment, opener: HTMLButtonElement) {
+    if (season.kind !== 'unknown') return;
+    seasonDeleteOpenerRef.current = opener;
+    setPendingSeasonEditDraft(null);
+    setDeletingSeasonId(season.id);
   }
 
   function closeSeasonEditor() {
@@ -775,21 +782,6 @@ export function RhythmHistoryView({
           </span>
           <button
             type="button"
-            className="rhythm-history-view__score-info rhythm-history-view__seasons-info"
-            aria-label={`${seasonsInfoExpanded ? 'Hide' : 'Show'} Seasons explanation`}
-            aria-expanded={seasonsInfoExpanded}
-            aria-controls={seasonsContentId}
-            onClick={() => setSeasonsDisclosure({
-              rhythmId: rhythm.id,
-              expanded: !seasonsInfoExpanded
-            })}
-          >
-            <svg className="disclosure-chevron" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
-              <path d={seasonsInfoExpanded ? 'm3 10 5-5 5 5' : 'm3 6 5 5 5-5'} />
-            </svg>
-          </button>
-          <button
-            type="button"
             className="rhythm-history-view__score-info rhythm-history-view__seasons-toggle"
             aria-label={`${seasonsExpanded ? 'Hide' : 'Show'} Seasons`}
             aria-expanded={seasonsExpanded}
@@ -809,15 +801,6 @@ export function RhythmHistoryView({
           className="rhythm-history-view__seasons-body"
           hidden={!seasonsExpanded}
         >
-          <div
-            id={seasonsContentId}
-            className="rhythm-history-view__seasons-explanation"
-            hidden={!seasonsInfoExpanded}
-          >
-            <p className="rhythm-history-view__seasons-info-copy">
-              Seasons organize your schedule as it changes. Your logs stay saved, and each is scored using the schedule in place at the time.
-            </p>
-          </div>
           <SeasonsHistory
             {...(displayOnlyCurrentSeason ? { displayOnlyCurrentSeason } : {})}
             seasons={scheduleSeasons}
@@ -831,6 +814,10 @@ export function RhythmHistoryView({
             canEdit={!archived && Boolean(onEditSeason)}
             editButtonRefs={seasonEditButtonsRef.current}
             onEditSeason={(season, opener) => openSeasonEditor(season, opener)}
+            canDeleteSeason={canDeleteSeason}
+            {...(!archived && onDeleteSeason
+              ? { onRequestDeleteSeason: requestUnknownSeasonDeletion }
+              : {})}
           />
           {availableSeasonUndo && onUndoSeasonDeletion && (
             <div className="rhythm-history-view__season-undo" role="status" aria-live="polite">
@@ -996,7 +983,7 @@ export function RhythmHistoryView({
           onClose={closeSeasonEditor}
         />
       )}
-      {deletingSeason?.kind === 'scheduled' && rhythm.scoring && rhythm.schedule && onDeleteSeason && (
+      {deletingSeason && rhythm.scoring && rhythm.schedule && onDeleteSeason && (
         <RhythmSeasonDeleteDialog
           rhythm={rhythm}
           season={deletingSeason}
@@ -1056,8 +1043,10 @@ function SeasonsHistory({
   historyBodyRef,
   seasonCardRefs,
   canEdit,
+  canDeleteSeason,
   editButtonRefs,
-  onEditSeason
+  onEditSeason,
+  onRequestDeleteSeason
 }: {
   displayOnlyCurrentSeason?: SeasonCardSchedule;
   seasons: readonly RhythmScheduleHistorySegment[];
@@ -1069,8 +1058,10 @@ function SeasonsHistory({
   historyBodyRef: { current: HTMLDivElement | null };
   seasonCardRefs: Map<string, HTMLElement>;
   canEdit: boolean;
+  canDeleteSeason?: (season: RhythmScheduleHistorySegment) => boolean;
   editButtonRefs: Map<string, HTMLButtonElement>;
   onEditSeason: (season: RhythmSeasonEditTarget, opener: HTMLButtonElement) => void;
+  onRequestDeleteSeason?: (season: RhythmScheduleHistorySegment, opener: HTMLButtonElement) => void;
 }) {
   const timeOptions = useRhythmTimeOptions();
   const [highlightedSeasonId, setHighlightedSeasonId] = useState<string | null>(null);
@@ -1257,18 +1248,29 @@ function SeasonsHistory({
                       : {})}
                   actions={(
                     season.kind === 'unknown' ? (
-                      <button
-                        ref={element => {
-                          if (element) editButtonRefs.set(season.id, element);
-                          else editButtonRefs.delete(season.id);
-                        }}
-                        type="button"
-                        className="rhythm-history-view__unknown-schedule-action"
-                        disabled={!canEdit}
-                        onClick={event => onEditSeason(season, event.currentTarget)}
-                      >
-                        Set earlier schedule
-                      </button>
+                      <div className="rhythm-history-view__unknown-schedule-actions">
+                        <button
+                          ref={element => {
+                            if (element) editButtonRefs.set(season.id, element);
+                            else editButtonRefs.delete(season.id);
+                          }}
+                          type="button"
+                          className="rhythm-history-view__unknown-schedule-action"
+                          disabled={!canEdit}
+                          onClick={event => onEditSeason(season, event.currentTarget)}
+                        >
+                          Set earlier schedule
+                        </button>
+                        {canDeleteSeason?.(season) && onRequestDeleteSeason && (
+                          <button
+                            type="button"
+                            className="rhythm-history-view__unknown-schedule-action"
+                            onClick={event => onRequestDeleteSeason(season, event.currentTarget)}
+                          >
+                            Delete Season
+                          </button>
+                        )}
+                      </div>
                     ) : canEdit ? (
                       <SeasonEditButton
                         seasonId={season.id}

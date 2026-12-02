@@ -137,6 +137,8 @@ export function rhythmSeasonForDate(
     if (season.startDate > date) break;
     current = season;
   }
+  const endDate = current?.kind === 'scheduled' ? current.schedule.endDate : current?.endDate;
+  if (endDate && date > endDate) return undefined;
   return current;
 }
 
@@ -145,14 +147,24 @@ export function rhythmSeasonInclusiveEndDate(
   index: number
 ): RhythmLocalDate | undefined {
   const next = seasons[index + 1];
-  if (!next) return undefined;
+  const season = seasons[index];
+  if (!next) {
+    return season?.kind === 'scheduled' && season.schedule.endDate
+      ? season.schedule.endDate as RhythmLocalDate
+      : undefined;
+  }
   const [year, month, day] = next.startDate.split('-').map(Number);
-  const end = new Date(0);
-  end.setUTCFullYear(year!, month! - 1, day! - 1);
-  end.setUTCHours(0, 0, 0, 0);
-  return [
-    String(end.getUTCFullYear()).padStart(4, '0'),
-    String(end.getUTCMonth() + 1).padStart(2, '0'),
-    String(end.getUTCDate()).padStart(2, '0')
-  ].join('-');
+  const boundaryEnd = new Date(0);
+  boundaryEnd.setUTCFullYear(year!, month! - 1, day! - 1);
+  boundaryEnd.setUTCHours(0, 0, 0, 0);
+  const boundaryEndDate = [
+    String(boundaryEnd.getUTCFullYear()).padStart(4, '0'),
+    String(boundaryEnd.getUTCMonth() + 1).padStart(2, '0'),
+    String(boundaryEnd.getUTCDate()).padStart(2, '0')
+  ].join('-') as RhythmLocalDate;
+  const explicitEndDate = season?.kind === 'scheduled' ? season.schedule.endDate : season?.endDate;
+  if (!explicitEndDate) return boundaryEndDate;
+  return explicitEndDate < boundaryEndDate
+    ? explicitEndDate as RhythmLocalDate
+    : boundaryEndDate;
 }

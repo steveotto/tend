@@ -3756,6 +3756,9 @@ function PreviewWorkspace({
     setSeasonDeletionUndo({
       rhythmId,
       season: result.deletedSeason,
+      ...(result.restorePreviousSeason === undefined
+        ? {}
+        : { restorePreviousSeason: result.restorePreviousSeason }),
       index: result.index,
       expectedScoring: result.scoring,
       expectedSchedule: result.schedule,

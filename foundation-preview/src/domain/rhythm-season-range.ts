@@ -18,6 +18,7 @@ import {
   createRhythmSeason,
   createUnknownRhythmSeason,
   rhythmSeasonId,
+  rhythmSeasonInclusiveEndDate,
   rhythmSeasonPaletteForOrdinal
 } from './rhythm-seasons.ts';
 
@@ -73,13 +74,15 @@ function withBoundaryEnd(
   segment: RhythmScheduleHistorySegment,
   endDate: RhythmLocalDate
 ): RhythmScheduleHistorySegment {
-  if (segment.kind === 'unknown') return segment;
-  const existingEnd = segment.schedule.endDate;
-  if (!existingEnd || existingEnd <= endDate) return segment;
-  const constrainedEnd = existingEnd && existingEnd < endDate ? existingEnd : endDate;
+  const existingEnd = segment.kind === 'scheduled' ? segment.schedule.endDate : segment.endDate;
+  if (existingEnd !== undefined && existingEnd <= endDate) return segment;
+  if (segment.kind === 'unknown') {
+    return existingEnd === undefined ? segment : { ...segment, endDate };
+  }
+  if (existingEnd === undefined) return segment;
   return {
     ...segment,
-    schedule: { ...segment.schedule, endDate: constrainedEnd }
+    schedule: { ...segment.schedule, endDate }
   };
 }
 
@@ -133,8 +136,7 @@ function previewChanges(
 ): RhythmSeasonRangeChange[] {
   return history.flatMap((segment, index) => {
     if (segment.id === excludedId) return [];
-    const nextStart = history[index + 1]?.startDate;
-    const segmentEnd = nextStart ? endBefore(nextStart) : undefined;
+    const segmentEnd = rhythmSeasonInclusiveEndDate(history, index);
     const overlaps = (rangeEnd === undefined || segment.startDate <= rangeEnd)
       && (segmentEnd === undefined || segmentEnd >= rangeStart);
     if (!overlaps) return [];
@@ -219,7 +221,7 @@ export function resolveRhythmSeasonRange(input: {
   );
   let selectedChange: RhythmSeasonRangeChange | undefined;
   if (selected) {
-    const selectedEnd = nextSelected ? endBefore(nextSelected.startDate) : undefined;
+    const selectedEnd = rhythmSeasonInclusiveEndDate(originalHistory, selectedIndex);
     const selectedHasPrefix = selected.startDate < draft.startDate;
     const selectedHasSuffix = rangeEnd !== undefined
       && (selectedEnd === undefined || selectedEnd > rangeEnd);
@@ -240,6 +242,7 @@ export function resolveRhythmSeasonRange(input: {
             kind: 'unknown' as const,
             id: selected.id,
             startDate: selected.startDate,
+            ...(selected.schedule.endDate === undefined ? {} : { endDate: selected.schedule.endDate }),
             ...(selected.contextCadence === undefined
               ? {}
               : { descriptiveCadence: selected.contextCadence }),
@@ -260,8 +263,7 @@ export function resolveRhythmSeasonRange(input: {
 
   for (let index = 0; index < historyToResolve.length; index += 1) {
     const segment = historyToResolve[index]!;
-    const nextStart = historyToResolve[index + 1]?.startDate;
-    const intervalEnd = nextStart ? endBefore(nextStart) : undefined;
+    const intervalEnd = rhythmSeasonInclusiveEndDate(historyToResolve, index);
     const overlaps = (rangeEnd === undefined || segment.startDate <= rangeEnd)
       && (intervalEnd === undefined || intervalEnd >= draft.startDate);
     if (!overlaps) {

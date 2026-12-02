@@ -104,6 +104,7 @@ export type UnknownRhythmScheduleSegment = {
   kind: 'unknown';
   id: string;
   startDate: RhythmLocalDate;
+  endDate?: RhythmLocalDate;
   descriptiveCadence?: string;
   paletteToken: RhythmSeasonPaletteToken;
 };
@@ -300,15 +301,18 @@ export function validateRhythmScoringMetadata(
   for (let index = 0; index < value.scheduleHistory.length; index += 1) {
     const segment: unknown = value.scheduleHistory[index];
     if (!isRecord(segment) || !hasOnlyKeys(segment, [
-      'kind', 'id', 'startDate', 'schedule', 'timeOfDay', 'contextCadence', 'descriptiveCadence', 'name', 'note', 'paletteToken'
+      'kind', 'id', 'startDate', 'endDate', 'schedule', 'timeOfDay', 'contextCadence', 'descriptiveCadence', 'name', 'note', 'paletteToken'
     ]) || typeof segment.id !== 'string' || segment.id.trim().length === 0
       || segment.id.length > 160 || seasonIds.has(segment.id)
       || typeof segment.startDate !== 'string' || !isValidDate(segment.startDate)
+      || (segment.endDate !== undefined
+        && (typeof segment.endDate !== 'string' || !isValidDate(segment.endDate) || segment.endDate < segment.startDate))
       || (index > 0 && segment.startDate <= previousStart)
       || typeof segment.paletteToken !== 'string'
       || !rhythmSeasonPaletteTokens.includes(segment.paletteToken as RhythmSeasonPaletteToken)) return false;
     const knownSegment = segment.kind === 'scheduled'
       && validateRhythmSchedule(segment.schedule, allowWeeklyMode).valid
+      && segment.endDate === undefined
       && (segment.timeOfDay === undefined || isRhythmTimeValue(segment.timeOfDay))
       && segment.descriptiveCadence === undefined
       && (segment.contextCadence === undefined
@@ -339,8 +343,8 @@ export function validateRhythmScoringMetadata(
   for (let index = 0; index < history.length; index += 1) {
     const segment = history[index];
     const next = history[index + 1];
-    if (segment?.kind === 'scheduled' && segment.schedule.endDate !== undefined
-      && next && segment.schedule.endDate >= next.startDate) return false;
+    const endDate = segment?.kind === 'scheduled' ? segment.schedule.endDate : segment?.endDate;
+    if (endDate !== undefined && next && endDate >= next.startDate) return false;
   }
   return true;
 }

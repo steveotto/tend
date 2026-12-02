@@ -6,8 +6,8 @@ import type {
 } from '../domain/rhythm-scoring.ts';
 import { formatRhythmSchedule } from '../domain/rhythm-schedule.ts';
 import type { RhythmSchedule } from '../domain/rhythm-schedule.ts';
-import { isScheduledDate } from '../domain/rhythm-occurrences.ts';
 import { formatScore } from '../domain/score-display.ts';
+import { RhythmCalendarIcon } from './RhythmCalendarIcon.tsx';
 
 type MetricName = 'consistency' | 'onTrack' | 'health';
 type MetricValue =
@@ -100,16 +100,62 @@ function countedUnit(unit: string, count: number): string {
   return count === 1 ? unit.replace(/s$/, '') : unit;
 }
 
-function scheduleLabel(schedule?: RhythmSchedule): string {
-  return schedule
-    ? formatRhythmSchedule(schedule, 'detailed').replace(/\.$/, '')
-    : 'Schedule details unavailable';
+function scheduleFrequency(schedule?: RhythmSchedule): string {
+  if (!schedule) return 'Frequency unavailable';
+  if (schedule.frequency === 'custom') {
+    return `Every ${schedule.interval} ${schedule.unit.replace(/s$/, schedule.interval === 1 ? '' : 's')}`;
+  }
+  return {
+    daily: 'Daily',
+    weekly: 'Weekly',
+    monthly: 'Monthly',
+    quarterly: 'Quarterly',
+    yearly: 'Yearly'
+  }[schedule.frequency];
+}
+
+function scheduleSpecifics(schedule?: RhythmSchedule, timeLabel?: string): string | undefined {
+  let specifics = '';
+  if (schedule?.frequency === 'weekly') {
+    specifics = formatRhythmSchedule(schedule, 'detailed')
+      .replace(/\.$/, '')
+      .replace(/^Every week on /, '')
+      .replace(/^Selected days: /, '');
+  } else if (schedule && schedule.frequency !== 'daily') {
+    specifics = formatRhythmSchedule(schedule, 'detailed').replace(/\.$/, '');
+  }
+  const values = [specifics, timeLabel].filter((value): value is string => Boolean(value));
+  return values.length ? values.join(' · ') : undefined;
+}
+
+function SchedulePresentation({
+  schedule,
+  timeLabel
+}: {
+  schedule?: RhythmSchedule | undefined;
+  timeLabel?: string | undefined;
+}) {
+  const specifics = scheduleSpecifics(schedule, timeLabel);
+  return (
+    <>
+      <span className="rhythm-season-impact__schedule-line">
+        <RhythmCalendarIcon className="rhythm-season-impact__frequency-icon" />
+        <span>{scheduleFrequency(schedule)}</span>
+      </span>
+      {specifics && (
+        <span className="rhythm-season-impact__schedule-specifics">
+          {specifics}
+        </span>
+      )}
+    </>
+  );
 }
 
 type ConsistencyDetails =
   | {
       kind: 'scored';
-      label: string;
+      schedule?: RhythmSchedule | undefined;
+      timeLabel?: string | undefined;
       scheduled: number;
       completed: number;
       percentage: string;
@@ -117,15 +163,19 @@ type ConsistencyDetails =
       startDate: string;
       endDate: string;
     }
-  | { kind: 'unavailable'; label: string; message: string };
+  | { kind: 'unavailable'; schedule?: RhythmSchedule | undefined; timeLabel?: string | undefined; message: string };
 
-function consistencyDetails(result: RhythmScoreResult, schedule?: RhythmSchedule): ConsistencyDetails {
-  const label = scheduleLabel(schedule);
+function consistencyDetails(
+  result: RhythmScoreResult,
+  schedule?: RhythmSchedule,
+  timeLabel?: string
+): ConsistencyDetails {
   const metric = result.consistency;
   return metric.kind === 'scored'
     ? {
         kind: 'scored',
-        label,
+        ...(schedule ? { schedule } : {}),
+        ...(timeLabel ? { timeLabel } : {}),
         scheduled: metric.evidence.eligibleDueCount,
         completed: metric.evidence.completedCount,
         percentage: formatScore(metric.exactPercent),
@@ -133,25 +183,32 @@ function consistencyDetails(result: RhythmScoreResult, schedule?: RhythmSchedule
         startDate: metric.evidence.windowStartDate,
         endDate: metric.evidence.windowEndDate
       }
-    : { kind: 'unavailable', label, message: `${unscoredSummary(metric.reasonCode)} ${metric.explanation}` };
+    : {
+        kind: 'unavailable',
+        ...(schedule ? { schedule } : {}),
+        ...(timeLabel ? { timeLabel } : {}),
+        message: `${unscoredSummary(metric.reasonCode)} ${metric.explanation}`
+      };
 }
 
 type OnTrackDetails =
   | {
       kind: 'scored';
-      label: string;
+      schedule?: RhythmSchedule | undefined;
+      timeLabel?: string | undefined;
       lastCompletionDate: string | null;
       trackingStartDate: string | null;
       missed: number;
       score: number;
       unit: string;
-      pendingToday: boolean;
-      outstandingNow: boolean;
     }
-  | { kind: 'unavailable'; label: string; message: string };
+  | { kind: 'unavailable'; schedule?: RhythmSchedule | undefined; timeLabel?: string | undefined; message: string };
 
-function onTrackDetails(result: RhythmScoreResult, schedule?: RhythmSchedule): OnTrackDetails {
-  const label = scheduleLabel(schedule);
+function onTrackDetails(
+  result: RhythmScoreResult,
+  schedule?: RhythmSchedule,
+  timeLabel?: string
+): OnTrackDetails {
   const metric = result.onTrack;
   if (metric.kind === 'unscored') {
     const baseline = result.kind === 'rhythm-score' && result.trackingStartDate
@@ -159,35 +216,20 @@ function onTrackDetails(result: RhythmScoreResult, schedule?: RhythmSchedule): O
       : '';
     return {
       kind: 'unavailable',
-      label,
+      ...(schedule ? { schedule } : {}),
+      ...(timeLabel ? { timeLabel } : {}),
       message: `${baseline}${unscoredSummary(metric.reasonCode)} ${metric.explanation}`
     };
   }
-  const hasCompletedOccurrenceToday = metric.evidence.occurrences.some(occurrence =>
-    occurrence.date === result.asOfDate && occurrence.status === 'completed'
-  );
-  const outstandingNow = metric.evidence.occurrences.some(occurrence =>
-    occurrence.status === 'outstanding'
-      && (occurrence.periodStartDate ?? occurrence.date) <= result.asOfDate
-      && (occurrence.eligibleEndDate ?? occurrence.date) >= result.asOfDate
-  );
-  const pendingToday = schedule !== undefined
-    && result.kind === 'rhythm-score'
-    && isScheduledDate(schedule, result.asOfDate)
-    && !hasCompletedOccurrenceToday
-    && !metric.evidence.occurrences.some(occurrence =>
-      occurrence.date === result.asOfDate && occurrence.status === 'outstanding'
-    );
   return {
     kind: 'scored',
-    label,
+    ...(schedule ? { schedule } : {}),
+    ...(timeLabel ? { timeLabel } : {}),
     lastCompletionDate: metric.evidence.lastQualifyingCompletionDate,
     trackingStartDate: result.kind === 'rhythm-score' ? result.trackingStartDate : null,
     missed: metric.evidence.missedOccurrenceCount,
     score: metric.score,
-    unit: occurrenceUnit(schedule),
-    pendingToday,
-    outstandingNow
+    unit: occurrenceUnit(schedule)
   };
 }
 
@@ -201,11 +243,12 @@ function ConsistencyDetailsPanel({
   return (
     <div className={`rhythm-season-impact__explanation-panel rhythm-season-impact__explanation-panel--${side.toLowerCase()}`}>
       <strong>{side}</strong>
-      <span>{details.label}</span>
+      <SchedulePresentation schedule={details.schedule} timeLabel={details.timeLabel} />
       {details.kind === 'scored' ? (
         <>
           <b>{details.completed} of {details.scheduled} · {details.percentage}%</b>
-          <span>{details.scheduled} scheduled {countedUnit(details.unit, details.scheduled)} · {details.completed} completed</span>
+          <span className="rhythm-season-impact__detail-line">{details.scheduled} scheduled {countedUnit(details.unit, details.scheduled)}</span>
+          <span className="rhythm-season-impact__detail-line">{details.completed} completed</span>
           <span>Measured {formatDate(details.startDate)} – {formatDate(details.endDate)}</span>
         </>
       ) : (
@@ -225,26 +268,18 @@ function OnTrackDetailsPanel({
   return (
     <div className={`rhythm-season-impact__explanation-panel rhythm-season-impact__explanation-panel--${side.toLowerCase()}`}>
       <strong>{side}</strong>
-      <span>{details.label}</span>
+      <SchedulePresentation schedule={details.schedule} timeLabel={details.timeLabel} />
       {details.kind === 'scored' ? (
         <>
-          <span>{details.lastCompletionDate
-            ? `Last qualifying Tend ${formatDate(details.lastCompletionDate)}`
+          <b>{details.missed > 10
+            ? `max(0, 100 − 10 × ${details.missed}) = ${details.score}`
+            : `100 − 10 × ${details.missed} = ${details.score}`}</b>
+          <span className="rhythm-season-impact__detail-line">{details.lastCompletionDate
+            ? `Last tended: ${formatDate(details.lastCompletionDate)}`
             : details.trackingStartDate
               ? `No qualifying Tend yet · tracking began ${formatDate(details.trackingStartDate)}`
               : 'No qualifying completion or tracking baseline is recorded.'}</span>
-          <b>{details.missed} incomplete {countedUnit(details.unit, details.missed)}</b>
-          <span>{details.lastCompletionDate === null
-            ? `0 until the first qualifying Tend`
-            : details.missed > 10
-              ? `max(0, 100 − 10 × ${details.missed}) = ${details.score}`
-              : `100 − 10 × ${details.missed} = ${details.score}`}</span>
-          {details.pendingToday && (
-            <span>Today’s scheduled opportunity has not opened yet; no On Track deduction applies.</span>
-          )}
-          {details.outstandingNow && (
-            <span>An opportunity is open and incomplete; completing it within its saved window restores credit.</span>
-          )}
+          <span className="rhythm-season-impact__detail-line">{details.missed} incomplete {countedUnit(details.unit, details.missed)}</span>
         </>
       ) : (
         <span className="rhythm-season-impact__explanation-unavailable">{details.message}</span>
@@ -257,25 +292,26 @@ function ScoreChangeExplanation({
   before,
   after,
   beforeSchedule,
-  afterSchedule
+  afterSchedule,
+  beforeTimeLabel,
+  afterTimeLabel
 }: {
   before: RhythmScoreResult;
   after?: RhythmScoreResult | undefined;
   beforeSchedule?: RhythmSchedule | undefined;
   afterSchedule?: RhythmSchedule | undefined;
+  beforeTimeLabel?: string | undefined;
+  afterTimeLabel?: string | undefined;
 }) {
   const afterResult = after;
-  const beforeConsistency = consistencyDetails(before, beforeSchedule);
+  const beforeConsistency = consistencyDetails(before, beforeSchedule, beforeTimeLabel);
   const afterConsistency = afterResult
-    ? consistencyDetails(afterResult, afterSchedule)
-    : { kind: 'unavailable' as const, label: scheduleLabel(afterSchedule), message: 'The proposed schedule is invalid; consistency is unavailable.' };
-  const beforeOnTrack = onTrackDetails(before, beforeSchedule);
+    ? consistencyDetails(afterResult, afterSchedule, afterTimeLabel)
+    : { kind: 'unavailable' as const, schedule: afterSchedule, timeLabel: afterTimeLabel, message: 'The proposed schedule is invalid; consistency is unavailable.' };
+  const beforeOnTrack = onTrackDetails(before, beforeSchedule, beforeTimeLabel);
   const afterOnTrack = afterResult
-    ? onTrackDetails(afterResult, afterSchedule)
-    : { kind: 'unavailable' as const, label: scheduleLabel(afterSchedule), message: 'The proposed schedule is invalid; On Track is unavailable.' };
-  const consistencyChange = beforeConsistency.kind === 'scored' && afterConsistency.kind === 'scored'
-    ? consistencyChangeMessage(beforeConsistency, afterConsistency)
-    : undefined;
+    ? onTrackDetails(afterResult, afterSchedule, afterTimeLabel)
+    : { kind: 'unavailable' as const, schedule: afterSchedule, timeLabel: afterTimeLabel, message: 'The proposed schedule is invalid; On Track is unavailable.' };
 
   return (
     <details className="rhythm-season-impact__details">
@@ -287,13 +323,9 @@ function ScoreChangeExplanation({
             <ConsistencyDetailsPanel side="Before" details={beforeConsistency} />
             <ConsistencyDetailsPanel side="After" details={afterConsistency} />
           </div>
-          {consistencyChange && <p className="rhythm-season-impact__change-note">{consistencyChange}</p>}
         </section>
         <section className="rhythm-season-impact__explanation" aria-labelledby="rhythm-impact-on-track-heading">
           <h5 id="rhythm-impact-on-track-heading">On Track</h5>
-          <p className="rhythm-season-impact__deduction-note">
-            −10 per incomplete opportunity after its saved window opens; completed opportunities reset the count; the score floors at 0.
-          </p>
           <div className="rhythm-season-impact__explanation-panels">
             <OnTrackDetailsPanel side="Before" details={beforeOnTrack} />
             <OnTrackDetailsPanel side="After" details={afterOnTrack} />
@@ -302,29 +334,6 @@ function ScoreChangeExplanation({
       </div>
     </details>
   );
-}
-
-function consistencyChangeMessage(
-  before: Extract<ConsistencyDetails, { kind: 'scored' }>,
-  after: Extract<ConsistencyDetails, { kind: 'scored' }>
-): string | undefined {
-  const changes: string[] = [];
-  if (before.scheduled !== after.scheduled) {
-    if (before.unit === after.unit) {
-      const direction = after.scheduled < before.scheduled ? 'decreases' : 'increases';
-      const difference = Math.abs(after.scheduled - before.scheduled);
-      changes.push(`scheduled count ${direction} by ${difference} ${countedUnit(after.unit, difference)}`);
-    } else {
-      changes.push(`scheduled count changes from ${before.scheduled} ${before.unit} to ${after.scheduled} ${after.unit}`);
-    }
-  }
-  if (before.completed !== after.completed) {
-    const direction = after.completed < before.completed ? 'decreases' : 'increases';
-    changes.push(`completed occurrences ${direction} from ${before.completed} to ${after.completed}`);
-  }
-  return changes.length > 0
-    ? `In the measured ranges above, ${changes.join('; ')}.`
-    : undefined;
 }
 
 function ImpactValue({
@@ -378,6 +387,8 @@ export function RhythmSeasonImpact({
   showChange = false,
   beforeSchedule,
   afterSchedule,
+  beforeTimeLabel,
+  afterTimeLabel,
   mode = 'comparison',
   singleScore,
   noRecordedActivity = false,
@@ -391,6 +402,8 @@ export function RhythmSeasonImpact({
   showChange?: boolean;
   beforeSchedule?: RhythmSchedule | undefined;
   afterSchedule?: RhythmSchedule | undefined;
+  beforeTimeLabel?: string | undefined;
+  afterTimeLabel?: string | undefined;
   mode?: 'comparison' | 'single';
   singleScore?: RhythmScoreResult | undefined;
   noRecordedActivity?: boolean;
@@ -464,7 +477,7 @@ export function RhythmSeasonImpact({
         {mode === 'single'
           ? singleValues.map(({ name, label, value }) => (
               <div className="rhythm-season-impact__row rhythm-season-impact__row--single" key={name}>
-                <h4 className="rhythm-season-impact__metric">{label}</h4>
+                <h4 className={`rhythm-season-impact__metric${name === 'consistency' ? ' rhythm-season-impact__metric--consistency' : ''}`}>{label}</h4>
                 <div className="rhythm-season-impact__value" role="group" aria-label={`Score ${label}`}>
                   {noRecordedActivity || noScorableActivity ? (
                     <div className="rhythm-season-impact__available">
@@ -493,7 +506,7 @@ export function RhythmSeasonImpact({
                   role={showChange ? 'row' : 'group'}
                   {...(!showChange ? { 'aria-label': `${label} comparison` } : {})}
                 >
-                  <h4 className="rhythm-season-impact__metric" {...(showChange ? { role: 'rowheader' as const } : {})}>{label}</h4>
+                  <h4 className={`rhythm-season-impact__metric${name === 'consistency' ? ' rhythm-season-impact__metric--consistency' : ''}`} {...(showChange ? { role: 'rowheader' as const } : {})}>{label}</h4>
                   <div role={showChange ? 'cell' : undefined}>
                     <div
                       className="rhythm-season-impact__value rhythm-season-impact__value--before"
@@ -525,7 +538,7 @@ export function RhythmSeasonImpact({
                       {scoreChange === undefined
                         ? <span aria-label="Change unavailable">—</span>
                         : scoreChange === 0
-                          ? <span>No change</span>
+                          ? <span>-</span>
                           : <span>{scoreChange > 0 ? '+' : '−'}{formatScore(Math.abs(scoreChange))}</span>}
                     </div>
                   )}
@@ -545,6 +558,8 @@ export function RhythmSeasonImpact({
           after={after}
           beforeSchedule={beforeSchedule}
           afterSchedule={afterSchedule}
+          beforeTimeLabel={beforeTimeLabel}
+          afterTimeLabel={afterTimeLabel}
         />
       )}
     </section>

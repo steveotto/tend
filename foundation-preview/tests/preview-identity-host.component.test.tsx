@@ -670,9 +670,10 @@ describe('PreviewIdentityHost', () => {
     const currentEnvelope = createPreviewEnvelope(data);
     const { surveyTab: _surveyTab, ...legacyData } = currentEnvelope.data;
     const rhythmId = data.savedRhythms[0]!.id;
+    const precedingSchemaVersion = PREVIEW_SCHEMA_VERSION - 2;
     const originalRaw = JSON.stringify({
       ...currentEnvelope,
-      schemaVersion: PREVIEW_SCHEMA_VERSION - 1,
+      schemaVersion: precedingSchemaVersion,
       data: legacyData
     });
     const parsedOriginal = parsePreviewBackup(originalRaw, localDateString(new Date()));
@@ -684,7 +685,7 @@ describe('PreviewIdentityHost', () => {
     const migratedOriginal = migratePreviewToProposedV4(originalRaw, localDateString(new Date()));
     expect(migratedOriginal.valid).toBe(true);
     if (migratedOriginal.valid) {
-      expect(migratedOriginal.sourceSchemaVersion).toBe(PREVIEW_SCHEMA_VERSION - 1);
+      expect(migratedOriginal.sourceSchemaVersion).toBe(precedingSchemaVersion);
       expect(migratedOriginal.envelope.data.datedRhythmCompletions).toHaveLength(23);
       expect(migratedOriginal.envelope.data.rhythmHistoryIds).toContain(rhythmId);
     }
