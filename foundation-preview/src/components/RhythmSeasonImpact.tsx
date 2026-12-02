@@ -477,7 +477,7 @@ export function RhythmSeasonImpact({
         {mode === 'single'
           ? singleValues.map(({ name, label, value }) => (
               <div className="rhythm-season-impact__row rhythm-season-impact__row--single" key={name}>
-                <h4 className="rhythm-season-impact__metric">{label}</h4>
+                <h4 className={`rhythm-season-impact__metric${name === 'consistency' ? ' rhythm-season-impact__metric--consistency' : ''}`}>{label}</h4>
                 <div className="rhythm-season-impact__value" role="group" aria-label={`Score ${label}`}>
                   {noRecordedActivity || noScorableActivity ? (
                     <div className="rhythm-season-impact__available">
@@ -506,7 +506,7 @@ export function RhythmSeasonImpact({
                   role={showChange ? 'row' : 'group'}
                   {...(!showChange ? { 'aria-label': `${label} comparison` } : {})}
                 >
-                  <h4 className="rhythm-season-impact__metric" {...(showChange ? { role: 'rowheader' as const } : {})}>{label}</h4>
+                  <h4 className={`rhythm-season-impact__metric${name === 'consistency' ? ' rhythm-season-impact__metric--consistency' : ''}`} {...(showChange ? { role: 'rowheader' as const } : {})}>{label}</h4>
                   <div role={showChange ? 'cell' : undefined}>
                     <div
                       className="rhythm-season-impact__value rhythm-season-impact__value--before"

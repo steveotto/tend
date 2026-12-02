@@ -14064,6 +14064,10 @@ html[data-mobile-text-size="larger"] .tend-app-preview .calendar-event--occasion
   overflow-wrap: anywhere;
 }
 
+.rhythm-season-impact__metric--consistency {
+  white-space: nowrap;
+}
+
 .rhythm-season-impact__value {
   display: grid;
   align-content: start;
@@ -14569,7 +14573,7 @@ html[data-mobile-text-size="larger"] .tend-app-preview .calendar-event--occasion
 }
 
 .rhythm-season-impact__comparison--with-change {
-  grid-template-columns: minmax(94px, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) minmax(40px, .6fr);
+  grid-template-columns: minmax(96px, 1.3fr) minmax(0, 1fr) minmax(0, 1fr) minmax(36px, .45fr);
   gap: 5px;
 }
 
@@ -14590,7 +14594,7 @@ html[data-mobile-text-size="larger"] .tend-app-preview .calendar-event--occasion
 }
 
 .rhythm-season-impact__row--change {
-  grid-template-columns: minmax(94px, 1.2fr) minmax(0, 1fr) minmax(0, 1fr) minmax(40px, .6fr);
+  grid-template-columns: minmax(96px, 1.3fr) minmax(0, 1fr) minmax(0, 1fr) minmax(36px, .45fr);
   gap: 5px;
 }
 
@@ -14700,7 +14704,7 @@ html[data-mobile-text-size="larger"] .tend-app-preview .calendar-event--occasion
 
   .rhythm-season-impact__comparison--with-change,
   .rhythm-season-impact__row--change {
-    grid-template-columns: minmax(83px, 1.1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(35px, .55fr);
+    grid-template-columns: minmax(92px, 1.25fr) minmax(0, 1fr) minmax(0, 1fr) minmax(30px, .4fr);
     gap: 3px;
   }
 
