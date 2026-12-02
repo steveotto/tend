@@ -6,6 +6,8 @@
 
 **Implementation branch:** `seasons-impact-review`
 
+**Release:** PR [#224](https://github.com/steveotto/tend/pull/224) is open against `main`. Required PR checks and production deployment are pending.
+
 **Status and preview:** Review is complete; release is proceeding through the protected PR flow. The synthetic preview remains available at `http://127.0.0.1:5315/app-preview.html` (HTTP 200). Only synthetic test data was used; no live account or records were accessed or changed. The referenced interactive HTML mockup was not available in the workspace, so implementation follows the written requirements and existing Tend UI patterns.
 
 **Implementation:** Survey keeps Weekly Review and presents a horizontal Review | Ahead segment control. Review includes the selected week’s Tended, Missed, and open occurrence counts, configured category score cards with comparable weekly deltas, compact Rhythm rows, Worth a look for multiple closed misses, and the existing forgotten-log flow. Week/Month affects only the Rhythm list and detail sheet: Month is the calendar month containing the selected week’s end (explicit when the week spans months), historical months are full-month, and the current month is month-to-date. Ahead uses This week / Coming up — time to plan / Later this year; saved preparation lead times determine readiness, recurring daily/prayer items can expand as groups, and each eligible upcoming occurrence appears in only one group. The December density strip and star/pin controls are intentionally absent. The legacy `surveyAheadPinnedItems` field remains inert in the synthetic envelope and is not read or written by this UI.
