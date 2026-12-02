@@ -61,7 +61,12 @@ export type WeightViewProps = {
   archivedRhythmIds: ReadonlySet<string>;
   datedRhythmCompletions: readonly DatedRhythmCompletion[];
   onChange: (data: WeightData) => string | null;
-  pendingLogRequest?: { requestId: number; opener: HTMLButtonElement; rhythm?: RhythmPreview } | null;
+  pendingLogRequest?: {
+    requestId: number;
+    opener: HTMLButtonElement;
+    rhythm?: RhythmPreview;
+    initialDate?: string;
+  } | null;
   onLogRequestOpened?: (requestId: number) => void;
   onLogRequestClosed?: () => void;
   onQuickLog?: (event: MouseEvent<HTMLButtonElement>) => void;
@@ -88,7 +93,12 @@ export type WeightViewProps = {
   healthScoringEvidence?: HealthAggregateEvidence;
 };
 
-type DialogState = { kind: 'goals' } | { kind: 'weigh-in'; measurement?: WeightMeasurement; rhythm?: RhythmPreview };
+type DialogState = { kind: 'goals' } | {
+  kind: 'weigh-in';
+  measurement?: WeightMeasurement;
+  rhythm?: RhythmPreview;
+  initialDate?: string;
+};
 type WeightTab = 'progress' | 'measurements' | 'rhythms';
 
 const weightTabs = [
@@ -166,7 +176,11 @@ export function WeightView({
     activeLogRequestRef.current = pendingLogRequest.requestId;
     openerRef.current = pendingLogRequest.opener;
     setSelectedTab('measurements');
-    setDialog({ kind: 'weigh-in', ...(pendingLogRequest.rhythm ? { rhythm: pendingLogRequest.rhythm } : {}) });
+    setDialog({
+      kind: 'weigh-in',
+      ...(pendingLogRequest.rhythm ? { rhythm: pendingLogRequest.rhythm } : {}),
+      ...(pendingLogRequest.initialDate ? { initialDate: pendingLogRequest.initialDate } : {})
+    });
     onLogRequestOpened?.(pendingLogRequest.requestId);
   }, [pendingLogRequest?.requestId]);
 
@@ -474,6 +488,7 @@ export function WeightView({
           archivedRhythmIds={archivedRhythmIds}
           {...(dialog.measurement ? { measurement: dialog.measurement } : {})}
           {...(dialog.rhythm ? { initialRhythm: dialog.rhythm } : {})}
+          {...(dialog.initialDate ? { initialDate: dialog.initialDate } : {})}
           onSave={onChange}
           onClose={closeDialog}
         />
@@ -623,6 +638,7 @@ function WeightLogDialog({
   archivedRhythmIds,
   measurement,
   initialRhythm,
+  initialDate,
   onSave,
   onClose
 }: {
@@ -632,6 +648,7 @@ function WeightLogDialog({
   archivedRhythmIds: ReadonlySet<string>;
   measurement?: WeightMeasurement;
   initialRhythm?: RhythmPreview;
+  initialDate?: string;
   onSave: (data: WeightData) => string | null;
   onClose: () => void;
 }) {
@@ -639,7 +656,7 @@ function WeightLogDialog({
   const [unit, setUnit] = useState<WeightUnit>(initialUnit);
   const [weightKg, setWeightKg] = useState<number | null>(measurement?.weightKg ?? null);
   const [weightText, setWeightText] = useState(formatWeightInput(measurement?.weightKg ?? null, initialUnit));
-  const [date, setDate] = useState(measurement?.date ?? today);
+  const [date, setDate] = useState(measurement?.date ?? initialDate ?? today);
   const [notes, setNotes] = useState(measurement?.notes ?? '');
   const [rhythmId, setRhythmId] = useState(measurement?.rhythmId ?? initialRhythm?.id ?? '');
   const [error, setError] = useState('');

@@ -7,11 +7,13 @@ import { RhythmCompletionForm } from './RhythmCompletionForm.tsx';
 export function RhythmCompletionDialog({
   rhythm,
   people = [],
+  initialDate,
   onSave,
   onClose
 }: {
   rhythm: RhythmPreview;
   people?: readonly PersonPreview[];
+  initialDate?: string;
   onSave: (record: RhythmCompletionRecord, connectionParticipantIds?: PersonId[]) => string | null;
   onClose: () => void;
 }) {
@@ -31,6 +33,7 @@ export function RhythmCompletionDialog({
         embedded
         dialogLayout
         headingId="rhythm-completion-heading"
+        {...(initialDate ? { initialDate } : {})}
         onSave={onSave}
         onCancel={onClose}
         onSaved={onClose}

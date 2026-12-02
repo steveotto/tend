@@ -29,7 +29,12 @@ import {
   isValidTimeZone,
   validateRhythmScoringMetadata
 } from './rhythm-schedule.ts';
-import type { RhythmSchedule, RhythmScoringMetadata, RhythmScheduleHistorySegment } from './rhythm-schedule.ts';
+import type {
+  RhythmSchedule,
+  RhythmScoringMetadata,
+  RhythmScheduleHistorySegment,
+  RhythmTimeValue
+} from './rhythm-schedule.ts';
 import { rhythmSeasonForDate, rhythmSeasonInclusiveEndDate } from './rhythm-seasons.ts';
 
 export type UnscoredReasonCode =
@@ -64,6 +69,21 @@ type ScoringOccurrence = ScheduledOccurrenceState & {
   periodBased: boolean;
   onceWeeklyPeriod: boolean;
 };
+
+export type RhythmOccurrenceRangeEntry = {
+  date: string;
+  status: 'completed' | 'not-completed';
+  recordIds: readonly string[];
+  completionDate: string | null;
+  eligibleEndDate: string;
+  periodStartDate: string;
+  schedule: RhythmSchedule;
+  timeOfDay?: RhythmTimeValue;
+};
+
+export type RhythmOccurrenceRangeSelection =
+  | { kind: 'available'; trackingStartDate: string | null; occurrences: readonly RhythmOccurrenceRangeEntry[] }
+  | { kind: 'unavailable'; reason: string };
 
 export type ConsistencyEvidence = {
   frequency: RhythmSchedule['frequency'];
@@ -456,6 +476,113 @@ function buildScoringOccurrences(input: {
     });
   }
   return occurrences;
+}
+
+export function selectRhythmOccurrencesInRange(input: SelectRhythmScoreInput & {
+  firstDate: string;
+  lastDate: string;
+}): RhythmOccurrenceRangeSelection {
+  if (!isValidDate(input.firstDate) || !isValidDate(input.lastDate) || input.firstDate > input.lastDate) {
+    return { kind: 'unavailable', reason: 'The selected review week is invalid.' };
+  }
+  const invalidReason = validateInput(input);
+  if (invalidReason) return { kind: 'unavailable', reason: invalidReason };
+  if (!input.recordsAvailable) {
+    return { kind: 'unavailable', reason: 'Completion history is unavailable.' };
+  }
+
+  const schedule = effectiveRhythmSchedule(input.schedule, input.cadence);
+  const scoring = input.scoring;
+  if (!schedule || !scoring) {
+    return { kind: 'unavailable', reason: 'Schedule history is unavailable.' };
+  }
+  if (!validateRhythmScoringMetadata(scoring)
+    || !isValidTimeZone(scoring.timeZone)
+    || scoring.timeZone !== input.timeZone) {
+    return { kind: 'unavailable', reason: 'Saved schedule history is invalid.' };
+  }
+
+  const segments = scoring.scheduleHistory;
+  const latestSegment = segments.at(-1);
+  const activeSegment = rhythmSeasonForDate(segments, input.asOfDate);
+  if (!latestSegment || latestSegment.kind !== 'scheduled'
+    || activeSegment?.kind === 'scheduled' && !rhythmSchedulesEqual(activeSegment.schedule, schedule)) {
+    return { kind: 'unavailable', reason: 'Saved schedule history does not match the current schedule.' };
+  }
+
+  const datedRecords = input.records.filter(record => record.rhythmId === input.rhythmId
+    && record.effectiveDate <= input.asOfDate);
+  const oldestCompletionDate = datedRecords.map(record => record.effectiveDate).sort()[0];
+  const sourceTrackingStartDate = [scoring.trackingStartDate, oldestCompletionDate]
+    .filter((date): date is string => date !== undefined)
+    .sort()[0] ?? null;
+  const scheduleForDate = (date: string): RhythmSchedule | undefined => {
+    const historicalSegment = rhythmSeasonForDate(segments, date);
+    const historicalSchedule = historicalSegment?.kind === 'scheduled' ? historicalSegment.schedule : undefined;
+    if (historicalSchedule) return historicalSchedule;
+    const firstSegment = segments[0];
+    const canUseUnchangedDailyScheduleBeforeHistory = firstSegment?.kind === 'scheduled'
+      && segments.length === 1
+      && firstSegment.schedule.frequency === 'daily'
+      && input.dailyBackfillAllowed !== false
+      && (input.createdLocalDate === firstSegment.startDate
+        || scoring.trackingStartDate < input.asOfDate)
+      && sourceTrackingStartDate !== null
+      && date >= sourceTrackingStartDate
+      && date < firstSegment.startDate;
+    return canUseUnchangedDailyScheduleBeforeHistory ? firstSegment.schedule : undefined;
+  };
+  const trackingStartDate = scoreClockStartDateForScheduleHistory({
+    startDate: sourceTrackingStartDate,
+    ...(input.createdLocalDate === undefined ? {} : { createdDate: input.createdLocalDate }),
+    ...(input.createdLocalTime === undefined ? {} : { createdLocalTime: input.createdLocalTime }),
+    ...(input.createdDueTime === undefined ? {} : { createdDueTime: input.createdDueTime }),
+    completionDates: datedRecords.map(record => record.effectiveDate),
+    scheduleForDate
+  });
+  if (!trackingStartDate || trackingStartDate > input.lastDate) {
+    return { kind: 'available', trackingStartDate, occurrences: [] };
+  }
+
+  const firstCandidateDate = input.firstDate > trackingStartDate
+    ? input.firstDate
+    : trackingStartDate;
+  for (let date = firstCandidateDate; date <= input.lastDate; date = addCalendarDays(date, 1)) {
+    if (!scheduleForDate(date)) {
+      return {
+        kind: 'unavailable',
+        reason: 'The schedule history does not cover this review week.'
+      };
+    }
+  }
+
+  const occurrences = buildScoringOccurrences({
+    firstDueDate: firstCandidateDate,
+    lastCandidateDate: input.lastDate,
+    trackingStartDate,
+    asOfDate: input.asOfDate,
+    records: datedRecords,
+    scheduleForDate,
+    segments,
+    includeCurrentOpportunity: true
+  }).map(occurrence => {
+    const historicalSegment = rhythmSeasonForDate(segments, occurrence.date);
+    const historicalSchedule = scheduleForDate(occurrence.date);
+    if (!historicalSchedule || historicalSegment?.kind !== 'scheduled') {
+      throw new Error('A selected occurrence lost its validated schedule history.');
+    }
+    return {
+      date: occurrence.date,
+      status: occurrence.status,
+      recordIds: occurrence.recordIds,
+      completionDate: occurrence.completionDate,
+      eligibleEndDate: occurrence.eligibleEndDate,
+      periodStartDate: occurrence.periodStartDate,
+      schedule: historicalSchedule,
+      ...(historicalSegment.timeOfDay === undefined ? {} : { timeOfDay: historicalSegment.timeOfDay })
+    };
+  });
+  return { kind: 'available', trackingStartDate, occurrences };
 }
 
 export function selectRhythmScore(input: SelectRhythmScoreInput): RhythmScoreResult {
