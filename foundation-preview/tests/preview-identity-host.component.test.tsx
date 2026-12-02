@@ -670,7 +670,7 @@ describe('PreviewIdentityHost', () => {
     const currentEnvelope = createPreviewEnvelope(data);
     const { surveyTab: _surveyTab, ...legacyData } = currentEnvelope.data;
     const rhythmId = data.savedRhythms[0]!.id;
-    const precedingSchemaVersion = PREVIEW_SCHEMA_VERSION - 2;
+    const precedingSchemaVersion = PREVIEW_SCHEMA_VERSION - 3;
     const originalRaw = JSON.stringify({
       ...currentEnvelope,
       schemaVersion: precedingSchemaVersion,

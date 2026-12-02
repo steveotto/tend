@@ -2213,6 +2213,7 @@ describe('synthetic preview storage adapter and envelope', () => {
       prayerEnabled: true,
       todayView: 'now' as const,
       surveyTab: 'review' as const,
+      surveyAheadPinnedItems: [],
       textSize: 'small' as const,
       calendarSources: []
     };
@@ -2233,6 +2234,37 @@ describe('synthetic preview storage adapter and envelope', () => {
     expect(values.get(PREVIEW_STORAGE_KEY)).toBe(raw);
     expect(writePreview(storage, createSamplePreviewData(), null)).toEqual({ kind: 'conflict', actualRaw: raw });
     expect(values.get(PREVIEW_STORAGE_KEY)).toBe(raw);
+  });
+
+  it('migrates schema 62 pins as empty and isolates saved pins by authenticated account', () => {
+    const currentDate = '2026-10-21';
+    const accountA = '11111111-1111-4111-8111-111111111111';
+    const accountB = '22222222-2222-4222-8222-222222222222';
+    const identityA = createAuthenticatedPreviewIdentity(accountA, 1);
+    const identityB = createAuthenticatedPreviewIdentity(accountB, 1);
+    const scopeA = createPreviewStorageScope(window.localStorage, identityA);
+    const scopeB = createPreviewStorageScope(window.localStorage, identityB);
+    if (!scopeA || !scopeB) throw new Error('Synthetic account storage scopes were not created.');
+
+    const legacy = createPreviewEnvelope(createSamplePreviewData());
+    const legacyData = { ...legacy.data } as Record<string, unknown>;
+    delete legacyData.surveyAheadPinnedItems;
+    const schema62 = JSON.stringify({ ...legacy, schemaVersion: 62, data: legacyData });
+    const migrated = parsePreviewBackup(schema62, currentDate);
+    expect(migrated.valid && migrated.envelope.data.surveyAheadPinnedItems).toEqual([]);
+
+    const data = {
+      ...createSamplePreviewData(),
+      surveyAheadPinnedItems: ['rhythm:account-a-only:2026-10-22']
+    };
+    const saved = writePreview(scopeA.storage, data, null, { currentDate });
+    expect(saved.kind).toBe('saved');
+    const reloadedA = loadPreview(scopeA.storage, currentDate);
+    expect(reloadedA.kind).toBe('loaded');
+    if (reloadedA.kind === 'loaded') {
+      expect(reloadedA.data.surveyAheadPinnedItems).toEqual(['rhythm:account-a-only:2026-10-22']);
+    }
+    expect(loadPreview(scopeB.storage, currentDate).kind).toBe('missing');
   });
 
   it('migrates a v1 backup in memory while preserving goals, corrections, completions, and valid empty states', () => {
@@ -2279,6 +2311,7 @@ describe('synthetic preview storage adapter and envelope', () => {
       showTended: false,
       todayView: 'now',
       surveyTab: 'review',
+      surveyAheadPinnedItems: [],
       textSize: 'small',
       calendarSources: [],
       showCalendarOnToday: true,

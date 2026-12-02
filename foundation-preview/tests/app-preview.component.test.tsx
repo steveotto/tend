@@ -12927,13 +12927,18 @@ describe('Tend Today preview', () => {
     expect(afterReload.envelope.data.friendships.connections[0]?.participantIds).toEqual([alex.id]);
   });
 
-  it('opens Weekly Review and keeps its settings destinations in the gear panel', async () => {
+  it('opens Review and keeps its settings destinations in the gear panel', async () => {
     const user = userEvent.setup();
     const onSignOut = vi.fn();
     render(<App onSignOut={onSignOut} />);
     await screen.findByRole('button', { name: 'Survey' });
     await user.click(screen.getByRole('button', { name: 'Survey' }));
-    expect(await screen.findByRole('heading', { name: 'Weekly Review', level: 1 })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Review', level: 1 })).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Next week' }) as HTMLButtonElement).disabled).toBe(true);
+    const summary = screen.getByRole('region', { name: 'Weekly summary' });
+    expect(summary.querySelectorAll('.weekly-review__metric')).toHaveLength(2);
+    expect(within(summary).getByRole('link', { name: /Show \d+ missed occurrences/ })
+      .getAttribute('href')).toBe('#weekly-review-missed-heading');
 
     const savedBeforeNavigation = window.localStorage.getItem(PREVIEW_STORAGE_KEY);
     const destinations = [
@@ -12954,33 +12959,34 @@ describe('Tend Today preview', () => {
       await user.click(screen.getByRole('button', { name: 'Back to settings panel' }));
       await screen.findByRole('dialog', { name: 'Settings' });
       await user.click(screen.getByRole('button', { name: 'Close settings' }));
-      expect(await screen.findByRole('heading', { name: 'Weekly Review', level: 1 })).toBeTruthy();
+      expect(await screen.findByRole('heading', { name: 'Review', level: 1 })).toBeTruthy();
     }
     expect(window.localStorage.getItem(PREVIEW_STORAGE_KEY)).toBe(savedBeforeNavigation);
     expect(onSignOut).not.toHaveBeenCalled();
   });
 
-  it('switches between Review and Ahead while retaining the selected week and Ahead range', async () => {
+  it('switches between Review and Ahead while retaining the selected week and period scope', async () => {
     const user = userEvent.setup();
     render(<App />);
     await user.click(await screen.findByRole('button', { name: 'Survey' }));
-    expect(await screen.findByRole('heading', { name: 'Weekly Review', level: 1 })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Review', level: 1 })).toBeTruthy();
 
     await user.click(screen.getByRole('tab', { name: 'Ahead' }));
     expect(await screen.findByRole('heading', { name: 'Ahead', level: 1 })).toBeTruthy();
-    expect(screen.getByRole('tab', { name: 'Next 4 weeks' }).getAttribute('aria-selected')).toBe('true');
-    await user.click(screen.getByRole('tab', { name: 'Next year' }));
-    expect(screen.getByRole('tab', { name: 'Next year' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('heading', { name: /This week/, level: 2 })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: /Coming up — time to plan/, level: 2 })).toBeTruthy();
 
     await user.click(screen.getByRole('tab', { name: 'Review' }));
-    await screen.findByRole('heading', { name: 'Weekly Review', level: 1 });
-    await user.click(screen.getByRole('button', { name: 'Previous week' }));
+    await screen.findByRole('heading', { name: 'Review', level: 1 });
+    await user.click(screen.getByRole('tab', { name: 'Month' }));
+    expect(screen.getByRole('tab', { name: 'Month' }).getAttribute('aria-selected')).toBe('true');
     const selectedWeek = screen.getByText(/\d{4}/, { selector: '.weekly-review__week-range' }).textContent;
+    await user.click(screen.getByRole('button', { name: 'Previous week' }));
 
     await user.click(screen.getByRole('tab', { name: 'Ahead' }));
-    expect(screen.getByRole('tab', { name: 'Next year' }).getAttribute('aria-selected')).toBe('true');
     await user.click(screen.getByRole('tab', { name: 'Review' }));
-    expect(screen.getByText(selectedWeek!, { selector: '.weekly-review__week-range' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Month' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByText(/\d{4}/, { selector: '.weekly-review__week-range' }).textContent).not.toBe(selectedWeek);
 
     await waitFor(() => {
       const saved = parsePreviewBackup(window.localStorage.getItem(PREVIEW_STORAGE_KEY)!, localDateString(new Date()));
@@ -12988,7 +12994,7 @@ describe('Tend Today preview', () => {
     });
   });
 
-  it('returns from Rhythm details to the same Ahead range and focused row', async () => {
+  it('returns from Rhythm details to the same Ahead group and focused row', async () => {
     const user = userEvent.setup();
     const { data } = weeklyReviewFixture();
     data.savedRhythms[0]!.planningLeadTime = 'same-day';
@@ -12996,17 +13002,112 @@ describe('Tend Today preview', () => {
     render(<App />);
     await user.click(await screen.findByRole('button', { name: 'Survey' }));
     await user.click(screen.getByRole('tab', { name: 'Ahead' }));
-    await user.click(screen.getByRole('tab', { name: 'Next year' }));
 
-    const opener = screen.getByRole('button', { name: 'Open Review sample details' });
+    const thisWeek = screen.getByRole('region', { name: /This week/ });
+    const opener = within(thisWeek).getAllByRole('button', { name: 'Open Review sample details' })[0]!;
     await user.click(opener);
     const details = await screen.findByRole('dialog', { name: 'Review sample' });
     await user.click(within(details).getByRole('button', { name: 'Close details' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(screen.getByRole('tab', { name: 'Next year' }).getAttribute('aria-selected')).toBe('true');
     expect(screen.getByRole('tab', { name: 'Ahead' }).getAttribute('aria-selected')).toBe('true');
     expect(document.activeElement).toBe(opener);
+  });
+
+  it('shows period-scoped Rhythm details and restores focus to the selected period row', async () => {
+    const user = userEvent.setup();
+    const { data } = weeklyReviewFixture();
+    data.savedRhythms[0]!.primaryFoundationId = 'faith-scripture';
+    window.localStorage.setItem(PREVIEW_STORAGE_KEY, JSON.stringify(createPreviewEnvelope(data)));
+    render(<App />);
+    await user.click(await screen.findByRole('button', { name: 'Survey' }));
+
+    expect(screen.getByRole('tab', { name: 'Week' }).getAttribute('aria-selected')).toBe('true');
+    const periodRow = within(screen.getByRole('region', { name: 'Rhythms' }))
+      .getByRole('button', { name: 'View Review sample period details' });
+    await user.click(periodRow);
+    const sheet = await screen.findByRole('dialog', { name: 'Review sample' });
+    expect(within(sheet).getByText(/Period score/)).toBeTruthy();
+    expect(within(sheet).getByText(/Tended \d+ of \d+ eligible occurrences/)).toBeTruthy();
+    expect(within(sheet).getByText('Scripture')).toBeTruthy();
+    expect(sheet.querySelector('.survey-period-sheet__feeds .marriage-svg-icon')).toBeTruthy();
+    expect(within(sheet).getByRole('button', { name: 'Open full Rhythm details' })).toBeTruthy();
+    await user.click(within(sheet).getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(document.activeElement).toBe(periodRow));
+
+    await user.click(periodRow);
+    const reopenedSheet = await screen.findByRole('dialog', { name: 'Review sample' });
+    await user.click(within(reopenedSheet).getByRole('button', { name: 'Edit Rhythm' }));
+    const editor = await screen.findByRole('dialog', { name: 'Edit Rhythm' });
+    expect((within(editor).getByLabelText('Title') as HTMLInputElement).value).toBe('Review sample');
+    await user.click(within(editor).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(document.activeElement).toBe(periodRow));
+  });
+
+  it('groups upcoming daily occurrences and expands their dates without duplicating rows', async () => {
+    const user = userEvent.setup();
+    const { data } = weeklyReviewFixture();
+    window.localStorage.setItem(PREVIEW_STORAGE_KEY, JSON.stringify(createPreviewEnvelope(data)));
+    render(<App />);
+    await user.click(await screen.findByRole('button', { name: 'Survey' }));
+    await user.click(screen.getByRole('tab', { name: 'Ahead' }));
+    const thisWeek = screen.getByRole('region', { name: /This week/ });
+    const routine = within(thisWeek).getByRole('button', { name: /Show \d+ dates for Review sample/ });
+    const routineRow = routine.closest('.ahead-view__item--routine');
+    if (!(routineRow instanceof HTMLElement)) throw new Error('Review sample routine row is missing.');
+    expect(within(thisWeek).getAllByRole('button', { name: 'Open Review sample details' })).toHaveLength(1);
+    await user.click(routine);
+    expect(routine.getAttribute('aria-expanded')).toBe('true');
+    expect(routineRow?.querySelectorAll('.ahead-view__routine-dates > li').length).toBeGreaterThan(0);
+    expect(within(routineRow).getByRole('button', { name: /Hide \d+ dates for Review sample/ })).toBeTruthy();
+  });
+
+  it('keeps a brand-new authenticated account empty in both Survey segments', async () => {
+    const user = userEvent.setup();
+    const accountId = '33333333-3333-4333-8333-333333333333';
+    const identity = createAuthenticatedPreviewIdentity(accountId, 1);
+    const empty = createEmptyPreviewData();
+    window.localStorage.setItem(
+      `${PREVIEW_ACCOUNT_STORAGE_PREFIX}:${accountId}`,
+      JSON.stringify(createPreviewEnvelope(empty))
+    );
+    render(<App identity={identity} />);
+    await user.click(await screen.findByRole('button', { name: 'Survey' }));
+    expect(screen.getByText('No saved Rhythms with eligible occurrences in this period.')).toBeTruthy();
+
+    await user.click(screen.getByRole('tab', { name: 'Ahead' }));
+    expect(screen.getByText('No dated commitments due this week.')).toBeTruthy();
+    expect(screen.getByText('No upcoming Rhythms to prepare in the next six weeks.')).toBeTruthy();
+    expect(screen.getByText('No later Rhythm occurrences this year.')).toBeTruthy();
+  });
+
+  it('opens the matching Rhythm editor from an eligible Ahead Prepare action', async () => {
+    const user = userEvent.setup();
+    const { data } = weeklyReviewFixture();
+    const rhythm = data.savedRhythms[0]!;
+    const currentDate = localDateString(new Date());
+    const dueDate = addCalendarDays(currentDate, 14);
+    const dueDay = Number(dueDate.slice(8, 10));
+    const schedule = {
+      frequency: 'monthly' as const,
+      pattern: { kind: 'dayOfMonth' as const, day: dueDay }
+    };
+    rhythm.schedule = schedule;
+    rhythm.cadence = 'Monthly';
+    rhythm.scoring = {
+      trackingStartDate: currentDate,
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+      scheduleHistory: [createRhythmSeason(rhythm.id, currentDate, schedule, 'morning')]
+    };
+    rhythm.createdLocalDate = currentDate;
+    window.localStorage.setItem(PREVIEW_STORAGE_KEY, JSON.stringify(createPreviewEnvelope(data)));
+    render(<App />);
+    await user.click(await screen.findByRole('button', { name: 'Survey' }));
+    await user.click(screen.getByRole('tab', { name: 'Ahead' }));
+
+    await user.click(screen.getByRole('button', { name: 'Edit Rhythm Review sample' }));
+    const editor = await screen.findByRole('dialog', { name: 'Edit Rhythm' });
+    expect((within(editor).getByLabelText('Title') as HTMLInputElement).value).toBe('Review sample');
   });
 
   it('opens a past occurrence with its date, preserves misses on cancel, and returns focus after saving', async () => {
@@ -13030,7 +13131,7 @@ describe('Tend Today preview', () => {
     expect(firstMissedLog.isConnected).toBe(true);
     const savedBeforeCancel = window.localStorage.getItem(PREVIEW_STORAGE_KEY);
     await user.click(within(firstDialog).getByRole('button', { name: 'Cancel' }));
-    await screen.findByRole('heading', { name: 'Weekly Review', level: 1 });
+    await screen.findByRole('heading', { name: 'Review', level: 1 });
     expect(window.localStorage.getItem(PREVIEW_STORAGE_KEY)).toBe(savedBeforeCancel);
     const cancelTarget = container.querySelector<HTMLButtonElement>(
       `[data-weekly-review-log="${rhythmId}:${weekStart}"]`
@@ -13044,7 +13145,7 @@ describe('Tend Today preview', () => {
     )!);
     const saveDialog = await screen.findByRole('dialog', { name: 'When did you tend it?' });
     await user.click(within(saveDialog).getByRole('button', { name: 'Save' }));
-    await screen.findByRole('heading', { name: 'Weekly Review', level: 1 });
+    await screen.findByRole('heading', { name: 'Review', level: 1 });
     await waitFor(() => {
       const details = container.querySelector<HTMLButtonElement>(
         `[data-weekly-review-details="${rhythmId}:${weekStart}"]`
