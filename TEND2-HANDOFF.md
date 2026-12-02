@@ -1,5 +1,21 @@
 # Tend 2 Foundation handoff
 
+## Rhythm Seasons and impact-review release (2026-12-02)
+
+**Maintained checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
+
+**Implementation branch:** `seasons-impact-review`
+
+**Release:** PR [#220](https://github.com/steveotto/tend/pull/220) was squash-merged to `main` as `c7afed3e3cdaaf3d8bb064256c65e3617632308e`.
+
+**Implementation:** Rhythm history uses one collapsed-by-default Seasons disclosure for the timeline, Current Season, Earlier Seasons, and existing edit/Add Season actions. An empty past Season, including generated unknown-schedule history, can be deleted when no surviving associated activity exists in or before its local date range. Later logs do not block deletion; latest saved history is checked before save. The selected range remains an explicit gap so the deleted entry does not reappear or merge with adjacent history after reload/sync; later Seasons and all logs are preserved. Undo restores the removed range when the saved schedule state still matches. Review the impact retains the Saved → Proposed comparison, effective range, saved-log summary, details, and score calculations while removing generated narrative. “No change” uses `-`. Consistency and On Track share schedule presentation and compact score evidence; their calculations and eligibility are unchanged.
+
+**Reuse map and architecture notes:** `RhythmSeasonImpact` is shared by the correction and deletion dialogs; `RhythmHistoryView` composes the existing `SeasonsHistory` and season actions. Pure typed selectors/commands own deletion eligibility and gap-preserving history updates, while `App` uses the existing validated save path. No category-specific Season card, separate scoring implementation, database migration, or parallel history store was introduced. Runtime/component and browser contracts cover deletion boundaries, save/cancel/failure/reload, and responsive layout; they do not replace physical-device, screen-reader, or cross-tab transaction testing.
+
+**Validation:** `npm run typecheck`; full `npm test` (126 component files / 2,107 tests, 7 reader tests, 177 Classic tests, browser CSS and IndexedDB recovery contracts); Pages/scoring production builds; isolated preview build; Pages artifact test (10/10); and `git diff --check` passed. PR Foundation validation [46871975281](https://github.com/steveotto/tend/actions/runs/46871975281) and Cloudflare Pages passed. Browser layout contracts cover 320px and 390px at Large text. CI caught a 320px Consistency-label wrap missed locally; the metric column was widened and the label kept on one line, then the corrected PR checks passed.
+
+**Production verification:** Cloudflare Pages Production deployment `458de409-ca45-4624-8d13-972142254882` completed for `main` source `c7afed3`. `https://tendwhatmatters.com/` returned HTTP 200 and served `/assets/main-CKrRy0tf.js` and `/assets/main-CYIzV-bz.css`, both HTTP 200; the JavaScript contains build marker `c7afed3`. No live account or record was accessed or changed; `supabase/.temp/` and legacy worktrees were untouched.
+
 ## Survey → Ahead planning release (2026-12-02)
 
 **Maintained checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
