@@ -1,5 +1,19 @@
 # Tend 2 Foundation handoff
 
+## Safe account-copy download when device data is invalid (2026-12-02)
+
+**Maintained checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
+
+**Implementation branch:** `seasons-impact-review`
+
+**Release:** PR [#222](https://github.com/steveotto/tend/pull/222) was squash-merged to `main` as `a77ba7c88fa889e80e050f56e092da2f677dc452`.
+
+**Behavior and reuse:** In Account recovery, a user can now download the validated account copy read-only when this device’s saved copy is corrupt or unsupported. This does not enable uploading the invalid device copy or replace either copy. `PreviewAccountSync` continues to compose the shared `PreviewAccountBackupControls` and `RecoveryActionRow`; no parallel recovery surface or data path was added. The change enables inspection before a user chooses the existing explicit, non-merge restore. It does not repair malformed data or recreate missing history.
+
+**Validation:** Full `npm test` passed (126 component files / 2,108 tests, 7 reader tests, 177 Classic tests, browser CSS and recovery contracts); semantic typecheck, Pages/scoring production build, isolated preview build, Pages artifact tests (10/10), and `git diff --check` passed. PR Foundation validation [46880916177](https://github.com/steveotto/tend/actions/runs/46880916177), post-merge validation [46882900403](https://github.com/steveotto/tend/actions/runs/46882900403), and the Cloudflare Pages PR check passed.
+
+**Production verification and limits:** `https://tendwhatmatters.com/` returned HTTP 200 and served JavaScript `/assets/main-DOS7F4Xl.js` containing marker `a77ba7c`; the JavaScript and CSS assets returned HTTP 200. `/app-preview.html` redirected to `/app-preview`, which returned HTTP 200. No live account or record was accessed or changed; the account-copy contents and recovery of any user history remain unverified and must be checked by the account owner before restoring.
+
 ## Rhythm Seasons and impact-review release (2026-12-02)
 
 **Maintained checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
