@@ -146,7 +146,8 @@ function renderControls(
   localSavePending = false,
   recoveryOperationLocked = false,
   enabled = true,
-  syncBusy = false
+  syncBusy = false,
+  restoreInvalidDeviceAvailable = false
 ) {
   const view = render(
     <PreviewAccountBackupControls
@@ -157,6 +158,7 @@ function renderControls(
       currentDate={currentDate}
       localRaw={localRaw}
       localRecoveryRaw={storage.getItem(PREVIEW_CLOUD_RESTORE_RECOVERY_KEY)}
+      restoreInvalidDeviceAvailable={restoreInvalidDeviceAvailable}
       enabled={enabled}
       localSaveConfirmed={localSaveConfirmed}
       localSavePending={localSavePending}
@@ -1041,6 +1043,56 @@ describe('manual Preview account backup and restore', () => {
     expect(JSON.parse(await (blob as Blob).text())).toEqual(record.document);
     expect(click).toHaveBeenCalledTimes(1);
     expect(read).toHaveBeenCalledTimes(1);
+    expect(save).not.toHaveBeenCalled();
+    expect(backend.records.get(accountA)).toEqual(record);
+    expect(local.storage.getItem(PREVIEW_STORAGE_KEY)).toBe(local.raw);
+  });
+
+  it('allows a read-only account download when this device copy is invalid', async () => {
+    const user = userEvent.setup();
+    const backend = memoryBackend();
+    const accountData = fitnessData('Preserved cloud with history');
+    const record = accountBackupRecord(createPreviewEnvelope(accountData), 7);
+    backend.records.set(accountA, record);
+    const invalidLocalData = missingCompletionData();
+    const local = accountStorage(invalidLocalData);
+    const api = backend.apiFor(accountA);
+    const read = vi.spyOn(api, 'read');
+    const save = vi.spyOn(api, 'save');
+    const createObjectURL = vi.fn((_blob: Blob) => 'blob:account-backup');
+    vi.stubGlobal('URL', { createObjectURL, revokeObjectURL: vi.fn() });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+    renderControls(
+      api,
+      local.storage,
+      invalidLocalData,
+      local.raw,
+      undefined,
+      () => true,
+      accountA,
+      true,
+      true,
+      'attention',
+      undefined,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true
+    );
+    expect(screen.getByRole('button', { name: /Download account copy/ }).hasAttribute('disabled')).toBe(false);
+    expect(screen.getByRole('button', { name: /Save this device’s copy to account/ }).hasAttribute('disabled')).toBe(true);
+
+    await user.click(screen.getByRole('button', { name: /Download account copy/ }));
+
+    await screen.findByText('The account copy was downloaded. No account data was changed.');
+    const blob = createObjectURL.mock.calls[0]?.[0];
+    expect(blob).toBeInstanceOf(Blob);
+    expect(JSON.parse(await (blob as Blob).text())).toEqual(record.document);
+    expect(click).toHaveBeenCalledTimes(1);
+    expect(read).toHaveBeenCalled();
     expect(save).not.toHaveBeenCalled();
     expect(backend.records.get(accountA)).toEqual(record);
     expect(local.storage.getItem(PREVIEW_STORAGE_KEY)).toBe(local.raw);
