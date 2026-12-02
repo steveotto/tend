@@ -1,5 +1,21 @@
 # Tend 2 Foundation handoff
 
+## Survey → Ahead planning release (2026-12-02)
+
+**Maintained checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
+
+**Implementation branch:** `steveotto-survey-ahead`
+
+**Release:** PR [#217](https://github.com/steveotto/tend/pull/217) was squash-merged to `main` as `41f0dbb87b85ceec50397f6d1b716224fc5d215d`.
+
+**Implementation:** Survey now has Review and Ahead tabs, defaults to Review for new users, and remembers the selected tab. Ahead defaults to Next 4 weeks and supports Next 3 months and Next year. It groups upcoming Rhythms by whether their local-date preparation window has opened, shows each Rhythm’s next scheduled occurrence with an option to expand later occurrences, preserves associated People links, and opens existing Rhythm details or editing flows. Preparation lead time is Off by default and supports Same day, 3 days, 1 week, 1 month, and custom 1–365 day values. It is persisted with the existing synthetic Rhythm data, uses local calendar arithmetic, and does not change schedules, completion, or scores. Existing supported schedule types can produce planning dates; missing, invalid, mismatched, or uncovered schedule history is called out and kept in Coming later without inventing a date. Quarter and year schedules use period labels where applicable. Ahead remains within Survey; Today’s Coming Up, notifications, and the optional Weekly Review Rhythm are unchanged.
+
+**Reuse map and architecture notes:** `App.tsx` composes the existing `SegmentedTabs`, `RhythmDetailsDialog`, `RhythmEditor`, and Person-profile navigation. `AheadView` owns only the future-plan presentation, while pure `selectAhead` reuses Tend’s schedule-history, occurrence-date, timezone, and local-calendar utilities. Its Rhythm-plan rows are intentionally distinct from Weekly Review outcome rows because they represent future periods and preparation state; no duplicate editor, details, or People navigation was introduced. Domain, component, and browser layout tests exercise the boundaries; no brittle source-text architecture check was added. Browser contracts cover 320px and 390px at Large text, but not physical devices, assistive-technology behavior, or live accounts.
+
+**Validation:** `npm run typecheck`; `npm test` (126 component files / 2,099 tests, 7 reader tests, 177 Classic tests, browser CSS and IndexedDB recovery contracts); `npm run build` (Pages and scoring production artifacts); `npm run test:pages-artifact` (10/10); and `git diff --check` all passed. PR validation [46796612659](https://github.com/steveotto/tend/actions/runs/46796612659) and post-merge Foundation validation [46797826334](https://github.com/steveotto/tend/actions/runs/46797826334) passed.
+
+**Production verification:** Cloudflare Pages passed for the merged revision. `https://tendwhatmatters.com/` and `/app-preview` returned HTTP 200. The served React assets `/assets/main-DfV6Rtwr.js` and `/assets/main-BdyxM19n.css` returned HTTP 200, and the JavaScript bundle contains build marker `41f0dbb`. No live account or record was accessed or changed; `supabase/.temp/` and legacy worktrees were left untouched.
+
 ## Survey → Weekly Review first release (2026-12-01)
 
 **Maintained checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
