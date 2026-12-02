@@ -678,7 +678,8 @@ export function PreviewAccountBackupControls({
   }
 
   async function downloadAccountBackup() {
-    if (!enabled || syncBusy || !api || busy || operationInProgress.current || !isIdentityCurrent()) return;
+    if ((!enabled && !restoreInvalidDeviceAvailable)
+      || syncBusy || !api || busy || operationInProgress.current || !isIdentityCurrent()) return;
     setExclusiveLocked(true);
     operationInProgress.current = true;
     statusRequestId.current += 1;
@@ -999,6 +1000,7 @@ export function PreviewAccountBackupControls({
   const restoreActionDisabled = (!enabled && !restoreInvalidDeviceAvailable) || syncBusy || !api || busy;
   const repairActionDisabled = accountActionDisabled || !autoSyncEnabled || syncStatus === 'conflict'
     || !accountId.trim();
+  const downloadActionDisabled = (!enabled && !restoreInvalidDeviceAvailable) || syncBusy || !api || busy;
   const recoveryDisabledMessage = !localSaveConfirmed
     ? localSavePending
       ? 'This device’s local save is still in progress. Close Account recovery to view Save & sync; closing will not cancel an operation already started.'
@@ -1082,8 +1084,8 @@ export function PreviewAccountBackupControls({
               />
               <RecoveryActionRow
                 title="Download account copy"
-                description="Download the current data stored in your account."
-                disabled={accountActionDisabled}
+                description="Download the current data stored in your account without replacing this device."
+                disabled={downloadActionDisabled}
                 busy={activeOperation === 'download'}
                 onClick={() => void downloadAccountBackup()}
               />
