@@ -1,14 +1,14 @@
 # Tend 2 Foundation handoff
 
-## Survey Review and Ahead local preview (2026-12-02)
+## Survey Review and Ahead production release (2026-12-02)
 
 **Maintained checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
 
 **Implementation branch:** `seasons-impact-review`
 
-**Release:** PR [#224](https://github.com/steveotto/tend/pull/224) is open against `main`. Required PR checks and production deployment are pending.
+**Release:** PR [#224](https://github.com/steveotto/tend/pull/224) was squash-merged to `main` as `6df2fe9fa71640f24ffa2c57c7c467c4b59165e3`.
 
-**Status and preview:** Review is complete; release is proceeding through the protected PR flow. The synthetic preview remains available at `http://127.0.0.1:5315/app-preview.html` (HTTP 200). Only synthetic test data was used; no live account or records were accessed or changed. The referenced interactive HTML mockup was not available in the workspace, so implementation follows the written requirements and existing Tend UI patterns.
+**Status and preview:** Review is complete and deployed. The synthetic preview remains available at `http://127.0.0.1:5315/app-preview.html` (HTTP 200). Only synthetic test data was used; no live account or records were accessed or changed. The referenced interactive HTML mockup was not available in the workspace, so implementation follows the written requirements and existing Tend UI patterns.
 
 **Implementation:** Survey keeps Weekly Review and presents a horizontal Review | Ahead segment control. Review includes the selected week’s Tended, Missed, and open occurrence counts, configured category score cards with comparable weekly deltas, compact Rhythm rows, Worth a look for multiple closed misses, and the existing forgotten-log flow. Week/Month affects only the Rhythm list and detail sheet: Month is the calendar month containing the selected week’s end (explicit when the week spans months), historical months are full-month, and the current month is month-to-date. Ahead uses This week / Coming up — time to plan / Later this year; saved preparation lead times determine readiness, recurring daily/prayer items can expand as groups, and each eligible upcoming occurrence appears in only one group. The December density strip and star/pin controls are intentionally absent. The legacy `surveyAheadPinnedItems` field remains inert in the synthetic envelope and is not read or written by this UI.
 
@@ -16,7 +16,11 @@
 
 **Reuse map and architecture notes:** `SegmentedTabs` → Review/Ahead and Week/Month controls; `AreaIcon` → configured category cards and Rhythm context; `FoundationIcon` → period details; existing `RhythmDetailsDialog`, `RhythmEditor`, and forgotten-log actions → full details, editing, and corrections. `SurveyRhythmPeriodSheet` is intentionally distinct because it shows period-scoped score, breakdown, trend, and feeds rather than overall Rhythm details. Review/Ahead compose shared controls, icons, editors, detail flows, and pure selectors; no category-specific card/editor/dialog implementation was added. Component and browser contracts cover the behavior, responsive layout, keyboard access, and focus restoration; they do not statically prevent every future duplication or replace physical-device and assistive-technology testing.
 
-**Validation:** Semantic typecheck passed; focused Survey tests **19/19**; full component suite **2,132/2,132** (129 files); reader **7/7**; Classic **177/177**; browser CSS contracts; IndexedDB recovery browser contract; Pages artifact **10/10**; Pages and scoring production builds; and `git diff --check` passed. Browser layout contracts cover 320px and 375/390/430px at Large text, keyboard navigation, and sheet focus restoration. Builds retain the existing large-chunk warning and the Classic runtime `/tend.css` reference warning.
+**Production verification:** The merged-revision Cloudflare Pages check reported “Deploy successful” for `6df2fe9`. `https://tendwhatmatters.com/app-preview` returned HTTP 200 and displayed Build `6df2fe9`; its JavaScript (`/assets/main-CA4nDjAc.js`) and CSS (`/assets/main-DqqzG_dH.css`) returned HTTP 200. No account credentials were used.
+
+**Synthetic smoke and limits:** An isolated local preview used only `tend2:synthetic-preview`. Review rendered the current week, zero-of-zero weekly totals, and gray/unscored categories for its empty synthetic account; Month showed December 2026. Ahead rendered the three groups and two expandable daily groups with five dates each, with no upcoming/later items in this fixture. The production preview is sign-in-gated, so no account was accessed; the browser smoke did not exercise nonempty period rows or deltas. Those cases are covered by the seeded component/domain and browser contracts.
+
+**Validation:** Semantic typecheck passed; focused Survey tests **19/19**; full local component suite **2,132/2,132** (129 files); reader **7/7**; Classic **177/177**; browser CSS contracts; IndexedDB recovery browser contract; Pages artifact **10/10**; Pages and scoring production builds; and `git diff --check` passed. Foundation validation passed on PR head `767315cc` (run [46980503165](https://github.com/steveotto/tend/actions/runs/46980503165)) and merged `main` `6df2fe9` (run [46982769696](https://github.com/steveotto/tend/actions/runs/46982769696)); Cloudflare Pages reported success for the merged revision. An earlier manual attempt hit the unchanged timing assertion `02:57` vs `/^02:5[89]$/`; its rerun and both final Foundation runs passed. Browser layout contracts cover 320px and 375/390/430px at Large text, keyboard navigation, and sheet focus restoration. Builds retain the existing large-chunk warning and the Classic runtime `/tend.css` reference warning.
 
 ## Safe account-copy download when device data is invalid (2026-12-02)
 
