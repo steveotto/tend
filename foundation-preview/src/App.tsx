@@ -29,6 +29,7 @@ import {
 } from './domain/category-scoring.ts';
 import { RhythmDetailsDialog } from './components/RhythmDetailsDialog.tsx';
 import { RhythmCompletionDialog } from './components/RhythmCompletionDialog.tsx';
+import { WeeklyReviewView } from './components/WeeklyReviewView.tsx';
 import { FinanceGoalsView } from './components/FinanceGoalsView.tsx';
 import { PreviewDataControls } from './components/PreviewDataControls.tsx';
 import type { PreviewPersistenceStatus } from './components/PreviewDataControls.tsx';
@@ -176,6 +177,11 @@ import type {
 } from './domain/person-prayers.ts';
 import type { DatedRhythmCompletion, RhythmCompletionRecord } from './domain/rhythm-completion.ts';
 import {
+  mondayWeekStartForDate,
+  selectWeeklyReview
+} from './domain/weekly-review.ts';
+import type { WeeklyReviewOccurrence } from './domain/weekly-review.ts';
+import {
   deleteDatedCompletion,
   removeActionCompletion,
   rhythmCompletionStateForDate
@@ -313,6 +319,7 @@ import type { PreviewImmutableRecoveryArchive } from './storage/preview-recovery
 const destinationLabels: Record<Exclude<Destination, 'today'>, string> = {
   focus: 'Focus',
   people: 'People',
+  survey: 'Survey',
   more: 'More',
   faith: 'Faith',
   marriage: 'Marriage',
@@ -571,6 +578,7 @@ function PreviewAccessState({ title, message }: { title: string; message: string
 type SettingsDetail =
   | 'all-items'
   | 'archived-rhythms'
+  | 'preview-data'
   | 'categories'
   | 'prayer'
   | 'appearance'
@@ -675,6 +683,10 @@ function PreviewWorkspace({
     ? createSamplePreviewData()
     : createEmptyPreviewData();
   const [destination, setDestination] = useState<Destination>('today');
+  const [weeklyReviewWeekStartDate, setWeeklyReviewWeekStartDate] = useState(
+    () => mondayWeekStartForDate(localDateString(scoringInstant))
+  );
+  const [weeklyReviewReturnRequest, setWeeklyReviewReturnRequest] = useState(0);
   const [peopleSelectedGroups, setPeopleSelectedGroups] = useState<readonly PersonPickerGroupId[]>(['marriage']);
   const [moreSettingsOpen, setMoreSettingsOpen] = useState(false);
   const [settingsDetail, setSettingsDetail] = useState<SettingsDetail | null>(null);
@@ -860,10 +872,12 @@ function PreviewWorkspace({
   } | null>(null);
   const [detailsInitialView, setDetailsInitialView] = useState<'details' | 'history'>('details');
   const [completionDialogRhythmId, setCompletionDialogRhythmId] = useState<string | null>(null);
+  const [completionDialogInitialDate, setCompletionDialogInitialDate] = useState<string | undefined>();
   const [strengthLogRequest, setStrengthLogRequest] = useState<{
     rhythmId: string;
     mode: StrengthMode;
     workoutId?: string;
+    initialDate?: string;
     requestId: number;
     opener?: HTMLButtonElement;
   } | null>(null);
@@ -873,18 +887,21 @@ function PreviewWorkspace({
     requestId: number;
     opener: HTMLButtonElement;
     rhythm?: (typeof todayRhythms)[number];
+    initialDate?: string;
   } | null>(null);
   const cardioLogRequestSequence = useRef(0);
   const [flexibilityLogRequest, setFlexibilityLogRequest] = useState<{
     requestId: number;
     opener: HTMLButtonElement;
     rhythm: (typeof todayRhythms)[number];
+    initialDate?: string;
   } | null>(null);
   const flexibilityLogRequestSequence = useRef(0);
   const [weightLogRequest, setWeightLogRequest] = useState<{
     requestId: number;
     opener: HTMLButtonElement;
     rhythm?: (typeof todayRhythms)[number];
+    initialDate?: string;
   } | null>(null);
   const weightLogRequestSequence = useRef(0);
   const [rhythmEditor, setRhythmEditor] = useState<{
@@ -898,6 +915,12 @@ function PreviewWorkspace({
   } | null>(null);
   const dialogOpener = useRef<HTMLButtonElement | null>(null);
   const completionDialogOpener = useRef<HTMLButtonElement | null>(null);
+  const weeklyReviewLogContext = useRef<{
+    rhythmId: string;
+    occurrenceDate: string;
+    weekStartDate: string;
+    scrollTop: number;
+  } | null>(null);
   const wasCompletionDialogOpen = useRef(false);
   const rhythmEditorOpener = useRef<HTMLButtonElement | null>(null);
   const profileOpener = useRef<HTMLElement | null>(null);
@@ -1270,6 +1293,17 @@ function PreviewWorkspace({
     ? allTodayRhythms.find(rhythm => rhythm.id === completionDialogRhythmId) ?? null
     : null;
   const currentDate = localDateString(scoringInstant);
+  const currentReviewWeekStartDate = mondayWeekStartForDate(currentDate);
+  const weeklyReviewSelection = selectWeeklyReview({
+    rhythms: editableTodayRhythms,
+    people: peopleWithPhotos,
+    archivedRhythmIds: new Set(previewData.archivedRhythmIds),
+    recordsAvailableRhythmIds: new Set(allTodayRhythms.map(rhythm => rhythm.id)),
+    weekStartDate: weeklyReviewWeekStartDate,
+    evaluationInstant: scoringInstant,
+    localTimeZone: localTimeZone || 'UTC',
+    timeBlockSettings: previewData.timeBlocks
+  });
   const initialLoadDate = useRef(currentDate).current;
   const completionStates = new Map(allTodayRhythms.map(rhythm => [
     rhythm.id,
@@ -1940,6 +1974,7 @@ function PreviewWorkspace({
     }
     if (!wasCompletionDialogOpen.current) return;
     wasCompletionDialogOpen.current = false;
+    if (weeklyReviewLogContext.current) return;
     const opener = completionDialogOpener.current;
     let cancelled = false;
     queueMicrotask(() => {
@@ -1976,6 +2011,24 @@ function PreviewWorkspace({
     completionDialogOpener.current = null;
     return () => { cancelled = true; };
   }, [completionDialogRhythmId]);
+
+  useEffect(() => {
+    const context = weeklyReviewLogContext.current;
+    if (destination !== 'survey' || !context) return;
+    setWeeklyReviewWeekStartDate(context.weekStartDate);
+    const frame = window.requestAnimationFrame(() => {
+      window.scrollTo(0, context.scrollTop);
+      const key = `${context.rhythmId}:${context.occurrenceDate}`;
+      const target = [...document.querySelectorAll<HTMLButtonElement>('[data-weekly-review-log]')]
+        .find(button => button.dataset.weeklyReviewLog === key)
+        ?? [...document.querySelectorAll<HTMLButtonElement>('[data-weekly-review-details]')]
+          .find(button => button.dataset.weeklyReviewDetails === key);
+      (target ?? document.querySelector<HTMLHeadingElement>('#weekly-review-title'))
+        ?.focus({ preventScroll: true });
+      if (weeklyReviewLogContext.current === context) weeklyReviewLogContext.current = null;
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [destination, weeklyReviewReturnRequest]);
 
   useEffect(() => {
     if (rhythmEditor) {
@@ -2652,6 +2705,7 @@ function PreviewWorkspace({
   function openCompletion(id: string, event: MouseEvent<HTMLButtonElement>) {
     if (!isEditableRhythmId(id) || completedRhythms.has(id)
       || previewData.archivedRhythmIds.includes(id)) return;
+    setCompletionDialogInitialDate(undefined);
     const rhythm = allTodayRhythms.find(item => item.id === id);
     if (rhythm?.categoryIds?.includes('health') && rhythm.healthLogCapability !== 'none') {
       if (rhythm.healthLogCapability === 'flexibility') {
@@ -2712,6 +2766,81 @@ function PreviewWorkspace({
     }
     completionDialogOpener.current = event.currentTarget;
     setCompletionDialogRhythmId(id);
+  }
+
+  function openWeeklyReviewLog(
+    occurrence: WeeklyReviewOccurrence,
+    event: MouseEvent<HTMLButtonElement>
+  ) {
+    const rhythm = editableTodayRhythms.find(item => item.id === occurrence.rhythmId);
+    if (!rhythm || !isEditableRhythmId(rhythm.id)
+      || previewData.archivedRhythmIds.includes(rhythm.id)) return;
+    weeklyReviewLogContext.current = {
+      rhythmId: occurrence.rhythmId,
+      occurrenceDate: occurrence.date,
+      weekStartDate: weeklyReviewWeekStartDate,
+      scrollTop: window.scrollY
+    };
+    const isSpecialHealthLog = rhythm.categoryIds?.includes('health')
+      && rhythm.healthLogCapability !== 'none';
+    if (isSpecialHealthLog && rhythm.healthLogCapability === 'flexibility') {
+      flexibilityLogRequestSequence.current += 1;
+      setFlexibilityLogRequest({
+        requestId: flexibilityLogRequestSequence.current,
+        opener: event.currentTarget,
+        rhythm,
+        initialDate: occurrence.date
+      });
+      navigate('health', { categoryTabDefault: false });
+      return;
+    }
+    if (isSpecialHealthLog && rhythm.healthLogCapability === 'cardio') {
+      cardioLogRequestSequence.current += 1;
+      setCardioLogRequest({
+        requestId: cardioLogRequestSequence.current,
+        opener: event.currentTarget,
+        rhythm,
+        initialDate: occurrence.date
+      });
+      navigate('health', { categoryTabDefault: false });
+      return;
+    }
+    if (isSpecialHealthLog && rhythm.healthLogCapability === 'weight') {
+      weightLogRequestSequence.current += 1;
+      setWeightLogRequest({
+        requestId: weightLogRequestSequence.current,
+        opener: event.currentTarget,
+        rhythm,
+        initialDate: occurrence.date
+      });
+      navigate('health', { categoryTabDefault: false });
+      return;
+    }
+    if (isSpecialHealthLog && rhythm.healthLogCapability === 'workout') {
+      const mode = previewData.strength.rhythmModes.find(item => item.rhythmId === rhythm.id);
+      strengthLogRequestSequence.current += 1;
+      setStrengthRhythmFlowActive(true);
+      setHealthFitnessVisited(true);
+      setStrengthLogRequest({
+        rhythmId: rhythm.id,
+        mode: mode?.mode ?? 'recommended',
+        ...(mode?.workoutId ? { workoutId: mode.workoutId } : {}),
+        initialDate: occurrence.date,
+        requestId: strengthLogRequestSequence.current,
+        opener: event.currentTarget
+      });
+      return;
+    }
+    completionDialogOpener.current = event.currentTarget;
+    setCompletionDialogInitialDate(occurrence.date);
+    setCompletionDialogRhythmId(rhythm.id);
+  }
+
+  function returnToWeeklyReviewAfterLog() {
+    if (!weeklyReviewLogContext.current) return;
+    setStrengthRhythmFlowActive(false);
+    setDestination('survey');
+    setWeeklyReviewReturnRequest(request => request + 1);
   }
 
   function openRhythmEditor(
@@ -3680,7 +3809,7 @@ function PreviewWorkspace({
 
   function saveDatedCompletion(
     candidate: RhythmCompletionRecord,
-    sourceOrParticipantIds: 'tend' | 'history' | readonly import('./domain/preview-data.ts').PersonId[] = 'tend',
+    sourceOrParticipantIds: 'tend' | 'history' | 'review' | readonly import('./domain/preview-data.ts').PersonId[] = 'tend',
     explicitParticipantIds?: readonly import('./domain/preview-data.ts').PersonId[]
   ): string | null {
     const source = typeof sourceOrParticipantIds === 'string' ? sourceOrParticipantIds : 'tend';
@@ -4446,7 +4575,8 @@ function PreviewWorkspace({
         pendingRhythmLog: pendingStrengthRhythmLog,
         onRhythmLogOpened: requestId => {
           setStrengthLogRequest(current => current?.requestId === requestId ? null : current);
-        }
+        },
+        onRhythmLogClosed: returnToWeeklyReviewAfterLog
       }}
       weight={{
         data: previewData.weight,
@@ -4460,6 +4590,7 @@ function PreviewWorkspace({
         onLogRequestOpened: requestId => {
           setWeightLogRequest(current => current?.requestId === requestId ? null : current);
         },
+        onLogRequestClosed: returnToWeeklyReviewAfterLog,
         onQuickLog: event => {
           weightLogRequestSequence.current += 1;
           setWeightLogRequest({
@@ -4479,6 +4610,7 @@ function PreviewWorkspace({
         onLogRequestOpened: requestId => {
           setCardioLogRequest(current => current?.requestId === requestId ? null : current);
         },
+        onLogRequestClosed: returnToWeeklyReviewAfterLog,
         onQuickLog: event => {
           cardioLogRequestSequence.current += 1;
           setCardioLogRequest({
@@ -4498,13 +4630,17 @@ function PreviewWorkspace({
           linkedRhythmId: flexibilityLogRequest.rhythm.id,
           rhythmOccurrence: currentDate,
           rhythmTitle: flexibilityLogRequest.rhythm.title,
+          ...(flexibilityLogRequest.initialDate
+            ? { initialDate: flexibilityLogRequest.initialDate }
+            : {}),
           opener: flexibilityLogRequest.opener
         } : null,
         onQuickLogOpened: requestId => {
           setFlexibilityLogRequest(current =>
             current?.requestId === requestId ? null : current
           );
-        }
+        },
+        onLogRequestClosed: returnToWeeklyReviewAfterLog
       }}
       rhythms={healthCategoryRhythms}
       archivedRhythms={archivedHealthRhythms}
@@ -4663,6 +4799,7 @@ function PreviewWorkspace({
             visible={destination === 'more'}
             showHeading={!isGearSaveSyncScreen}
             onOpenRecovery={() => {
+              setGearSettingsNestedReturnToSaveSync(gearSettingsReturn?.request.destination === 'save-sync');
               setMoreSettingsOpen(true);
               setSettingsReturnTo(null);
               setSettingsDetail('backup-recovery');
@@ -4865,6 +5002,21 @@ function PreviewWorkspace({
                       {settingsDetail === null && import.meta.env.MODE !== 'pages' && (
                         <section className="settings-section" aria-label="Preview">
                           <h3>Preview</h3>
+                          <button
+                            type="button"
+                            className="settings-link"
+                            onClick={() => {
+                              setSettingsReturnTo(null);
+                              setSettingsDetail('save-sync');
+                            }}
+                          >
+                            <SettingsDirectoryIcon name="categories" />
+                            <span className="settings-link__copy">
+                              <span className="settings-link__title">Preview data tools</span>
+                              <span className="settings-link__summary">Import, export, and reset synthetic preview data.</span>
+                            </span>
+                            <span className="settings-link__chevron" aria-hidden="true">›</span>
+                          </button>
                           <a
                             className="settings-link"
                             href="/preview.html"
@@ -4991,7 +5143,7 @@ function PreviewWorkspace({
                       <section className="settings-section" aria-labelledby="help-settings-title" hidden={settingsDetail !== 'help'}>
                         <h3 id="help-settings-title">Help</h3>
                         <p>
-                          Use Today, Focus, and People in the main navigation. More keeps the full settings and data pages available.
+                          Use Today, Focus, People, and Survey in the main navigation.
                         </p>
                         <p>
                           Open the gear menu for text size, Save &amp; sync, and Backup &amp; recovery. Save &amp; sync shows the current device and account status; Backup &amp; recovery contains export, import, and restore tools.
@@ -5038,12 +5190,22 @@ function PreviewWorkspace({
                       </button>
                     </section>
                   )}
-                {!moreSettingsOpen && (
+                {!isGearSaveSyncScreen && settingsDetail === null && (
                   <p className="settings-page__version">Version {APP_DISPLAY_VERSION}</p>
                 )}
                   </>
                 )}
               </main>
+            )
+          : destination === 'survey'
+            ? (
+              <WeeklyReviewView
+                selection={weeklyReviewSelection}
+                currentWeekStartDate={currentReviewWeekStartDate}
+                onWeekChange={setWeeklyReviewWeekStartDate}
+                onOpenDetails={(occurrence, event) => openRhythmHistory(occurrence.rhythmId, event)}
+                onLogMoment={openWeeklyReviewLog}
+              />
             )
           : destination === 'today'
           ? (
@@ -5751,8 +5913,14 @@ function PreviewWorkspace({
         <RhythmCompletionDialog
           rhythm={completionDialogRhythm}
           people={peopleWithPhotos}
-          onSave={(record, participantIds) => saveDatedCompletion(record, participantIds)}
-          onClose={() => setCompletionDialogRhythmId(null)}
+          {...(completionDialogInitialDate ? { initialDate: completionDialogInitialDate } : {})}
+          onSave={(record, participantIds) =>
+            saveDatedCompletion(record, weeklyReviewLogContext.current ? 'review' : 'tend', participantIds)}
+          onClose={() => {
+            setCompletionDialogRhythmId(null);
+            setCompletionDialogInitialDate(undefined);
+            returnToWeeklyReviewAfterLog();
+          }}
         />
       )}
       {rhythmEditor && (

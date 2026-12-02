@@ -1,5 +1,21 @@
 # Tend 2 Foundation handoff
 
+## Survey → Weekly Review first release (2026-12-01)
+
+**Maintained checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
+
+**Branch:** `steveotto-weekly-review-survey`
+
+**Status:** Implementation and local validation are complete; PR/release are pending.
+
+**Implementation:** Survey replaces More in the bottom navigation and opens directly to Weekly Review. The scorecard uses Monday–Sunday local weeks, historical schedule and completion eligibility, compact Tended/Missed/Still open lists, unavailable-history notices, and the existing percentage convention. Missed occurrences open the shared completion editor with the occurrence date preselected, preserving forgotten-log save/cancel/failure and duplicate-credit protections and restoring Review focus/scroll afterward. Former More destinations remain available through the gear, and gear/Survey settings return behavior is preserved. Ahead, preparation reminders, and the optional Weekly Review Rhythm remain out of scope.
+
+**Reuse map and limits:** `WeeklyReviewView` composes the shared app navigation, existing completion dialogs/forms, Health/fitness log flows, score-display formatting, date utilities, and pure `weekly-review`/`rhythm-scoring` selectors. Weekly Review has no separate persistence or category-specific card implementation. Automated coverage includes 2085 component tests, 177 legacy tests, 7 reader tests, browser CSS/recovery/artifact contracts, and 6 pure Weekly Review domain cases. Physical-device and live-account verification remain outside synthetic preview limits.
+
+**Validation:** `npm run typecheck`; `npm run test:components` (125 files, 2085 tests); `npm run test:reader` (7); `npm run test:legacy` (177); `npm run test:browser-css`; `npm run test:recovery-browser`; `npm run test:pages-artifact` (10); `npm run build`; `git diff --check`. All passed.
+
+**Release:** No commit, PR, merge, Cloudflare deployment, or production marker has been made in this turn yet.
+
 ## Coming Up occasion avatar alignment (2026-12-01)
 
 **Maintained checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`

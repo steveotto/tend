@@ -6401,8 +6401,8 @@ async function main() {
         assert.equal(styles.moduleColumns.trim().split(/\s+/).length, 1);
         assert.ok(styles.moduleWidth > 0);
 
-        await page.getByRole('button', { name: 'More, settings' }).click();
-        await page.getByRole('button', { name: /Settings/ }).click();
+        await page.getByRole('button', { name: 'Open settings menu' }).click();
+        await page.getByRole('button', { name: 'App settings' }).click();
         await page.getByRole('button', { name: /Weather/ }).click();
         await page.getByRole('button', { name: 'Choose city' }).click();
         await page.getByRole('searchbox', { name: 'City or postal code' }).fill('Springfield');
@@ -6415,8 +6415,8 @@ async function main() {
         await page.getByRole('button', { name: 'Today', exact: true }).click();
         await page.locator('.today-plan__title-weather').waitFor();
 
-        await page.getByRole('button', { name: 'More, settings' }).click();
-        await page.getByRole('button', { name: /Settings/ }).click();
+        await page.getByRole('button', { name: 'Open settings menu' }).click();
+        await page.getByRole('button', { name: 'App settings' }).click();
         await page.getByRole('button', { name: 'All items' }).click();
         await page.locator('.all-items-page').waitFor();
         await page.setViewportSize({ width: 375, height: 812 });
@@ -6478,8 +6478,8 @@ async function main() {
           'All items and People must render the shared Rhythm card consistently at 375px.');
 
         await personProfile.getByRole('button', { name: /Back to/ }).click();
-        await page.getByRole('button', { name: 'More, settings' }).click();
-        await page.getByRole('button', { name: /Settings/ }).click();
+        await page.getByRole('button', { name: 'Open settings menu' }).click();
+        await page.getByRole('button', { name: 'App settings' }).click();
         await page.getByRole('button', { name: 'All items' }).click();
         await page.locator('.all-items-page').waitFor();
         for (const width of [320, 375, 390, 430]) {
@@ -7262,8 +7262,11 @@ async function main() {
           assert.equal(desktopStyles.area.borderRadius, '10px');
 
           await page.setViewportSize({ width: 375, height: 812 });
-          await page.getByRole('button', { name: 'More, settings' }).click();
-          assert.equal(await page.getByText('Make Tend your own.', { exact: true }).count(), 1);
+          await page.getByRole('button', { name: 'Open settings menu' }).click();
+          await page.getByRole('button', { name: 'Save & sync' }).click();
+          assert.equal(await page.getByText('Make Tend your own.', { exact: true }).count(), 0,
+            'Save & sync must not render App settings sections.');
+          assert.equal(await page.getByRole('heading', { name: 'Save & sync', level: 2 }).count(), 1);
           const moreStatus = page.locator('.preview-account-sync');
           await moreStatus.waitFor({ state: 'visible' });
           for (const viewportWidth of [375, 390, 430]) {
@@ -7271,24 +7274,37 @@ async function main() {
             const moreLayout = await page.evaluate(() => {
               const page = document.querySelector<HTMLElement>('.settings-page');
               const status = document.querySelector<HTMLElement>('.preview-account-sync');
-              const settings = document.querySelector<HTMLElement>('.settings-page__more-options .settings-link');
-              if (!page || !status || !settings) throw new Error('More is missing its account save status or Settings navigation.');
+              const heading = document.querySelector<HTMLElement>('.settings-page h2');
+              const back = document.querySelector<HTMLElement>('.settings-page__back');
+              if (!page || !status || !heading || !back) throw new Error('Save & sync is missing its header, Back control, or account status.');
+              const headingRect = heading.getBoundingClientRect();
+              const backRect = back.getBoundingClientRect();
+              const statusRect = status.getBoundingClientRect();
               return {
                 documentWidth: document.documentElement.scrollWidth,
                 viewportWidth: document.documentElement.clientWidth,
-                status: status.getBoundingClientRect().toJSON(),
-                settings: settings.getBoundingClientRect().toJSON(),
+                headingBottom: headingRect.bottom,
+                backTop: backRect.top,
+                statusTop: statusRect.top,
+                backWidth: backRect.width,
+                statusWidth: statusRect.width,
+                appSettingsSections: document.querySelectorAll('.settings-page__directory, .settings-page__more-options').length,
                 accountRows: document.querySelectorAll('.preview-account-sync__account').length
               };
             });
             assert.equal(moreLayout.documentWidth, viewportWidth,
-              `More must not overflow at ${viewportWidth}px / ${expected.size}.`);
+              `Save & sync must not overflow at ${viewportWidth}px / ${expected.size}.`);
             assert.equal(moreLayout.viewportWidth, viewportWidth);
-            assert.ok(moreLayout.status.width > 0 && moreLayout.settings.width > 0);
+            assert.ok(moreLayout.backWidth > 0 && moreLayout.statusWidth > 0);
+            assert.ok(moreLayout.headingBottom <= moreLayout.backTop);
+            assert.ok(moreLayout.backTop < moreLayout.statusTop);
+            assert.equal(moreLayout.appSettingsSections, 0,
+              'Save & sync must keep App settings sections out of the dedicated view.');
             assert.equal(moreLayout.accountRows, 1,
               'The signed-in account should appear once in the Save & sync status.');
           }
-          await page.getByRole('button', { name: 'Settings', exact: true }).click();
+          await page.getByRole('button', { name: 'Back to settings panel' }).click();
+          await page.getByRole('button', { name: 'App settings' }).click();
           await page.setViewportSize({ width: 375, height: 812 });
           const directoryLayout = await page.evaluate(() => {
             const directory = document.querySelector<HTMLElement>('.settings-page__directory');
@@ -7529,14 +7545,15 @@ async function main() {
             window.scrollTo(0, 0);
           });
           await page.getByRole('button', { name: '‹ Settings' }).click();
-          await page.getByRole('button', { name: '‹ More' }).click();
+          await page.getByRole('button', { name: 'Back to settings panel' }).click();
+          await page.getByRole('button', { name: 'Save & sync' }).click();
           for (const viewportWidth of [375, 390, 430]) {
             await page.setViewportSize({ width: viewportWidth, height: 812 });
             const syncLayout = await page.evaluate(() => {
               const section = document.querySelector<HTMLElement>('.preview-account-sync');
               const notice = section?.querySelector<HTMLElement>('.preview-account-sync__status');
               const rect = section?.getBoundingClientRect();
-              if (!section || !notice || !rect) throw new Error('More is missing its visible Save & sync status.');
+              if (!section || !notice || !rect) throw new Error('Save & sync is missing its visible account status.');
               return {
                 documentWidth: document.documentElement.scrollWidth,
                 viewportWidth: document.documentElement.clientWidth,
@@ -7635,7 +7652,8 @@ async function main() {
               const returnedPanel = page.getByRole('dialog', { name: 'Settings' });
               await returnedPanel.waitFor({ state: 'visible' });
               await returnedPanel.getByRole('button', { name: 'Close settings' }).click();
-              await page.getByRole('heading', { name: 'More', level: 2 }).waitFor();
+              await page.getByRole('navigation', { name: 'Tools and navigation' })
+                .getByRole('button', { name: 'Today', exact: true }).waitFor();
             }
             const backHeights = destinationLayouts.map(layout => layout.backHeight);
             assert.ok(Math.max(...backHeights) - Math.min(...backHeights) <= 1,
@@ -7647,7 +7665,8 @@ async function main() {
             }
           }
           await setPreviewTextSize(page, 'large');
-          await page.getByRole('button', { name: 'Today', exact: true }).click();
+          await page.getByRole('navigation', { name: 'Tools and navigation' })
+            .getByRole('button', { name: 'Today', exact: true }).click();
           await page.setViewportSize({ width: 1280, height: 900 });
 
           for (const viewportWidth of [320, 390]) {
@@ -9099,8 +9118,8 @@ async function main() {
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 1280);
 
         await page.setViewportSize({ width: 375, height: 844 });
-        await page.getByRole('button', { name: 'More, settings' }).click();
-        await page.getByRole('button', { name: /^Settings/ }).click();
+        await page.getByRole('button', { name: 'Open settings menu' }).click();
+        await page.getByRole('button', { name: 'App settings' }).click();
         await page.getByRole('button', { name: 'Categories', exact: true }).click();
         await page.getByRole('heading', { name: 'Categories' }).waitFor();
         await page.getByRole('button', { name: /Health & Fitness.*Show Foundations/ }).click();
@@ -11946,13 +11965,14 @@ async function main() {
         const activeFoundationBack = page.getByRole('button', { name: 'All Foundations', exact: true });
         if (await activeFoundationBack.count()) await activeFoundationBack.click();
         const setCategoryEnabled = async (categoryName: string, enabled: boolean) => {
-          await page.getByRole('button', { name: 'More, settings' }).click();
-          await page.getByRole('button', { name: /^Settings/ }).click();
+          await page.getByRole('button', { name: 'Open settings menu' }).click();
+          await page.getByRole('button', { name: 'App settings' }).click();
           await page.getByRole('button', { name: 'Categories', exact: true }).click();
           const categorySwitch = page.getByRole('switch', { name: categoryName, exact: true });
           if (await categorySwitch.isChecked() !== enabled) await categorySwitch.click();
           await page.getByRole('button', { name: '‹ Settings' }).click();
-          await page.getByRole('button', { name: '‹ More' }).click();
+          await page.getByRole('button', { name: 'Back to settings panel' }).click();
+          await page.getByRole('button', { name: 'Close settings' }).click();
           await page.getByRole('navigation', { name: 'Tools and navigation' })
             .getByRole('button', { name: 'Today', exact: true }).click();
         };
@@ -12359,8 +12379,8 @@ async function main() {
 
       if (identity === 'dashboard') {
         await page.setViewportSize({ width: 375, height: 844 });
-        await page.getByRole('button', { name: 'More, settings' }).click();
-        await page.getByRole('button', { name: /^Settings/ }).click();
+        await page.getByRole('button', { name: 'Open settings menu' }).click();
+        await page.getByRole('button', { name: 'App settings' }).click();
         await page.getByRole('button', { name: 'Categories', exact: true }).click();
         const financeSwitch = page.getByRole('switch', { name: 'Finances', exact: true });
         if (!(await financeSwitch.isChecked())) await financeSwitch.click();
@@ -12371,8 +12391,8 @@ async function main() {
         for (const [sizeIndex, textSize] of (['small', 'medium', 'large'] as const).entries()) {
           if (sizeIndex > 0) {
             await page.setViewportSize({ width: 375, height: 844 });
-            await page.getByRole('button', { name: 'More, settings' }).click();
-            await page.getByRole('button', { name: /^Settings/ }).click();
+            await page.getByRole('button', { name: 'Open settings menu' }).click();
+            await page.getByRole('button', { name: 'App settings' }).click();
             await page.getByRole('button', { name: 'Categories', exact: true }).click();
           }
           const financeSizeToggle = page.locator('.app-head-settings-trigger');

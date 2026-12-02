@@ -15,15 +15,16 @@ afterEach(() => {
 });
 
 describe('app release label', () => {
-  it('shows the shared display version at the bottom of the More screen', async () => {
+  it('shows the shared display version at the bottom of App settings', async () => {
     const user = userEvent.setup();
     render(<App />);
     await screen.findByText('Preview data saved in this browser.');
 
-    await user.click(screen.getByRole('button', { name: 'More, settings' }));
+    await user.click(screen.getByRole('button', { name: 'Open settings menu' }));
+    await user.click(screen.getByRole('button', { name: 'App settings' }));
 
-    const more = screen.getByRole('main', { name: 'More' });
-    const version = within(more).getByText('Version 1.5.6');
-    expect(more.lastElementChild).toBe(version);
+    const settings = screen.getByRole('main', { name: 'Settings' });
+    const version = within(settings).getByText('Version 1.5.6');
+    expect(settings.lastElementChild).toBe(version);
   });
 });

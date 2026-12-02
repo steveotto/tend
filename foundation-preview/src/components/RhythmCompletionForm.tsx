@@ -33,6 +33,7 @@ export function RhythmCompletionForm({
   dialogLayout = false,
   headingId = 'rhythm-details-title',
   initialRecord,
+  initialDate,
   onSave,
   onCancel,
   onSaved,
@@ -43,14 +44,18 @@ export function RhythmCompletionForm({
   dialogLayout?: boolean;
   headingId?: string;
   initialRecord?: RhythmCompletionRecord;
+  initialDate?: string;
   onSave: (record: RhythmCompletionRecord, connectionParticipantIds?: PersonId[]) => string | null;
   onCancel: () => void;
   onSaved: () => void;
   people?: readonly PersonPreview[];
 }) {
-  const [draft, setDraft] = useState(() => initialRecord
-    ? draftFromRecord(initialRecord)
-    : localDraftAt(new Date()));
+  const [draft, setDraft] = useState(() => {
+    if (initialRecord) return draftFromRecord(initialRecord);
+    const now = new Date();
+    const currentDraft = localDraftAt(now);
+    return initialDate ? { ...currentDraft, effectiveDate: initialDate } : currentDraft;
+  });
   const [hasTime, setHasTime] = useState(() => !initialRecord || Boolean(initialRecord.localTime));
   const [timeWasSupplied, setTimeWasSupplied] = useState(() => !initialRecord || Boolean(initialRecord.localTime));
   const [errors, setErrors] = useState<CompletionDraftErrors>({});

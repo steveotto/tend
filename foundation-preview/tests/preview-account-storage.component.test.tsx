@@ -352,8 +352,7 @@ describe('account-isolated Preview storage', () => {
     const user = userEvent.setup();
     render(<App identity={accountA} />);
     await screen.findByRole('button', { name: 'People' });
-    await user.click(screen.getByRole('button', { name: 'More, settings' }));
-    await user.click(screen.getByRole('button', { name: /^Settings$/ }));
+    await user.click(screen.getByRole('button', { name: 'Open settings menu' }));
     await user.click(screen.getByRole('button', { name: 'Backup & recovery' }));
     await user.click(screen.getByRole('button', { name: /Export backup/ }));
     expect(downloadBlobs).toHaveLength(1);

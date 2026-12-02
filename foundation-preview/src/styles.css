@@ -33099,3 +33099,263 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
   color: var(--tend-prayer-disabled-text);
   cursor: not-allowed;
 }
+
+.tend-app-preview .weekly-review {
+  display: grid;
+  gap: 16px;
+  width: min(100%, 860px);
+  min-width: 0;
+  margin: 24px auto 40px;
+}
+
+.weekly-review__heading {
+  display: grid;
+  gap: 4px;
+}
+
+.weekly-review__eyebrow {
+  margin: 0;
+  color: var(--tend-secondary);
+  font-size: calc(.75rem * var(--app-text-scale, 1));
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.weekly-review__heading h1 {
+  margin: 0;
+  color: var(--ink);
+  font-size: calc(1.6rem * var(--app-text-scale, 1));
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.weekly-review__week-nav {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) 48px;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--tend-line);
+  border-radius: 16px;
+  background: var(--tend-surface);
+}
+
+.weekly-review__week-button {
+  display: grid;
+  width: 48px;
+  min-height: 48px;
+  place-items: center;
+  border: 1px solid var(--tend-line);
+  border-radius: 12px;
+  background: var(--tend-surface);
+  color: var(--tend-forest);
+  font-size: calc(1.5rem * var(--app-text-scale, 1));
+  cursor: pointer;
+}
+
+.weekly-review__week-button:disabled {
+  color: var(--ink-soft);
+  cursor: not-allowed;
+  opacity: .58;
+}
+
+.weekly-review__week-button:focus-visible,
+.weekly-review__occurrence-details:focus-visible,
+.weekly-review__log:focus-visible {
+  outline: 3px solid var(--tend-forest);
+  outline-offset: 3px;
+}
+
+.weekly-review__week-range {
+  margin: 0;
+  color: var(--ink);
+  font-size: calc(1rem * var(--app-text-scale, 1));
+  font-weight: 700;
+  line-height: 1.35;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.weekly-review__scorecard {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  min-width: 0;
+}
+
+.weekly-review__metric {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+  min-height: 94px;
+  padding: 14px;
+  border: 1px solid var(--tend-line);
+  border-radius: 16px;
+  background: var(--tend-surface);
+}
+
+.weekly-review__metric > span {
+  color: var(--ink-soft);
+  font-size: calc(.875rem * var(--app-text-scale, 1));
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.weekly-review__metric strong {
+  color: var(--tend-forest);
+  font-size: calc(1.5rem * var(--app-text-scale, 1));
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.weekly-review__sections {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.weekly-review__section {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--tend-line);
+  border-radius: 18px;
+  background: var(--tend-surface);
+  box-shadow: 0 6px 20px rgb(22 53 39 / 5%);
+}
+
+.weekly-review__section h2 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 8px;
+  color: var(--ink);
+  font-size: calc(1.1rem * var(--app-text-scale, 1));
+  line-height: 1.25;
+}
+
+.weekly-review__count {
+  display: inline-grid;
+  min-width: 32px;
+  min-height: 32px;
+  place-items: center;
+  padding-inline: 8px;
+  border-radius: 999px;
+  background: #eaf3ed;
+  color: var(--tend-forest);
+  font-size: calc(.875rem * var(--app-text-scale, 1));
+}
+
+.weekly-review__list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.weekly-review__occurrence {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 10px 0;
+  border-top: 1px solid var(--tend-line);
+}
+
+.weekly-review__occurrence-details {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  padding: 2px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.weekly-review__occurrence-title {
+  font-size: calc(1rem * var(--app-text-scale, 1));
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.weekly-review__occurrence-date,
+.weekly-review__completion-date,
+.weekly-review__people {
+  color: var(--ink-soft);
+  font-size: calc(.875rem * var(--app-text-scale, 1));
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.weekly-review__log {
+  min-width: 44px;
+  min-height: 44px;
+  margin: 0;
+  white-space: normal;
+}
+
+.weekly-review__empty,
+.weekly-review__no-occurrences {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: calc(.9375rem * var(--app-text-scale, 1));
+  line-height: 1.45;
+}
+
+.weekly-review__history-warning {
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid #c38a35;
+  border-radius: 14px;
+  background: #fff7e8;
+  color: #4a3516;
+  font-size: calc(.9rem * var(--app-text-scale, 1));
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.weekly-review__history-warning strong {
+  display: block;
+  margin-bottom: 4px;
+}
+
+.weekly-review__history-warning ul {
+  display: grid;
+  gap: 3px;
+  margin: 4px 0;
+  padding-left: 20px;
+}
+
+.weekly-review__history-warning p {
+  margin: 6px 0 0;
+}
+
+@media (max-width: 430px) {
+  .weekly-review__scorecard {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .weekly-review__metric--follow-through {
+    grid-column: 1 / -1;
+    min-height: 78px;
+  }
+
+  .weekly-review__occurrence {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .weekly-review__log {
+    width: 100%;
+  }
+}

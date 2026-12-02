@@ -102,7 +102,12 @@ export type CardioViewProps = {
   archivedRhythmIds: ReadonlySet<string>;
   datedRhythmCompletions: readonly DatedRhythmCompletion[];
   onChange: (data: CardioData) => string | null;
-  pendingLogRequest?: { requestId: number; opener: HTMLButtonElement; rhythm?: RhythmPreview } | null;
+  pendingLogRequest?: {
+    requestId: number;
+    opener: HTMLButtonElement;
+    rhythm?: RhythmPreview;
+    initialDate?: string;
+  } | null;
   onLogRequestOpened?: (requestId: number) => void;
   onLogRequestClosed?: () => void;
   onQuickLog?: (event: MouseEvent<HTMLButtonElement>) => void;
@@ -141,6 +146,7 @@ type DialogState = { kind: 'goals' }
       rhythm?: RhythmPreview;
       initialActivityType?: CardioActivityType;
       initialDurationSeconds?: number;
+      initialDate?: string;
     }
   | { kind: 'details'; activity: CardioActivity };
 type CardioTab = 'progress' | 'activities' | 'rhythms';
@@ -343,7 +349,11 @@ export function CardioView({
     openerRef.current = pendingLogRequest.opener;
     restoreActivityIdRef.current = null;
     setSelectedTab('activities');
-    setDialog({ kind: 'activity', ...(pendingLogRequest.rhythm ? { rhythm: pendingLogRequest.rhythm } : {}) });
+    setDialog({
+      kind: 'activity',
+      ...(pendingLogRequest.rhythm ? { rhythm: pendingLogRequest.rhythm } : {}),
+      ...(pendingLogRequest.initialDate ? { initialDate: pendingLogRequest.initialDate } : {})
+    });
     onLogRequestOpened?.(pendingLogRequest.requestId);
   }, [pendingLogRequest?.requestId]);
 
@@ -738,6 +748,7 @@ export function CardioView({
           weightData={weightData}
           {...(dialog.activity ? { activity: dialog.activity } : {})}
           {...(dialog.rhythm ? { initialRhythm: dialog.rhythm } : {})}
+          {...(dialog.initialDate ? { initialDate: dialog.initialDate } : {})}
           {...(dialog.initialActivityType ? { initialActivityType: dialog.initialActivityType } : {})}
           {...(dialog.initialDurationSeconds ? { initialDurationSeconds: dialog.initialDurationSeconds } : {})}
           {...(data.activeActivityTimer ? { activeTimer: data.activeActivityTimer } : {})}
@@ -1216,6 +1227,7 @@ function CardioActivityDialog({
   initialRhythm,
   initialActivityType,
   initialDurationSeconds,
+  initialDate,
   activeTimer,
   onStartTimer,
   onPauseTimer,
@@ -1236,6 +1248,7 @@ function CardioActivityDialog({
   initialRhythm?: RhythmPreview;
   initialActivityType?: CardioActivityType;
   initialDurationSeconds?: number;
+  initialDate?: string;
   activeTimer?: CardioActiveActivityTimer;
   onStartTimer: (activityType: CardioActivityType, rhythm?: RhythmPreview) => string | null;
   onPauseTimer: () => string | null;
@@ -1247,7 +1260,7 @@ function CardioActivityDialog({
   onAddWeightRecord?: (event: MouseEvent<HTMLButtonElement>) => void;
   onClose: () => void;
 }) {
-  const [date, setDate] = useState(activity?.date ?? today);
+  const [date, setDate] = useState(activity?.date ?? initialDate ?? today);
   const [activityType, setActivityType] = useState<CardioActivityType | ''>(
     activity
       ? cardioActivityType(activity)

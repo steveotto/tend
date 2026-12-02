@@ -132,6 +132,7 @@ export type StrengthViewProps = {
     rhythm: RhythmPreview;
     mode: StrengthMode;
     workoutId?: string;
+    initialDate?: string;
     opener?: HTMLButtonElement;
   } | null;
   onRhythmLogOpened?: (requestId: number) => void;
@@ -482,14 +483,20 @@ export function StrengthView({
       mode: pendingRhythmLog.mode,
       ...(pendingRhythmLog.workoutId ? { workoutId: pendingRhythmLog.workoutId } : {})
     };
-    if (pendingRhythmLog.mode === 'recommended') {
+    if (pendingRhythmLog.mode === 'recommended' && !pendingRhythmLog.initialDate) {
       setDialog({ kind: 'rhythm-workout-picker', rhythm: rhythmSetting });
       onRhythmLogOpened?.(pendingRhythmLog.requestId);
       return;
     }
-    startRhythmWorkout(rhythmSetting, pendingRhythmLog.mode === 'specific'
-      ? pendingRhythmLog.workoutId
-      : undefined);
+    if (pendingRhythmLog.initialDate) {
+      openRhythmLogEditor(rhythmSetting, pendingRhythmLog.workoutId, {
+        initialDate: pendingRhythmLog.initialDate
+      });
+    } else {
+      startRhythmWorkout(rhythmSetting, pendingRhythmLog.mode === 'specific'
+        ? pendingRhythmLog.workoutId
+        : undefined);
+    }
     onRhythmLogOpened?.(pendingRhythmLog.requestId);
   }, [pendingRhythmLog?.requestId]);
 
@@ -499,6 +506,7 @@ export function StrengthView({
     options: {
       quick?: boolean;
       fallbackNote?: string;
+      initialDate?: string;
       returnToWorkoutChoice?: WorkoutChoiceDialog;
     } = {}
   ) {
@@ -511,13 +519,13 @@ export function StrengthView({
     setError('');
     setLogTemplateSelection(workoutId ?? '');
     setLogMuscleIds(configuredWorkout?.muscleIds ?? []);
-    setLogDate(evaluationDate);
+    setLogDate(options.initialDate ?? evaluationDate);
     draftLogIdRef.current = `strength-log-${globalThis.crypto.randomUUID()}`;
     const rhythmOptions = selectStrengthWorkoutRhythmOptions(
       rhythms,
       archivedRhythms,
       datedRhythmCompletions,
-      evaluationDate,
+      options.initialDate ?? evaluationDate,
       workoutId,
       selectedRhythm.rhythm.id,
       data.workouts,

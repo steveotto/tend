@@ -3741,8 +3741,9 @@ describe('synthetic preview storage adapter and envelope', () => {
 });
 
 async function openPreviewSettings(user: ReturnType<typeof userEvent.setup>): Promise<void> {
-  await user.click(screen.getByRole('button', { name: 'More, settings' }));
-  await user.click(await screen.findByRole('button', { name: 'Preview data tools' }));
+  await user.click(screen.getByRole('button', { name: 'Open settings menu' }));
+  await user.click(await screen.findByRole('button', { name: 'App settings' }));
+  await user.click(await screen.findByRole('button', { name: /^Preview data tools/ }));
 }
 
 describe('preview backup controls', () => {
@@ -4510,8 +4511,7 @@ describe('preview backup controls', () => {
     );
     await waitFor(() => expect(saveAccountBackup).toHaveBeenCalledTimes(1));
     const accountSaveCountBeforeImport = saveAccountBackup.mock.calls.length;
-    await user.click(screen.getByRole('button', { name: 'More, settings' }));
-    await user.click(await screen.findByRole('button', { name: /^Settings$/ }));
+    await user.click(screen.getByRole('button', { name: 'Open settings menu' }));
     await user.click(await screen.findByRole('button', { name: 'Backup & recovery' }));
     expect(await screen.findByRole('heading', { name: 'Backup & recovery' })).toBeTruthy();
     const importInput = screen.getByLabelText('Import backup');

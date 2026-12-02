@@ -113,6 +113,7 @@ export type FlexibilityViewProps = {
     linkedRhythmId?: string;
     rhythmOccurrence?: string;
     rhythmTitle?: string;
+    initialDate?: string;
     opener?: HTMLButtonElement;
   } | null;
   onQuickLogOpened?: (requestId: number) => void;
@@ -340,7 +341,8 @@ export function FlexibilityView({
   function openLog(
     regionIds: readonly FlexibilityRegionId[] = [],
     session?: FlexibilitySession,
-    linkedRhythmId?: string
+    linkedRhythmId?: string,
+    initialDate?: string
   ) {
     const nextDraft = session
       ? {
@@ -353,6 +355,7 @@ export function FlexibilityView({
         }
       : {
           ...(data.draftSession ?? defaultDraft(today, regionIds)),
+          ...(initialDate ? { date: initialDate } : {}),
           ...(linkedRhythmId ? { linkedRhythmId } : {})
         };
     const saved = saveFlexibilityDraft(data, nextDraft, today);
@@ -663,6 +666,12 @@ export function FlexibilityView({
 
   useEffect(() => {
     if (!pendingQuickLog) return;
+    if (pendingQuickLog.linkedRhythmId && pendingQuickLog.initialDate) {
+      openLog([], undefined, pendingQuickLog.linkedRhythmId, pendingQuickLog.initialDate);
+      setFlexibilityTab('routines');
+      onQuickLogOpened?.(pendingQuickLog.requestId);
+      return;
+    }
     if (pendingQuickLog.linkedRhythmId && pendingQuickLog.rhythmOccurrence) {
       setPendingRhythmStart({
         rhythmId: pendingQuickLog.linkedRhythmId,

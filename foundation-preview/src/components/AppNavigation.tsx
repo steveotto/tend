@@ -7,7 +7,7 @@ import { AreaIcon } from './AreaIcon.tsx';
 import { SettingsMenu } from './SettingsMenu.tsx';
 import type { SettingsPanelDestination, SettingsPanelReturnRequest } from './SettingsMenu.tsx';
 
-export type Destination = 'today' | 'focus' | 'people' | 'more' | (typeof areas)[number]['id'];
+export type Destination = 'today' | 'focus' | 'people' | 'survey' | 'more' | (typeof areas)[number]['id'];
 export type TextSize = 'small' | 'medium' | 'large';
 export type CategoryTabNavigationRequest = {
   categoryId: Destination;
@@ -251,7 +251,7 @@ export function AppNavigation({
               <UtilityButton active={destination === 'today'} label="Today" onClick={() => onNavigate('today')} icon={<HomeIcon />} />
               <UtilityButton active={destination === 'focus'} label="Focus" onClick={() => onNavigate('focus')} icon={<span className="focus-nav-spark">✦</span>} />
               <UtilityButton active={destination === 'people'} label="People" onClick={() => onNavigate('people')} icon={<PeopleIcon />} />
-              <UtilityButton active={destination === 'more'} label="More" ariaLabel="More, settings" onClick={() => onNavigate('more')} icon={<MenuIcon />} />
+              <UtilityButton active={destination === 'survey'} label="Survey" onClick={() => onNavigate('survey')} icon={<SurveyIcon />} />
             </div>
             <div
               ref={searchContainerRef}
@@ -421,6 +421,11 @@ function PeopleIcon() {
   return <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20v-1.5a6.5 6.5 0 0 1 13 0V20zM16 5a3.5 3.5 0 0 0 0 6.8M18 14a5.5 5.5 0 0 1 3.5 5.2V20h-3" /></svg>;
 }
 
-function MenuIcon() {
-  return <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16" /></svg>;
+function SurveyIcon() {
+  return (
+    <svg viewBox="0 0 24 24">
+      <rect x="4" y="5" width="16" height="16" rx="2" />
+      <path d="M8 3v4m8-4v4M4 9h16m-11 5 2 2 4-4" />
+    </svg>
+  );
 }

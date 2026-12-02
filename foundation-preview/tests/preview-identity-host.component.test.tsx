@@ -297,7 +297,7 @@ describe('PreviewIdentityHost', () => {
     await user.type(screen.getByLabelText('Password'), 'not-a-real-password');
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
 
-    await screen.findByRole('button', { name: 'More, settings' });
+    await screen.findByRole('button', { name: 'Open settings menu' });
     expect(auth.factoryOptions[0]).toMatchObject({
       auth: {
         autoRefreshToken: true,
@@ -309,8 +309,7 @@ describe('PreviewIdentityHost', () => {
       }
     });
 
-    await user.click(screen.getByRole('button', { name: 'More, settings' }));
-    await user.click(await screen.findByRole('button', { name: 'Settings' }));
+    await user.click(screen.getByRole('button', { name: 'Open settings menu' }));
     await user.click(await screen.findByRole('button', { name: 'Sign out' }));
     await screen.findByRole('heading', { name: 'Sign in with Tend' });
     expect(auth.signOut).toHaveBeenCalledWith({ scope: 'local' });
@@ -333,7 +332,7 @@ describe('PreviewIdentityHost', () => {
       />
     );
 
-    await screen.findByRole('button', { name: 'More, settings' });
+    await screen.findByRole('button', { name: 'Open settings menu' });
     expect(screen.queryByRole('heading', { name: 'Sign in with Tend' })).toBeNull();
   });
 
@@ -350,7 +349,7 @@ describe('PreviewIdentityHost', () => {
       />
     );
 
-    await screen.findByRole('button', { name: 'More, settings' });
+    await screen.findByRole('button', { name: 'Open settings menu' });
     await waitFor(() => expect(auth.from).toHaveBeenCalled());
     const readsBeforeRefresh = auth.from.mock.calls.length;
 
@@ -372,7 +371,7 @@ describe('PreviewIdentityHost', () => {
       />
     );
 
-    await screen.findByRole('button', { name: 'More, settings' });
+    await screen.findByRole('button', { name: 'Open settings menu' });
     expect(screen.getByRole('region', { name: "Today's plan" })).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Preview could not open' })).toBeNull();
     expect(storage.getItem('tend:supabase-auth')).toBe('classic-session-sentinel');
@@ -556,14 +555,13 @@ describe('PreviewIdentityHost', () => {
     expect(storage.getItem(PREVIEW_STORAGE_KEY)).toBe(anonymousRaw);
     expect(storage.getItem(otherAccountKey)).toBe(otherAccountRaw);
 
-    await user.click(screen.getByRole('button', { name: 'More, settings' }));
-    await user.click(screen.getByRole('button', { name: 'Settings' }));
+    await user.click(screen.getByRole('button', { name: 'Open settings menu' }));
     await user.click(screen.getByRole('button', { name: 'Sign out' }));
     await screen.findByRole('heading', { name: 'Sign in with Tend' });
     await user.type(screen.getByRole('textbox', { name: 'Email address' }), 'new-user@example.test');
     await user.type(screen.getByLabelText('Password'), 'long-enough-password');
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
-    await screen.findByRole('button', { name: 'More, settings' });
+    await screen.findByRole('button', { name: 'Open settings menu' });
     await user.click(screen.getByRole('button', { name: 'People' }));
     expect(await screen.findByRole('button', { name: 'Open profile for New account person' })).toBeTruthy();
 
@@ -577,7 +575,7 @@ describe('PreviewIdentityHost', () => {
         clientFactory={restoredAuth.clientFactory}
       />
     );
-    await screen.findByRole('button', { name: 'More, settings' });
+    await screen.findByRole('button', { name: 'Open settings menu' });
     await user.click(screen.getByRole('button', { name: 'People' }));
     expect(await screen.findByRole('button', { name: 'Open profile for New account person' })).toBeTruthy();
     expect(storage.getItem(PREVIEW_STORAGE_KEY)).toBe(anonymousRaw);
@@ -599,7 +597,8 @@ describe('PreviewIdentityHost', () => {
     );
 
     await screen.findByRole('region', { name: "Today's plan" });
-    await user.click(screen.getByRole('button', { name: 'More, settings' }));
+    await user.click(screen.getByRole('button', { name: 'Open settings menu' }));
+    await user.click(screen.getByRole('button', { name: 'Save & sync' }));
     expect(await screen.findByRole('heading', { name: 'Save & sync' })).toBeTruthy();
     expect(await screen.findByText('synthetic@example.test')).toBeTruthy();
     expect(screen.queryByLabelText('Import preview backup')).toBeNull();
@@ -607,7 +606,9 @@ describe('PreviewIdentityHost', () => {
     expect(screen.queryByRole('button', { name: 'Reset sample data' })).toBeNull();
     expect(screen.queryByText(/does not sync across devices/)).toBeNull();
     expect(screen.queryByRole('link', { name: 'Component catalogue' })).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Settings' }));
+    await user.click(screen.getByRole('button', { name: 'Back to settings panel' }));
+    const panel = await screen.findByRole('dialog', { name: 'Settings' });
+    await user.click(within(panel).getByRole('button', { name: 'App settings' }));
     await screen.findByRole('heading', { name: 'Settings' });
     expect(screen.queryByRole('link', { name: 'Component catalogue' })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Backup & recovery' }));
@@ -644,7 +645,7 @@ describe('PreviewIdentityHost', () => {
     };
 
     renderRestoredSession();
-    await screen.findByRole('button', { name: 'More, settings' });
+    await screen.findByRole('button', { name: 'Open settings menu' });
     await user.click(screen.getByRole('tab', { name: 'All today' }));
     expandAllTodayGroups();
     await screen.findByText('Synthetic daily prayer');
@@ -655,7 +656,7 @@ describe('PreviewIdentityHost', () => {
 
     cleanup();
     renderRestoredSession();
-    await screen.findByRole('button', { name: 'More, settings' });
+    await screen.findByRole('button', { name: 'Open settings menu' });
     await user.click(screen.getByRole('tab', { name: 'All today' }));
     expandAllTodayGroups();
     await screen.findByText('Synthetic daily prayer');
@@ -697,7 +698,7 @@ describe('PreviewIdentityHost', () => {
       />
     );
 
-    await screen.findByRole('button', { name: 'More, settings' });
+    await screen.findByRole('button', { name: 'Open settings menu' });
     expect(storage.getItem(accountStorageKey)).toBe(originalRaw);
     await user.click(screen.getByRole('tab', { name: 'All today' }));
     expandAllTodayGroups();
