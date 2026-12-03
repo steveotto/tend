@@ -918,6 +918,13 @@ function PreviewWorkspace({
   const [detailsInitialView, setDetailsInitialView] = useState<'details' | 'history'>('details');
   const [completionDialogRhythmId, setCompletionDialogRhythmId] = useState<string | null>(null);
   const [completionDialogInitialDate, setCompletionDialogInitialDate] = useState<string | undefined>();
+  const scoringFeedbackOrigin = useRef<HTMLButtonElement | null>(null);
+  const scoringFeedbackReturnTarget = useRef<HTMLButtonElement | null>(null);
+  const scoringFeedbackFocusRestoreRhythmId = useRef<string | null>(null);
+  const scoringFeedbackFocusRestoreToTend = useRef(false);
+  const [scoringFeedbackUndoPending, setScoringFeedbackUndoPending] = useState(false);
+  const [scoringFeedbackUndoError, setScoringFeedbackUndoError] = useState<string | null>(null);
+  const scoringFeedbackUndoCompletionId = useRef<string | null>(null);
   const [scoringFeedback, setScoringFeedback] = useState<{
     impact: ScoringFeedbackImpact;
     identityKey: string;
@@ -1159,7 +1166,19 @@ function PreviewWorkspace({
     : `${identity.kind}:${identity.sessionGeneration}`;
   useEffect(() => {
     setScoringFeedback(null);
+    scoringFeedbackFocusRestoreRhythmId.current = null;
+    scoringFeedbackUndoCompletionId.current = null;
+    setScoringFeedbackUndoPending(false);
+    setScoringFeedbackUndoError(null);
   }, [calendarContextKey, destination]);
+  useLayoutEffect(() => {
+    const rhythmId = scoringFeedbackFocusRestoreRhythmId.current;
+    if (scoringFeedback || !rhythmId) return;
+    scoringFeedbackFocusRestoreRhythmId.current = null;
+    const restoreToTend = scoringFeedbackFocusRestoreToTend.current;
+    scoringFeedbackFocusRestoreToTend.current = false;
+    restoreScoringFeedbackFocus(rhythmId, restoreToTend);
+  }, [scoringFeedback]);
   const scoreHistoryAvailableRhythmIds = new Set([
     ...editableTodayRhythms.map(rhythm => rhythm.id),
     ...archivedRhythms.map(rhythm => rhythm.id)
@@ -1211,6 +1230,9 @@ function PreviewWorkspace({
     canUndo: boolean
   ) {
     if (previewData.showScoringFeedback === false) return;
+    scoringFeedbackUndoCompletionId.current = null;
+    setScoringFeedbackUndoPending(false);
+    setScoringFeedbackUndoError(null);
     const evaluationInstant = new Date();
     const impact = selectScoringFeedbackImpact({
       rhythms: scoredRhythms,
@@ -2068,10 +2090,33 @@ function PreviewWorkspace({
     if (saved.kind === 'saved') {
       expectedRaw.current = saved.raw;
       setPersistenceStatus({ kind: 'saved' });
+      const pendingUndoCompletionId = scoringFeedbackUndoCompletionId.current;
+      if (pendingUndoCompletionId
+        && !previewData.activeRhythmCompletions.some(item =>
+          item.completionId === pendingUndoCompletionId
+        )) {
+        scoringFeedbackUndoCompletionId.current = null;
+        scoringFeedbackReturnTarget.current = null;
+        scoringFeedbackFocusRestoreRhythmId.current =
+          scoringFeedbackOrigin.current?.dataset.rhythmTendButton ?? null;
+        scoringFeedbackFocusRestoreToTend.current = true;
+        setScoringFeedbackUndoPending(false);
+        setScoringFeedbackUndoError(null);
+        setScoringFeedback(current =>
+          current?.impact.completionId === pendingUndoCompletionId ? null : current
+        );
+      }
     } else if (saved.kind === 'conflict') {
       externalRaw.current = saved.actualRaw;
       setAutoSaveEnabled(false);
       setPersistenceStatus({ kind: 'conflict' });
+      if (scoringFeedbackUndoCompletionId.current) {
+        scoringFeedbackUndoCompletionId.current = null;
+        setScoringFeedbackUndoPending(false);
+        setScoringFeedbackUndoError(
+          'Another tab changed the saved preview. Your current changes remain here until you choose how to resolve it.'
+        );
+      }
     } else {
       setAutoSaveEnabled(false);
       setPersistenceStatus({
@@ -2079,6 +2124,13 @@ function PreviewWorkspace({
         message: saved.message,
         ...(saved.diagnostic ? { diagnostic: saved.diagnostic } : {})
       });
+      if (scoringFeedbackUndoCompletionId.current) {
+        scoringFeedbackUndoCompletionId.current = null;
+        setScoringFeedbackUndoPending(false);
+        setScoringFeedbackUndoError(
+          'Preview data was not saved on this device. Your changes remain in this tab; open More → Save & sync to retry before leaving.'
+        );
+      }
     }
   }, [previewData, hydrated, autoSaveEnabled, readOnlyAccountCheckMode]);
 
@@ -2861,6 +2913,7 @@ function PreviewWorkspace({
   function openCompletion(id: string, event: MouseEvent<HTMLButtonElement>) {
     if (!isEditableRhythmId(id) || completedRhythms.has(id)
       || previewData.archivedRhythmIds.includes(id)) return;
+    rememberScoringFeedbackOrigin(event);
     setCompletionDialogInitialDate(undefined);
     const rhythm = allTodayRhythms.find(item => item.id === id);
     if (rhythm?.categoryIds?.includes('health') && rhythm.healthLogCapability !== 'none') {
@@ -2931,6 +2984,7 @@ function PreviewWorkspace({
     const rhythm = editableTodayRhythms.find(item => item.id === occurrence.rhythmId);
     if (!rhythm || !isEditableRhythmId(rhythm.id)
       || previewData.archivedRhythmIds.includes(rhythm.id)) return;
+    rememberScoringFeedbackOrigin(event);
     weeklyReviewLogContext.current = {
       rhythmId: occurrence.rhythmId,
       occurrenceDate: occurrence.date,
@@ -4254,19 +4308,14 @@ function PreviewWorkspace({
     return null;
   }
 
-  function undoTend(id: string, expectedCompletionId?: string) {
+  function undoTend(id: string, expectedCompletionId?: string): boolean {
     const activeCompletionId = previewData.activeRhythmCompletions
       .find(item => item.rhythmId === id)?.completionId;
     const canUndo = previewData.completedRhythmIds.includes(id)
       && resolveRhythmsForIdentity(identity, previewData.savedRhythms).some(rhythm => rhythm.id === id)
       && !isFitnessLinkedCompletion(previewData, activeCompletionId)
       && (expectedCompletionId === undefined || activeCompletionId === expectedCompletionId);
-    if (!canUndo) return;
-    if (activeCompletionId) {
-      setScoringFeedback(current =>
-        current?.impact.completionId === activeCompletionId ? null : current
-      );
-    }
+    if (!canUndo) return false;
     const ownedConnections = previewData.friendships.connections.filter(connection =>
       connection.type === 'rhythm'
       && connection.rhythmId === id
@@ -4325,17 +4374,72 @@ function PreviewWorkspace({
             }
       };
     });
+    return true;
   }
 
   function undoScoringFeedback(impact: ScoringFeedbackImpact) {
-    undoTend(impact.rhythmId, impact.completionId);
-    window.requestAnimationFrame(() => {
-      const target = [...document.querySelectorAll<HTMLButtonElement>('[data-rhythm-tend-button]')]
-        .find(button => button.dataset.rhythmTendButton === impact.rhythmId
+    if (scoringFeedbackUndoPending) return;
+    setScoringFeedbackUndoError(null);
+    if (!undoTend(impact.rhythmId, impact.completionId)) {
+      setScoringFeedbackUndoError('This completion can no longer be undone.');
+      return;
+    }
+    scoringFeedbackUndoCompletionId.current = impact.completionId;
+    setScoringFeedbackUndoPending(true);
+  }
+
+  function rememberScoringFeedbackOrigin(event: MouseEvent<HTMLButtonElement>) {
+    const opener = event.currentTarget;
+    scoringFeedbackOrigin.current = opener;
+    scoringFeedbackReturnTarget.current = opener.closest('.rhythm-card')
+      ?.querySelector<HTMLButtonElement>(
+        '.today-rhythm-details__history-button, .today-rhythm-card__details-toggle'
+      )
+      ?? opener;
+  }
+
+  function restoreScoringFeedbackFocus(rhythmId: string, restoreToTend = false) {
+    window.setTimeout(() => {
+      const opener = scoringFeedbackOrigin.current;
+      const targetRhythmId = rhythmId || opener?.dataset.rhythmTendButton;
+      const preferredTarget = scoringFeedbackReturnTarget.current;
+      const completedRow = [...document.querySelectorAll<HTMLButtonElement>(
+        '[data-tended-rhythm-done-button]'
+      )].find(button => button.dataset.tendedRhythmDoneButton === targetRhythmId
+        && !button.disabled
+        && !button.closest('[hidden], [inert]'));
+      const targetRhythm = allTodayRhythms.find(rhythm => rhythm.id === targetRhythmId);
+      const historyButton = targetRhythm
+        ? [...document.querySelectorAll<HTMLButtonElement>(
+            '.today-rhythm-details__history-button, .today-rhythm-card__details-toggle'
+          )].find(button => {
+            const label = button.getAttribute('aria-label') ?? '';
+            return (label === `Details for ${targetRhythm.title}`
+              || label.startsWith(`View scores and history for ${targetRhythm.title},`)
+              || label === `View scores and history for ${targetRhythm.title}`)
+              && !button.disabled
+              && !button.closest('[hidden]');
+          })
+        : undefined;
+      const tendButton = [...document.querySelectorAll<HTMLButtonElement>('[data-rhythm-tend-button]')]
+        .find(button => button.dataset.rhythmTendButton === targetRhythmId
           && !button.disabled
           && !button.closest('[hidden]'));
-      target?.focus({ preventScroll: true });
-    });
+      const replacement = restoreToTend && tendButton
+        ? tendButton
+        : completedRow
+          ?? (preferredTarget?.isConnected && !preferredTarget.disabled
+            && !preferredTarget.closest('[hidden], [inert]')
+            ? preferredTarget
+            : opener?.isConnected && !opener.disabled
+              ? opener
+              : historyButton
+                ?? tendButton
+                ?? opener?.closest('article')?.querySelector<HTMLButtonElement>(
+                  '.focus-rhythm-title, .today-rhythm-details__history-button, .today-rhythm-card__details-toggle'
+                ));
+      replacement?.focus({ preventScroll: true });
+    }, 0);
   }
 
   function setShowCalendarOnTodayPreference(showCalendarOnToday: boolean) {
@@ -4355,7 +4459,12 @@ function PreviewWorkspace({
     setPreviewData(previous => previous.showScoringFeedback === showScoringFeedback
       ? previous
       : { ...previous, showScoringFeedback });
-    if (!showScoringFeedback) setScoringFeedback(null);
+    if (!showScoringFeedback) {
+      setScoringFeedback(null);
+      scoringFeedbackUndoCompletionId.current = null;
+      setScoringFeedbackUndoPending(false);
+      setScoringFeedbackUndoError(null);
+    }
   }
 
   function openCalendarSettings() {
@@ -6069,7 +6178,17 @@ function PreviewWorkspace({
           impact={activeScoringFeedback.impact}
           foundations={foundationCatalogue}
           canUndo={activeScoringFeedback.canUndo}
-          onClose={() => setScoringFeedback(null)}
+          undoPending={scoringFeedbackUndoPending}
+          undoError={scoringFeedbackUndoError}
+          onClose={() => {
+            const rhythmId = activeScoringFeedback.impact.rhythmId;
+            scoringFeedbackUndoCompletionId.current = null;
+            scoringFeedbackFocusRestoreRhythmId.current = rhythmId;
+            scoringFeedbackFocusRestoreToTend.current = false;
+            setScoringFeedbackUndoPending(false);
+            setScoringFeedbackUndoError(null);
+            setScoringFeedback(null);
+          }}
           {...(activeScoringFeedback.canUndo
             ? {
                 onUndo: () => undoScoringFeedback(activeScoringFeedback.impact)

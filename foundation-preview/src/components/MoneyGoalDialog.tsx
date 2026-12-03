@@ -11,6 +11,7 @@ type MoneyGoalDialogProps = {
   titleLeadingAction?: ReactNode;
   intro?: string;
   children: ReactNode;
+  footer?: ReactNode;
   closeLabel?: string;
   closeButtonId?: string;
   labelledBy?: string;
@@ -38,6 +39,7 @@ export function MoneyGoalDialog({
   titleLeadingAction,
   intro,
   children,
+  footer,
   closeLabel,
   closeButtonId,
   labelledBy,
@@ -99,8 +101,11 @@ export function MoneyGoalDialog({
         const containingDialog = previouslyFocused.closest('dialog');
         const competingDialogOpen = [...document.querySelectorAll<HTMLDialogElement>('dialog[open]')]
           .some(dialog => dialog !== containingDialog && !dialog.contains(previouslyFocused));
+        const focusMovedOutsideDialog = document.activeElement !== document.body
+          && document.activeElement !== previouslyFocused
+          && !activeDialog.contains(document.activeElement);
         if (competingDialogOpen
-          || (document.activeElement !== document.body && document.activeElement !== previouslyFocused)) return;
+          || focusMovedOutsideDialog) return;
         if (previouslyFocused.isConnected
           && !previouslyFocused.matches(':disabled')
           && !previouslyFocused.closest('[inert], [hidden]')
@@ -320,6 +325,7 @@ export function MoneyGoalDialog({
               {intro && <p className="money-goal-dialog__intro">{intro}</p>}
               {dialogContent}
             </div>
+            {footer}
           </>
         ) : (
           <>
@@ -328,6 +334,7 @@ export function MoneyGoalDialog({
             {titleContent}
             {intro && <p className="money-goal-dialog__intro">{intro}</p>}
             {dialogContent}
+            {footer}
           </>
         )}
       </div>

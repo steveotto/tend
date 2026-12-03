@@ -56,59 +56,67 @@ function impact(overrides: Partial<ScoringFeedbackImpact> = {}): ScoringFeedback
 }
 
 describe('scoring feedback presentation', () => {
-  it('keeps the confirmation compact and opens the complete impact with accessible focus restoration', async () => {
+  it('shows one modal with score boxes, entity-specific component deltas, and explicit close', async () => {
     const user = userEvent.setup();
+    const opener = document.createElement('button');
+    opener.textContent = 'Tend Read together';
+    document.body.append(opener);
+    opener.focus();
     const onUndo = vi.fn();
     const onClose = vi.fn();
-    render(
+    const { rerender } = render(
       <ScoringFeedbackPanel
         impact={impact()}
         foundations={foundationCatalogue}
         canUndo
+        undoPending={false}
+        undoError={null}
         onUndo={onUndo}
         onClose={onClose}
       />
     );
 
-    const panel = screen.getByRole('complementary', { name: 'Scoring feedback' });
-    expect(within(panel).getByRole('heading', { name: 'Read together tended' })).toBeTruthy();
-    expect(within(panel).getByText('Rhythm Health')).toBeTruthy();
-    expect(within(panel).getByRole('heading', { name: 'Also strengthened' })).toBeTruthy();
-    expect(within(panel).getAllByRole('listitem')).toHaveLength(2);
-    expect(within(panel).getByText('Foundation')).toBeTruthy();
-    expect(within(panel).getByText('Category')).toBeTruthy();
-    expect(within(panel).queryByText('+0')).toBeNull();
-    expect(within(panel).getAllByText(/^\+\d+$/).map(element => element.textContent))
-      .toEqual(['+1', '+3']);
-    expect(within(within(panel).getAllByRole('listitem')[1]!)
-      .queryByText(/^\+\d+$/)).toBeNull();
-    expect(within(panel).queryByText(
-      'The underlying score improved without changing its displayed point.'
-    )).toBeNull();
-    expect(screen.getByRole('status').textContent).toContain('Read together tended.');
-
-    const viewImpact = within(panel).getByRole('button', { name: 'View impact' });
-    await user.click(viewImpact);
-    const dialog = screen.getByRole('dialog', { name: 'Read together scoring impact' });
+    const dialog = screen.getByRole('dialog', { name: 'Read together tended.' });
+    expect(document.querySelectorAll('dialog[open]')).toHaveLength(1);
     expect(dialog.classList.contains('scoring-feedback-dialog')).toBe(true);
-    expect(within(dialog).getByRole('heading', { name: 'Read together scoring impact' })).toBeTruthy();
+    expect(within(dialog).getByRole('heading', { name: 'Read together tended.' })).toBeTruthy();
+    expect(within(dialog).getByRole('button', { name: 'Close scoring feedback' })).toBeTruthy();
+    expect(within(dialog).getByText('Rhythm Health')).toBeTruthy();
+    expect(within(dialog).getByRole('heading', { name: 'Also strengthened' })).toBeTruthy();
     expect(within(dialog).getAllByRole('listitem')).toHaveLength(3);
-    expect(within(dialog).getAllByText('Consistency')).toHaveLength(2);
-    expect(within(dialog).getByText('On Track')).toBeTruthy();
-    expect(within(dialog).getByText(
-      'The underlying score improved without changing its displayed point.'
-    )).toBeTruthy();
-    await user.click(within(dialog).getByRole('button', { name: 'Close scoring impact' }));
-    await waitFor(() => expect(document.activeElement).toBe(viewImpact));
+    expect(within(dialog).getByText('Foundation')).toBeTruthy();
+    expect(within(dialog).getAllByText('Category')).toHaveLength(2);
+    expect(within(dialog).queryByRole('button', { name: 'View impact' })).toBeNull();
+    expect(screen.queryByRole('complementary', { name: 'Scoring feedback' })).toBeNull();
+    expect(within(dialog).queryByText(/underlying score improved/i)).toBeNull();
 
-    await user.click(within(panel).getByRole('button', { name: 'Undo' }));
+    const rhythmSection = within(dialog).getByRole('region', { name: 'Rhythm Health' });
+    const rhythmBoxes = within(rhythmSection).getAllByRole('img');
+    expect(rhythmBoxes.map(box => box.textContent)).toEqual(['49', '50']);
+    expect(rhythmBoxes[0]?.classList.contains('red')).toBe(true);
+    expect(rhythmBoxes[1]?.classList.contains('red')).toBe(true);
+    expect(within(rhythmSection).getAllByText('+1')).toHaveLength(2);
+    expect(within(rhythmSection).queryByText('On Track')).toBeNull();
+
+    const connection = within(dialog).getAllByRole('listitem')[0]!;
+    expect(within(connection).getByText('On Track').parentElement?.textContent).toContain('+5');
+    expect(within(connection).getByText('Consistency').parentElement?.textContent).toContain('+5');
+    const roundedCategory = within(dialog).getAllByRole('listitem')[1]!;
+    const roundedBoxes = within(roundedCategory).getAllByRole('img');
+    expect(roundedBoxes.map(box => box.textContent)).toEqual(['49', '49']);
+    expect(within(roundedCategory).queryByText(/^\+\d+$/)).toBeNull();
+
+    expect(within(dialog).getByRole('status').textContent).toContain('Read together tended.');
+    await user.click(within(dialog).getByRole('button', { name: 'Undo' }));
     expect(onUndo).toHaveBeenCalledOnce();
-    await user.click(within(panel).getByRole('button', { name: 'Close scoring feedback' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Close scoring feedback' }));
     expect(onClose).toHaveBeenCalledOnce();
+    rerender(null);
+    await waitFor(() => expect(document.activeElement).toBe(opener));
+    opener.remove();
   });
 
-  it('does not call an unchanged displayed value an increase and distinguishes newly scored results', async () => {
-    const user = userEvent.setup();
+  it('shows unavailable-to-scored without treating it as a numeric increase', () => {
     render(
       <ScoringFeedbackPanel
         impact={impact({
@@ -118,8 +126,8 @@ describe('scoring feedback presentation', () => {
             before: null,
             after: 48.3,
             change: 'became-scored',
-            consistency: { before: null, after: 48.3 },
-            onTrack: { before: null, after: 49 }
+            consistency: { before: null, after: null },
+            onTrack: { before: null, after: null }
           },
           affected: [{
             id: 'connection',
@@ -127,37 +135,53 @@ describe('scoring feedback presentation', () => {
             before: null,
             after: 48.3,
             change: 'became-scored',
-            consistency: { before: null, after: 48.3 },
-            onTrack: { before: null, after: 49 }
+            consistency: { before: null, after: null },
+            onTrack: { before: null, after: null }
           }],
           hasScoreIncrease: false
         })}
         foundations={foundationCatalogue}
         canUndo={false}
+        undoPending={false}
+        undoError={null}
         onClose={() => undefined}
       />
     );
 
-    const panel = screen.getByRole('complementary', { name: 'Scoring feedback' });
-    expect(within(panel).getByText('Tended · Your progress is recorded.')).toBeTruthy();
-    expect(within(panel).queryByRole('heading', { name: 'Also strengthened' })).toBeNull();
-    await user.click(within(panel).getByRole('button', { name: 'View impact' }));
-    const dialog = screen.getByRole('dialog', { name: 'Read together scoring impact' });
-    expect(within(dialog).getAllByText('Now scored')).toHaveLength(2);
-    expect(within(panel).queryByRole('button', { name: 'Undo' })).toBeNull();
+    const dialog = screen.getByRole('dialog', { name: 'Read together tended.' });
+    expect(within(dialog).getByText('Tended · Your progress is recorded.')).toBeTruthy();
+    expect(within(dialog).getAllByText('Now scored')).toHaveLength(1);
+    expect(within(dialog).getByRole('img', { name: 'Rhythm Health before: Not scored' }).textContent).toBe('—');
+    expect(within(dialog).queryByRole('button', { name: 'Undo' })).toBeNull();
   });
 
-  it('announces a Rhythm-only score increase without claiming a linked score changed', () => {
-    render(
+  it('shows undo errors without closing the modal and disables Undo while pending', () => {
+    const { rerender } = render(
       <ScoringFeedbackPanel
-        impact={impact({ affected: [], hasScoreIncrease: true })}
+        impact={impact()}
         foundations={foundationCatalogue}
-        canUndo={false}
+        canUndo
+        undoPending
+        undoError={null}
+        onUndo={() => undefined}
         onClose={() => undefined}
       />
     );
-
-    expect(screen.getByRole('status').textContent).toContain('A score improved.');
-    expect(screen.getByRole('status').textContent).not.toContain('linked');
+    const dialog = screen.getByRole('dialog', { name: 'Read together tended.' });
+    expect((within(dialog).getByRole('button', { name: 'Undo' }) as HTMLButtonElement).disabled)
+      .toBe(true);
+    rerender(
+      <ScoringFeedbackPanel
+        impact={impact()}
+        foundations={foundationCatalogue}
+        canUndo
+        undoPending={false}
+        undoError="Preview data was not saved on this device."
+        onUndo={() => undefined}
+        onClose={() => undefined}
+      />
+    );
+    expect(screen.getByRole('dialog', { name: 'Read together tended.' })).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toContain('Preview data was not saved');
   });
 });
