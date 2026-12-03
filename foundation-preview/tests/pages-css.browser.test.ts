@@ -570,7 +570,7 @@ async function verifyScoringFeedbackResponsiveLayout(browser: Browser, baseUrl: 
     const completionDialog = page.getByRole('dialog', { name: 'When did you tend it?' });
     await completionDialog.getByRole('button', { name: 'Save' }).click();
     const dialog = page.getByRole('dialog', {
-      name: 'A deliberately long synthetic Rhythm title for narrow viewports tended.'
+      name: 'A deliberately long synthetic Rhythm title for narrow viewports tended'
     });
     await dialog.waitFor({ state: 'visible' });
     assert.equal(await page.locator('dialog[open]').count(), 1);
@@ -584,82 +584,160 @@ async function verifyScoringFeedbackResponsiveLayout(browser: Browser, baseUrl: 
     }));
     assert.equal(bodyLock.position, 'fixed');
     assert.equal(bodyLock.overflow, 'hidden');
+    await dialog.evaluate(element => {
+      const foundation = [...element.querySelectorAll<HTMLElement>('.scoring-feedback__entry')]
+        .find(entry => entry.querySelector('.scoring-feedback__type')?.textContent === 'Foundation');
+      const foundationName = foundation?.querySelector<HTMLElement>('.scoring-feedback__entry-copy strong');
+      const scorebox = element.querySelector<HTMLElement>(
+        '.scoring-feedback__scorebox[aria-label^="Rhythm Health after:"]'
+      );
+      if (!foundationName || !scorebox) {
+        throw new Error('Scoring feedback fixture needs a Foundation row and a Rhythm score box.');
+      }
+      foundationName.textContent = 'A deliberately long synthetic Foundation name for responsive layout verification';
+      const scoreValue = scorebox.querySelector<HTMLElement>('.ma-score__value');
+      if (!scoreValue) throw new Error('Scoring feedback score box has no value element.');
+      scoreValue.textContent = '100';
+      scorebox.setAttribute('aria-label', 'Rhythm Health after: 100');
+      scorebox.classList.remove('yellow', 'red', 'neutral');
+      scorebox.classList.add('green');
+    });
 
     for (const viewport of [
       { width: 320, height: 667 },
       { width: 375, height: 812 },
       { width: 390, height: 844 },
       { width: 430, height: 932 },
+      { width: 320, height: 568 },
+      { width: 667, height: 375 },
       { width: 1280, height: 900 }
     ]) {
       await page.setViewportSize(viewport);
-      const layout = await page.evaluate(() => {
-        const dialog = document.querySelector<HTMLDialogElement>('.scoring-feedback-dialog');
-        const title = dialog?.querySelector<HTMLElement>('.money-goal-dialog__persistent-header h2');
-        const close = dialog?.querySelector<HTMLElement>('[aria-label="Close scoring feedback"]');
-        const footer = dialog?.querySelector<HTMLElement>('.scoring-feedback__footer');
-        const scrollRegion = dialog?.querySelector<HTMLElement>('.money-goal-dialog__scroll-region');
-        if (!dialog || !title || !close || !footer || !scrollRegion) {
-          throw new Error('Scoring feedback dialog fixture is incomplete.');
-        }
-        const dialogBounds = dialog.getBoundingClientRect();
-        const closeBounds = close.getBoundingClientRect();
-        const footerBounds = footer.getBoundingClientRect();
-        const scoreBoxes = [...dialog.querySelectorAll<HTMLElement>('.scoring-feedback__scorebox')];
-        const boxData = scoreBoxes.map(box => {
-          const bounds = box.getBoundingClientRect();
+      for (const textSize of ['small', 'medium', 'large'] as const) {
+        await page.locator('.tend-app-preview').evaluate((element, size) => {
+          element.setAttribute('data-text-size', size);
+          document.documentElement.dataset.mobileTextSize = size === 'small'
+            ? 'normal'
+            : size === 'medium'
+              ? 'large'
+              : 'larger';
+          document.documentElement.dataset.mobileTextSizeLevel = size === 'large' ? 'larger' : size;
+        }, textSize);
+        const layout = await page.evaluate(() => {
+          const dialog = document.querySelector<HTMLDialogElement>('.scoring-feedback-dialog');
+          const title = dialog?.querySelector<HTMLElement>('.money-goal-dialog__persistent-header h2');
+          const close = dialog?.querySelector<HTMLElement>('[aria-label="Close scoring feedback"]');
+          const footer = dialog?.querySelector<HTMLElement>('.scoring-feedback__footer');
+          const scrollRegion = dialog?.querySelector<HTMLElement>('.money-goal-dialog__scroll-region');
+          const summary = dialog?.querySelector<HTMLElement>('.scoring-feedback__summary-row');
+          const summaryLabel = summary?.querySelector<HTMLElement>('h3');
+          const summaryScores = summary?.querySelector<HTMLElement>('.scoring-feedback__score-comparison');
+          if (!dialog || !title || !close || !footer || !scrollRegion
+            || !summary || !summaryLabel || !summaryScores) {
+            throw new Error('Scoring feedback dialog fixture is incomplete.');
+          }
+          const dialogBounds = dialog.getBoundingClientRect();
+          const closeBounds = close.getBoundingClientRect();
+          const footerBounds = footer.getBoundingClientRect();
+          const foundationName = [...dialog.querySelectorAll<HTMLElement>('.scoring-feedback__entry')]
+            .find(entry => entry.querySelector('.scoring-feedback__type')?.textContent === 'Foundation')
+            ?.querySelector<HTMLElement>('.scoring-feedback__entry-copy strong');
+          const labelBounds = summaryLabel.getBoundingClientRect();
+          const scoresBounds = summaryScores.getBoundingClientRect();
+          const scoreBoxes = [...dialog.querySelectorAll<HTMLElement>('.scoring-feedback__scorebox')];
+          const boxData = scoreBoxes.map(box => {
+            const bounds = box.getBoundingClientRect();
+            return {
+              text: box.textContent?.trim() ?? '',
+              width: bounds.width,
+              height: bounds.height,
+              right: bounds.right,
+              fits: box.scrollWidth <= box.clientWidth + 1,
+              tone: ['green', 'yellow', 'red', 'neutral'].find(tone => box.classList.contains(tone))
+            };
+          });
           return {
-            text: box.textContent?.trim() ?? '',
-            width: bounds.width,
-            height: bounds.height,
-            fits: box.scrollWidth <= box.clientWidth + 1,
-            tone: ['green', 'yellow', 'red', 'neutral'].find(tone => box.classList.contains(tone))
+            width: document.documentElement.clientWidth,
+            documentWidth: document.documentElement.scrollWidth,
+            textSize: document.querySelector('.tend-app-preview')?.getAttribute('data-text-size'),
+            dialogLeft: dialogBounds.left,
+            dialogRight: dialogBounds.right,
+            centered: Math.abs((dialogBounds.left + dialogBounds.right) / 2
+              - document.documentElement.clientWidth / 2) <= 1,
+            dialogHeight: dialogBounds.height,
+            dialogMaxHeight: Number.parseFloat(getComputedStyle(dialog).maxHeight),
+            dialogOpen: dialog.open,
+            scrollOverflow: getComputedStyle(scrollRegion).overflowY,
+            scrollHeight: scrollRegion.scrollHeight,
+            scrollClientHeight: scrollRegion.clientHeight,
+            closeVisible: closeBounds.height >= 40 && closeBounds.top >= dialogBounds.top,
+            footerVisible: footerBounds.bottom <= dialogBounds.bottom + 1,
+            titleFits: title.scrollWidth <= title.clientWidth + 1,
+            foundationNameFits: foundationName !== null && foundationName !== undefined
+              && foundationName.scrollWidth <= foundationName.clientWidth + 1,
+            summaryOneRow: Math.abs(
+              labelBounds.top + labelBounds.height / 2 - scoresBounds.top - scoresBounds.height / 2
+            ) < 2,
+            summaryNoOverlap: labelBounds.right <= scoresBounds.left + 1
+              || scoresBounds.right <= labelBounds.left + 1
+              || labelBounds.bottom <= scoresBounds.top + 1
+              || scoresBounds.bottom <= labelBounds.top + 1,
+            summaryGeometry: {
+              label: { left: labelBounds.left, top: labelBounds.top, width: labelBounds.width, height: labelBounds.height },
+              scores: { left: scoresBounds.left, top: scoresBounds.top, width: scoresBounds.width, height: scoresBounds.height }
+            },
+            scoreBoxes: boxData,
+            resultCount: dialog.querySelectorAll('.scoring-feedback__entry').length,
+            titleOutline: getComputedStyle(title).outlineStyle,
+            reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+            focusIsTrapped: dialog.contains(document.activeElement),
+            bodyTop: document.body.style.top
           };
         });
-        return {
-          width: document.documentElement.clientWidth,
-          documentWidth: document.documentElement.scrollWidth,
-          textSize: document.querySelector('.tend-app-preview')?.getAttribute('data-text-size'),
-          dialogLeft: dialogBounds.left,
-          dialogRight: dialogBounds.right,
-          dialogHeight: dialogBounds.height,
-          dialogMaxHeight: Number.parseFloat(getComputedStyle(dialog).maxHeight),
-          dialogOpen: dialog.open,
-          scrollOverflow: getComputedStyle(scrollRegion).overflowY,
-          scrollHeight: scrollRegion.scrollHeight,
-          scrollClientHeight: scrollRegion.clientHeight,
-          closeVisible: closeBounds.height >= 40 && closeBounds.top >= dialogBounds.top,
-          footerVisible: footerBounds.bottom <= dialogBounds.bottom + 1,
-          titleFits: title.scrollWidth <= title.clientWidth + 1,
-          scoreBoxes: boxData,
-          reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
-          focusIsTrapped: dialog.contains(document.activeElement),
-          bodyTop: document.body.style.top
-        };
-      });
-      assert.equal(layout.width, viewport.width);
-      assert.equal(layout.documentWidth, viewport.width, `Feedback modal must not overflow at ${viewport.width}px.`);
-      assert.equal(layout.textSize, 'large');
-      assert.ok(layout.dialogLeft >= 0 && layout.dialogRight <= viewport.width);
-      assert.ok(layout.dialogHeight <= layout.dialogMaxHeight + 1);
-      assert.equal(layout.dialogOpen, true);
-      assert.equal(layout.scrollOverflow, 'auto');
-      assert.ok(layout.scrollHeight >= layout.scrollClientHeight);
-      assert.equal(layout.closeVisible, true);
-      assert.equal(layout.footerVisible, true);
-      assert.equal(layout.titleFits, true);
-      assert.equal(layout.reducedMotion, true);
-      assert.equal(layout.focusIsTrapped, true);
-      assert.equal(layout.bodyTop, bodyLock.top);
-      assert.ok(layout.scoreBoxes.length >= 2);
-      assert.ok(layout.scoreBoxes.every(box => box.fits && box.tone !== undefined));
-      for (const box of layout.scoreBoxes.filter(item => item.text === '100')) {
-        assert.ok(box.width >= box.height * 1.15,
-          `A score box showing 100 must remain wide enough at ${viewport.width}px.`);
+        assert.equal(layout.width, viewport.width);
+        assert.equal(layout.documentWidth, viewport.width,
+          `Feedback modal must not overflow at ${viewport.width}px with ${textSize} text.`);
+        assert.equal(layout.textSize, textSize);
+        assert.equal(layout.centered, true);
+        assert.ok(layout.dialogLeft >= 0 && layout.dialogRight <= viewport.width);
+        assert.ok(layout.dialogHeight <= layout.dialogMaxHeight + 1);
+        assert.equal(layout.dialogOpen, true);
+        assert.equal(layout.scrollOverflow, 'auto');
+        assert.ok(layout.scrollHeight >= layout.scrollClientHeight);
+        assert.equal(layout.closeVisible, true);
+        assert.equal(layout.footerVisible, true);
+        assert.equal(layout.titleFits, true);
+        assert.equal(layout.foundationNameFits, true,
+          `Long Foundation names must remain readable at ${viewport.width}px with ${textSize} text.`);
+        assert.equal(layout.reducedMotion, true);
+        assert.equal(layout.focusIsTrapped, true);
+        assert.equal(layout.bodyTop, bodyLock.top);
+        assert.equal(layout.titleOutline, 'none');
+        assert.ok(layout.scoreBoxes.length >= 2);
+        assert.ok(layout.resultCount >= 2, 'Multiple related impacts remain present in the compact list.');
+        assert.equal(layout.summaryNoOverlap, true,
+          `Rhythm summary content must not overlap at ${viewport.width}px with ${textSize} text.`);
+        assert.ok(layout.scoreBoxes.some(box => box.text === '100' && box.tone === 'green'),
+          'A score of 100 fits the compact semantic score-box styling.');
+        assert.ok(layout.scoreBoxes.every(box => box.fits && box.tone !== undefined
+          && box.right <= layout.dialogRight + 1));
+        if (viewport.width >= 375 && textSize !== 'large') {
+          assert.equal(layout.summaryOneRow, true,
+            `Rhythm summary should remain on one row at ${viewport.width}px with ${textSize} text: ${JSON.stringify(layout.summaryGeometry)}`);
+        }
+        for (const box of layout.scoreBoxes.filter(item => item.text === '100')) {
+          assert.ok(box.width >= box.height * 1.15,
+            `A score box showing 100 must remain wide enough at ${viewport.width}px.`);
+        }
       }
     }
 
     await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator('.tend-app-preview').evaluate(element => {
+      element.setAttribute('data-text-size', 'large');
+      document.documentElement.dataset.mobileTextSize = 'larger';
+      document.documentElement.dataset.mobileTextSizeLevel = 'larger';
+    });
     const initialBodyScrollTop = Math.abs(Number.parseFloat(bodyLock.top));
     const initialScrollTop = await scrollRegion.evaluate(element => {
       const region = element as HTMLElement;
@@ -671,9 +749,12 @@ async function verifyScoringFeedbackResponsiveLayout(browser: Browser, baseUrl: 
     assert.equal(await dialog.isVisible(), true, 'Backdrop clicks must not dismiss scoring feedback.');
     await dialog.getByRole('button', { name: 'Undo' }).focus();
     await page.keyboard.press('Tab');
-    assert.equal(await dialog.getByRole('button', { name: 'Close scoring feedback' })
-      .evaluate(element => element === document.activeElement), true, 'Tab must remain trapped in the modal.');
-    await dialog.getByRole('button', { name: 'Close scoring feedback' }).click();
+    const closeButton = dialog.getByRole('button', { name: 'Close scoring feedback' });
+    assert.equal(await closeButton.evaluate(element => element === document.activeElement), true,
+      'Tab must remain trapped in the modal.');
+    assert.notEqual(await closeButton.evaluate(element => getComputedStyle(element).outlineStyle), 'none',
+      'Keyboard-focused controls retain a visible focus indicator.');
+    await closeButton.click();
     await dialog.waitFor({ state: 'detached' });
     const restored = await page.evaluate(() => ({
       position: document.body.style.position,
