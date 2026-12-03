@@ -6186,9 +6186,12 @@ describe('Tend Today preview', () => {
     expect(within(completionDialog).getAllByText('Pray together')).toHaveLength(1);
     await user.click(within(completionDialog).getByRole('button', { name: 'Save' }));
     expect(screen.getByText('1 of 3 tended')).toBeTruthy();
-    const feedback = await screen.findByRole('dialog', { name: 'Pray together tended' });
-    await user.click(within(feedback).getByRole('button', { name: 'Close scoring feedback' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const feedback = await screen.findByRole('button', {
+      name: 'Dismiss scoring feedback for Pray together'
+    });
+    expect(feedback.textContent).toContain('Pray together');
+    expect(screen.queryByRole('dialog', { name: 'Pray together tended' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'View impact' })).toBeNull();
     const collapsedRow = screen.getByRole('button', {
       name: accessibleName => accessibleName.startsWith('Pray together, Tended ')
     });
@@ -6246,11 +6249,15 @@ describe('Tend Today preview', () => {
     await user.click(screen.getByRole('button', { name: 'Tend Pray together' }));
     const completionDialog = await screen.findByRole('dialog', { name: 'When did you tend it?' });
     await user.click(within(completionDialog).getByRole('button', { name: 'Save' }));
-    const feedback = await screen.findByRole('dialog', { name: 'Pray together tended' });
-    expect(within(feedback).getByRole('heading', { name: 'Pray together tended' })).toBeTruthy();
-    expect(document.querySelectorAll('dialog[open]')).toHaveLength(1);
-    expect(within(feedback).queryByRole('button', { name: 'View impact' })).toBeNull();
-    expect(screen.queryByRole('complementary', { name: 'Scoring feedback' })).toBeNull();
+    const feedback = await screen.findByRole('button', {
+      name: 'Dismiss scoring feedback for Pray together'
+    });
+    expect(screen.queryByRole('dialog', { name: 'When did you tend it?' })).toBeNull();
+    expect(document.querySelectorAll('dialog[open]')).toHaveLength(0);
+    expect(feedback.textContent).toContain('Pray together');
+    expect(feedback.textContent).not.toMatch(/tended|Undo|View impact/i);
+    expect(document.body.style.position).not.toBe('fixed');
+    expect(document.body.style.overflow).not.toBe('hidden');
 
     const saved = parsePreviewBackup(
       window.localStorage.getItem(PREVIEW_STORAGE_KEY)!,
@@ -6262,10 +6269,16 @@ describe('Tend Today preview', () => {
       .find(completion => completion.rhythmId === 'sample-pray-together')?.completionId;
     expect(completionId).toBeTruthy();
 
-    await user.click(within(feedback).getByRole('button', { name: 'Undo' }));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Pray together tended' })).toBeNull());
-    await waitFor(() => expect(document.activeElement)
-      .toBe(screen.getByRole('button', { name: 'Tend Pray together' })));
+    const collapsedRow = screen.getByRole('button', {
+      name: accessibleName => accessibleName.startsWith('Pray together, Tended ')
+    });
+    await user.click(collapsedRow);
+    await user.click(within(getTodayRhythmArticle('Pray together')).getByRole('button', {
+      name: 'Undo completion for Pray together'
+    }));
+    expect(screen.queryByRole('button', {
+      name: 'Dismiss scoring feedback for Pray together'
+    })).toBeNull();
     const undone = parsePreviewBackup(
       window.localStorage.getItem(PREVIEW_STORAGE_KEY)!,
       localDateString(new Date())
@@ -6277,7 +6290,7 @@ describe('Tend Today preview', () => {
     expect(undone.envelope.data.completedRhythmIds).not.toContain('sample-pray-together');
   });
 
-  it('replaces feedback after a second Tend and undoes only that completion', async () => {
+  it('queues feedback after consecutive Tends and undoes only the selected completion', async () => {
     const user = userEvent.setup();
     const firstRhythmId = 'user-rhythm-72000000-0000-4000-8000-000000000001';
     const secondRhythmId = 'user-rhythm-72000000-0000-4000-8000-000000000002';
@@ -6293,13 +6306,40 @@ describe('Tend Today preview', () => {
     await user.click(screen.getByRole('button', { name: `Tend First synthetic Rhythm` }));
     await user.click(within(await screen.findByRole('dialog', { name: 'When did you tend it?' }))
       .getByRole('button', { name: 'Save' }));
-    await screen.findByRole('dialog', { name: 'First synthetic Rhythm tended' });
+    const firstFeedback = await screen.findByRole('button', {
+      name: 'Dismiss scoring feedback for First synthetic Rhythm'
+    });
+    firstFeedback.focus();
 
     await user.click(screen.getByRole('button', { name: `Tend Second synthetic Rhythm` }));
     await user.click(within(await screen.findByRole('dialog', { name: 'When did you tend it?' }))
       .getByRole('button', { name: 'Save' }));
-    const feedback = await screen.findByRole('dialog', { name: 'Second synthetic Rhythm tended' });
-    expect(within(feedback).getByRole('heading', { name: 'Second synthetic Rhythm tended' })).toBeTruthy();
+    const savedAfterSecond = parsePreviewBackup(
+      window.localStorage.getItem(PREVIEW_STORAGE_KEY)!,
+      localDateString(new Date())
+    );
+    expect(savedAfterSecond.valid && savedAfterSecond.envelope.data.activeRhythmCompletions)
+      .toHaveLength(2);
+    if (savedAfterSecond.valid) {
+      expect(new Set(savedAfterSecond.envelope.data.activeRhythmCompletions
+        .map(completion => completion.completionId)).size).toBe(2);
+    }
+    expect(screen.getByRole('button', {
+      name: 'Dismiss scoring feedback for First synthetic Rhythm'
+    })).toBeTruthy();
+    expect(screen.queryByRole('button', {
+      name: 'Dismiss scoring feedback for Second synthetic Rhythm'
+    })).toBeNull();
+    expect(document.querySelectorAll('.scoring-feedback-bubble')).toHaveLength(1);
+    const currentFirstFeedback = screen.getByRole('button', {
+      name: 'Dismiss scoring feedback for First synthetic Rhythm'
+    });
+    currentFirstFeedback.focus();
+    await user.click(currentFirstFeedback);
+    await screen.findByRole('button', {
+      name: 'Dismiss scoring feedback for Second synthetic Rhythm'
+    });
+    expect(document.querySelectorAll('.scoring-feedback-bubble')).toHaveLength(1);
 
     const beforeUndo = parsePreviewBackup(
       window.localStorage.getItem(PREVIEW_STORAGE_KEY)!,
@@ -6314,8 +6354,13 @@ describe('Tend Today preview', () => {
     expect(firstCompletionId).toBeTruthy();
     expect(secondCompletionId).toBeTruthy();
 
-    await user.click(within(feedback).getByRole('button', { name: 'Undo' }));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Second synthetic Rhythm tended' })).toBeNull());
+    const secondDoneRow = screen.getByRole('button', {
+      name: accessibleName => accessibleName.startsWith('Second synthetic Rhythm, Tended ')
+    });
+    await user.click(secondDoneRow);
+    await user.click(within(getTodayRhythmArticle('Second synthetic Rhythm')).getByRole('button', {
+      name: 'Undo completion for Second synthetic Rhythm'
+    }));
     const afterUndo = parsePreviewBackup(
       window.localStorage.getItem(PREVIEW_STORAGE_KEY)!,
       localDateString(new Date())
@@ -6327,6 +6372,82 @@ describe('Tend Today preview', () => {
     expect(afterUndo.envelope.data.activeRhythmCompletions).toEqual([
       { rhythmId: firstRhythmId, completionId: firstCompletionId }
     ]);
+  });
+
+  it('clears scoring feedback on account changes without replaying it on return', async () => {
+    const user = userEvent.setup();
+    const accountId = 'c0000000-0000-4000-8000-000000000252';
+    const otherAccountId = 'c0000000-0000-4000-8000-000000000253';
+    const identity = createAuthenticatedPreviewIdentity(accountId, 1);
+    const otherIdentity = createAuthenticatedPreviewIdentity(otherAccountId, 1);
+    const accountStorage = browserPreviewStorage(identity);
+    const otherStorage = browserPreviewStorage(otherIdentity);
+    if (!accountStorage || !otherStorage) throw new Error('Synthetic account storage scope is unavailable.');
+    const rhythmId = 'user-rhythm-72000000-0000-4000-8000-000000000003';
+    const accountData = createSamplePreviewData();
+    accountData.savedRhythms = [savedMarriageRhythm(rhythmId, 'Account A Rhythm')];
+    accountStorage.setItem(PREVIEW_STORAGE_KEY, JSON.stringify(createPreviewEnvelope(accountData)));
+    otherStorage.setItem(
+      PREVIEW_STORAGE_KEY,
+      JSON.stringify(createPreviewEnvelope(createEmptyPreviewData()))
+    );
+
+    const app = render(<App identity={identity} />);
+    await user.click(screen.getByRole('button', { name: `Tend Account A Rhythm` }));
+    await user.click(within(await screen.findByRole('dialog', { name: 'When did you tend it?' }))
+      .getByRole('button', { name: 'Save' }));
+    await screen.findByRole('button', { name: 'Dismiss scoring feedback for Account A Rhythm' });
+
+    app.rerender(<App identity={otherIdentity} />);
+    await screen.findByRole('button', { name: 'Survey' });
+    expect(screen.queryByRole('button', {
+      name: 'Dismiss scoring feedback for Account A Rhythm'
+    })).toBeNull();
+    expect(document.querySelector('.scoring-feedback-bubble-anchor')).toBeNull();
+
+    app.rerender(<App identity={createAuthenticatedPreviewIdentity(accountId, 2)} />);
+    await screen.findByRole('button', { name: 'Survey' });
+    expect(screen.queryByRole('button', {
+      name: 'Dismiss scoring feedback for Account A Rhythm'
+    })).toBeNull();
+    const saved = parsePreviewBackup(accountStorage.getItem(PREVIEW_STORAGE_KEY)!, localDateString(new Date()));
+    expect(saved.valid && saved.envelope.data.activeRhythmCompletions)
+      .toContainEqual({ rhythmId, completionId: expect.any(String) });
+  });
+
+  it('clears visible and queued feedback when the preference is turned off', async () => {
+    const user = userEvent.setup();
+    const firstRhythmId = 'user-rhythm-72000000-0000-4000-8000-000000000004';
+    const secondRhythmId = 'user-rhythm-72000000-0000-4000-8000-000000000005';
+    const data = createSamplePreviewData();
+    data.savedRhythms = [
+      savedMarriageRhythm(firstRhythmId, 'Preference first Rhythm'),
+      savedMarriageRhythm(secondRhythmId, 'Preference second Rhythm')
+    ];
+    window.localStorage.setItem(PREVIEW_STORAGE_KEY, JSON.stringify(createPreviewEnvelope(data)));
+    render(<App />);
+
+    await user.click(screen.getByRole('button', { name: 'Tend Preference first Rhythm' }));
+    await user.click(within(await screen.findByRole('dialog', { name: 'When did you tend it?' }))
+      .getByRole('button', { name: 'Save' }));
+    const firstFeedback = await screen.findByRole('button', {
+      name: 'Dismiss scoring feedback for Preference first Rhythm'
+    });
+    firstFeedback.focus();
+    await user.click(screen.getByRole('button', { name: 'Tend Preference second Rhythm' }));
+    await user.click(within(await screen.findByRole('dialog', { name: 'When did you tend it?' }))
+      .getByRole('button', { name: 'Save' }));
+    expect(document.querySelectorAll('.scoring-feedback-bubble')).toHaveLength(1);
+
+    await user.click(screen.getByRole('button', { name: 'Open settings menu' }));
+    await user.click(await screen.findByRole('button', { name: 'App settings' }));
+    await user.click(screen.getByRole('switch', { name: 'Show scoring feedback' }));
+    expect(document.querySelector('.scoring-feedback-bubble-anchor')).toBeNull();
+    const saved = parsePreviewBackup(
+      window.localStorage.getItem(PREVIEW_STORAGE_KEY)!,
+      localDateString(new Date())
+    );
+    expect(saved.valid && saved.envelope.data.showScoringFeedback).toBe(false);
   });
 
   it('uses effective dates for backdated and today card status, and restores the latest date after deletion', async () => {
@@ -6657,9 +6778,10 @@ describe('Tend Today preview', () => {
     await user.click(within(completionDialog).getByRole('button', { name: 'Save' }));
 
     let card = getTodayRhythmArticle(rhythmTitle);
-    const feedback = await screen.findByRole('dialog', { name: `${rhythmTitle} tended` });
-    await user.click(within(feedback).getByRole('button', { name: 'Close scoring feedback' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await screen.findByRole('button', {
+      name: `Dismiss scoring feedback for ${rhythmTitle}`
+    });
+    expect(screen.queryByRole('dialog', { name: `${rhythmTitle} tended` })).toBeNull();
     await waitFor(() => {
       const raw = window.localStorage.getItem(PREVIEW_STORAGE_KEY);
       expect(raw).not.toBeNull();
@@ -11820,7 +11942,7 @@ describe('Tend Today preview', () => {
     app.unmount();
     render(<App identity={identity} />);
     await screen.findByRole('button', { name: 'Survey' });
-    expect(document.querySelector('dialog.scoring-feedback-dialog[open]')).toBeNull();
+    expect(document.querySelector('.scoring-feedback-bubble')).toBeNull();
   });
 
   it('does not advance a Rhythm rotation after a failed workout save and advances once on retry', async () => {
@@ -11860,7 +11982,7 @@ describe('Tend Today preview', () => {
       expect(stillFirst.envelope.data.strength.workouts).toHaveLength(0);
       expect(stillFirst.envelope.data.datedRhythmCompletions).toHaveLength(0);
     }
-    expect(document.querySelector('dialog.scoring-feedback-dialog[open]')).toBeNull();
+    expect(document.querySelector('.scoring-feedback-bubble')).toBeNull();
     expect(screen.getByRole('dialog', { name: savedWorkouts[0]!.name })).toBeTruthy();
 
     await user.click(within(screen.getByRole('dialog', { name: savedWorkouts[0]!.name }))
@@ -11872,9 +11994,11 @@ describe('Tend Today preview', () => {
       expect(saved.envelope.data.strength.workouts).toHaveLength(1);
       expect(saved.envelope.data.datedRhythmCompletions).toHaveLength(1);
     }
-    const feedback = screen.getByRole('dialog', { name: `${rhythm.title} tended` });
-    expect(within(feedback).getByRole('heading', { name: `${rhythm.title} tended` })).toBeTruthy();
-    expect(within(feedback).queryByRole('button', { name: 'Undo' })).toBeNull();
+    const feedback = screen.getByRole('button', {
+      name: `Dismiss scoring feedback for ${rhythm.title}`
+    });
+    expect(feedback.textContent).toContain(rhythm.title);
+    expect(feedback.textContent).not.toContain('Undo');
     expect(within(getTodayRhythmArticle(rhythm.title))
       .getByRole('group', { name: 'Workout plan' }).textContent).toContain('Next: Rotation B');
     app.unmount();
@@ -12268,7 +12392,9 @@ describe('Tend Today preview', () => {
     await user.click(within(completionDialog).getByRole('button', { name: 'Save' }));
     expect((await within(completionDialog).findByRole('alert')).textContent)
       .toContain('Preview could not save this completion');
-    expect(screen.queryByRole('dialog', { name: `${title} tended` })).toBeNull();
+    expect(screen.queryByRole('button', {
+      name: `Dismiss scoring feedback for ${title}`
+    })).toBeNull();
     expect(storage.getItem(PREVIEW_STORAGE_KEY)).toBe(unchangedRaw);
     const afterFailedWrite = parsePreviewBackup(unchangedRaw!, localDateString(new Date()));
     expect(afterFailedWrite.valid && afterFailedWrite.envelope.data.datedRhythmCompletions).toEqual([]);
@@ -12277,7 +12403,9 @@ describe('Tend Today preview', () => {
     failActiveWrite = false;
     await user.click(within(completionDialog).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'When did you tend it?' })).toBeNull());
-    expect(screen.getByRole('dialog', { name: `${title} tended` })).toBeTruthy();
+    expect(screen.getByRole('button', {
+      name: `Dismiss scoring feedback for ${title}`
+    })).toBeTruthy();
     const saved = parsePreviewBackup(
       storage.getItem(PREVIEW_STORAGE_KEY)!,
       localDateString(new Date())

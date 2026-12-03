@@ -4076,9 +4076,13 @@ describe('preview backup controls', () => {
     await user.click(screen.getByRole('button', { name: 'Tend Pray together' }));
     const completionDialog = await screen.findByRole('dialog', { name: 'When did you tend it?' });
     await user.click(within(completionDialog).getByRole('button', { name: 'Save' }));
-    const feedback = await screen.findByRole('dialog', { name: 'Pray together tended' });
-    await user.click(within(feedback).getByRole('button', { name: 'Close scoring feedback' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const feedback = await screen.findByRole('button', {
+      name: 'Dismiss scoring feedback for Pray together'
+    });
+    await user.click(feedback);
+    await waitFor(() => expect(screen.queryByRole('button', {
+      name: 'Dismiss scoring feedback for Pray together'
+    })).toBeNull());
     await waitFor(() => {
       expect(screen.getByRole('button', {
         name: accessibleName => accessibleName.startsWith('Pray together, Tended ')
