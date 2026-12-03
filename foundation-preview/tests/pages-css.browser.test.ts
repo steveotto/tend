@@ -482,6 +482,133 @@ async function verifySurveyReviewResponsiveLayout(
   }
 }
 
+async function verifyScoringFeedbackResponsiveLayout(browser: Browser, baseUrl: string): Promise<void> {
+  const previewData = createSamplePreviewData();
+  previewData.textSize = 'large';
+  previewData.savedRhythms = [{
+    id: 'sample-pray-together',
+    title: 'A deliberately long synthetic Rhythm title for narrow viewports',
+    cadence: 'Daily',
+    timeLabel: 'Morning',
+    timeOfDay: 'morning',
+    personIds: [],
+    categoryIds: ['faith'],
+    schedule: { frequency: 'daily' },
+    primaryFoundationId: 'faith-scripture',
+    secondaryFoundationIds: []
+  }];
+  const storageKey = `${PREVIEW_ACCOUNT_STORAGE_PREFIX}:c0000000-0000-4000-8000-000000000003`;
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await context.addInitScript(({ key, value }) => {
+    const session = {
+      user: { id: 'c0000000-0000-4000-8000-000000000003', email: 'browser-test@example.test' }
+    };
+    window.localStorage.setItem(key, value);
+    Object.assign(window, {
+      supabase: {
+        createClient: () => ({
+          auth: {
+            onAuthStateChange(callback: (event: string, value: typeof session) => void) {
+              callback('INITIAL_SESSION', session);
+              return { data: { subscription: { unsubscribe() {} } } };
+            },
+            async signInWithPassword() { return { error: null, data: { session } }; },
+            async resetPasswordForEmail() { return { error: null }; },
+            async updateUser() { return { error: null }; },
+            async signOut() { return { error: null }; }
+          }
+        })
+      }
+    });
+  }, {
+    key: storageKey,
+    value: JSON.stringify(createPreviewEnvelope(previewData))
+  });
+  const page = await context.newPage();
+  try {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.addStyleTag({
+      content: ':root { --tend-mobile-safe-area-bottom: 20px; --tend-mobile-nav-height: 92px; }'
+    });
+    await page.route('https://cdn.jsdelivr.net/**', route => route.abort());
+    await page.route('https://fonts.googleapis.com/**', route => route.abort());
+    await page.route('https://fonts.gstatic.com/**', route => route.abort());
+    await page.goto(`${baseUrl}/app-preview.html?identity=dashboard`);
+    await page.getByRole('tab', { name: 'All today' }).click();
+    await page.getByRole('button', { name: /Morning/ }).click();
+    await page.getByRole('button', {
+      name: /^Tend A deliberately long synthetic Rhythm title/
+    }).click();
+    const completionDialog = page.getByRole('dialog', { name: 'When did you tend it?' });
+    await completionDialog.getByRole('button', { name: 'Save' }).click();
+    const panel = page.getByRole('complementary', { name: 'Scoring feedback' });
+    await panel.waitFor({ state: 'visible' });
+
+    for (const viewport of [
+      { width: 320, height: 667 },
+      { width: 375, height: 812 },
+      { width: 390, height: 844 },
+      { width: 430, height: 932 },
+      { width: 1280, height: 900 }
+    ]) {
+      await page.setViewportSize(viewport);
+      const layout = await page.evaluate(() => {
+        const panel = document.querySelector<HTMLElement>('.scoring-feedback');
+        const title = panel?.querySelector<HTMLElement>('.scoring-feedback__header h2');
+        const navigation = document.querySelector<HTMLElement>('.utility-primary');
+        if (!panel || !title || !navigation) throw new Error('Scoring feedback fixture is incomplete.');
+        const panelBounds = panel.getBoundingClientRect();
+        const navigationBounds = navigation.getBoundingClientRect();
+        return {
+          width: document.documentElement.clientWidth,
+          documentWidth: document.documentElement.scrollWidth,
+          textSize: document.querySelector('.tend-app-preview')?.getAttribute('data-text-size'),
+          panelLeft: panelBounds.left,
+          panelRight: panelBounds.right,
+          panelBottom: panelBounds.bottom,
+          navigationTop: navigationBounds.top,
+          panelHeight: panelBounds.height,
+          panelMaxHeight: Number.parseFloat(getComputedStyle(panel).maxHeight),
+          panelOverflow: getComputedStyle(panel).overflowY,
+          titleFits: title.scrollWidth <= title.clientWidth + 1,
+          reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+          animationDuration: getComputedStyle(panel).animationDuration,
+          panelOwnsFocus: panel.contains(document.activeElement)
+        };
+      });
+      assert.equal(layout.width, viewport.width);
+      assert.equal(layout.documentWidth, viewport.width, `Feedback must not overflow at ${viewport.width}px.`);
+      assert.equal(layout.textSize, 'large');
+      assert.ok(layout.panelLeft >= 0 && layout.panelRight <= viewport.width);
+      assert.ok(layout.panelHeight <= layout.panelMaxHeight + 1);
+      assert.equal(layout.panelOverflow, 'auto');
+      assert.equal(layout.titleFits, true);
+      assert.equal(layout.reducedMotion, true);
+      assert.equal(layout.animationDuration, '0s');
+      assert.equal(layout.panelOwnsFocus, false, 'The nonblocking panel must not steal keyboard focus.');
+      if (viewport.width <= 720) {
+        assert.ok(layout.panelBottom < layout.navigationTop,
+          `Feedback must sit above bottom navigation at ${viewport.width}px.`);
+      }
+    }
+
+    const viewImpact = page.getByRole('button', { name: 'View impact' });
+    await viewImpact.focus();
+    await page.keyboard.press('Enter');
+    const details = page.getByRole('dialog', {
+      name: 'A deliberately long synthetic Rhythm title for narrow viewports scoring impact'
+    });
+    await details.waitFor({ state: 'visible' });
+    const scrollRegion = details.locator('.money-goal-dialog__scroll-region');
+    assert.equal(await scrollRegion.evaluate(element => getComputedStyle(element).overflowY), 'auto');
+    await page.keyboard.press('Escape');
+    await details.waitFor({ state: 'detached' });
+    assert.equal(await viewImpact.evaluate(element => element === document.activeElement), true);
+  } finally {
+    await context.close();
+  }
+}
+
 async function verifySeasonImpactResponsiveLayout(
   browser: Browser,
   baseUrl: string,
@@ -6640,6 +6767,7 @@ async function main() {
     const reviewValidation = parsePreviewBackup(reviewPreview, reviewToday);
     if (!reviewValidation.valid) throw new Error(reviewValidation.message);
     await verifySurveyReviewResponsiveLayout(browser, baseUrl, reviewFixture, dashboardPrayerKey);
+    await verifyScoringFeedbackResponsiveLayout(browser, baseUrl);
 
     const seasonImpactFixture = createSamplePreviewData();
     const seasonImpactRhythmId = 'user-rhythm-60000000-0000-4000-8000-000000000003';
