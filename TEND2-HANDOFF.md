@@ -1,5 +1,21 @@
 # Tend 2 Foundation handoff
 
+## Compact scoring-feedback modal refinement (2026-12-03)
+
+**Maintained checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
+
+**Implementation branch:** `seasons-impact-review`
+
+**PR:** [#229](https://github.com/steveotto/tend/pull/229), head `6fb6878fa462416177c9eb4705d0407afab2e1e8`; merge and production verification pending.
+
+**Implementation:** The scoring-feedback modal now has a transparent header and a single compact horizontal Rhythm Health summary. Modal-scoped semantic score boxes, aligned component changes, and full-width linked Foundation/Category rows use one outer content inset and wrap cleanly for enlarged text. Unchanged component values use an accessible em dash, unavailable values retain a distinct accessible state, and positive labels still derive from displayed scores. Scoring, rounding, persistence, completion, and Undo behavior are unchanged.
+
+**Reuse map and architecture notes:** `ScoringFeedbackPanel` continues to compose shared `MoneyGoalDialog`, `CategoryHealthBadge`, `AreaIcon`, and `FoundationIcon`; the existing shared formatter and impact selectors remain authoritative. No new dialog, score component, persistence path, or duplicate card implementation was introduced. Component and browser tests exercise the rendered layout and modal contract but do not statically prevent future duplication or replace physical-device and assistive-technology testing.
+
+**Validation:** Semantic typecheck passed; reader **7/7**; component suite **2140/2140** across 131 files using the CI 15-second timeout; Classic compatibility **177/177**; browser CSS and IndexedDB recovery contracts; Pages/scoring production builds; Pages artifact **10/10**; `git diff --check`. The browser layout matrix covers 320/375/390/430px, small/medium/large text, landscape, desktop, a 100 score box, a long Foundation label, multiple results, keyboard focus, and modal scrolling.
+
+**Limits and preservation:** Physical-device and assistive-technology testing remain manual; existing build-size and `/tend.css` warnings remain. The pre-existing untracked `foundation-preview/tests/history-regression.component.test.tsx` was preserved and excluded from the PR. `supabase/.temp/` and legacy worktrees were not modified.
+
 ## “You tended it” single-modal scoring-feedback revision (2026-12-03)
 
 **Maintained checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
