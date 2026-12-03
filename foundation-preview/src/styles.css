@@ -34331,7 +34331,8 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
   box-sizing: border-box;
   width: min(680px, calc(100vw - 24px));
   max-width: 680px;
-  height: auto;
+  height: fit-content;
+  min-height: 0;
   max-height: min(84vh, 760px);
   max-height: min(84dvh, 760px);
   border-color: #d5e5d9;
@@ -34340,6 +34341,7 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
 }
 
 .scoring-feedback-dialog > .money-goal-dialog__surface {
+  flex: 0 1 auto;
   padding: 0;
   background: #fff;
 }
@@ -34363,8 +34365,9 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
 }
 
 .scoring-feedback-dialog .money-goal-dialog__scroll-region {
+  flex: 0 1 auto;
   min-height: 0;
-  padding: 8px 14px;
+  padding: 16px 14px 8px;
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
@@ -34389,6 +34392,8 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
 }
 
 .scoring-feedback__rhythm-detail {
+  display: grid;
+  gap: 12px;
   background: #f0f7f2;
   padding: 10px 12px;
   border-radius: 10px;
@@ -34513,9 +34518,10 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
 
 .scoring-feedback__entry {
   display: grid;
+  align-items: center;
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
-  row-gap: 4px;
+  row-gap: 12px;
   min-width: 0;
   padding: 7px 0;
   border-top: 1px solid #edf1ee;
@@ -34631,7 +34637,7 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
   display: flex;
   justify-content: flex-end;
   flex: 0 0 auto;
-  padding: 4px 12px max(6px, env(safe-area-inset-bottom, 0px));
+  padding: 0 12px max(12px, env(safe-area-inset-bottom, 0px));
   border-top: 1px solid #edf1ee;
   background: #fff;
 }

@@ -1,5 +1,21 @@
 # Tend 2 Foundation handoff
 
+## Content-driven scoring-feedback spacing refinement (2026-12-03)
+
+**Maintained checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
+
+**Implementation branch:** `seasons-impact-review`
+
+**Implementation:** Scoped the scoring-feedback dialog to size to its content while remaining bounded by the viewport, with a non-growing shared surface/body and internal scrolling for long results. Added the requested 16px header-to-summary spacing, 12px gaps between score/component rows, centered linked-row content to prevent stretched score boxes, and compact safe-area-aware footer padding.
+
+**Reuse map and architecture notes:** `ScoringFeedbackPanel` remains composed through `MoneyGoalDialog`, `CategoryHealthBadge`, `AreaIcon`, and `FoundationIcon`; existing impact selectors, formatter, and shared score badges are unchanged. Only the scoring-feedback CSS scope and its existing browser contract were extended; no duplicate dialog or scoring implementation was added. Browser geometry assertions exercise the rendered component contract but do not replace physical-device or assistive-technology testing.
+
+**Validation:** Local semantic typecheck passed; reader tests **7/7**, component suite **2,136/2,136**, Classic compatibility **177/177**, browser CSS layout matrix, IndexedDB recovery contract, Pages/scoring production builds, Pages artifact checks **10/10**, and `git diff --check` passed. Browser checks cover 320/375/390/430px, small/medium/large text, landscape, desktop, long names, three-digit scores, multiple linked results, short-content shrinkage, 12px detail spacing, equal score-box dimensions, and internal scrolling at a short viewport height.
+
+**Release and production verification:** Required PR checks and the authorized Cloudflare release are pending. No live account was accessed.
+
+**Limits and preservation:** Physical-device and assistive-technology testing remain manual. Existing build-size and `/tend.css` warnings remain. The pre-existing untracked `foundation-preview/tests/history-regression.component.test.tsx` remains untouched and excluded; `supabase/.temp/` and legacy worktrees were not modified.
+
 ## Adaptive Rhythm-card people display (2026-12-03)
 
 **Maintained checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
