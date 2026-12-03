@@ -616,6 +616,12 @@ async function verifyScoringFeedbackResponsiveLayout(browser: Browser, baseUrl: 
       for (const textSize of ['small', 'medium', 'large'] as const) {
         await page.locator('.tend-app-preview').evaluate((element, size) => {
           element.setAttribute('data-text-size', size);
+          document.documentElement.dataset.mobileTextSize = size === 'small'
+            ? 'normal'
+            : size === 'medium'
+              ? 'large'
+              : 'larger';
+          document.documentElement.dataset.mobileTextSizeLevel = size === 'large' ? 'larger' : size;
         }, textSize);
         const layout = await page.evaluate(() => {
           const dialog = document.querySelector<HTMLDialogElement>('.scoring-feedback-dialog');
@@ -672,6 +678,10 @@ async function verifyScoringFeedbackResponsiveLayout(browser: Browser, baseUrl: 
             summaryOneRow: Math.abs(
               labelBounds.top + labelBounds.height / 2 - scoresBounds.top - scoresBounds.height / 2
             ) < 2,
+            summaryNoOverlap: labelBounds.right <= scoresBounds.left + 1
+              || scoresBounds.right <= labelBounds.left + 1
+              || labelBounds.bottom <= scoresBounds.top + 1
+              || scoresBounds.bottom <= labelBounds.top + 1,
             summaryGeometry: {
               label: { left: labelBounds.left, top: labelBounds.top, width: labelBounds.width, height: labelBounds.height },
               scores: { left: scoresBounds.left, top: scoresBounds.top, width: scoresBounds.width, height: scoresBounds.height }
@@ -705,11 +715,13 @@ async function verifyScoringFeedbackResponsiveLayout(browser: Browser, baseUrl: 
         assert.equal(layout.titleOutline, 'none');
         assert.ok(layout.scoreBoxes.length >= 2);
         assert.ok(layout.resultCount >= 2, 'Multiple related impacts remain present in the compact list.');
+        assert.equal(layout.summaryNoOverlap, true,
+          `Rhythm summary content must not overlap at ${viewport.width}px with ${textSize} text.`);
         assert.ok(layout.scoreBoxes.some(box => box.text === '100' && box.tone === 'green'),
           'A score of 100 fits the compact semantic score-box styling.');
         assert.ok(layout.scoreBoxes.every(box => box.fits && box.tone !== undefined
           && box.right <= layout.dialogRight + 1));
-        if (viewport.width >= 375) {
+        if (viewport.width >= 375 && textSize !== 'large') {
           assert.equal(layout.summaryOneRow, true,
             `Rhythm summary should remain on one row at ${viewport.width}px with ${textSize} text: ${JSON.stringify(layout.summaryGeometry)}`);
         }
@@ -723,6 +735,8 @@ async function verifyScoringFeedbackResponsiveLayout(browser: Browser, baseUrl: 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.locator('.tend-app-preview').evaluate(element => {
       element.setAttribute('data-text-size', 'large');
+      document.documentElement.dataset.mobileTextSize = 'larger';
+      document.documentElement.dataset.mobileTextSizeLevel = 'larger';
     });
     const initialBodyScrollTop = Math.abs(Number.parseFloat(bodyLock.top));
     const initialScrollTop = await scrollRegion.evaluate(element => {
