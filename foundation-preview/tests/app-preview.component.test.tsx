@@ -13238,10 +13238,11 @@ describe('Tend Today preview', () => {
     await user.click(screen.getByRole('button', { name: 'Survey' }));
     expect(await screen.findByRole('heading', { name: 'Review', level: 1 })).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Next week' }) as HTMLButtonElement).disabled).toBe(true);
-    const summary = screen.getByRole('region', { name: 'Weekly summary' });
+    const summary = screen.getByRole('region', { name: 'Rhythms' });
     expect(summary.querySelectorAll('.weekly-review__metric')).toHaveLength(2);
     expect(within(summary).getByRole('link', { name: /Show \d+ missed occurrences/ })
       .getAttribute('href')).toBe('#weekly-review-missed-heading');
+    expect(within(summary).getByText(/\d+ scheduled occurrences?/)).toBeTruthy();
 
     const savedBeforeNavigation = window.localStorage.getItem(PREVIEW_STORAGE_KEY);
     const destinations = [
@@ -13277,19 +13278,19 @@ describe('Tend Today preview', () => {
     await user.click(screen.getByRole('tab', { name: 'Ahead' }));
     expect(await screen.findByRole('heading', { name: 'Ahead', level: 1 })).toBeTruthy();
     expect(screen.getByRole('heading', { name: /This week/, level: 2 })).toBeTruthy();
-    expect(screen.getByRole('heading', { name: /Coming up — time to plan/, level: 2 })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: /Coming up · Time to plan/, level: 2 })).toBeTruthy();
 
     await user.click(screen.getByRole('tab', { name: 'Review' }));
     await screen.findByRole('heading', { name: 'Review', level: 1 });
     await user.click(screen.getByRole('tab', { name: 'Month' }));
     expect(screen.getByRole('tab', { name: 'Month' }).getAttribute('aria-selected')).toBe('true');
-    const selectedWeek = screen.getByText(/\d{4}/, { selector: '.weekly-review__week-range' }).textContent;
-    await user.click(screen.getByRole('button', { name: 'Previous week' }));
+    const selectedPeriod = screen.getByText(/\d{4}/, { selector: '.weekly-review__week-range' }).textContent;
+    await user.click(screen.getByRole('button', { name: 'Previous month' }));
 
     await user.click(screen.getByRole('tab', { name: 'Ahead' }));
     await user.click(screen.getByRole('tab', { name: 'Review' }));
     expect(screen.getByRole('tab', { name: 'Month' }).getAttribute('aria-selected')).toBe('true');
-    expect(screen.getByText(/\d{4}/, { selector: '.weekly-review__week-range' }).textContent).not.toBe(selectedWeek);
+    expect(screen.getByText(/\d{4}/, { selector: '.weekly-review__week-range' }).textContent).not.toBe(selectedPeriod);
 
     await waitFor(() => {
       const saved = parsePreviewBackup(window.localStorage.getItem(PREVIEW_STORAGE_KEY)!, localDateString(new Date()));
@@ -13376,7 +13377,7 @@ describe('Tend Today preview', () => {
     );
     render(<App identity={identity} />);
     await user.click(await screen.findByRole('button', { name: 'Survey' }));
-    expect(screen.getByText('No saved Rhythms with eligible occurrences in this period.')).toBeTruthy();
+    expect(screen.getByText('No saved Rhythms with occurrences in this period.')).toBeTruthy();
 
     await user.click(screen.getByRole('tab', { name: 'Ahead' }));
     expect(screen.getByText('No dated commitments due this week.')).toBeTruthy();

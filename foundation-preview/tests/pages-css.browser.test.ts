@@ -280,7 +280,7 @@ async function verifyAheadResponsiveLayout(
     await page.getByRole('tab', { name: 'Ahead' }).click();
     await page.locator('.ahead-view').waitFor();
     await setPreviewTextSize(page, 'large');
-    const planningSection = page.getByRole('region', { name: 'Coming up — time to plan' });
+    const planningSection = page.getByRole('region', { name: /Coming up · Time to plan/ });
     const planningItem = planningSection.locator('.ahead-view__item').filter({
       hasText: 'A deliberately long Rhythm name that must wrap cleanly at narrow phone widths'
     });
@@ -402,15 +402,18 @@ async function verifySurveyReviewResponsiveLayout(
     await aheadTab.press('ArrowLeft');
     assert.equal(await reviewTab.getAttribute('aria-selected'), 'true');
     assert.equal(await reviewTab.evaluate(element => element === document.activeElement), true);
-    await setPreviewTextSize(page, 'medium');
-    const defaultCategoryColumns = await page.locator('.weekly-review__category-grid')
-      .evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length);
-    assert.equal(defaultCategoryColumns, 2, 'Normal phone text should use a two-column category grid.');
-    await setPreviewTextSize(page, 'large');
-
-    for (const width of [320, 375, 390, 430]) {
-      await page.setViewportSize({ width, height: 844 });
-      const layout = await page.evaluate(() => {
+    for (const textSize of ['small', 'medium', 'large'] as const) {
+      await setPreviewTextSize(page, textSize);
+      for (const viewport of [
+        { width: 320, height: 844 },
+        { width: 375, height: 812 },
+        { width: 390, height: 844 },
+        { width: 430, height: 932 },
+        { width: 844, height: 390 },
+        { width: 1280, height: 900 }
+      ]) {
+        await page.setViewportSize(viewport);
+        const layout = await page.evaluate(() => {
         const view = document.querySelector<HTMLElement>('.weekly-review');
         const grid = view?.querySelector<HTMLElement>('.weekly-review__category-grid');
         const rows = [...(view?.querySelectorAll<HTMLElement>('.weekly-review__period-row') ?? [])];
@@ -424,6 +427,8 @@ async function verifySurveyReviewResponsiveLayout(
           const rect = element.getBoundingClientRect();
           return rect.left >= 0 && rect.right <= document.documentElement.clientWidth;
         };
+        const metricCards = [...(view?.querySelectorAll<HTMLElement>('.weekly-review__metric') ?? [])];
+        const metricLabels = metricCards.map(element => element.querySelector<HTMLElement>('span')?.getBoundingClientRect());
         return {
           viewportWidth: document.documentElement.clientWidth,
           documentWidth: document.documentElement.scrollWidth,
@@ -432,38 +437,66 @@ async function verifySurveyReviewResponsiveLayout(
           surveyTabsShareRow: surveyTabs.length === 2
             && Math.abs(surveyTabs[0]!.getBoundingClientRect().top - surveyTabs[1]!.getBoundingClientRect().top) < 1,
           categoryColumnCount: getComputedStyle(grid).gridTemplateColumns.split(' ').length,
+          expectedColumnCount: document.documentElement.clientWidth <= 560 ? 1 : 2,
           categoryCardsInsideViewport: [...grid.querySelectorAll<HTMLElement>('.weekly-review__category-card')]
             .every(boundsWithinViewport),
           rhythmRowsInsideViewport: rows.every(boundsWithinViewport),
+          metricHeightsMatch: metricCards.length === 2
+            && Math.abs(metricCards[0]!.getBoundingClientRect().height
+              - metricCards[1]!.getBoundingClientRect().height) < 1,
+          metricLabelsAlign: metricLabels.length === 2
+            && Math.abs(metricLabels[0]!.top - metricLabels[1]!.top) < 1,
           categoryNames: [...grid.querySelectorAll('.weekly-review__category-name')]
             .map(element => element.textContent?.trim() ?? '')
         };
-      });
-      assert.equal(layout.viewportWidth, width);
-      assert.equal(layout.documentWidth, width, `Review must not overflow horizontally at ${width}px.`);
-      assert.equal(layout.textSize, 'large');
-      assert.equal(layout.gridInsideViewport, true);
-      assert.equal(layout.surveyTabsShareRow, true, 'Review and Ahead must stay in the shared segmented control.');
-      assert.equal(layout.categoryColumnCount, 1, 'Large text should keep category names and scores on separate rows.');
-      assert.equal(layout.categoryCardsInsideViewport, true);
-      assert.equal(layout.rhythmRowsInsideViewport, true);
-      assert.ok(layout.categoryNames.includes('Health & Fitness'));
+        });
+        assert.equal(layout.viewportWidth, viewport.width);
+        assert.equal(layout.documentWidth, viewport.width,
+          `Review must not overflow horizontally at ${viewport.width}px and ${textSize} text.`);
+        assert.equal(layout.textSize, textSize);
+        assert.equal(layout.gridInsideViewport, true);
+        assert.equal(layout.surveyTabsShareRow, true, 'Review and Ahead must stay in the shared segmented control.');
+        assert.equal(layout.categoryColumnCount, layout.expectedColumnCount);
+        assert.equal(layout.categoryCardsInsideViewport, true);
+        assert.equal(layout.rhythmRowsInsideViewport, true);
+        assert.equal(layout.metricHeightsMatch, true, 'Tended and Missed tiles must have matching heights.');
+        assert.equal(layout.metricLabelsAlign, true, 'Tended and Missed labels must share a vertical position.');
+        assert.ok(layout.categoryNames.includes('Health & Fitness'));
+      }
     }
 
     await page.getByRole('tab', { name: 'Month' }).click();
-    const longPeriodRow = page.getByRole('button', { name: /Long period Review Rhythm period details/ });
+    const categoryToggle = page.locator('.weekly-review__category-toggle').first();
+    await categoryToggle.waitFor();
+    assert.equal(await categoryToggle.getAttribute('aria-expanded'), 'false');
+    await categoryToggle.click();
+    assert.equal(await categoryToggle.getAttribute('aria-expanded'), 'true');
+    assert.equal(await page.locator('.weekly-review__foundation-results:not([hidden])').count(), 1);
+    assert.ok(await page.locator('.weekly-review__foundation-name').first().isVisible());
+    const firstMonth = await page.locator('.weekly-review__week-range').innerText();
+    await page.getByRole('button', { name: 'Previous month' }).click();
+    assert.notEqual(await page.locator('.weekly-review__week-range').innerText(), firstMonth);
+    await page.getByRole('button', { name: 'Next month' }).click();
+    assert.equal(await page.locator('.weekly-review__week-range').innerText(), firstMonth);
+    assert.match(await page.locator('.weekly-review__scheduled-total').innerText(), /\d+ scheduled occurrences?/);
+    const longPeriodTitle = 'A deliberately long monthly Review Rhythm name that wraps';
+    const longPeriodRow = page.getByRole('button', { name: new RegExp(`${longPeriodTitle} period details`) });
     await longPeriodRow.waitFor();
+    assert.ok(await longPeriodRow.isVisible());
+    assert.ok(await page.locator('.weekly-review__foundation-name').count() > 1,
+      'Expanded Category results should show multiple Foundations.');
     await longPeriodRow.focus();
     await page.keyboard.press('Enter');
-    const sheet = page.getByRole('dialog', { name: 'Long period Review Rhythm' });
+    const sheet = page.getByRole('dialog', { name: longPeriodTitle });
     await sheet.waitFor({ state: 'visible' });
     assert.ok(await sheet.getByText('What this Rhythm feeds').isVisible());
     assert.ok(await sheet.getByRole('button', { name: 'Open full Rhythm details' }).isVisible());
     assert.equal(await sheet.evaluate(element => element.contains(document.activeElement)), true);
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => document.querySelector('.survey-period-sheet') === null);
-    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label')
-      === 'View Long period Review Rhythm period details');
+    await page.waitForFunction(title =>
+      document.activeElement?.getAttribute('aria-label') === `View ${title} period details`,
+    longPeriodTitle);
 
     await reviewTab.focus();
     await page.keyboard.press('ArrowRight');
@@ -6971,7 +7004,7 @@ async function main() {
       ),
       reviewRhythm(
         reviewMonthlyId,
-        'Long period Review Rhythm',
+        'A deliberately long monthly Review Rhythm name that wraps',
         reviewMonthlySchedule,
         ['parenting'],
         'parenting-guidance-equipping'

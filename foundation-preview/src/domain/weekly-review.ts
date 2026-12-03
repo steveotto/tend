@@ -9,6 +9,9 @@ import {
   localTimeInTimeZone
 } from './rhythm-occurrences.ts';
 import { rhythmSeasonForDate } from './rhythm-seasons.ts';
+import { rhythmTimeLabel } from './rhythm-schedule.ts';
+import type { RhythmTimeValue } from './rhythm-schedule.ts';
+import { rhythmTimeOptionsForBlocks } from './time-blocks.ts';
 import { selectRhythmOccurrencesInRange } from './rhythm-scoring.ts';
 import type { RhythmCompletionRecord } from './rhythm-completion.ts';
 import type { TimeBlockSettings } from './time-blocks.ts';
@@ -22,6 +25,8 @@ export type WeeklyReviewOccurrence = {
   completionDate: string | null;
   status: WeeklyReviewStatus;
   recordIds: readonly string[];
+  timeOfDay?: RhythmTimeValue;
+  timeLabel?: string;
   personNames: readonly string[];
   unresolvedPersonCount: number;
 };
@@ -32,14 +37,19 @@ export type WeeklyReviewHistoryWarning = {
   reason: string;
 };
 
-export type WeeklyReviewSelection = {
-  weekStartDate: string;
-  weekEndDate: string;
+export type SurveyReviewOccurrenceSelection = {
+  firstDate: string;
+  lastDate: string;
   tended: readonly WeeklyReviewOccurrence[];
   missed: readonly WeeklyReviewOccurrence[];
   open: readonly WeeklyReviewOccurrence[];
   historyWarnings: readonly WeeklyReviewHistoryWarning[];
   followThroughPercent: number | null;
+};
+
+export type WeeklyReviewSelection = SurveyReviewOccurrenceSelection & {
+  weekStartDate: string;
+  weekEndDate: string;
 };
 
 export function mondayWeekStartForDate(date: string): string {
@@ -48,25 +58,25 @@ export function mondayWeekStartForDate(date: string): string {
   return addCalendarDays(date, -((weekday + 6) % 7));
 }
 
-export function selectWeeklyReview(input: {
+export function selectSurveyReviewOccurrences(input: {
   rhythms: readonly RhythmPreview[];
   people: readonly PersonPreview[];
   archivedRhythmIds?: ReadonlySet<string>;
   recordsAvailableRhythmIds: ReadonlySet<string>;
-  weekStartDate: string;
+  firstDate: string;
+  lastDate: string;
   evaluationInstant: Date;
   localTimeZone: string;
   timeBlockSettings: TimeBlockSettings;
-}): WeeklyReviewSelection {
-  if (!isValidDate(input.weekStartDate)
-    || new Date(`${input.weekStartDate}T00:00:00.000Z`).getUTCDay() !== 1) {
-    throw new RangeError('The selected review week must start on Monday.');
+}): SurveyReviewOccurrenceSelection {
+  if (!isValidDate(input.firstDate) || !isValidDate(input.lastDate)
+    || input.firstDate > input.lastDate) {
+    throw new RangeError('The selected review period must contain valid ascending local dates.');
   }
   if (!Number.isFinite(input.evaluationInstant.getTime())) {
     throw new RangeError('The review evaluation instant is invalid.');
   }
 
-  const weekEndDate = addCalendarDays(input.weekStartDate, 6);
   const archived = input.archivedRhythmIds ?? new Set<string>();
   const peopleById = new Map(input.people.map(person => [person.id, person.displayName]));
   const tended: WeeklyReviewOccurrence[] = [];
@@ -98,8 +108,8 @@ export function selectWeeklyReview(input: {
     });
     const selection = selectRhythmOccurrencesInRange({
       ...scoreInput,
-      firstDate: input.weekStartDate,
-      lastDate: weekEndDate
+      firstDate: input.firstDate,
+      lastDate: input.lastDate
     });
     if (selection.kind === 'unavailable') {
       historyWarnings.push({
@@ -178,6 +188,10 @@ export function selectWeeklyReview(input: {
         completionDate: occurrence.completionDate,
         status,
         recordIds: occurrence.recordIds,
+        ...(timeOfDay === undefined ? {} : { timeOfDay }),
+        ...(timeOfDay === undefined
+          ? {}
+          : { timeLabel: rhythmTimeLabel(timeOfDay, rhythmTimeOptionsForBlocks(input.timeBlockSettings)) }),
         personNames,
         unresolvedPersonCount: personIds.length - personNames.length
       };
@@ -194,12 +208,39 @@ export function selectWeeklyReview(input: {
   open.sort(sortByDateAndTitle);
   const eligibleCount = tended.length + missed.length;
   return {
-    weekStartDate: input.weekStartDate,
-    weekEndDate,
+    firstDate: input.firstDate,
+    lastDate: input.lastDate,
     tended,
     missed,
     open,
     historyWarnings,
     followThroughPercent: eligibleCount === 0 ? null : tended.length / eligibleCount * 100
+  };
+}
+
+export function selectWeeklyReview(input: {
+  rhythms: readonly RhythmPreview[];
+  people: readonly PersonPreview[];
+  archivedRhythmIds?: ReadonlySet<string>;
+  recordsAvailableRhythmIds: ReadonlySet<string>;
+  weekStartDate: string;
+  evaluationInstant: Date;
+  localTimeZone: string;
+  timeBlockSettings: TimeBlockSettings;
+}): WeeklyReviewSelection {
+  if (!isValidDate(input.weekStartDate)
+    || new Date(`${input.weekStartDate}T00:00:00.000Z`).getUTCDay() !== 1) {
+    throw new RangeError('The selected review week must start on Monday.');
+  }
+  const weekEndDate = addCalendarDays(input.weekStartDate, 6);
+  const selection = selectSurveyReviewOccurrences({
+    ...input,
+    firstDate: input.weekStartDate,
+    lastDate: weekEndDate
+  });
+  return {
+    ...selection,
+    weekStartDate: input.weekStartDate,
+    weekEndDate
   };
 }
