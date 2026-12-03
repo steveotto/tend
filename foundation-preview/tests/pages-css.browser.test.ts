@@ -16,6 +16,7 @@ import {
   parsePreviewBackup
 } from '../src/domain/preview-state.ts';
 import { localDateString } from '../src/domain/money-goals.ts';
+import { foundationCatalogue } from '../src/domain/preview-data.ts';
 import type { CategoryId } from '../src/domain/preview-data.ts';
 import { localDateTimeInZone } from '../src/domain/rhythm-completion.ts';
 import { addCalendarDays } from '../src/domain/rhythm-occurrences.ts';
@@ -485,18 +486,43 @@ async function verifySurveyReviewResponsiveLayout(
 async function verifyScoringFeedbackResponsiveLayout(browser: Browser, baseUrl: string): Promise<void> {
   const previewData = createSamplePreviewData();
   previewData.textSize = 'large';
+  const rhythmId = 'sample-pray-together';
+  const today = localDateString(new Date());
+  const trackingStartDate = addCalendarDays(today, -7);
+  const schedule = { frequency: 'daily' } as const;
   previewData.savedRhythms = [{
-    id: 'sample-pray-together',
+    id: rhythmId,
     title: 'A deliberately long synthetic Rhythm title for narrow viewports',
     cadence: 'Daily',
     timeLabel: 'Morning',
     timeOfDay: 'morning',
     personIds: [],
     categoryIds: ['faith'],
-    schedule: { frequency: 'daily' },
+    schedule,
     primaryFoundationId: 'faith-scripture',
-    secondaryFoundationIds: []
+    secondaryFoundationIds: foundationCatalogue
+      .filter(foundation => foundation.id !== 'faith-scripture')
+      .map(foundation => foundation.id),
+    createdLocalDate: trackingStartDate,
+    createdTimeZone: 'UTC',
+    scoring: {
+      trackingStartDate,
+      timeZone: 'UTC',
+      scheduleHistory: [createRhythmSeason(rhythmId, trackingStartDate, schedule)]
+    }
   }];
+  previewData.completedRhythmIds = [];
+  previewData.activeRhythmCompletions = [];
+  previewData.datedRhythmCompletions = [{
+    id: 'browser-feedback-prior-completion',
+    rhythmId,
+    effectiveDate: addCalendarDays(today, -1),
+    localTime: '08:00',
+    timeZone: 'UTC',
+    completedAt: `${addCalendarDays(today, -1)}T08:00:00.000Z`,
+    recordedAt: `${addCalendarDays(today, -1)}T08:00:00.000Z`
+  }];
+  previewData.rhythmHistoryIds = [...new Set([...previewData.rhythmHistoryIds, rhythmId])];
   const storageKey = `${PREVIEW_ACCOUNT_STORAGE_PREFIX}:c0000000-0000-4000-8000-000000000003`;
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
   await context.addInitScript(({ key, value }) => {
@@ -535,14 +561,29 @@ async function verifyScoringFeedbackResponsiveLayout(browser: Browser, baseUrl: 
     await page.route('https://fonts.gstatic.com/**', route => route.abort());
     await page.goto(`${baseUrl}/app-preview.html?identity=dashboard`);
     await page.getByRole('tab', { name: 'All today' }).click();
-    await page.getByRole('button', { name: /Morning/ }).click();
+    const morningGroup = page.getByRole('button', { name: /Morning/ });
+    if (await morningGroup.getAttribute('aria-expanded') === 'false') await morningGroup.click();
+    await page.evaluate(() => window.scrollTo(0, 180));
     await page.getByRole('button', {
       name: /^Tend A deliberately long synthetic Rhythm title/
     }).click();
     const completionDialog = page.getByRole('dialog', { name: 'When did you tend it?' });
     await completionDialog.getByRole('button', { name: 'Save' }).click();
-    const panel = page.getByRole('complementary', { name: 'Scoring feedback' });
-    await panel.waitFor({ state: 'visible' });
+    const dialog = page.getByRole('dialog', {
+      name: 'A deliberately long synthetic Rhythm title for narrow viewports tended.'
+    });
+    await dialog.waitFor({ state: 'visible' });
+    assert.equal(await page.locator('dialog[open]').count(), 1);
+    assert.equal(await page.getByRole('button', { name: 'View impact' }).count(), 0);
+    assert.equal(await page.getByRole('complementary', { name: 'Scoring feedback' }).count(), 0);
+    const scrollRegion = dialog.locator('.money-goal-dialog__scroll-region');
+    const bodyLock = await page.locator('body').evaluate(body => ({
+      position: getComputedStyle(body).position,
+      overflow: getComputedStyle(body).overflow,
+      top: body.style.top
+    }));
+    assert.equal(bodyLock.position, 'fixed');
+    assert.equal(bodyLock.overflow, 'hidden');
 
     for (const viewport of [
       { width: 320, height: 667 },
@@ -553,57 +594,98 @@ async function verifyScoringFeedbackResponsiveLayout(browser: Browser, baseUrl: 
     ]) {
       await page.setViewportSize(viewport);
       const layout = await page.evaluate(() => {
-        const panel = document.querySelector<HTMLElement>('.scoring-feedback');
-        const title = panel?.querySelector<HTMLElement>('.scoring-feedback__header h2');
-        const navigation = document.querySelector<HTMLElement>('.utility-primary');
-        if (!panel || !title || !navigation) throw new Error('Scoring feedback fixture is incomplete.');
-        const panelBounds = panel.getBoundingClientRect();
-        const navigationBounds = navigation.getBoundingClientRect();
+        const dialog = document.querySelector<HTMLDialogElement>('.scoring-feedback-dialog');
+        const title = dialog?.querySelector<HTMLElement>('.money-goal-dialog__persistent-header h2');
+        const close = dialog?.querySelector<HTMLElement>('[aria-label="Close scoring feedback"]');
+        const footer = dialog?.querySelector<HTMLElement>('.scoring-feedback__footer');
+        const scrollRegion = dialog?.querySelector<HTMLElement>('.money-goal-dialog__scroll-region');
+        if (!dialog || !title || !close || !footer || !scrollRegion) {
+          throw new Error('Scoring feedback dialog fixture is incomplete.');
+        }
+        const dialogBounds = dialog.getBoundingClientRect();
+        const closeBounds = close.getBoundingClientRect();
+        const footerBounds = footer.getBoundingClientRect();
+        const scoreBoxes = [...dialog.querySelectorAll<HTMLElement>('.scoring-feedback__scorebox')];
+        const boxData = scoreBoxes.map(box => {
+          const bounds = box.getBoundingClientRect();
+          return {
+            text: box.textContent?.trim() ?? '',
+            width: bounds.width,
+            height: bounds.height,
+            fits: box.scrollWidth <= box.clientWidth + 1,
+            tone: ['green', 'yellow', 'red', 'neutral'].find(tone => box.classList.contains(tone))
+          };
+        });
         return {
           width: document.documentElement.clientWidth,
           documentWidth: document.documentElement.scrollWidth,
           textSize: document.querySelector('.tend-app-preview')?.getAttribute('data-text-size'),
-          panelLeft: panelBounds.left,
-          panelRight: panelBounds.right,
-          panelBottom: panelBounds.bottom,
-          navigationTop: navigationBounds.top,
-          panelHeight: panelBounds.height,
-          panelMaxHeight: Number.parseFloat(getComputedStyle(panel).maxHeight),
-          panelOverflow: getComputedStyle(panel).overflowY,
+          dialogLeft: dialogBounds.left,
+          dialogRight: dialogBounds.right,
+          dialogHeight: dialogBounds.height,
+          dialogMaxHeight: Number.parseFloat(getComputedStyle(dialog).maxHeight),
+          dialogOpen: dialog.open,
+          scrollOverflow: getComputedStyle(scrollRegion).overflowY,
+          scrollHeight: scrollRegion.scrollHeight,
+          scrollClientHeight: scrollRegion.clientHeight,
+          closeVisible: closeBounds.height >= 40 && closeBounds.top >= dialogBounds.top,
+          footerVisible: footerBounds.bottom <= dialogBounds.bottom + 1,
           titleFits: title.scrollWidth <= title.clientWidth + 1,
+          scoreBoxes: boxData,
           reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
-          animationDuration: getComputedStyle(panel).animationDuration,
-          panelOwnsFocus: panel.contains(document.activeElement)
+          focusIsTrapped: dialog.contains(document.activeElement),
+          bodyTop: document.body.style.top
         };
       });
       assert.equal(layout.width, viewport.width);
-      assert.equal(layout.documentWidth, viewport.width, `Feedback must not overflow at ${viewport.width}px.`);
+      assert.equal(layout.documentWidth, viewport.width, `Feedback modal must not overflow at ${viewport.width}px.`);
       assert.equal(layout.textSize, 'large');
-      assert.ok(layout.panelLeft >= 0 && layout.panelRight <= viewport.width);
-      assert.ok(layout.panelHeight <= layout.panelMaxHeight + 1);
-      assert.equal(layout.panelOverflow, 'auto');
+      assert.ok(layout.dialogLeft >= 0 && layout.dialogRight <= viewport.width);
+      assert.ok(layout.dialogHeight <= layout.dialogMaxHeight + 1);
+      assert.equal(layout.dialogOpen, true);
+      assert.equal(layout.scrollOverflow, 'auto');
+      assert.ok(layout.scrollHeight >= layout.scrollClientHeight);
+      assert.equal(layout.closeVisible, true);
+      assert.equal(layout.footerVisible, true);
       assert.equal(layout.titleFits, true);
       assert.equal(layout.reducedMotion, true);
-      assert.equal(layout.animationDuration, '0s');
-      assert.equal(layout.panelOwnsFocus, false, 'The nonblocking panel must not steal keyboard focus.');
-      if (viewport.width <= 720) {
-        assert.ok(layout.panelBottom < layout.navigationTop,
-          `Feedback must sit above bottom navigation at ${viewport.width}px.`);
+      assert.equal(layout.focusIsTrapped, true);
+      assert.equal(layout.bodyTop, bodyLock.top);
+      assert.ok(layout.scoreBoxes.length >= 2);
+      assert.ok(layout.scoreBoxes.every(box => box.fits && box.tone !== undefined));
+      for (const box of layout.scoreBoxes.filter(item => item.text === '100')) {
+        assert.ok(box.width >= box.height * 1.15,
+          `A score box showing 100 must remain wide enough at ${viewport.width}px.`);
       }
     }
 
-    const viewImpact = page.getByRole('button', { name: 'View impact' });
-    await viewImpact.focus();
-    await page.keyboard.press('Enter');
-    const details = page.getByRole('dialog', {
-      name: 'A deliberately long synthetic Rhythm title for narrow viewports scoring impact'
+    await page.setViewportSize({ width: 390, height: 844 });
+    const initialBodyScrollTop = Math.abs(Number.parseFloat(bodyLock.top));
+    const initialScrollTop = await scrollRegion.evaluate(element => {
+      const region = element as HTMLElement;
+      region.scrollTop = region.scrollHeight;
+      return region.scrollTop;
     });
-    await details.waitFor({ state: 'visible' });
-    const scrollRegion = details.locator('.money-goal-dialog__scroll-region');
-    assert.equal(await scrollRegion.evaluate(element => getComputedStyle(element).overflowY), 'auto');
-    await page.keyboard.press('Escape');
-    await details.waitFor({ state: 'detached' });
-    assert.equal(await viewImpact.evaluate(element => element === document.activeElement), true);
+    assert.ok(initialScrollTop > 0, 'Long impact content must scroll inside the modal.');
+    await page.mouse.click(4, 4);
+    assert.equal(await dialog.isVisible(), true, 'Backdrop clicks must not dismiss scoring feedback.');
+    await dialog.getByRole('button', { name: 'Undo' }).focus();
+    await page.keyboard.press('Tab');
+    assert.equal(await dialog.getByRole('button', { name: 'Close scoring feedback' })
+      .evaluate(element => element === document.activeElement), true, 'Tab must remain trapped in the modal.');
+    await dialog.getByRole('button', { name: 'Close scoring feedback' }).click();
+    await dialog.waitFor({ state: 'detached' });
+    const restored = await page.evaluate(() => ({
+      position: document.body.style.position,
+      overflow: document.body.style.overflow,
+      scrollY: window.scrollY
+    }));
+    assert.equal(restored.position, '');
+    assert.equal(restored.overflow, '');
+    assert.equal(restored.scrollY, initialBodyScrollTop);
+    assert.equal(await page.locator(
+      '[data-tended-rhythm-done-button="sample-pray-together"]'
+    ).evaluate(element => element === document.activeElement), true);
   } finally {
     await context.close();
   }

@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { areas } from '../domain/preview-data.ts';
 import type {
   FeedbackMetricPair,
@@ -8,6 +7,7 @@ import type {
 import type { FoundationPreview } from '../domain/preview-data.ts';
 import { formatScore } from '../domain/score-display.ts';
 import { AreaIcon } from './AreaIcon.tsx';
+import { CategoryHealthBadge } from './Cards.tsx';
 import { FoundationIcon } from './FoundationIcon.tsx';
 import { MoneyGoalDialog } from './MoneyGoalDialog.tsx';
 
@@ -15,21 +15,86 @@ function scoreLabel(value: number | null): string {
   return value === null ? 'Not scored' : formatScore(value);
 }
 
-function displayedDelta(entry: ScoringFeedbackEntry): number | null {
-  if (entry.before === null || entry.after === null) return null;
-  const before = Number(formatScore(entry.before));
-  const after = Number(formatScore(entry.after));
-  return Number.isFinite(before) && Number.isFinite(after) ? after - before : null;
+function displayedScore(value: number | null): number | null {
+  const formatted = formatScore(value);
+  if (formatted === '—') return null;
+  const parsed = Number(formatted);
+  return Number.isFinite(parsed) ? parsed : null;
 }
 
-function ScoreBadge({ entry }: { entry: ScoringFeedbackEntry }) {
-  if (entry.change === 'became-scored') {
+function displayedDelta({ before, after }: FeedbackMetricPair): number | null {
+  const displayedBefore = displayedScore(before);
+  const displayedAfter = displayedScore(after);
+  if (displayedBefore === null || displayedAfter === null) return null;
+  return displayedAfter - displayedBefore;
+}
+
+function ScoreChangeBadge({ before, after }: FeedbackMetricPair) {
+  if (before === null && after !== null) {
     return <span className="scoring-feedback__badge scoring-feedback__badge--status">Now scored</span>;
   }
-  const delta = displayedDelta(entry);
-  return entry.change === 'increased' && delta !== null && delta > 0
-    ? <span className="scoring-feedback__badge">+{delta}</span>
-    : null;
+  if (before !== null && after === null) {
+    return <span className="scoring-feedback__badge scoring-feedback__badge--status">Unavailable</span>;
+  }
+  const delta = displayedDelta({ before, after });
+  if (delta === null || delta === 0) return null;
+  return (
+    <span className={`scoring-feedback__badge${delta < 0 ? ' scoring-feedback__badge--negative' : ''}`}>
+      {delta > 0 ? '+' : ''}{delta}
+    </span>
+  );
+}
+
+function ScoreComparison({
+  label,
+  before,
+  after
+}: FeedbackMetricPair & { label: string }) {
+  return (
+    <div className="scoring-feedback__score-comparison" aria-label={`${label} score change`}>
+      <CategoryHealthBadge
+        score={before}
+        accessibleLabel={`${label} before: ${scoreLabel(before)}`}
+        appearance="rounded"
+        className="scoring-feedback__scorebox"
+      />
+      <span className="scoring-feedback__arrow" aria-hidden="true">→</span>
+      <CategoryHealthBadge
+        score={after}
+        accessibleLabel={`${label} after: ${scoreLabel(after)}`}
+        appearance="rounded"
+        className="scoring-feedback__scorebox"
+      />
+      <ScoreChangeBadge before={before} after={after} />
+    </div>
+  );
+}
+
+function MetricDetail({
+  label,
+  pair
+}: {
+  label: string;
+  pair: FeedbackMetricPair;
+}) {
+  const delta = displayedDelta(pair);
+  const availabilityChanged = (pair.before === null) !== (pair.after === null);
+  if (!availabilityChanged && (delta === null || delta === 0)) return null;
+  return (
+    <div className="scoring-feedback__metric">
+      <span>{label}</span>
+      <ScoreChangeBadge before={pair.before} after={pair.after} />
+    </div>
+  );
+}
+
+function ComponentChanges({ entry }: { entry: ScoringFeedbackEntry }) {
+  return (
+    <div className="scoring-feedback__metrics">
+      <MetricDetail label="On Track" pair={entry.onTrack} />
+      <MetricDetail label="Consistency" pair={entry.consistency} />
+    </div>
+  );
 }
 
 function ImpactName({
@@ -43,234 +108,151 @@ function ImpactName({
     const category = areas.find(item => item.id === entry.id);
     if (!category) return <>{entry.id}</>;
     return (
-      <>
+      <div className="scoring-feedback__entry-name">
         <AreaIcon id={category.id} />
         <span className="scoring-feedback__entry-copy">
           <span className="scoring-feedback__type">Category</span>
           <strong>{category.label}</strong>
         </span>
-      </>
+      </div>
     );
   }
 
   const foundation = foundations.find(item => item.id === entry.id);
   return (
-    <>
+    <div className="scoring-feedback__entry-name">
       <FoundationIcon id={entry.id} />
       <span className="scoring-feedback__entry-copy">
         <span className="scoring-feedback__type">Foundation</span>
         <strong>{foundation?.name ?? entry.id}</strong>
       </span>
-    </>
-  );
-}
-
-function ScorePair({ before, after }: FeedbackMetricPair) {
-  return (
-    <span className="scoring-feedback__score-pair">
-      {scoreLabel(before)} <span aria-hidden="true">→</span> {scoreLabel(after)}
-    </span>
-  );
-}
-
-function MetricDetail({
-  label,
-  pair
-}: {
-  label: string;
-  pair: FeedbackMetricPair;
-}) {
-  if (pair.before === pair.after) return null;
-  const displayedBefore = scoreLabel(pair.before);
-  const displayedAfter = scoreLabel(pair.after);
-  return (
-    <div className="scoring-feedback__metric">
-      <span>{label}</span>
-      <span>{displayedBefore} <span aria-hidden="true">→</span> {displayedAfter}</span>
-      {pair.before !== null && pair.after !== null && pair.after > pair.before
-        && displayedBefore === displayedAfter && (
-          <span className="scoring-feedback__precision-note">
-            Improved below the displayed point.
-          </span>
-        )}
     </div>
   );
 }
 
 function ImpactEntry({
   entry,
-  detailed = false,
   foundations
 }: {
   entry: ScoringFeedbackEntry;
-  detailed?: boolean;
   foundations: readonly Pick<FoundationPreview, 'id' | 'name'>[];
 }) {
-  const delta = displayedDelta(entry);
-  const precisionOnly = entry.change === 'increased' && delta === 0;
   return (
     <li className="scoring-feedback__entry">
       <div className="scoring-feedback__entry-main">
         <ImpactName entry={entry} foundations={foundations} />
-        <ScorePair before={entry.before} after={entry.after} />
-        <ScoreBadge entry={entry} />
+        <ScoreComparison label={entry.type} before={entry.before} after={entry.after} />
       </div>
-      {detailed && precisionOnly && (
-        <p className="scoring-feedback__precision-note">
-          The underlying score improved without changing its displayed point.
-        </p>
-      )}
-      {detailed && (
-        <div className="scoring-feedback__metrics">
-          <MetricDetail label="Consistency" pair={entry.consistency} />
-          <MetricDetail label="On Track" pair={entry.onTrack} />
-        </div>
-      )}
+      <ComponentChanges entry={entry} />
     </li>
   );
 }
 
 function RhythmScoreDetail({ entry }: { entry: ScoringFeedbackEntry }) {
-  const delta = displayedDelta(entry);
-  const precisionOnly = entry.change === 'increased' && delta === 0;
   return (
     <section className="scoring-feedback__rhythm-detail" aria-labelledby="scoring-feedback-rhythm-title">
       <h3 id="scoring-feedback-rhythm-title">Rhythm Health</h3>
-      <div className="scoring-feedback__rhythm-score">
-        <span>{scoreLabel(entry.before)} <span aria-hidden="true">→</span> {scoreLabel(entry.after)}</span>
-        <ScoreBadge entry={entry} />
-      </div>
-      {precisionOnly && (
-        <p className="scoring-feedback__precision-note">
-          The underlying score improved without changing its displayed point.
-        </p>
-      )}
-      <div className="scoring-feedback__metrics">
-        <MetricDetail label="Consistency" pair={entry.consistency} />
-        <MetricDetail label="On Track" pair={entry.onTrack} />
-      </div>
+      <ScoreComparison label="Rhythm Health" before={entry.before} after={entry.after} />
+      <ComponentChanges entry={entry} />
     </section>
   );
+}
+
+function hasRawIncrease(pair: FeedbackMetricPair): boolean {
+  return pair.before !== null && pair.after !== null && pair.after > pair.before;
+}
+
+function hasImproved(entry: ScoringFeedbackEntry): boolean {
+  return entry.change === 'increased'
+    || hasRawIncrease(entry.consistency)
+    || hasRawIncrease(entry.onTrack);
 }
 
 export function ScoringFeedbackPanel({
   impact,
   foundations,
   canUndo,
+  undoPending,
+  undoError,
   onUndo,
   onClose
 }: {
   impact: ScoringFeedbackImpact;
   foundations: readonly Pick<FoundationPreview, 'id' | 'name'>[];
   canUndo: boolean;
+  undoPending: boolean;
+  undoError: string | null;
   onUndo?: () => void;
   onClose: () => void;
 }) {
-  const [showImpact, setShowImpact] = useState(false);
-  const increased = impact.affected.filter(entry => entry.change === 'increased');
-  const initialEntries = increased.slice(0, 2);
-  const relatedIncreaseCount = increased.length;
+  const improvedEntries = impact.affected.filter(hasImproved);
   const announcement = [
     `${impact.rhythmTitle} tended.`,
     `Rhythm Health ${scoreLabel(impact.rhythm.before)} to ${scoreLabel(impact.rhythm.after)}.`,
-    relatedIncreaseCount > 0
-      ? `${relatedIncreaseCount} linked ${relatedIncreaseCount === 1 ? 'score' : 'scores'} increased.`
+    improvedEntries.length > 0
+      ? `${improvedEntries.length} linked ${improvedEntries.length === 1 ? 'score' : 'scores'} strengthened.`
       : impact.hasScoreIncrease
         ? 'A score improved.'
         : 'Your progress is recorded.'
   ].join(' ');
 
   return (
-    <>
-      <aside className="scoring-feedback" aria-label="Scoring feedback">
+    <MoneyGoalDialog
+      title={`${impact.rhythmTitle} tended.`}
+      titleId="scoring-feedback-title"
+      labelledBy="scoring-feedback-title"
+      titleLeadingAction={<span className="scoring-feedback__check" aria-hidden="true">✓</span>}
+      initialFocusId="scoring-feedback-title"
+      closeLabel="Close scoring feedback"
+      dialogClassName="scoring-feedback-dialog"
+      bodyClassName="scoring-feedback-dialog__body"
+      scrollableBody
+      portalToBody
+      closeOnEscape
+      trapFocus
+      footer={canUndo && onUndo ? (
+        <footer className="scoring-feedback__footer">
+          <button
+            type="button"
+            className="scoring-feedback__undo"
+            disabled={undoPending}
+            onClick={onUndo}
+          >
+            Undo
+          </button>
+        </footer>
+      ) : undefined}
+      onClose={onClose}
+    >
+      <div className="scoring-feedback__content">
         <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">
           {announcement}
         </p>
-        <div className="scoring-feedback__header">
-          <span className="scoring-feedback__check" aria-hidden="true">✓</span>
-          <h2>{impact.rhythmTitle} tended</h2>
-          <button type="button" className="scoring-feedback__close" aria-label="Close scoring feedback" onClick={onClose}>
-            Close
-          </button>
-        </div>
-        <div className="scoring-feedback__rhythm-result">
-          <span>Rhythm Health</span>
-          {impact.rhythm.before === null && impact.rhythm.after === null
-            ? <strong>Not scored</strong>
-            : (
-              <strong>
-                {scoreLabel(impact.rhythm.before)}
-                <span aria-hidden="true"> → </span>
-                {scoreLabel(impact.rhythm.after)}
-              </strong>
-            )}
-          <ScoreBadge entry={impact.rhythm} />
-        </div>
-        {initialEntries.length > 0 && (
-          <div className="scoring-feedback__related">
-            <section aria-label="Also strengthened">
-              <h3>Also strengthened</h3>
-              <ul>
-                {initialEntries.map(entry => (
-                  <ImpactEntry key={`${entry.type}:${entry.id}`} entry={entry} foundations={foundations} />
-                ))}
-              </ul>
-            </section>
-          </div>
-        )}
-        {!impact.hasScoreIncrease && (
-          <p className="scoring-feedback__recorded">
+        <RhythmScoreDetail entry={impact.rhythm} />
+        {improvedEntries.length > 0 ? (
+          <section className="scoring-feedback__full-list" aria-labelledby="scoring-feedback-related-title">
+            <h3 id="scoring-feedback-related-title">Also strengthened</h3>
+            <ul>
+              {improvedEntries.map(entry => (
+                <ImpactEntry
+                  key={`${entry.type}:${entry.id}`}
+                  entry={entry}
+                  foundations={foundations}
+                />
+              ))}
+            </ul>
+          </section>
+        ) : !impact.hasScoreIncrease ? (
+          <p className="scoring-feedback__recorded" role="status">
             Tended · Your progress is recorded.
           </p>
+        ) : null}
+        {undoError && (
+          <p className="scoring-feedback__undo-error" role="alert">
+            {undoError}
+          </p>
         )}
-        <div className="scoring-feedback__actions">
-          <button type="button" className="scoring-feedback__details-button" onClick={() => setShowImpact(true)}>
-            View impact
-          </button>
-          {canUndo && onUndo && (
-            <button type="button" className="scoring-feedback__undo" onClick={onUndo}>
-              Undo
-            </button>
-          )}
-        </div>
-      </aside>
-      {showImpact && (
-        <MoneyGoalDialog
-          title="Your scoring impact"
-          labelledBy="scoring-feedback-details-title"
-          initialFocusId="scoring-feedback-details-title"
-          closeLabel="Close scoring impact"
-          dialogClassName="scoring-feedback-dialog"
-          bodyClassName="scoring-feedback-dialog__body"
-          scrollableBody
-          portalToBody
-          closeOnEscape
-          trapFocus
-          onClose={() => setShowImpact(false)}
-        >
-          <h2 id="scoring-feedback-details-title">{impact.rhythmTitle} scoring impact</h2>
-          <RhythmScoreDetail entry={impact.rhythm} />
-          {impact.affected.length > 0 ? (
-            <section className="scoring-feedback__full-list" aria-labelledby="scoring-feedback-related-title">
-              <h3 id="scoring-feedback-related-title">Linked score changes</h3>
-              <ul>
-                {impact.affected.map(entry => (
-                  <ImpactEntry
-                    key={`${entry.type}:${entry.id}`}
-                    entry={entry}
-                    detailed
-                    foundations={foundations}
-                  />
-                ))}
-              </ul>
-            </section>
-          ) : (
-            <p className="scoring-feedback__empty-detail">
-              No linked Foundation or Category score changed.
-            </p>
-          )}
-        </MoneyGoalDialog>
-      )}
-    </>
+      </div>
+    </MoneyGoalDialog>
   );
 }
