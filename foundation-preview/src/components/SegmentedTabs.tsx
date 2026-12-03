@@ -1,9 +1,9 @@
 import { useRef } from 'react';
-import type { KeyboardEvent } from 'react';
+import type { KeyboardEvent, ReactNode } from 'react';
 
 export type SegmentedTab<TabId extends string> = {
   id: TabId;
-  label: string;
+  label: ReactNode;
   tabId: string;
   panelId: string;
 };

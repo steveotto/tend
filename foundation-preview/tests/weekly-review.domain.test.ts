@@ -5,6 +5,7 @@ import type { RhythmSchedule } from '../src/domain/rhythm-schedule.ts';
 import { createDefaultTimeBlockSettings } from '../src/domain/time-blocks.ts';
 import {
   mondayWeekStartForDate,
+  selectSurveyReviewOccurrences,
   selectWeeklyReview
 } from '../src/domain/weekly-review.ts';
 
@@ -65,6 +66,27 @@ function review(
 }
 
 describe('Weekly Review selector', () => {
+  it('selects statuses across arbitrary review ranges without changing the saved grace rules', () => {
+    const target = rhythm();
+    const selection = selectSurveyReviewOccurrences({
+      rhythms: [target],
+      people: [],
+      recordsAvailableRhythmIds: new Set([target.id]),
+      firstDate: '2026-03-01',
+      lastDate: '2026-03-31',
+      evaluationInstant: new Date('2026-03-04T20:00:00.000Z'),
+      localTimeZone: 'UTC',
+      timeBlockSettings: createDefaultTimeBlockSettings()
+    });
+
+    expect(selection).toMatchObject({
+      firstDate: '2026-03-01',
+      lastDate: '2026-03-31',
+      missed: [{ date: '2026-03-02' }, { date: '2026-03-03' }],
+      open: [{ date: '2026-03-04' }]
+    });
+  });
+
   it('uses Monday-to-Sunday weeks and separates tended, missed, and still-open occurrences', () => {
     const result = review([
       rhythm({

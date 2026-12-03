@@ -4,13 +4,14 @@ import { isValidTimeZone, rhythmScheduleForDate } from './rhythm-schedule.ts';
 import { zonedWallTimeToInstant } from './calendar-events.ts';
 import {
   addCalendarDays,
+  isScheduledDate,
   rhythmOccurrencePeriod
 } from './rhythm-occurrences.ts';
 import { createRhythmScoreInput } from './foundation-scoring.ts';
 import type { TimeBlockSettings } from './time-blocks.ts';
 import type { RhythmScoreResult } from './rhythm-scoring.ts';
 import { localDateInTimeZone, selectRhythmOccurrencesInRange } from './rhythm-scoring.ts';
-import type { WeeklyReviewSelection } from './weekly-review.ts';
+import type { SurveyReviewOccurrenceSelection } from './weekly-review.ts';
 
 export type SurveyReviewScope = 'week' | 'month';
 
@@ -26,18 +27,15 @@ export type SurveyPeriodRhythm = {
   firstDate: string;
   lastDate: string;
   occurrenceDates: readonly string[];
+  scheduledOccurrenceCount: number;
   tendedCount: number;
   eligibleCount: number;
+  missedCount: number;
+  openCount: number;
   score: number | null;
   previousScore: number | null;
   delta: number | null;
   unavailableReason?: string;
-};
-
-export type SurveyWorthALook = {
-  item: SurveyPeriodRhythm;
-  missedCount: number;
-  closedCount: number;
 };
 
 function monthStart(value: string): string {
@@ -51,11 +49,11 @@ function monthEnd(value: string): string {
 }
 
 export function selectSurveyMonthRange(
-  weekEndDate: string,
+  monthAnchorDate: string,
   currentDate: string
 ): SurveyMonthRange {
-  const firstDate = monthStart(weekEndDate);
-  const calendarMonthEnd = monthEnd(weekEndDate);
+  const firstDate = monthStart(monthAnchorDate);
+  const calendarMonthEnd = monthEnd(monthAnchorDate);
   const partial = firstDate.slice(0, 7) === currentDate.slice(0, 7);
   const lastDate = partial && currentDate < calendarMonthEnd ? currentDate : calendarMonthEnd;
   const label = new Intl.DateTimeFormat(undefined, {
@@ -64,6 +62,36 @@ export function selectSurveyMonthRange(
     timeZone: 'UTC'
   }).format(new Date(`${firstDate}T12:00:00Z`));
   return { firstDate, lastDate, label, partial };
+}
+
+export function shiftSurveyMonth(monthAnchorDate: string, amount: number): string {
+  const start = monthStart(monthAnchorDate);
+  const [year, month] = start.split('-').map(Number);
+  const date = new Date(Date.UTC(year!, month! - 1 + amount, 1, 12));
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-01`;
+}
+
+export function selectSurveyScheduledOccurrenceCounts(
+  rhythms: readonly RhythmPreview[],
+  firstDate: string,
+  lastDate: string
+): ReadonlyMap<string, number> {
+  const counts = new Map<string, number>();
+  for (const rhythm of rhythms) {
+    const trackingStartDate = [
+      rhythm.scoring?.trackingStartDate,
+      rhythm.createdLocalDate,
+      ...(rhythm.completionHistory ?? []).map(record => record.effectiveDate)
+    ].filter((date): date is string => date !== undefined).sort()[0] ?? firstDate;
+    let count = 0;
+    for (let date = firstDate; date <= lastDate; date = addCalendarDays(date, 1)) {
+      if (date < trackingStartDate) continue;
+      const schedule = rhythmScheduleForDate(rhythm, date);
+      if (schedule && isScheduledDate(schedule, date)) count += 1;
+    }
+    counts.set(rhythm.id, count);
+  }
+  return counts;
 }
 
 function isShortFrequency(schedule: RhythmSchedule): boolean {
@@ -148,18 +176,19 @@ export function selectSurveyPeriodRhythms(input: {
   timeBlockSettings: TimeBlockSettings;
   scores: ReadonlyMap<string, RhythmScoreResult>;
   previousScores: ReadonlyMap<string, RhythmScoreResult>;
-  weeklySelection?: WeeklyReviewSelection;
+  reviewSelection?: SurveyReviewOccurrenceSelection;
+  scheduledOccurrenceCounts?: ReadonlyMap<string, number>;
 }): readonly SurveyPeriodRhythm[] {
-  const weeklyOccurrences = new Map<string, WeeklyReviewSelection['tended'][number][]>();
-  if (input.weeklySelection) {
+  const reviewOccurrences = new Map<string, SurveyReviewOccurrenceSelection['tended'][number][]>();
+  if (input.reviewSelection) {
     for (const occurrence of [
-      ...input.weeklySelection.tended,
-      ...input.weeklySelection.missed,
-      ...input.weeklySelection.open
+      ...input.reviewSelection.tended,
+      ...input.reviewSelection.missed,
+      ...input.reviewSelection.open
     ]) {
-      const current = weeklyOccurrences.get(occurrence.rhythmId) ?? [];
+      const current = reviewOccurrences.get(occurrence.rhythmId) ?? [];
       current.push(occurrence);
-      weeklyOccurrences.set(occurrence.rhythmId, current);
+      reviewOccurrences.set(occurrence.rhythmId, current);
     }
   }
 
@@ -192,14 +221,18 @@ export function selectSurveyPeriodRhythms(input: {
     if (selection.kind === 'unavailable') {
       const broadSchedule = input.scope === 'month'
         && hasBroadSchedulePeriod(rhythm, input.firstDate, input.lastDate);
-      if (broadSchedule) {
+      const scheduledOccurrenceCount = input.scheduledOccurrenceCounts?.get(rhythm.id) ?? 0;
+      if (broadSchedule || scheduledOccurrenceCount > 0) {
         items.push({
           rhythm,
           firstDate: input.firstDate,
           lastDate: input.lastDate,
           occurrenceDates: [],
+          scheduledOccurrenceCount,
           tendedCount: 0,
           eligibleCount: 0,
+          missedCount: 0,
+          openCount: 0,
           score: null,
           previousScore: null,
           delta: null,
@@ -214,17 +247,21 @@ export function selectSurveyPeriodRhythms(input: {
       : selection.occurrences;
     const broadSchedule = input.scope === 'month'
       && hasBroadSchedulePeriod(rhythm, input.firstDate, input.lastDate);
-    if (occurrences.length === 0 && !broadSchedule) continue;
+    const scheduledOccurrenceCount = input.scheduledOccurrenceCounts?.get(rhythm.id) ?? occurrences.length;
+    if (occurrences.length === 0 && !broadSchedule && scheduledOccurrenceCount === 0) continue;
 
-    const reviewOccurrences = weeklyOccurrences.get(rhythm.id) ?? [];
-    const eligibleCount = input.scope === 'week' && input.weeklySelection
-      ? reviewOccurrences.filter(occurrence => occurrences.some(item => item.date === occurrence.date)).length
-      : occurrences.length;
-    const tendedCount = input.scope === 'week' && input.weeklySelection
-      ? reviewOccurrences.filter(occurrence =>
-          occurrence.status === 'tended' && occurrences.some(item => item.date === occurrence.date)
-        ).length
+    const rhythmReviewOccurrences = reviewOccurrences.get(rhythm.id) ?? [];
+    const matchedReviewOccurrences = rhythmReviewOccurrences.filter(occurrence =>
+      occurrences.some(item => item.date === occurrence.date)
+    );
+    const tendedCount = input.reviewSelection
+      ? matchedReviewOccurrences.filter(occurrence => occurrence.status === 'tended').length
       : occurrences.filter(occurrence => occurrence.status === 'completed').length;
+    const missedCount = matchedReviewOccurrences.filter(occurrence => occurrence.status === 'missed').length;
+    const openCount = matchedReviewOccurrences.filter(occurrence => occurrence.status === 'open').length;
+    const eligibleCount = input.reviewSelection
+      ? tendedCount + missedCount
+      : occurrences.length;
     const periodStarted = input.firstDate <= localDateInTimeZone(
       evaluationContext.evaluationInstant,
       evaluationContext.rhythm.scoring?.timeZone
@@ -242,8 +279,11 @@ export function selectSurveyPeriodRhythms(input: {
       firstDate: input.firstDate,
       lastDate: input.lastDate,
       occurrenceDates: occurrences.map(occurrence => occurrence.date),
+      scheduledOccurrenceCount,
       tendedCount,
       eligibleCount,
+      missedCount,
+      openCount,
       score,
       previousScore,
       delta: score !== null && previousScore !== null ? score - previousScore : null
@@ -253,37 +293,4 @@ export function selectSurveyPeriodRhythms(input: {
   return items.sort((left, right) =>
     left.rhythm.title.localeCompare(right.rhythm.title) || left.rhythm.id.localeCompare(right.rhythm.id)
   );
-}
-
-export function selectSurveyWorthALook(
-  selection: WeeklyReviewSelection,
-  periodRhythms: readonly SurveyPeriodRhythm[]
-): readonly SurveyWorthALook[] {
-  const closedByRhythm = new Map<string, { missedCount: number; closedCount: number }>();
-  for (const occurrence of selection.tended) {
-    const counts = closedByRhythm.get(occurrence.rhythmId) ?? { missedCount: 0, closedCount: 0 };
-    counts.closedCount += 1;
-    closedByRhythm.set(occurrence.rhythmId, counts);
-  }
-  for (const occurrence of selection.missed) {
-    const counts = closedByRhythm.get(occurrence.rhythmId) ?? { missedCount: 0, closedCount: 0 };
-    counts.missedCount += 1;
-    counts.closedCount += 1;
-    closedByRhythm.set(occurrence.rhythmId, counts);
-  }
-
-  return periodRhythms
-    .map(item => {
-      const counts = closedByRhythm.get(item.rhythm.id);
-      return counts ? { item, ...counts } : null;
-    })
-    .filter((entry): entry is SurveyWorthALook =>
-      entry !== null && entry.item.score !== null && entry.missedCount >= 2
-    )
-    .sort((left, right) =>
-      right.missedCount - left.missedCount
-      || left.item.rhythm.title.localeCompare(right.item.rhythm.title)
-      || left.item.rhythm.id.localeCompare(right.item.rhythm.id)
-    )
-    .slice(0, 3);
 }

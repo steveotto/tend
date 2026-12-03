@@ -133,7 +133,7 @@ function ItemRow({
       : relativeDay(item.date, currentDate);
 
   return (
-    <li className="ahead-view__item">
+    <li className={`ahead-view__item ahead-view__item--${group}`}>
       <div className="ahead-view__item-main">
         <div className="ahead-view__item-title-line">
           <ItemTitle item={item} onOpenDetails={onOpenDetails} />
@@ -146,7 +146,7 @@ function ItemRow({
               {category.label}
             </span>
           ))}
-          {dateContext && <span>{dateContext}</span>}
+          {dateContext && <span className="ahead-view__schedule-context">{dateContext}</span>}
           {item.person && (
             <button type="button" onClick={() => onPersonSelect(item.person!.id)}>
               {item.person.displayName}
@@ -346,7 +346,7 @@ export function AheadView({
           onPersonSelect={onPersonSelect}
         />
         <AheadSection
-          title="Coming up — time to plan"
+          title="Coming up · Time to plan"
           group="plan"
           items={selection.timeToPlan}
           selection={selection}

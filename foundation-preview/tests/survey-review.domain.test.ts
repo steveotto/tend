@@ -5,12 +5,12 @@ import { selectFoundationRhythmScoresAtLocalDate } from '../src/domain/foundatio
 import type { RhythmSchedule } from '../src/domain/rhythm-schedule.ts';
 import { createDefaultTimeBlockSettings } from '../src/domain/time-blocks.ts';
 import {
+  selectSurveyScheduledOccurrenceCounts,
   selectSurveyMonthRange,
   selectSurveyPeriodRhythms,
-  selectSurveyWorthALook
+  shiftSurveyMonth
 } from '../src/domain/survey-review.ts';
-import type { WeeklyReviewOccurrence, WeeklyReviewSelection } from '../src/domain/weekly-review.ts';
-import type { SurveyPeriodRhythm } from '../src/domain/survey-review.ts';
+import { selectSurveyReviewOccurrences } from '../src/domain/weekly-review.ts';
 
 function rhythm(id: string, schedule: RhythmSchedule, startDate = '2026-03-01'): RhythmPreview {
   return {
@@ -32,57 +32,60 @@ function rhythm(id: string, schedule: RhythmSchedule, startDate = '2026-03-01'):
 }
 
 describe('Survey Review period selectors', () => {
-  it('ranks only scored Rhythms with at least two closed misses and excludes open opportunities', () => {
-    const records: Record<string, { missed: number; tended: number; open: number; score: number | null }> = {
-      'most-missed': { missed: 4, tended: 1, open: 5, score: 72 },
-      'second': { missed: 3, tended: 2, open: 0, score: 65 },
-      'third': { missed: 2, tended: 0, open: 4, score: 50 },
-      'unscored': { missed: 5, tended: 0, open: 0, score: null },
-      'one-miss': { missed: 1, tended: 3, open: 0, score: 80 },
-      'open-only': { missed: 0, tended: 0, open: 5, score: 90 }
-    };
-    const occurrence = (rhythmId: string, status: WeeklyReviewOccurrence['status'], index: number): WeeklyReviewOccurrence => ({
-      rhythmId,
-      rhythmTitle: rhythmId,
-      date: `2026-03-${String(index + 1).padStart(2, '0')}`,
-      completionDate: status === 'tended' ? `2026-03-${String(index + 1).padStart(2, '0')}` : null,
-      status,
-      recordIds: [],
-      personNames: [],
-      unresolvedPersonCount: 0
-    });
-    const selection: WeeklyReviewSelection = {
-      weekStartDate: '2026-03-02',
-      weekEndDate: '2026-03-08',
-      tended: Object.entries(records).flatMap(([id, counts]) =>
-        Array.from({ length: counts.tended }, (_, index) => occurrence(id, 'tended', index))
-      ),
-      missed: Object.entries(records).flatMap(([id, counts]) =>
-        Array.from({ length: counts.missed }, (_, index) => occurrence(id, 'missed', index))
-      ),
-      open: Object.entries(records).flatMap(([id, counts]) =>
-        Array.from({ length: counts.open }, (_, index) => occurrence(id, 'open', index))
-      ),
-      historyWarnings: [],
-      followThroughPercent: null
-    };
-    const periodRhythms: SurveyPeriodRhythm[] = Object.entries(records).map(([id, counts]) => ({
-      rhythm: rhythm(id, { frequency: 'daily' }),
-      firstDate: selection.weekStartDate,
-      lastDate: selection.weekEndDate,
-      occurrenceDates: [],
-      tendedCount: counts.tended,
-      eligibleCount: counts.tended + counts.missed,
-      score: counts.score,
-      previousScore: null,
-      delta: null
-    }));
+  it('navigates calendar months across year boundaries and counts scheduled occurrences', () => {
+    expect(shiftSurveyMonth('2026-01-31', -1)).toBe('2025-12-01');
+    expect(shiftSurveyMonth('2025-12-01', 1)).toBe('2026-01-01');
+    const daily = rhythm('daily', { frequency: 'daily' });
+    const weekly = rhythm('weekly', { frequency: 'weekly', weekdays: [1, 3, 5] });
+    expect(selectSurveyScheduledOccurrenceCounts(
+      [daily, weekly],
+      '2026-03-01',
+      '2026-03-31'
+    )).toEqual(new Map([
+      ['daily', 31],
+      ['weekly', 13]
+    ]));
+  });
 
-    expect(selectSurveyWorthALook(selection, periodRhythms)).toEqual([
-      expect.objectContaining({ item: expect.objectContaining({ rhythm: expect.objectContaining({ id: 'most-missed' }) }), missedCount: 4, closedCount: 5 }),
-      expect.objectContaining({ item: expect.objectContaining({ rhythm: expect.objectContaining({ id: 'second' }) }), missedCount: 3, closedCount: 5 }),
-      expect.objectContaining({ item: expect.objectContaining({ rhythm: expect.objectContaining({ id: 'third' }) }), missedCount: 2, closedCount: 2 })
-    ]);
+  it('keeps scheduled, tended, missed, and open counts attached to each period Rhythm', () => {
+    const target = rhythm('daily', { frequency: 'daily' });
+    target.completionHistory = [{ id: 'one-tend', effectiveDate: '2026-03-01' }];
+    const range = {
+      firstDate: '2026-03-01',
+      lastDate: '2026-03-05',
+      evaluationInstant: new Date('2026-03-05T20:00:00.000Z'),
+      localTimeZone: 'UTC',
+      timeBlockSettings: createDefaultTimeBlockSettings()
+    };
+    const reviewSelection = selectSurveyReviewOccurrences({
+      rhythms: [target],
+      people: [],
+      recordsAvailableRhythmIds: new Set([target.id]),
+      ...range
+    });
+    const results = selectSurveyPeriodRhythms({
+      rhythms: [target],
+      archivedRhythmIds: new Set(),
+      recordsAvailableRhythmIds: new Set([target.id]),
+      scope: 'month',
+      ...range,
+      scores: new Map(),
+      previousScores: new Map(),
+      reviewSelection,
+      scheduledOccurrenceCounts: selectSurveyScheduledOccurrenceCounts(
+        [target],
+        range.firstDate,
+        range.lastDate
+      )
+    });
+
+    expect(results[0]).toMatchObject({
+      scheduledOccurrenceCount: 5,
+      tendedCount: 1,
+      eligibleCount: 4,
+      missedCount: 3,
+      openCount: 1
+    });
   });
 
   it('uses the selected week end month when a week spans two months', () => {
@@ -91,6 +94,21 @@ describe('Survey Review period selectors', () => {
       lastDate: '2026-11-30',
       label: 'November 2026',
       partial: false
+    });
+  });
+
+  it('uses the supplied month as its calendar-period anchor across year boundaries', () => {
+    expect(selectSurveyMonthRange('2026-12-01', '2027-01-03')).toMatchObject({
+      firstDate: '2026-12-01',
+      lastDate: '2026-12-31',
+      label: 'December 2026',
+      partial: false
+    });
+    expect(selectSurveyMonthRange('2027-01-01', '2027-01-03')).toMatchObject({
+      firstDate: '2027-01-01',
+      lastDate: '2027-01-03',
+      label: 'January 2027',
+      partial: true
     });
   });
 
@@ -282,5 +300,37 @@ describe('Survey Review period selectors', () => {
 
     expect(result[0]?.score).toBeNull();
     expect(result[0]?.delta).toBeNull();
+  });
+
+  it('keeps scheduled Rhythms visible with an explicit unavailable-history state', () => {
+    const unavailable = rhythm('unavailable', { frequency: 'daily' });
+    delete unavailable.completionHistory;
+    const scheduledOccurrenceCounts = selectSurveyScheduledOccurrenceCounts(
+      [unavailable],
+      '2026-03-01',
+      '2026-03-31'
+    );
+    const result = selectSurveyPeriodRhythms({
+      rhythms: [unavailable],
+      archivedRhythmIds: new Set(),
+      recordsAvailableRhythmIds: new Set(),
+      scope: 'month',
+      firstDate: '2026-03-01',
+      lastDate: '2026-03-31',
+      evaluationInstant: new Date('2026-04-02T20:00:00.000Z'),
+      localTimeZone: 'UTC',
+      timeBlockSettings: createDefaultTimeBlockSettings(),
+      scores: new Map(),
+      previousScores: new Map(),
+      scheduledOccurrenceCounts
+    });
+
+    expect(result).toHaveLength(1);
+    expect(result[0]).toMatchObject({
+      scheduledOccurrenceCount: 31,
+      score: null,
+      delta: null,
+      unavailableReason: 'Completion history is unavailable.'
+    });
   });
 });
