@@ -78,12 +78,26 @@ function MetricDetail({
   pair: FeedbackMetricPair;
 }) {
   const delta = displayedDelta(pair);
-  const availabilityChanged = (pair.before === null) !== (pair.after === null);
-  if (!availabilityChanged && (delta === null || delta === 0)) return null;
+  const stateLabel = pair.before === null && pair.after === null
+    ? 'unavailable'
+    : pair.before === null
+      ? 'now available'
+      : pair.after === null
+        ? 'unavailable'
+        : 'unchanged';
   return (
     <div className="scoring-feedback__metric">
       <span>{label}</span>
-      <ScoreChangeBadge before={pair.before} after={pair.after} />
+      {delta !== null && delta !== 0
+        ? <ScoreChangeBadge before={pair.before} after={pair.after} />
+        : (
+          <span
+            className="scoring-feedback__metric-state"
+            aria-label={`${label} ${stateLabel}`}
+          >
+            —
+          </span>
+        )}
     </div>
   );
 }
@@ -151,8 +165,10 @@ function ImpactEntry({
 function RhythmScoreDetail({ entry }: { entry: ScoringFeedbackEntry }) {
   return (
     <section className="scoring-feedback__rhythm-detail" aria-labelledby="scoring-feedback-rhythm-title">
-      <h3 id="scoring-feedback-rhythm-title">Rhythm Health</h3>
-      <ScoreComparison label="Rhythm Health" before={entry.before} after={entry.after} />
+      <div className="scoring-feedback__summary-row">
+        <h3 id="scoring-feedback-rhythm-title">Rhythm Health</h3>
+        <ScoreComparison label="Rhythm Health" before={entry.before} after={entry.after} />
+      </div>
       <ComponentChanges entry={entry} />
     </section>
   );
@@ -198,7 +214,7 @@ export function ScoringFeedbackPanel({
 
   return (
     <MoneyGoalDialog
-      title={`${impact.rhythmTitle} tended.`}
+      title={`${impact.rhythmTitle} tended`}
       titleId="scoring-feedback-title"
       labelledBy="scoring-feedback-title"
       titleLeadingAction={<span className="scoring-feedback__check" aria-hidden="true">✓</span>}

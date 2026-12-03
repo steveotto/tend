@@ -6186,7 +6186,7 @@ describe('Tend Today preview', () => {
     expect(within(completionDialog).getAllByText('Pray together')).toHaveLength(1);
     await user.click(within(completionDialog).getByRole('button', { name: 'Save' }));
     expect(screen.getByText('1 of 3 tended')).toBeTruthy();
-    const feedback = await screen.findByRole('dialog', { name: 'Pray together tended.' });
+    const feedback = await screen.findByRole('dialog', { name: 'Pray together tended' });
     await user.click(within(feedback).getByRole('button', { name: 'Close scoring feedback' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     const collapsedRow = screen.getByRole('button', {
@@ -6246,8 +6246,8 @@ describe('Tend Today preview', () => {
     await user.click(screen.getByRole('button', { name: 'Tend Pray together' }));
     const completionDialog = await screen.findByRole('dialog', { name: 'When did you tend it?' });
     await user.click(within(completionDialog).getByRole('button', { name: 'Save' }));
-    const feedback = await screen.findByRole('dialog', { name: 'Pray together tended.' });
-    expect(within(feedback).getByRole('heading', { name: 'Pray together tended.' })).toBeTruthy();
+    const feedback = await screen.findByRole('dialog', { name: 'Pray together tended' });
+    expect(within(feedback).getByRole('heading', { name: 'Pray together tended' })).toBeTruthy();
     expect(document.querySelectorAll('dialog[open]')).toHaveLength(1);
     expect(within(feedback).queryByRole('button', { name: 'View impact' })).toBeNull();
     expect(screen.queryByRole('complementary', { name: 'Scoring feedback' })).toBeNull();
@@ -6263,7 +6263,7 @@ describe('Tend Today preview', () => {
     expect(completionId).toBeTruthy();
 
     await user.click(within(feedback).getByRole('button', { name: 'Undo' }));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Pray together tended.' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Pray together tended' })).toBeNull());
     await waitFor(() => expect(document.activeElement)
       .toBe(screen.getByRole('button', { name: 'Tend Pray together' })));
     const undone = parsePreviewBackup(
@@ -6293,13 +6293,13 @@ describe('Tend Today preview', () => {
     await user.click(screen.getByRole('button', { name: `Tend First synthetic Rhythm` }));
     await user.click(within(await screen.findByRole('dialog', { name: 'When did you tend it?' }))
       .getByRole('button', { name: 'Save' }));
-    await screen.findByRole('dialog', { name: 'First synthetic Rhythm tended.' });
+    await screen.findByRole('dialog', { name: 'First synthetic Rhythm tended' });
 
     await user.click(screen.getByRole('button', { name: `Tend Second synthetic Rhythm` }));
     await user.click(within(await screen.findByRole('dialog', { name: 'When did you tend it?' }))
       .getByRole('button', { name: 'Save' }));
-    const feedback = await screen.findByRole('dialog', { name: 'Second synthetic Rhythm tended.' });
-    expect(within(feedback).getByRole('heading', { name: 'Second synthetic Rhythm tended.' })).toBeTruthy();
+    const feedback = await screen.findByRole('dialog', { name: 'Second synthetic Rhythm tended' });
+    expect(within(feedback).getByRole('heading', { name: 'Second synthetic Rhythm tended' })).toBeTruthy();
 
     const beforeUndo = parsePreviewBackup(
       window.localStorage.getItem(PREVIEW_STORAGE_KEY)!,
@@ -6315,7 +6315,7 @@ describe('Tend Today preview', () => {
     expect(secondCompletionId).toBeTruthy();
 
     await user.click(within(feedback).getByRole('button', { name: 'Undo' }));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Second synthetic Rhythm tended.' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Second synthetic Rhythm tended' })).toBeNull());
     const afterUndo = parsePreviewBackup(
       window.localStorage.getItem(PREVIEW_STORAGE_KEY)!,
       localDateString(new Date())
@@ -6657,7 +6657,7 @@ describe('Tend Today preview', () => {
     await user.click(within(completionDialog).getByRole('button', { name: 'Save' }));
 
     let card = getTodayRhythmArticle(rhythmTitle);
-    const feedback = await screen.findByRole('dialog', { name: `${rhythmTitle} tended.` });
+    const feedback = await screen.findByRole('dialog', { name: `${rhythmTitle} tended` });
     await user.click(within(feedback).getByRole('button', { name: 'Close scoring feedback' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await waitFor(() => {
@@ -11872,8 +11872,8 @@ describe('Tend Today preview', () => {
       expect(saved.envelope.data.strength.workouts).toHaveLength(1);
       expect(saved.envelope.data.datedRhythmCompletions).toHaveLength(1);
     }
-    const feedback = screen.getByRole('dialog', { name: `${rhythm.title} tended.` });
-    expect(within(feedback).getByRole('heading', { name: `${rhythm.title} tended.` })).toBeTruthy();
+    const feedback = screen.getByRole('dialog', { name: `${rhythm.title} tended` });
+    expect(within(feedback).getByRole('heading', { name: `${rhythm.title} tended` })).toBeTruthy();
     expect(within(feedback).queryByRole('button', { name: 'Undo' })).toBeNull();
     expect(within(getTodayRhythmArticle(rhythm.title))
       .getByRole('group', { name: 'Workout plan' }).textContent).toContain('Next: Rotation B');
@@ -12268,7 +12268,7 @@ describe('Tend Today preview', () => {
     await user.click(within(completionDialog).getByRole('button', { name: 'Save' }));
     expect((await within(completionDialog).findByRole('alert')).textContent)
       .toContain('Preview could not save this completion');
-    expect(screen.queryByRole('dialog', { name: `${title} tended.` })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: `${title} tended` })).toBeNull();
     expect(storage.getItem(PREVIEW_STORAGE_KEY)).toBe(unchangedRaw);
     const afterFailedWrite = parsePreviewBackup(unchangedRaw!, localDateString(new Date()));
     expect(afterFailedWrite.valid && afterFailedWrite.envelope.data.datedRhythmCompletions).toEqual([]);
@@ -12277,7 +12277,7 @@ describe('Tend Today preview', () => {
     failActiveWrite = false;
     await user.click(within(completionDialog).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'When did you tend it?' })).toBeNull());
-    expect(screen.getByRole('dialog', { name: `${title} tended.` })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: `${title} tended` })).toBeTruthy();
     const saved = parsePreviewBackup(
       storage.getItem(PREVIEW_STORAGE_KEY)!,
       localDateString(new Date())

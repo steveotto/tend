@@ -1,5 +1,23 @@
 # Tend 2 Foundation handoff
 
+## “You tended it” single-modal scoring-feedback revision (2026-12-03)
+
+**Maintained checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
+
+**Implementation branch:** `seasons-impact-review`
+
+**Release:** PR [#228](https://github.com/steveotto/tend/pull/228) merged to `main` as `81f0a1672992cf721644edd14edaaa4bf1af7680` (PR head `ed88e56569cd803d4eb8d5a6b37f76f11d7c4b03`).
+
+**Implementation:** A successful qualifying completion now presents one centered, explicit-dismissal modal; the floating notification and separate “View impact” step are removed. The shared modal shell dims and locks the background, traps focus, supports Escape, restores the originating focus and scroll position, and keeps its header/footer reachable while the body scrolls. Score boxes use the shared semantic score-chip styling. Rhythm, Foundation, and Category deltas use their own authoritative before/after results; displayed increases derive from displayed values, unavailable states are not treated as zero, and unchanged rounded scores receive no invented delta. Completion-specific Undo closes only after a successful reversal; errors retain the modal. The existing account-scoped preference and save/sync behavior are unchanged.
+
+**Reuse map and architecture notes:** `MoneyGoalDialog` → the single scoring-feedback modal and existing modal behavior; `CategoryHealthBadge` → before/after score boxes and semantic thresholds; `AreaIcon` / `FoundationIcon` → linked Category/Foundation rows; shared scoring selectors and formatter → impact calculation and display; existing completion, Undo, and settings-preference paths → persistence and account scope. No parallel scoring, settings store, or duplicate card/dialog implementation was introduced. Component and browser contracts cover responsive layout, modal behavior, keyboard focus, and restoration; they do not prevent every future source-level duplication or replace physical-device and assistive-technology testing.
+
+**Validation:** PR Foundation validation passed in [run 47132912079](https://github.com/steveotto/tend/actions/runs/47132912079); Cloudflare Pages PR check passed. Post-merge Foundation validation passed in [run 47135644894](https://github.com/steveotto/tend/actions/runs/47135644894), including typecheck, reader/component/Classic tests, browser CSS and recovery contracts, production builds, and Pages artifact checks. The first PR run caught a scroll-restoration assertion after the test changed to a shorter desktop viewport; the browser contract now restores its original viewport before checking the saved offset and passes locally and in final CI. The earlier full local run passed typecheck, reader **7/7**, component **2140/2140**, Classic **177/177**, browser CSS/recovery contracts, Pages/scoring builds, Pages artifacts **10/10**, and `git diff --check`.
+
+**Production verification:** Cloudflare Pages reported success for the merged revision (deployment `c77519fc-f16e-47be-baaa-8fcc99dde7ad`). `https://tendwhatmatters.com/` returned HTTP 200 and serves `/assets/main-ClKpSQON.js` and `/assets/main-BjO0_THN.css` (both HTTP 200); the JavaScript contains build marker `81f0a16`. The production preview redirects to `/app-preview`. Synthetic component/browser tests verify the modal flow without accessing a live account; production interaction was not attempted because the app is sign-in gated. The separate GitHub Pages workflow ran automatically on merge but was not used for production verification.
+
+**Limits and preservation:** Physical-device and assistive-technology testing remain manual. Existing large-bundle and `/tend.css` build warnings remain. The pre-existing untracked `foundation-preview/tests/history-regression.component.test.tsx` was left untouched and excluded; `supabase/.temp/` and legacy worktrees were not modified.
+
 ## “You tended it” scoring-feedback production release (2026-12-03)
 
 **Maintained checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
