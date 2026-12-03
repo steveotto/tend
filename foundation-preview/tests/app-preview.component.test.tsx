@@ -893,6 +893,75 @@ describe('Tend Today preview', () => {
     expect((screen.getByLabelText('Calendar name') as HTMLInputElement).value).toBe('Draft calendar');
   });
 
+  it('stores only explicit scoring-feedback choices and isolates them across account round trips', async () => {
+    const user = userEvent.setup();
+    const accountId = 'c0000000-0000-4000-8000-000000000250';
+    const otherAccountId = 'c0000000-0000-4000-8000-000000000251';
+    const firstIdentity = createAuthenticatedPreviewIdentity(accountId, 1);
+    const otherIdentity = createAuthenticatedPreviewIdentity(otherAccountId, 1);
+    const firstScope = browserPreviewStorage(firstIdentity);
+    const otherScope = browserPreviewStorage(otherIdentity);
+    if (!firstScope || !otherScope) throw new Error('Synthetic account storage scope is unavailable.');
+
+    const app = testingRender(<App identity={firstIdentity} />);
+    await screen.findByRole('button', { name: 'Survey' });
+    await user.click(screen.getByRole('button', { name: 'Open settings menu' }));
+    await user.click(await screen.findByRole('button', { name: 'App settings' }));
+    let preference = screen.getByRole('switch', { name: 'Show scoring feedback' }) as HTMLInputElement;
+    expect(preference.checked).toBe(true);
+
+    let firstSaved = parsePreviewBackup(
+      firstScope.getItem(PREVIEW_STORAGE_KEY)!,
+      localDateString(new Date())
+    );
+    expect(firstSaved.valid).toBe(true);
+    expect(firstSaved.valid && Object.hasOwn(firstSaved.envelope.data, 'showScoringFeedback')).toBe(false);
+
+    await user.click(preference);
+    await waitFor(() => {
+      firstSaved = parsePreviewBackup(
+        firstScope.getItem(PREVIEW_STORAGE_KEY)!,
+        localDateString(new Date())
+      );
+      expect(firstSaved.valid && firstSaved.envelope.data.showScoringFeedback).toBe(false);
+    });
+    await user.click(preference);
+    await waitFor(() => {
+      firstSaved = parsePreviewBackup(
+        firstScope.getItem(PREVIEW_STORAGE_KEY)!,
+        localDateString(new Date())
+      );
+      expect(firstSaved.valid && firstSaved.envelope.data.showScoringFeedback).toBe(true);
+    });
+    await user.click(preference);
+    await waitFor(() => {
+      firstSaved = parsePreviewBackup(
+        firstScope.getItem(PREVIEW_STORAGE_KEY)!,
+        localDateString(new Date())
+      );
+      expect(firstSaved.valid && firstSaved.envelope.data.showScoringFeedback).toBe(false);
+    });
+
+    app.rerender(<App identity={otherIdentity} />);
+    await screen.findByRole('button', { name: 'Survey' });
+    await user.click(screen.getByRole('button', { name: 'Open settings menu' }));
+    await user.click(await screen.findByRole('button', { name: 'App settings' }));
+    preference = screen.getByRole('switch', { name: 'Show scoring feedback' }) as HTMLInputElement;
+    expect(preference.checked).toBe(true);
+    const otherSaved = parsePreviewBackup(
+      otherScope.getItem(PREVIEW_STORAGE_KEY)!,
+      localDateString(new Date())
+    );
+    expect(otherSaved.valid && Object.hasOwn(otherSaved.envelope.data, 'showScoringFeedback')).toBe(false);
+
+    app.rerender(<App identity={createAuthenticatedPreviewIdentity(accountId, 2)} />);
+    await screen.findByRole('button', { name: 'Survey' });
+    await user.click(screen.getByRole('button', { name: 'Open settings menu' }));
+    await user.click(await screen.findByRole('button', { name: 'App settings' }));
+    expect((screen.getByRole('switch', { name: 'Show scoring feedback' }) as HTMLInputElement).checked)
+      .toBe(false);
+  });
+
   it('keeps the component catalogue in Settings and out of the shared footer', async () => {
     const user = userEvent.setup();
     testingRender(<App />);
@@ -6164,6 +6233,93 @@ describe('Tend Today preview', () => {
     await waitFor(() => {
       expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Tend Pray together' }));
     });
+  });
+
+  it('shows completion feedback only after a successful Tend and undoes that exact completion', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByRole('button', { name: 'Tend Pray together' }));
+    const completionDialog = await screen.findByRole('dialog', { name: 'When did you tend it?' });
+    await user.click(within(completionDialog).getByRole('button', { name: 'Save' }));
+    const panel = await screen.findByRole('complementary', { name: 'Scoring feedback' });
+    expect(within(panel).getByRole('heading', { name: 'Pray together tended' })).toBeTruthy();
+
+    const saved = parsePreviewBackup(
+      window.localStorage.getItem(PREVIEW_STORAGE_KEY)!,
+      localDateString(new Date())
+    );
+    expect(saved.valid).toBe(true);
+    if (!saved.valid) return;
+    const completionId = saved.envelope.data.activeRhythmCompletions
+      .find(completion => completion.rhythmId === 'sample-pray-together')?.completionId;
+    expect(completionId).toBeTruthy();
+
+    await user.click(within(panel).getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(screen.queryByRole('complementary', { name: 'Scoring feedback' })).toBeNull());
+    await waitFor(() => expect(document.activeElement)
+      .toBe(screen.getByRole('button', { name: 'Tend Pray together' })));
+    const undone = parsePreviewBackup(
+      window.localStorage.getItem(PREVIEW_STORAGE_KEY)!,
+      localDateString(new Date())
+    );
+    expect(undone.valid).toBe(true);
+    if (!undone.valid) return;
+    expect(undone.envelope.data.datedRhythmCompletions.some(item => item.id === completionId)).toBe(false);
+    expect(undone.envelope.data.activeRhythmCompletions.some(item => item.completionId === completionId)).toBe(false);
+    expect(undone.envelope.data.completedRhythmIds).not.toContain('sample-pray-together');
+  });
+
+  it('replaces feedback after a second Tend and undoes only that completion', async () => {
+    const user = userEvent.setup();
+    const firstRhythmId = 'user-rhythm-72000000-0000-4000-8000-000000000001';
+    const secondRhythmId = 'user-rhythm-72000000-0000-4000-8000-000000000002';
+    const data = createSamplePreviewData();
+    data.savedRhythms = [
+      savedMarriageRhythm(firstRhythmId, 'First synthetic Rhythm'),
+      savedMarriageRhythm(secondRhythmId, 'Second synthetic Rhythm')
+    ];
+    window.localStorage.setItem(PREVIEW_STORAGE_KEY, JSON.stringify(createPreviewEnvelope(data)));
+    render(<App />);
+    await screen.findByText('Preview data saved in this browser.');
+
+    await user.click(screen.getByRole('button', { name: `Tend First synthetic Rhythm` }));
+    await user.click(within(await screen.findByRole('dialog', { name: 'When did you tend it?' }))
+      .getByRole('button', { name: 'Save' }));
+    await screen.findByRole('complementary', { name: 'Scoring feedback' });
+
+    await user.click(screen.getByRole('button', { name: `Tend Second synthetic Rhythm` }));
+    await user.click(within(await screen.findByRole('dialog', { name: 'When did you tend it?' }))
+      .getByRole('button', { name: 'Save' }));
+    const panel = await screen.findByRole('complementary', { name: 'Scoring feedback' });
+    expect(within(panel).getByRole('heading', { name: 'Second synthetic Rhythm tended' })).toBeTruthy();
+
+    const beforeUndo = parsePreviewBackup(
+      window.localStorage.getItem(PREVIEW_STORAGE_KEY)!,
+      localDateString(new Date())
+    );
+    expect(beforeUndo.valid).toBe(true);
+    if (!beforeUndo.valid) return;
+    const firstCompletionId = beforeUndo.envelope.data.activeRhythmCompletions
+      .find(item => item.rhythmId === firstRhythmId)?.completionId;
+    const secondCompletionId = beforeUndo.envelope.data.activeRhythmCompletions
+      .find(item => item.rhythmId === secondRhythmId)?.completionId;
+    expect(firstCompletionId).toBeTruthy();
+    expect(secondCompletionId).toBeTruthy();
+
+    await user.click(within(panel).getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(screen.queryByRole('complementary', { name: 'Scoring feedback' })).toBeNull());
+    const afterUndo = parsePreviewBackup(
+      window.localStorage.getItem(PREVIEW_STORAGE_KEY)!,
+      localDateString(new Date())
+    );
+    expect(afterUndo.valid).toBe(true);
+    if (!afterUndo.valid) return;
+    expect(afterUndo.envelope.data.datedRhythmCompletions.map(item => item.id))
+      .toEqual([firstCompletionId]);
+    expect(afterUndo.envelope.data.activeRhythmCompletions).toEqual([
+      { rhythmId: firstRhythmId, completionId: firstCompletionId }
+    ]);
   });
 
   it('uses effective dates for backdated and today card status, and restores the latest date after deletion', async () => {
@@ -11652,6 +11808,9 @@ describe('Tend Today preview', () => {
     expect(within(getTodayRhythmArticle(rhythm.title))
       .getByRole('group', { name: 'Workout plan' }).textContent).toContain('Next: Rotation B');
     app.unmount();
+    render(<App identity={identity} />);
+    await screen.findByRole('button', { name: 'Survey' });
+    expect(screen.queryByRole('complementary', { name: 'Scoring feedback' })).toBeNull();
   });
 
   it('does not advance a Rhythm rotation after a failed workout save and advances once on retry', async () => {
@@ -11691,6 +11850,7 @@ describe('Tend Today preview', () => {
       expect(stillFirst.envelope.data.strength.workouts).toHaveLength(0);
       expect(stillFirst.envelope.data.datedRhythmCompletions).toHaveLength(0);
     }
+    expect(screen.queryByRole('complementary', { name: 'Scoring feedback' })).toBeNull();
     expect(screen.getByRole('dialog', { name: savedWorkouts[0]!.name })).toBeTruthy();
 
     await user.click(within(screen.getByRole('dialog', { name: savedWorkouts[0]!.name }))
@@ -11702,6 +11862,9 @@ describe('Tend Today preview', () => {
       expect(saved.envelope.data.strength.workouts).toHaveLength(1);
       expect(saved.envelope.data.datedRhythmCompletions).toHaveLength(1);
     }
+    const feedback = screen.getByRole('complementary', { name: 'Scoring feedback' });
+    expect(within(feedback).getByRole('heading', { name: `${rhythm.title} tended` })).toBeTruthy();
+    expect(within(feedback).queryByRole('button', { name: 'Undo' })).toBeNull();
     expect(within(getTodayRhythmArticle(rhythm.title))
       .getByRole('group', { name: 'Workout plan' }).textContent).toContain('Next: Rotation B');
     app.unmount();
@@ -12095,6 +12258,7 @@ describe('Tend Today preview', () => {
     await user.click(within(completionDialog).getByRole('button', { name: 'Save' }));
     expect((await within(completionDialog).findByRole('alert')).textContent)
       .toContain('Preview could not save this completion');
+    expect(screen.queryByRole('complementary', { name: 'Scoring feedback' })).toBeNull();
     expect(storage.getItem(PREVIEW_STORAGE_KEY)).toBe(unchangedRaw);
     const afterFailedWrite = parsePreviewBackup(unchangedRaw!, localDateString(new Date()));
     expect(afterFailedWrite.valid && afterFailedWrite.envelope.data.datedRhythmCompletions).toEqual([]);
@@ -12103,6 +12267,7 @@ describe('Tend Today preview', () => {
     failActiveWrite = false;
     await user.click(within(completionDialog).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'When did you tend it?' })).toBeNull());
+    expect(screen.getByRole('complementary', { name: 'Scoring feedback' })).toBeTruthy();
     const saved = parsePreviewBackup(
       storage.getItem(PREVIEW_STORAGE_KEY)!,
       localDateString(new Date())

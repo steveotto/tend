@@ -24,14 +24,12 @@ import {
 } from './domain/foundation-scoring.ts';
 import {
   aggregateCategoryHealthScores,
-  selectCategoryHealthScore,
-  selectFoundationCategoryScore,
-  selectHealthFitnessCategoryScore,
-  selectStrengthCategoryScore,
-  selectWeightCategoryScore
+  selectTopLevelCategoryScores
 } from './domain/category-scoring.ts';
 import { RhythmDetailsDialog } from './components/RhythmDetailsDialog.tsx';
 import { RhythmCompletionDialog } from './components/RhythmCompletionDialog.tsx';
+import { ScoringFeedbackPanel } from './components/ScoringFeedbackPanel.tsx';
+import { ScoringFeedbackSettings } from './components/ScoringFeedbackSettings.tsx';
 import { WeeklyReviewView } from './components/WeeklyReviewView.tsx';
 import { AheadView } from './components/AheadView.tsx';
 import { SegmentedTabs } from './components/SegmentedTabs.tsx';
@@ -182,6 +180,8 @@ import type {
   PrayerRequestTransition
 } from './domain/person-prayers.ts';
 import type { DatedRhythmCompletion, RhythmCompletionRecord } from './domain/rhythm-completion.ts';
+import { selectScoringFeedbackImpact } from './domain/scoring-feedback.ts';
+import type { ScoringFeedbackImpact } from './domain/scoring-feedback.ts';
 import {
   mondayWeekStartForDate,
   selectWeeklyReview
@@ -918,6 +918,12 @@ function PreviewWorkspace({
   const [detailsInitialView, setDetailsInitialView] = useState<'details' | 'history'>('details');
   const [completionDialogRhythmId, setCompletionDialogRhythmId] = useState<string | null>(null);
   const [completionDialogInitialDate, setCompletionDialogInitialDate] = useState<string | undefined>();
+  const [scoringFeedback, setScoringFeedback] = useState<{
+    impact: ScoringFeedbackImpact;
+    identityKey: string;
+    destination: Destination;
+    canUndo: boolean;
+  } | null>(null);
   const [strengthLogRequest, setStrengthLogRequest] = useState<{
     rhythmId: string;
     mode: StrengthMode;
@@ -1151,13 +1157,17 @@ function PreviewWorkspace({
   const calendarContextKey = identity.kind === 'authenticated'
     ? `${identity.kind}:${identity.accountId}:${identity.sessionGeneration}`
     : `${identity.kind}:${identity.sessionGeneration}`;
+  useEffect(() => {
+    setScoringFeedback(null);
+  }, [calendarContextKey, destination]);
+  const scoreHistoryAvailableRhythmIds = new Set([
+    ...editableTodayRhythms.map(rhythm => rhythm.id),
+    ...archivedRhythms.map(rhythm => rhythm.id)
+  ]);
   const rhythmScoreResults = selectFoundationRhythmScores(
     scoredRhythms,
     previewData.archivedRhythmIds,
-    new Set([
-      ...editableTodayRhythms.map(rhythm => rhythm.id),
-      ...archivedRhythms.map(rhythm => rhythm.id)
-    ]),
+    scoreHistoryAvailableRhythmIds,
     scoringInstant,
     localTimeZone,
     previewData.timeBlocks
@@ -1175,55 +1185,71 @@ function PreviewWorkspace({
     [...editableTodayRhythms, ...userRhythms],
     availableCategoryIds
   );
-  const cardioCategoryScore = selectFoundationCategoryScore(
-    'health-cardio',
-    healthCategoryRhythms,
-    rhythmScoreResults,
-    previewData.archivedRhythmIds
-  );
-  const weightCategoryScore = selectWeightCategoryScore(
-    healthCategoryRhythms,
-    rhythmScoreResults,
-    previewData.archivedRhythmIds
-  );
-  const strengthCategoryScore = selectStrengthCategoryScore(
-    healthCategoryRhythms,
-    rhythmScoreResults,
-    previewData.archivedRhythmIds
-  );
-  const flexibilityCategoryScore = selectFoundationCategoryScore(
-    'health-flexibility',
-    healthCategoryRhythms,
-    rhythmScoreResults,
-    previewData.archivedRhythmIds
-  );
   const availability = {
     categoryPreferences: previewData.categoryPreferences,
     foundationPreferences: previewData.foundationPreferences
   };
   const availableFoundations = selectAvailableFoundations(availability, foundationCatalogue);
   const availableFoundationIds = selectAvailableFoundationIds(availability, foundationCatalogue);
-  const healthFitnessCategoryScore = selectHealthFitnessCategoryScore(
-    cardioCategoryScore,
-    weightCategoryScore,
-    strengthCategoryScore,
-    flexibilityCategoryScore,
-    availableFoundationIds
-  );
-  const categoryHealthScores = new Map<CategoryId, number | null>(
-    [
-      ...(['faith', 'marriage', 'dating', 'parenting', 'friendships'] as const).map(categoryId => [
-        categoryId,
-        selectCategoryHealthScore(
-          availableFoundations.filter(foundation => foundation.categoryId === categoryId),
-          categoryRhythms[categoryId],
-          rhythmScoreResults,
-          previewData.archivedRhythmIds
-        ).health
-      ] as const),
-      ['health', healthFitnessCategoryScore.health]
-    ]
-  );
+  const topLevelCategoryScores = selectTopLevelCategoryScores({
+    categoryRhythms,
+    healthRhythms: healthCategoryRhythms,
+    availableFoundations,
+    availableFoundationIds,
+    rhythmScores: rhythmScoreResults,
+    archivedRhythmIds: previewData.archivedRhythmIds
+  });
+  const cardioCategoryScore = topLevelCategoryScores.cardio;
+  const weightCategoryScore = topLevelCategoryScores.weight;
+  const strengthCategoryScore = topLevelCategoryScores.strength;
+  const flexibilityCategoryScore = topLevelCategoryScores.flexibility;
+  const healthFitnessCategoryScore = topLevelCategoryScores.healthFitness;
+  const categoryHealthScores = topLevelCategoryScores.categoryHealthScores;
+  function recordScoringFeedback(
+    nextData: PreviewData,
+    completion: RhythmCompletionRecord | DatedRhythmCompletion,
+    canUndo: boolean
+  ) {
+    if (previewData.showScoringFeedback === false) return;
+    const evaluationInstant = new Date();
+    const impact = selectScoringFeedbackImpact({
+      rhythms: scoredRhythms,
+      completion,
+      archivedRhythmIds: previewData.archivedRhythmIds,
+      historyAvailableRhythmIds: scoreHistoryAvailableRhythmIds,
+      evaluationInstant,
+      localTimeZone: localTimeZone || 'UTC',
+      timeBlockSettings: previewData.timeBlocks,
+      availableFoundations,
+      availableFoundationIds,
+      availableCategoryIds,
+      categoryRhythms,
+      healthRhythms: healthCategoryRhythms
+    });
+    if (!impact) return;
+    refreshScoringInstant(evaluationInstant);
+    setScoringFeedback({
+      impact,
+      identityKey: calendarContextKey,
+      destination,
+      canUndo: canUndo
+        && nextData.activeRhythmCompletions.some(item =>
+          item.rhythmId === impact.rhythmId && item.completionId === impact.completionId
+        )
+        && !isFitnessLinkedCompletion(nextData, impact.completionId)
+    });
+  }
+  function recordNewActivityCompletionFeedback(nextData: PreviewData) {
+    const previousCompletionIds = new Set(
+      previewData.datedRhythmCompletions.map(completion => completion.id)
+    );
+    const newCompletions = nextData.datedRhythmCompletions.filter(completion =>
+      !previousCompletionIds.has(completion.id)
+      && isFitnessLinkedCompletion(nextData, completion.id)
+    );
+    const completion = newCompletions.length === 1 ? newCompletions[0] : undefined;
+    if (completion) recordScoringFeedback(nextData, completion, false);
+  }
   const overallHealthScore = aggregateCategoryHealthScores(
     availableCategories.map(area => categoryHealthScores.get(area.id) ?? null)
   ).health;
@@ -1381,32 +1407,20 @@ function PreviewWorkspace({
       );
   const reviewScores = scoresAtReviewDate(reviewEvaluationDate);
   const previousReviewScores = scoresAtReviewDate(previousReviewEvaluationDate);
-  const categoryScoresFor = (scores: ReadonlyMap<string, import('./domain/rhythm-scoring.ts').RhythmScoreResult>) =>
-    areas.map(area => {
-      let score: number | null = null;
-      if (area.id === 'health') {
-        const cardio = selectFoundationCategoryScore(
-          'health-cardio', healthCategoryRhythms, scores, previewData.archivedRhythmIds
-        );
-        const weight = selectWeightCategoryScore(healthCategoryRhythms, scores, previewData.archivedRhythmIds);
-        const strength = selectStrengthCategoryScore(healthCategoryRhythms, scores, previewData.archivedRhythmIds);
-        const flexibility = selectFoundationCategoryScore(
-          'health-flexibility', healthCategoryRhythms, scores, previewData.archivedRhythmIds
-        );
-        score = selectHealthFitnessCategoryScore(
-          cardio, weight, strength, flexibility, availableFoundationIds
-        ).health;
-      } else if (area.id !== 'finances') {
-        const categoryRhythmsForScore = categoryRhythms[area.id];
-        score = selectCategoryHealthScore(
-          availableFoundations.filter(foundation => foundation.categoryId === area.id),
-          categoryRhythmsForScore,
-          scores,
-          previewData.archivedRhythmIds
-        ).health;
-      }
-      return { categoryId: area.id, score };
+  const categoryScoresFor = (scores: ReadonlyMap<string, import('./domain/rhythm-scoring.ts').RhythmScoreResult>) => {
+    const selection = selectTopLevelCategoryScores({
+      categoryRhythms,
+      healthRhythms: healthCategoryRhythms,
+      availableFoundations,
+      availableFoundationIds,
+      rhythmScores: scores,
+      archivedRhythmIds: previewData.archivedRhythmIds
     });
+    return areas.map(area => ({
+      categoryId: area.id,
+      score: selection.categoryHealthScores.get(area.id) ?? null
+    }));
+  };
   const currentReviewCategoryScores = categoryScoresFor(reviewScores);
   const previousReviewCategoryScores = new Map(
     categoryScoresFor(previousReviewScores).map(item => [item.categoryId, item.score] as const)
@@ -3434,14 +3448,18 @@ function PreviewWorkspace({
       if (!rhythmHistoryIds.includes(log.rhythmId)) rhythmHistoryIds.push(log.rhythmId);
     }
 
-    return persistSeasonHistory({
+    const nextData = {
       ...previewData,
       strength,
       datedRhythmCompletions,
       activeRhythmCompletions,
       completedRhythmIds,
       rhythmHistoryIds
-    }, 'Strength data');
+    };
+    const error = persistSeasonHistory(nextData, 'Strength data');
+    if (error) return error;
+    recordNewActivityCompletionFeedback(nextData);
+    return null;
   }
 
   function saveWeightData(weight: PreviewData['weight']): string | null {
@@ -3463,11 +3481,15 @@ function PreviewWorkspace({
       }
     });
     if (!result.valid) return result.error;
-    return persistSeasonHistory({
+    const nextData = {
       ...previewData,
       weight: result.weight,
       ...result.completionState
-    }, 'Weight data');
+    };
+    const error = persistSeasonHistory(nextData, 'Weight data');
+    if (error) return error;
+    recordNewActivityCompletionFeedback(nextData);
+    return null;
   }
 
   function saveCardioData(cardio: PreviewData['cardio']): string | null {
@@ -3489,11 +3511,15 @@ function PreviewWorkspace({
       }
     });
     if (!result.valid) return result.error;
-    return persistSeasonHistory({
+    const nextData = {
       ...previewData,
       cardio: result.cardio,
       ...result.completionState
-    }, 'Cardio data');
+    };
+    const error = persistSeasonHistory(nextData, 'Cardio data');
+    if (error) return error;
+    recordNewActivityCompletionFeedback(nextData);
+    return null;
   }
 
   function saveFlexibilityData(flexibility: PreviewData['flexibility']): string | null {
@@ -3576,14 +3602,18 @@ function PreviewWorkspace({
       }
       if (!rhythmHistoryIds.includes(rhythm.id)) rhythmHistoryIds.push(rhythm.id);
     }
-    return persistSeasonHistory({
+    const nextData = {
       ...previewData,
       flexibility: saved.flexibility,
       datedRhythmCompletions,
       activeRhythmCompletions,
       completedRhythmIds,
       rhythmHistoryIds
-    }, 'Flexibility data');
+    };
+    const error = persistSeasonHistory(nextData, 'Flexibility data');
+    if (error) return error;
+    recordNewActivityCompletionFeedback(nextData);
+    return null;
   }
 
   function saveFoundationAssociations(
@@ -4071,6 +4101,7 @@ function PreviewWorkspace({
     setPreviewData(nextData);
     setAutoSaveEnabled(true);
     setPersistenceStatus({ kind: 'saved' });
+    if (isTendAction) recordScoringFeedback(nextData, record, true);
     return null;
   }
 
@@ -4223,32 +4254,39 @@ function PreviewWorkspace({
     return null;
   }
 
-  function undoTend(id: string) {
+  function undoTend(id: string, expectedCompletionId?: string) {
     const activeCompletionId = previewData.activeRhythmCompletions
       .find(item => item.rhythmId === id)?.completionId;
-    if (previewData.completedRhythmIds.includes(id)
+    const canUndo = previewData.completedRhythmIds.includes(id)
       && resolveRhythmsForIdentity(identity, previewData.savedRhythms).some(rhythm => rhythm.id === id)
-      && !isFitnessLinkedCompletion(previewData, activeCompletionId)) {
-      const ownedConnections = previewData.friendships.connections.filter(connection =>
-        connection.type === 'rhythm'
-        && connection.rhythmId === id
-        && connection.ownedByRhythmCompletion === true
-        && (activeCompletionId === undefined || connection.completionId === activeCompletionId)
+      && !isFitnessLinkedCompletion(previewData, activeCompletionId)
+      && (expectedCompletionId === undefined || activeCompletionId === expectedCompletionId);
+    if (!canUndo) return;
+    if (activeCompletionId) {
+      setScoringFeedback(current =>
+        current?.impact.completionId === activeCompletionId ? null : current
       );
-      const preservedConnectionIds = new Set(ownedConnections
-        .filter(connection => isRhythmConnectionShared(previewData, connection.id)
-          || !isRhythmCompletionConnectionUnchanged(connection))
-        .map(connection => connection.id));
-      setRhythmConnectionNotice(preservedConnectionIds.size > 0
-        ? 'Tend was undone. A Connection that was edited, predates ownership safeguards, or is referenced by a Spark was preserved and detached.'
-        : '');
     }
+    const ownedConnections = previewData.friendships.connections.filter(connection =>
+      connection.type === 'rhythm'
+      && connection.rhythmId === id
+      && connection.ownedByRhythmCompletion === true
+      && (activeCompletionId === undefined || connection.completionId === activeCompletionId)
+    );
+    const preservedConnectionIds = new Set(ownedConnections
+      .filter(connection => isRhythmConnectionShared(previewData, connection.id)
+        || !isRhythmCompletionConnectionUnchanged(connection))
+      .map(connection => connection.id));
+    setRhythmConnectionNotice(preservedConnectionIds.size > 0
+      ? 'Tend was undone. A Connection that was edited, predates ownership safeguards, or is referenced by a Spark was preserved and detached.'
+      : '');
     setPreviewData(previous => {
       const completionIndex = previous.completedRhythmIds.indexOf(id);
       if (completionIndex === -1
         || !resolveRhythmsForIdentity(identity, previous.savedRhythms).some(rhythm => rhythm.id === id)) return previous;
       const activeCompletionId = previous.activeRhythmCompletions
         .find(item => item.rhythmId === id)?.completionId;
+      if (expectedCompletionId !== undefined && activeCompletionId !== expectedCompletionId) return previous;
       if (isFitnessLinkedCompletion(previous, activeCompletionId)) return previous;
       const reversed = removeActionCompletion(
         previous.datedRhythmCompletions,
@@ -4289,6 +4327,17 @@ function PreviewWorkspace({
     });
   }
 
+  function undoScoringFeedback(impact: ScoringFeedbackImpact) {
+    undoTend(impact.rhythmId, impact.completionId);
+    window.requestAnimationFrame(() => {
+      const target = [...document.querySelectorAll<HTMLButtonElement>('[data-rhythm-tend-button]')]
+        .find(button => button.dataset.rhythmTendButton === impact.rhythmId
+          && !button.disabled
+          && !button.closest('[hidden]'));
+      target?.focus({ preventScroll: true });
+    });
+  }
+
   function setShowCalendarOnTodayPreference(showCalendarOnToday: boolean) {
     if (!showCalendarOnToday) setFocusCalendarEvents([]);
     setPreviewData(previous => previous.showCalendarOnToday === showCalendarOnToday
@@ -4300,6 +4349,13 @@ function PreviewWorkspace({
     setPreviewData(previous => previous.prayerEnabled === prayerEnabled
       ? previous
       : { ...previous, prayerEnabled });
+  }
+
+  function setShowScoringFeedbackPreference(showScoringFeedback: boolean) {
+    setPreviewData(previous => previous.showScoringFeedback === showScoringFeedback
+      ? previous
+      : { ...previous, showScoringFeedback });
+    if (!showScoringFeedback) setScoringFeedback(null);
   }
 
   function openCalendarSettings() {
@@ -4676,6 +4732,12 @@ function PreviewWorkspace({
   const storageNeedsAttention = ['unavailable', 'error', 'corrupt', 'unsupported', 'conflict']
     .includes(persistenceStatus.kind);
   const syncNeedsAttention = storageNeedsAttention || accountSyncNeedsAttention;
+  const activeScoringFeedback = scoringFeedback
+    && scoringFeedback.identityKey === calendarContextKey
+    && scoringFeedback.destination === destination
+    && previewData.showScoringFeedback !== false
+    ? scoringFeedback
+    : null;
   const settingsGroups: { title: string; items: {
     detail: SettingsDetail;
     label: string;
@@ -5133,6 +5195,15 @@ function PreviewWorkspace({
                           </section>
                         ))}
                       </div>
+                      {settingsDetail === null && (
+                        <section className="settings-section" aria-label="Preferences">
+                          <h3>Preferences</h3>
+                          <ScoringFeedbackSettings
+                            enabled={previewData.showScoringFeedback !== false}
+                            onChange={setShowScoringFeedbackPreference}
+                          />
+                        </section>
+                      )}
                       {settingsDetail === null && (
                         <section
                           className="settings-section settings-page__account-actions"
@@ -5991,6 +6062,20 @@ function PreviewWorkspace({
               ? 'Another tab changed the saved preview. Your current changes remain here until you choose how to resolve it.'
               : 'Preview data needs attention. Open More → Save & sync to review recovery and storage options.'}
         </p>
+      )}
+      {activeScoringFeedback && (
+        <ScoringFeedbackPanel
+          key={activeScoringFeedback.impact.completionId}
+          impact={activeScoringFeedback.impact}
+          foundations={foundationCatalogue}
+          canUndo={activeScoringFeedback.canUndo}
+          onClose={() => setScoringFeedback(null)}
+          {...(activeScoringFeedback.canUndo
+            ? {
+                onUndo: () => undoScoringFeedback(activeScoringFeedback.impact)
+              }
+            : {})}
+        />
       )}
       {rhythmConnectionNotice && (
         <p className="rhythm-connection-notice" role="status" aria-live="polite">

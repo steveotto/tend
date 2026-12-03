@@ -1,5 +1,5 @@
 import { averageScores } from '../../../src/scoring/engine.ts';
-import type { FoundationPreview } from './preview-data.ts';
+import type { CategoryId, FoundationPreview } from './preview-data.ts';
 import type { RhythmPreview } from './preview-data.ts';
 import type { FoundationScoreSelection } from './foundation-scoring.ts';
 import { selectFoundationScore } from './foundation-scoring.ts';
@@ -24,6 +24,20 @@ export type OverallCategoryHealthSelection = {
   health: number | null;
   scoredCategoryCount: number;
   categoryCount: number;
+};
+
+export type TopLevelCategoryRhythms = Readonly<Record<
+  'faith' | 'marriage' | 'dating' | 'parenting' | 'friendships',
+  readonly RhythmPreview[]
+>>;
+
+export type TopLevelCategoryScoreSelection = {
+  cardio: CategoryScoreSelection;
+  weight: CategoryScoreSelection;
+  strength: CategoryScoreSelection;
+  flexibility: CategoryScoreSelection;
+  healthFitness: CategoryScoreSelection;
+  categoryHealthScores: ReadonlyMap<CategoryId, number | null>;
 };
 
 function isFiniteScore(value: number | null): value is number {
@@ -253,5 +267,58 @@ export function selectHealthFitnessCategoryScore(
     consistency,
     onTrack,
     health
+  };
+}
+
+export function selectTopLevelCategoryScores({
+  categoryRhythms,
+  healthRhythms,
+  availableFoundations,
+  availableFoundationIds,
+  rhythmScores,
+  archivedRhythmIds
+}: {
+  categoryRhythms: TopLevelCategoryRhythms;
+  healthRhythms: readonly RhythmPreview[];
+  availableFoundations: readonly Pick<FoundationPreview, 'id' | 'categoryId'>[];
+  availableFoundationIds: ReadonlySet<string>;
+  rhythmScores: ReadonlyMap<string, RhythmScoreResult>;
+  archivedRhythmIds: readonly string[];
+}): TopLevelCategoryScoreSelection {
+  const cardio = selectFoundationCategoryScore(
+    'health-cardio', healthRhythms, rhythmScores, archivedRhythmIds
+  );
+  const weight = selectWeightCategoryScore(healthRhythms, rhythmScores, archivedRhythmIds);
+  const strength = selectStrengthCategoryScore(healthRhythms, rhythmScores, archivedRhythmIds);
+  const flexibility = selectFoundationCategoryScore(
+    'health-flexibility', healthRhythms, rhythmScores, archivedRhythmIds
+  );
+  const healthFitness = selectHealthFitnessCategoryScore(
+    cardio,
+    weight,
+    strength,
+    flexibility,
+    availableFoundationIds
+  );
+  const categoryHealthScores = new Map<CategoryId, number | null>(
+    (['faith', 'marriage', 'dating', 'parenting', 'friendships'] as const).map(categoryId => [
+      categoryId,
+      selectCategoryHealthScore(
+        availableFoundations.filter(foundation => foundation.categoryId === categoryId),
+        categoryRhythms[categoryId],
+        rhythmScores,
+        archivedRhythmIds
+      ).health
+    ])
+  );
+  categoryHealthScores.set('health', healthFitness.health);
+
+  return {
+    cardio,
+    weight,
+    strength,
+    flexibility,
+    healthFitness,
+    categoryHealthScores
   };
 }
