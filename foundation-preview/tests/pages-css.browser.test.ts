@@ -6003,6 +6003,160 @@ async function verifyRhythmConnectionIndicatorLayout(browser: Browser): Promise<
   }
 }
 
+async function verifyRhythmPeopleResponsiveLayout(browser: Browser): Promise<void> {
+  const page = await browser.newPage({ viewport: { width: 320, height: 844 } });
+  try {
+    const [tokens, styles] = await Promise.all([
+      readFile(path.resolve(previewDirectory, '..', 'brand/tend-tokens.css'), 'utf8'),
+      readFile(path.resolve(previewDirectory, 'src/styles.css'), 'utf8')
+    ]);
+    const photoButtons = ['AB', 'MR'].map((initials, index) => `
+      <button id="rhythm-person-${index + 1}" type="button"
+        class="rhythm-person-badge rhythm-person-badge--avatar-only"
+        aria-label="Open synthetic profile for person ${index + 1}">
+        <span class="person-badge-visual">
+          <span class="person-badge-avatar">${initials}</span>
+        </span>
+      </button>
+    `).join('');
+    const categories = ['Faith', 'Marriage', 'Parenting'].map(label => `
+      <span class="rhythm-area-badge" role="img" aria-label="${label} category">
+        <span class="rhythm-area-badge__visual">${label.slice(0, 1)}</span>
+      </span>
+    `).join('');
+    await page.setContent(`<!doctype html>
+      <html lang="en">
+        <head><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+        <body class="tend-app-preview" style="margin:0">
+          <div class="rhythm-people-fixture" style="box-sizing:border-box;width:calc(100vw - 16px);margin:8px auto;padding:0">
+            <div class="today-rhythm-details__association-metadata-row" id="people-row">
+              <div class="today-rhythm-details__association-people today-rhythm-details__association-people--adaptive">
+                <div class="rhythm-person-badge-list rhythm-person-badge-list--photos">
+                  ${photoButtons}
+                  <button type="button" class="rhythm-person-badge-overflow" aria-label="Show 3 hidden people">
+                    <span class="rhythm-person-badge-overflow__visual">+3</span>
+                  </button>
+                </div>
+              </div>
+              <div class="today-rhythm-details__association-category-group">${categories}</div>
+            </div>
+            <div class="today-rhythm-details__association-metadata-row" id="single-person-row">
+              <div class="today-rhythm-details__association-people">
+                <button type="button" class="rhythm-person-badge" aria-label="Open synthetic profile for a person with a long name">
+                  <span class="person-badge-visual">
+                    <span class="person-badge-avatar">AL</span>
+                    <span class="person-badge-name">Avery Brooks</span>
+                  </span>
+                </button>
+              </div>
+            </div>
+            <div class="today-rhythm-details__association-metadata-row" id="long-name-row">
+              <div class="today-rhythm-details__association-people">
+                <button type="button" class="rhythm-person-badge" aria-label="Open synthetic profile for a person with a long name">
+                  <span class="person-badge-visual">
+                    <span class="person-badge-avatar">AL</span>
+                    <span class="person-badge-name">AlexandriaWithAnExceptionallyLongFirstName Example</span>
+                  </span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </body>
+      </html>`);
+    await page.addStyleTag({ content: tokens });
+    await page.addStyleTag({ content: styles });
+
+    for (const textScale of [1, 1.125, 1.25, 1.5]) {
+      for (const viewportWidth of [320, 375, 390, 430]) {
+        await page.setViewportSize({ width: viewportWidth, height: 844 });
+        const layout = await page.evaluate(scale => {
+          document.documentElement.style.setProperty('--app-text-scale', String(scale));
+          const row = document.querySelector<HTMLElement>('#people-row');
+          const people = row?.querySelector<HTMLElement>('.rhythm-person-badge-list--photos');
+          const photos = [...(people?.querySelectorAll<HTMLElement>('.person-badge-avatar') ?? [])];
+          const overflow = people?.querySelector<HTMLElement>('.rhythm-person-badge-overflow__visual');
+          const categories = [...(row?.querySelectorAll<HTMLElement>('.rhythm-area-badge') ?? [])];
+          const singleRow = document.querySelector<HTMLElement>('#single-person-row');
+          const singleBadge = singleRow?.querySelector<HTMLElement>('.person-badge-visual');
+          const longNameRow = document.querySelector<HTMLElement>('#long-name-row');
+          const longName = longNameRow?.querySelector<HTMLElement>('.person-badge-name');
+          if (!row || !people || photos.length !== 2 || !overflow || categories.length !== 3 || !singleRow || !singleBadge || !longNameRow || !longName) {
+            throw new Error('Adaptive Rhythm people fixture is incomplete.');
+          }
+          const bounds = (element: Element) => {
+            const rect = element.getBoundingClientRect();
+            return { left: rect.left, right: rect.right, top: rect.top, width: rect.width, height: rect.height };
+          };
+          const photoBounds = photos.map(bounds);
+          const overflowBounds = bounds(overflow);
+          const categoryBounds = categories.map(bounds);
+          const rowBounds = bounds(row);
+          const longNameBounds = bounds(longName);
+          return {
+            viewportWidth: document.documentElement.clientWidth,
+            documentWidth: document.documentElement.scrollWidth,
+            row: rowBounds,
+            sameMetadataLine: Math.abs(
+              row.querySelector('.today-rhythm-details__association-people')!.getBoundingClientRect().y
+                + row.querySelector('.today-rhythm-details__association-people')!.getBoundingClientRect().height / 2
+                - row.querySelector('.today-rhythm-details__association-category-group')!.getBoundingClientRect().y
+                - row.querySelector('.today-rhythm-details__association-category-group')!.getBoundingClientRect().height / 2
+            ) <= 1,
+            photoBounds,
+            overflowBounds,
+            categoryBounds,
+            singleBadgeHeight: bounds(singleBadge).height,
+            longName: longNameBounds,
+            longNameScrollWidth: longName.scrollWidth,
+            longNameClientWidth: longName.clientWidth
+          };
+        }, textScale);
+        const label = `${viewportWidth}px / ${textScale}x text`;
+        assert.equal(layout.viewportWidth, viewportWidth, `${label} viewport`);
+        assert.equal(layout.documentWidth, viewportWidth, `${label} no horizontal page overflow`);
+        assert.equal(layout.sameMetadataLine, true, `${label} people and Categories should share one metadata line when they fit.`);
+        assert.ok(layout.photoBounds.every(photo =>
+          photo.width > 0 && Math.abs(photo.width - photo.height) <= 1
+        ), `${label} people photos should remain circular.`);
+        assert.ok(Math.abs(layout.photoBounds[0]!.width - layout.overflowBounds.width) <= 1
+          && Math.abs(layout.photoBounds[0]!.height - layout.overflowBounds.height) <= 1,
+        `${label} overflow circle should match the photo diameter.`);
+        assert.ok(Math.abs(layout.photoBounds[0]!.height - layout.singleBadgeHeight) <= 1,
+          `${label} photos should match the existing single-person badge height.`);
+        assert.ok(layout.categoryBounds.every(category =>
+          category.left >= layout.row.left - 1 && category.right <= layout.row.right + 1
+        ), `${label} Category icons stay within the metadata row.`);
+        assert.ok(layout.longName.left >= 0 && layout.longName.right <= viewportWidth,
+          `${label} long single-person name stays within the viewport.`);
+        assert.ok(layout.longNameScrollWidth <= layout.longNameClientWidth + 1,
+          `${label} long single-person name wraps without clipping.`);
+      }
+    }
+
+    await page.setViewportSize({ width: 844, height: 390 });
+    const landscape = await page.evaluate(() => ({
+      viewportWidth: document.documentElement.clientWidth,
+      documentWidth: document.documentElement.scrollWidth,
+      peopleRow: document.querySelector('#people-row')?.getBoundingClientRect().toJSON()
+    }));
+    assert.equal(landscape.viewportWidth, 844);
+    assert.equal(landscape.documentWidth, 844);
+    assert.ok(landscape.peopleRow);
+
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const desktop = await page.evaluate(() => ({
+      viewportWidth: document.documentElement.clientWidth,
+      documentWidth: document.documentElement.scrollWidth,
+      row: document.querySelector('#people-row')?.getBoundingClientRect().toJSON()
+    }));
+    assert.equal(desktop.viewportWidth, 1280);
+    assert.equal(desktop.documentWidth, 1280);
+    assert.ok(desktop.row);
+  } finally {
+    await page.close();
+  }
+}
+
 async function verifyConnectionHistoryRowResponsiveLayout(browser: Browser): Promise<void> {
   const page = await browser.newPage({ viewport: { width: 375, height: 844 } });
   try {
@@ -16678,6 +16832,7 @@ async function main() {
     await verifyFocusPageResponsiveLayout(browser);
     await verifyPeopleResponsiveLayout(browser);
     await verifyRhythmConnectionIndicatorLayout(browser);
+    await verifyRhythmPeopleResponsiveLayout(browser);
     await verifyConnectionHistoryRowResponsiveLayout(browser);
     await verifyRhythmConnectionCheckboxPalette(browser);
     await verifyRhythmLogDialogResponsiveLayout(browser);

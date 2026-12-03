@@ -4,15 +4,17 @@
 
 **Maintained checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
 
-**Implementation branch:** `seasons-impact-review`, synchronized with merged `main` revision `b4231ff`.
+**Implementation branch:** `seasons-impact-review`, synchronized with merged `main` revision `3c48e99`.
+
+**Release:** PR [#230](https://github.com/steveotto/tend/pull/230), head `5a5e7e518efee74c8cfcd278faf0e7afd851312f`, passed required checks and was squash-merged to `main` as `3c48e99dc99dcda98934275c74f9d1b39520d404`.
 
 **Implementation:** Widened the centered scoring-feedback modal with 12px phone gutters, removed shared-shell padding compounding, and tightened content-driven footer spacing. The pale Rhythm Health summary now has its own inset; component details are centered beneath it. Linked results sort Categories before Foundations, place each existing icon beside its name, and use one shared subgrid for before/arrow/after/change columns, including an empty reserved change slot. Undo is now a borderless text action with its 44px touch target retained. Scoring, save, preference, and Undo behavior are unchanged.
 
 **Reuse map and architecture notes:** `ScoringFeedbackPanel` continues composing `MoneyGoalDialog`, `CategoryHealthBadge`, `AreaIcon`, and `FoundationIcon`; existing impact selectors and formatter remain authoritative. No dialog, score-badge, or persistence implementation was duplicated. Component tests verify Category-first ordering, icon/name structure, and a missing change badge. Browser contracts measure gutters, tile inset, shared score columns, centered component details, Undo hit area, and footer spacing across 320/375/390/430px, small/medium/large text, landscape, and desktop, including long Foundation names, score 100, and multiple rows.
 
-**Validation:** Local typecheck, focused feedback component tests, full component suite (**2140/2140**), reader (**7/7**), Classic compatibility (**177/177**), browser CSS, IndexedDB recovery, Pages/scoring production builds, Pages artifact tests (**10/10**), and `git diff --check` passed.
+**Validation:** PR Cloudflare Pages and [Foundation validation run 47164382033](https://github.com/steveotto/tend/actions/runs/47164382033) passed. Post-merge [Foundation validation run 47166359518](https://github.com/steveotto/tend/actions/runs/47166359518) passed every step: typecheck, reader, full component suite, Classic compatibility, browser CSS and recovery contracts, production builds, and Pages artifact tests. Local typecheck, focused feedback component tests, full component suite (**2140/2140**), reader (**7/7**), Classic compatibility (**177/177**), browser CSS, IndexedDB recovery, Pages/scoring production builds, Pages artifact tests (**10/10**), and `git diff --check` passed.
 
-**Release and production verification:** Pending PR and Cloudflare release.
+**Production verification:** Cloudflare Pages reports success for merged `main` revision `3c48e99` at deployment [`8e717002-77fb-4deb-9d20-37d7c03f6708`](https://dash.cloudflare.com/?to=/5d18331b9750001e7285be2adc66708a/pages/view/tend-beta/8e717002-77fb-4deb-9d20-37d7c03f6708). `https://tendwhatmatters.com/` returned HTTP 200 and serves `/assets/main-RPETv2Qw.js` and `/assets/main-CvK2xZSl.css`, both HTTP 200; the JavaScript contains build marker `3c48e99`. `/app-preview` returned HTTP 200. No live account was accessed; production interaction was not attempted because preview access is sign-in gated. The separate GitHub Pages workflow also ran automatically and was not used for production verification.
 
 **Limits and preservation:** Physical-device and assistive-technology testing remain manual. No live account was accessed or changed. The unrelated untracked `foundation-preview/tests/history-regression.component.test.tsx`, `supabase/.temp/`, and legacy worktrees remain untouched.
 

@@ -12533,6 +12533,28 @@ html[data-mobile-text-size="large"] .health-info-contribution-card {
   margin-top: 3px;
 }
 
+.rhythm-person-badge-list--photos {
+  --rhythm-people-photo-size: max(
+    var(--rhythm-person-badge-height),
+    calc(26px * var(--app-text-scale, 1) + 8px)
+  );
+  flex-wrap: nowrap;
+  gap: 4px;
+  width: max-content;
+  max-width: 100%;
+  margin-top: 0;
+}
+
+.today-rhythm-details__association-people--adaptive {
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.today-rhythm-details__association-people--wrap-fallback {
+  flex: 0 0 100%;
+  max-width: 100%;
+}
+
 .tend-app-preview .rhythm-person-badge,
 .app-shell .rhythm-person-badge {
   box-sizing: border-box;
@@ -12576,8 +12598,22 @@ html[data-mobile-text-size="large"] .health-info-contribution-card {
   white-space: normal;
 }
 
-.rhythm-person-badge-overflow,
-.rhythm-person-badge-show-less {
+.rhythm-person-badge--avatar-only .person-badge-visual {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.rhythm-person-badge--avatar-only .person-badge-avatar {
+  flex: 0 0 var(--rhythm-people-photo-size, var(--rhythm-person-badge-height));
+  width: var(--rhythm-people-photo-size, var(--rhythm-person-badge-height));
+  height: var(--rhythm-people-photo-size, var(--rhythm-person-badge-height));
+  font-size: calc(0.75rem * var(--app-text-scale, 1));
+}
+
+.rhythm-person-badge-overflow {
   box-sizing: border-box;
   display: inline-flex;
   flex: 0 1 auto;
@@ -12598,26 +12634,18 @@ html[data-mobile-text-size="large"] .health-info-contribution-card {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: var(--rhythm-person-badge-height);
-  padding: 3px 10px;
+  width: var(--rhythm-people-photo-size, var(--rhythm-person-badge-height));
+  height: var(--rhythm-people-photo-size, var(--rhythm-person-badge-height));
+  padding: 0;
   border: 1px solid var(--tend-line);
-  border-radius: 999px;
+  border-radius: 50%;
   background: var(--tend-canvas);
   color: var(--tend-secondary);
-  font: 500 calc(12px * var(--app-text-scale, 1))/1.2 var(--tend-font-ui);
+  font: 600 calc(0.75rem * var(--app-text-scale, 1))/1.2 var(--tend-font-ui);
   white-space: nowrap;
 }
 
-.rhythm-person-badge-show-less {
-  padding-inline: 8px;
-  color: var(--tend-ink-muted, #66766e);
-  font: 500 calc(12px * var(--app-text-scale, 1))/1.2 var(--tend-font-ui);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-.rhythm-person-badge-overflow:focus-visible,
-.rhythm-person-badge-show-less:focus-visible {
+.rhythm-person-badge-overflow:focus-visible {
   outline: 2px solid var(--tend-forest);
   outline-offset: 2px;
   border-radius: 999px;
@@ -12654,6 +12682,53 @@ html[data-mobile-text-size="large"] .health-info-contribution-card {
 .person-badge-name {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.rhythm-person-overflow-popover {
+  z-index: 10000;
+  box-sizing: border-box;
+  width: min(280px, calc(100vw - 24px));
+  overflow: auto;
+  padding: 6px;
+  border: 1px solid var(--tend-line);
+  border-radius: 12px;
+  background: var(--tend-canvas);
+  box-shadow: 0 6px 20px rgb(23 39 31 / 18%);
+  color: var(--tend-ink);
+}
+
+.rhythm-person-overflow-popover__list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rhythm-person-overflow-popover__person {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rhythm-person-overflow-popover__person:hover {
+  background: var(--tend-mist);
+}
+
+.rhythm-person-overflow-popover__person:focus-visible {
+  outline: 2px solid var(--tend-forest);
+  outline-offset: -2px;
 }
 
 .rhythm-info-button,
@@ -12883,6 +12958,11 @@ html[data-mobile-text-size="large"] .health-info-contribution-card {
   margin-top: 0;
 }
 
+.today-rhythm-details-dialog--inline .rhythm-person-badge-list--photos {
+  --rhythm-people-photo-size: var(--rhythm-card-badge-height);
+  gap: calc(4px * var(--app-text-scale, 1));
+}
+
 .today-rhythm-details-dialog--inline .person-badge-visual {
   box-sizing: border-box;
   min-height: var(--rhythm-card-badge-height);
@@ -12902,6 +12982,19 @@ html[data-mobile-text-size="large"] .health-info-contribution-card {
   height: var(--rhythm-card-avatar-size);
 }
 
+.today-rhythm-details-dialog--inline .rhythm-person-badge--avatar-only .person-badge-visual {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.today-rhythm-details-dialog--inline .rhythm-person-badge--avatar-only .person-badge-avatar {
+  flex-basis: var(--rhythm-people-photo-size);
+  width: var(--rhythm-people-photo-size);
+  height: var(--rhythm-people-photo-size);
+}
+
 .today-rhythm-details-dialog--inline .today-rhythm-details__association-category-group {
   gap: 0;
 }
@@ -12919,12 +13012,8 @@ html[data-mobile-text-size="large"] .health-info-contribution-card {
 }
 
 .today-rhythm-details-dialog--inline .rhythm-person-badge-overflow__visual {
-  min-height: var(--rhythm-card-badge-height);
-  padding-block: 0;
-  font-size: var(--rhythm-card-people-size);
-}
-
-.today-rhythm-details-dialog--inline .rhythm-person-badge-show-less {
+  width: var(--rhythm-people-photo-size);
+  height: var(--rhythm-people-photo-size);
   font-size: var(--rhythm-card-people-size);
 }
 
