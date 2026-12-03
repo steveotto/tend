@@ -659,6 +659,7 @@ async function verifyScoringFeedbackResponsiveLayout(browser: Browser, baseUrl: 
       }
     }
 
+    await page.setViewportSize({ width: 390, height: 844 });
     const initialBodyScrollTop = Math.abs(Number.parseFloat(bodyLock.top));
     const initialScrollTop = await scrollRegion.evaluate(element => {
       const region = element as HTMLElement;
