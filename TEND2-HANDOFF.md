@@ -1,5 +1,21 @@
 # Tend 2 Foundation handoff
 
+## Nonblocking scoring-feedback bubble (2026-12-03)
+
+**Maintained checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
+
+**Implementation branch:** `seasons-impact-review`
+
+**Implementation:** Replaced the automatically opened scoring-feedback modal with a compact, bottom-anchored bubble that appears after successful completion saves. It displays the Rhythm name, the existing displayed-score change when nonzero, and the existing before/after Rhythm Health badges. The identity-scoped queue presents consecutive completions sequentially, clears on account changes or when the preference is turned off, pauses dismissal on hover/focus, supports keyboard dismissal, respects reduced motion, and never moves focus or locks the page. Failed saves and reload/sync paths do not replay feedback. Existing completed-card/details Undo remains available outside the bubble.
+
+**Reuse map and architecture notes:** `ScoringFeedbackBubble` composes `CategoryHealthBadge`, `formatScore`, and the existing `selectScoringFeedbackImpact` snapshot; the existing completion save/sync paths and preference remain authoritative. Undo continues through the existing completed-Rhythm card/details controls. The obsolete modal-only `ScoringFeedbackPanel`, its modal component test, and modal-specific scroll-lock/focus/Undo state were removed. The bubble is intentionally its own nonblocking notification component; it adds no second scoring or completion implementation. Component and browser contracts verify behavior and rendered layout, but do not prevent every future source-level duplication or replace physical-device and assistive-technology testing.
+
+**Validation:** Semantic typecheck passed; the component suite passed **2,139/2,139**, reader tests **7/7**, Classic compatibility **177/177**, IndexedDB recovery browser contract, Pages/scoring production builds, Pages artifact checks **10/10**, and the final browser CSS contract passed. Synthetic coverage verifies successful and failed saves, queue ordering, duplicate suppression, account changes, preference-off clearing, tap/keyboard dismissal, timer pause/resume, unchanged/unavailable/negative scores, and existing Undo. The browser matrix covers 320/375/390/430px, small/medium/large text, landscape, and desktop; it checks long-title wrapping, 98→100/three-digit display, semantic score colors, keyboard focus visibility without focus stealing, navigation/safe-area clearance, reduced motion, and no page overflow or scroll lock. Existing large-bundle and `/tend.css` build warnings remain.
+
+**Release:** Authorized production release in progress; merge and deployment details will be recorded after verification.
+
+**Limits and preservation:** Tests use synthetic data only; no live account was accessed. The pre-existing untracked `foundation-preview/tests/history-regression.component.test.tsx` remains untouched and excluded. `supabase/.temp/` and legacy worktrees were not modified.
+
 ## Content-driven scoring-feedback spacing refinement (2026-12-03)
 
 **Maintained checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
