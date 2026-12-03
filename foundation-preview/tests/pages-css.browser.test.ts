@@ -633,17 +633,20 @@ async function verifyScoringFeedbackResponsiveLayout(browser: Browser, baseUrl: 
           const dialog = document.querySelector<HTMLDialogElement>('.scoring-feedback-dialog');
           const title = dialog?.querySelector<HTMLElement>('.money-goal-dialog__persistent-header h2');
           const close = dialog?.querySelector<HTMLElement>('[aria-label="Close scoring feedback"]');
+          const header = dialog?.querySelector<HTMLElement>('.money-goal-dialog__persistent-header');
           const footer = dialog?.querySelector<HTMLElement>('.scoring-feedback__footer');
           const scrollRegion = dialog?.querySelector<HTMLElement>('.money-goal-dialog__scroll-region');
           const summary = dialog?.querySelector<HTMLElement>('.scoring-feedback__summary-row');
           const summaryLabel = summary?.querySelector<HTMLElement>('h3');
           const summaryScores = summary?.querySelector<HTMLElement>('.scoring-feedback__score-comparison');
           const summaryTile = dialog?.querySelector<HTMLElement>('.scoring-feedback__rhythm-detail');
-          if (!dialog || !title || !close || !footer || !scrollRegion
-            || !summary || !summaryLabel || !summaryScores || !summaryTile) {
+          const summaryMetrics = summaryTile?.querySelector<HTMLElement>('.scoring-feedback__metrics');
+          if (!dialog || !title || !close || !header || !footer || !scrollRegion
+            || !summary || !summaryLabel || !summaryScores || !summaryTile || !summaryMetrics) {
             throw new Error('Scoring feedback dialog fixture is incomplete.');
           }
           const dialogBounds = dialog.getBoundingClientRect();
+          const headerBounds = header.getBoundingClientRect();
           const closeBounds = close.getBoundingClientRect();
           const footerBounds = footer.getBoundingClientRect();
           const foundationName = [...dialog.querySelectorAll<HTMLElement>('.scoring-feedback__entry')]
@@ -651,14 +654,20 @@ async function verifyScoringFeedbackResponsiveLayout(browser: Browser, baseUrl: 
             ?.querySelector<HTMLElement>('.scoring-feedback__entry-copy strong');
           const labelBounds = summaryLabel.getBoundingClientRect();
           const scoresBounds = summaryScores.getBoundingClientRect();
+          const summaryBounds = summary.getBoundingClientRect();
+          const summaryMetricsBounds = summaryMetrics.getBoundingClientRect();
           const summaryTileBounds = summaryTile.getBoundingClientRect();
           const scoreBoxes = [...dialog.querySelectorAll<HTMLElement>('.scoring-feedback__scorebox')];
           const boxData = scoreBoxes.map(box => {
             const bounds = box.getBoundingClientRect();
+            const style = getComputedStyle(box);
             return {
               text: box.textContent?.trim() ?? '',
               width: bounds.width,
               height: bounds.height,
+              fontSize: style.fontSize,
+              paddingTop: style.paddingTop,
+              paddingBottom: style.paddingBottom,
               right: bounds.right,
               fits: box.scrollWidth <= box.clientWidth + 1,
               tone: ['green', 'yellow', 'red', 'neutral'].find(tone => box.classList.contains(tone))
@@ -676,22 +685,49 @@ async function verifyScoringFeedbackResponsiveLayout(browser: Browser, baseUrl: 
             if (boxes.length !== 2 || !arrow || !changeSlot || !metrics || !identity || !metricsBounds) {
               throw new Error('Linked impact row does not expose its shared score columns and component details.');
             }
+            const identityBounds = identity.getBoundingClientRect();
+            const scoreBounds = boxes.map(box => box.getBoundingClientRect());
+            const arrowBounds = arrow.getBoundingClientRect();
+            const changeBounds = changeSlot.getBoundingClientRect();
             return {
-              beforeLeft: boxes[0]!.getBoundingClientRect().left,
-              arrowLeft: arrow.getBoundingClientRect().left,
-              afterLeft: boxes[1]!.getBoundingClientRect().left,
-              changeLeft: changeSlot.getBoundingClientRect().left,
-              changeRight: changeSlot.getBoundingClientRect().right,
+              beforeLeft: scoreBounds[0]!.left,
+              arrowLeft: arrowBounds.left,
+              afterLeft: scoreBounds[1]!.left,
+              changeLeft: changeBounds.left,
+              changeRight: changeBounds.right,
               changeEmpty: changeSlot.textContent?.trim() === '',
               detailsCenter: (metricsBounds.left + metricsBounds.right) / 2,
               rowCenter: (entryBounds.left + entryBounds.right) / 2,
               rowWidth: entryBounds.width,
               rowScrollWidth: entry.scrollWidth,
-              identityTop: identity.getBoundingClientRect().top,
-              detailsTop: metricsBounds.top
+              identityTop: identityBounds.top,
+              detailsTop: metricsBounds.top,
+              detailsGap: metricsBounds.top - Math.max(
+                identityBounds.bottom,
+                ...scoreBounds.map(bounds => bounds.bottom),
+                arrowBounds.bottom,
+                changeBounds.bottom
+              )
             };
           });
           const entryTypes = entries.map(entry => entry.querySelector('.scoring-feedback__type')?.textContent);
+          const finalMetrics = entries[entries.length - 1]
+            ?.querySelector<HTMLElement>('.scoring-feedback__metrics') ?? summaryMetrics;
+          const finalMetricsBounds = finalMetrics.getBoundingClientRect();
+          const shortList = dialog.querySelector<HTMLElement>('.scoring-feedback__full-list');
+          if (!shortList) throw new Error('Scoring feedback fixture requires linked results.');
+          shortList.hidden = true;
+          const shortDialogBounds = dialog.getBoundingClientRect();
+          const shortSummaryMetricsBounds = summaryMetrics.getBoundingClientRect();
+          const shortFooterBounds = footer.getBoundingClientRect();
+          const shortLayout = {
+            height: shortDialogBounds.height,
+            maxHeight: Number.parseFloat(getComputedStyle(dialog).maxHeight),
+            footerBoundaryGap: shortFooterBounds.top - shortSummaryMetricsBounds.bottom,
+            scrollHeight: scrollRegion.scrollHeight,
+            scrollClientHeight: scrollRegion.clientHeight
+          };
+          shortList.hidden = false;
           return {
             width: document.documentElement.clientWidth,
             documentWidth: document.documentElement.scrollWidth,
@@ -700,10 +736,15 @@ async function verifyScoringFeedbackResponsiveLayout(browser: Browser, baseUrl: 
             dialogRight: dialogBounds.right,
             dialogGutter: dialogBounds.left,
             footerGap: dialogBounds.bottom - footerBounds.bottom,
+            footerBoundaryGap: footerBounds.top - finalMetricsBounds.bottom,
+            footerPaddingBottom: Number.parseFloat(getComputedStyle(footer).paddingBottom),
             centered: Math.abs((dialogBounds.left + dialogBounds.right) / 2
               - document.documentElement.clientWidth / 2) <= 1,
             dialogHeight: dialogBounds.height,
             dialogMaxHeight: Number.parseFloat(getComputedStyle(dialog).maxHeight),
+            headerSummaryGap: summaryTileBounds.top - headerBounds.bottom,
+            summaryComponentGap: summaryMetricsBounds.top - summaryBounds.bottom,
+            shortLayout,
             dialogOpen: dialog.open,
             scrollOverflow: getComputedStyle(scrollRegion).overflowY,
             scrollHeight: scrollRegion.scrollHeight,
@@ -753,8 +794,23 @@ async function verifyScoringFeedbackResponsiveLayout(browser: Browser, baseUrl: 
         assert.ok(layout.dialogLeft >= 0 && layout.dialogRight <= viewport.width);
         if (viewport.width <= 430) assert.ok(layout.dialogGutter >= 11 && layout.dialogGutter <= 16);
         assert.ok(layout.dialogHeight <= layout.dialogMaxHeight + 1);
+        assert.ok(layout.shortLayout.height < layout.shortLayout.maxHeight - 24,
+          `Short content should shrink the modal below its height cap at ${viewport.width}px with ${textSize} text.`);
+        assert.ok(layout.shortLayout.footerBoundaryGap >= 14
+          && layout.shortLayout.footerBoundaryGap <= 20,
+        `Short content should leave only modest space above Undo at ${viewport.width}px with ${textSize} text.`);
+        assert.ok(layout.shortLayout.scrollHeight <= layout.shortLayout.scrollClientHeight + 1,
+          `Short content should not create unnecessary modal-body scrolling at ${viewport.width}px with ${textSize} text.`);
         assert.ok(layout.footerGap <= 18,
           `Dialog must not leave excessive blank space after Undo at ${viewport.width}px.`);
+        assert.ok(layout.footerPaddingBottom >= 12,
+          'Undo keeps approximately 12px of bottom padding.');
+        assert.ok(layout.headerSummaryGap >= 15 && layout.headerSummaryGap <= 17,
+          `The header-to-summary gap should be 16px at ${viewport.width}px with ${textSize} text.`);
+        assert.ok(layout.summaryComponentGap >= 11 && layout.summaryComponentGap <= 13,
+          `Rhythm Health components should have a 12px gap at ${viewport.width}px with ${textSize} text.`);
+        assert.ok(layout.entryLayout.every(row => row.detailsGap >= 11 && row.detailsGap <= 13),
+          `Linked results should have a 12px component gap at ${viewport.width}px with ${textSize} text.`);
         assert.equal(layout.dialogOpen, true);
         assert.equal(layout.scrollOverflow, 'auto');
         assert.ok(layout.scrollHeight >= layout.scrollClientHeight);
@@ -771,6 +827,14 @@ async function verifyScoringFeedbackResponsiveLayout(browser: Browser, baseUrl: 
         assert.equal(layout.undoStyle.borderTopStyle, 'none');
         assert.ok(layout.undoStyle.minHeight >= 44);
         assert.ok(layout.scoreBoxes.length >= 2);
+        const scoreBoxHeights = layout.scoreBoxes.map(box => box.height);
+        assert.ok(Math.max(...scoreBoxHeights) - Math.min(...scoreBoxHeights) <= 1,
+          `Rhythm, Category, and Foundation score boxes should have equal heights at ${viewport.width}px with ${textSize} text.`);
+        for (const styleKey of ['fontSize', 'paddingTop', 'paddingBottom'] as const) {
+          const styles = new Set(layout.scoreBoxes.map(box => box[styleKey]));
+          assert.equal(styles.size, 1,
+            `All score boxes should share ${styleKey} at ${viewport.width}px with ${textSize} text.`);
+        }
         assert.ok(layout.resultCount >= 2, 'Multiple related impacts remain present in the compact list.');
         assert.ok(layout.entryTypes.indexOf('Category') < layout.entryTypes.indexOf('Foundation'),
           'Category impact rows appear before Foundation rows.');
@@ -803,10 +867,14 @@ async function verifyScoringFeedbackResponsiveLayout(browser: Browser, baseUrl: 
           assert.ok(box.width >= box.height * 1.15,
             `A score box showing 100 must remain wide enough at ${viewport.width}px.`);
         }
+        if (layout.scrollHeight <= layout.scrollClientHeight + 1) {
+          assert.ok(layout.footerBoundaryGap >= 14 && layout.footerBoundaryGap <= 20,
+            `The linked results divider should sit about 16px below details at ${viewport.width}px.`);
+        }
       }
     }
 
-    await page.setViewportSize({ width: 390, height: 844 });
+    await page.setViewportSize({ width: 390, height: 375 });
     await page.locator('.tend-app-preview').evaluate(element => {
       element.setAttribute('data-text-size', 'large');
       document.documentElement.dataset.mobileTextSize = 'larger';
@@ -819,6 +887,8 @@ async function verifyScoringFeedbackResponsiveLayout(browser: Browser, baseUrl: 
       return region.scrollTop;
     });
     assert.ok(initialScrollTop > 0, 'Long impact content must scroll inside the modal.');
+    assert.ok(await scrollRegion.evaluate(element => element.scrollHeight > element.clientHeight),
+      'Long impact content must overflow the bounded modal body.');
     await page.mouse.click(4, 4);
     assert.equal(await dialog.isVisible(), true, 'Backdrop clicks must not dismiss scoring feedback.');
     await dialog.getByRole('button', { name: 'Undo' }).focus();
