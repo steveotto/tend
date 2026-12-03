@@ -1,5 +1,21 @@
 # Tend 2 Foundation handoff
 
+## Survey Review and Ahead redesign (2026-12-03)
+
+**Maintained checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
+
+**Implementation branch:** `seasons-impact-review`
+
+**Implementation:** Added shared Week/Month Review navigation and period-scoped Rhythm and historical Category/Foundation results. Review now leads with Categories, supports collapsed-by-default Foundation details and period rise/dip highlights, then presents scheduled-occurrence totals, aligned Tended/Missed counts, Still open counts, per-Rhythm results, and compact missed rows. The missed-row `Log` action retains the selected date and period through the existing completion flow. Ahead keeps its existing sections and actions while grouping daily This week occurrences into denser expandable rows.
+
+**Definitions and reuse map:** Still open means an unfinished occurrence still within the existing completion window; missed remains governed by the unchanged shared eligibility/grace rules. The standalone “Worth a look” panel was removed because its missed counts, scores, and occurrence details are represented in the Rhythms results and missed list. `WeeklyReviewView` composes `SegmentedTabs`, `CategoryHealthBadge`, `AreaIcon`, `FoundationIcon`, and `SurveyRhythmPeriodSheet`; its scoped period/occurrence rows retain Survey-specific date and Log actions. `AheadView` continues to use `AreaIcon`, shared schedule descriptions, and existing Rhythm details/edit/person actions. Category and Foundation results share the same historical selectors and score badge rather than category-specific scoring or card implementations. Browser/component contracts protect the rendered layout and interactions; they do not prevent every future source-level duplication or replace physical-device and assistive-technology testing.
+
+**Validation:** Semantic typecheck passed; reader tests **7/7**; component tests **2,143/2,143** with the established 15-second timeout; Classic compatibility **177/177**; responsive browser CSS and IndexedDB recovery contracts passed; Pages and scoring production builds passed; Pages artifact checks **10/10**; `git diff --check` passed. The browser matrix covers 320/375/390/430px, all app text sizes, landscape, and desktop, and checks period controls, Category expansion, aligned summary tiles, long Rhythm names, and details navigation. The synthetic preview was visually inspected. The first default-timeout component run reached one timeout in the preserved, unrelated untracked history-regression test; the full component suite passed on rerun with the 15-second timeout. That untracked test remains untouched.
+
+**Release and production verification:** [PR #237](https://github.com/steveotto/tend/pull/237), source revision `c5096ad252d16dead29011c8f39af99bb662daa8`, passed [required validation run 47222700998](https://github.com/steveotto/tend/actions/runs/47222700998) and Cloudflare Pages preview, then merged to `main` as `b51d8138fbddd82dccd4f07ad2756cef82ea84bc`. Post-merge [validation run 47224739705](https://github.com/steveotto/tend/actions/runs/47224739705) passed. Active Cloudflare Pages Production deployment [`7fab77e6-926f-45e5-8549-a9e5ca3685ac`](https://dash.cloudflare.com/5d18331b9750001e7285be2adc66708a/pages/view/tend-beta/7fab77e6-926f-45e5-8549-a9e5ca3685ac) reports source `b51d813`. `https://tendwhatmatters.com/` returned HTTP 200; `/app-preview.html` redirected to `/app-preview` and returned HTTP 200, and the served JavaScript (`main-DGoDzRBD.js`) and CSS (`main-DobDnM3K.css`) returned HTTP 200 and contain the Review/Ahead changes.
+
+**Limits and preservation:** Tests used synthetic preview data only; no live account was accessed. The pre-existing untracked `foundation-preview/tests/history-regression.component.test.tsx` remains untouched. `supabase/.temp/` and legacy worktrees were not modified.
+
 ## Nonblocking scoring-feedback bubble (2026-12-03)
 
 **Maintained checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
