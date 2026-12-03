@@ -1,5 +1,23 @@
 # Tend 2 Foundation handoff
 
+## “You tended it” scoring-feedback production release (2026-12-03)
+
+**Maintained checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
+
+**Implementation branch:** `seasons-impact-review`
+
+**Release:** PR [#226](https://github.com/steveotto/tend/pull/226) was merged to `main` as `349487ede924e61d1e9d68653bd8df51002bd18f`.
+
+**Implementation:** A successful standard Rhythm Tend or successful linked-activity completion now opens a compact nonblocking “You tended it” panel above bottom navigation. It reports Rhythm Health before → after, uses the shared displayed score formatter and positive-change badge rules, and lists up to two genuinely increased linked Foundation/Category results initially. The shared details dialog shows all meaningful linked changes plus relevant Consistency and On Track changes. Feedback is stable by completion ID, replaces on a newer successful completion, and retains exact-completion Undo; failed saves and historical reconciliation do not create feedback. The account-scoped `showScoringFeedback` preference is optional in the synthetic preview envelope, defaults on without writing a default, and toggling off dismisses active feedback without disabling save or Undo.
+
+**Reuse map and architecture notes:** `ScoringFeedbackPanel` composes existing `MoneyGoalDialog`, `AreaIcon`, `FoundationIcon`, Settings switch, score-chip formatting, and app confirmation infrastructure. `ScoringFeedbackSettings` is a focused Settings control. `selectScoringFeedbackImpact` is a pure selector over the authoritative rhythm/Foundation/category scoring selectors; it evaluates before and after at one captured instant and inserts the successful completion only in a copy of the scoring input. `selectTopLevelCategoryScores` extracts the existing category rollup for reuse without changing formulas. No category-specific cards, parallel score/store, or settings store were introduced. Component/browser contracts cover most presentation and interaction behavior; physical-device and assistive-technology behavior remains a final manual limitation.
+
+**Validation:** Semantic typecheck passed. Reader tests passed **7/7**. Component suite passed **2140/2140** across 131 files with the CI 15-second test timeout; an isolated rerun of the one suite-only 5-second gear-return timeout also passed. Classic compatibility passed **177/177**. Browser CSS contracts passed across 320px–1280px, Large text, safe-area spacing, keyboard dialog focus, and reduced motion. IndexedDB recovery browser contract passed. Preview build, Pages/scoring production build, and Pages artifact checks **10/10** passed; `git diff --check` passed. Foundation validation on PR `9ebc17a` and Cloudflare Pages both passed.
+
+**Production verification:** The merge is `349487ed` and the Cloudflare production check passed. `https://tendwhatmatters.com/` and `https://tendwhatmatters.com/app-preview.html` returned HTTP 200. The production HTML serves JavaScript `/assets/main-CrP5LsPv.js` and CSS `/assets/main-DqqzG_dH.css`; both entry assets returned HTTP 200. Synthetic browser/component contracts verify the panel and preference behavior; no live account, session, database, or personal record was accessed or changed. Account-scoped live sign-in behavior and physical-device assistive-technology testing remain manual limitations.
+
+**Limits:** Raw score improvements remain precision-only when the approved whole-point display is unchanged. Unavailable → scored is shown as “Now scored,” not as a numeric increase. Finances retains the app’s existing unscored policy. The existing build-size and `/tend.css` runtime warnings remain unchanged. The unrelated untracked `foundation-preview/tests/history-regression.component.test.tsx` was preserved and not included in this release.
+
 ## Survey Review and Ahead production release (2026-12-02)
 
 **Maintained checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
