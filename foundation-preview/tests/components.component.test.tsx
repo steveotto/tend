@@ -300,7 +300,7 @@ describe('shared preview components', () => {
     expect(defaultFaithAsset).toMatch(/stroke-width=['"]2\.5['"]/);
   });
 
-  it('renders accessible multi-person badges with initials fallback and stable identity', async () => {
+  it('renders accessible multi-person photos with initials fallback and stable identity', async () => {
     const user = userEvent.setup();
     const onSelect = vi.fn();
     const people = [
@@ -312,16 +312,14 @@ describe('shared preview components', () => {
     const group = screen.getByRole('group', { name: 'People associated with A shared Rhythm' });
     const badges = within(group).getAllByRole('button');
     expect(badges).toHaveLength(3);
-    expect(badges.map(badge => badge.querySelector('.person-badge-name')?.textContent)).toEqual([
-      'Avery',
-      'Morgan',
-      'JordanWithAnExceptionallyLongFirstName'
-    ]);
+    expect(badges.map(badge => badge.classList.contains('rhythm-person-badge--avatar-only')))
+      .toEqual([true, true, true]);
     expect(badges[0]?.getAttribute('data-person-id')).toBe('sample-person-avery');
     expect(badges[0]?.getAttribute('aria-label')).toBe('Open synthetic profile for Avery Brooks');
     expect(badges[0]?.querySelector('.person-badge-avatar')?.textContent).toBe('AB');
-    expect(badges[2]?.textContent).toContain('JordanWithAnExceptionallyLongFirstName');
-    expect(badges[2]?.textContent).not.toContain('Bell');
+    expect(badges[2]?.querySelector('.person-badge-name')).toBeNull();
+    expect(badges[2]?.getAttribute('aria-label'))
+      .toBe('Open synthetic profile for JordanWithAnExceptionallyLongFirstName Bell');
 
     badges[1]!.focus();
     await user.keyboard('{Enter}');

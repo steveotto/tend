@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef, useState } from 'react';
 import {
   foundationTerminologyForCategory,
   peopleForRhythm,
@@ -39,6 +40,13 @@ export function RhythmAssociationRows({
   onOpenFoundation,
   showFoundationLinks = true
 }: RhythmAssociationRowsProps) {
+  const metadataRowRef = useRef<HTMLDivElement>(null);
+  const peopleGroupRef = useRef<HTMLDivElement>(null);
+  const [peopleLayout, setPeopleLayout] = useState<{
+    maxWidth: number;
+    availableWidth: number;
+    wrap: boolean;
+  } | null>(null);
   const availability = useAreaAvailability();
   const availableCategories = useAvailableCategories();
   const availableCategoryIds = selectAvailableCategoryIds(availability.categoryPreferences);
@@ -65,12 +73,89 @@ export function RhythmAssociationRows({
   ) ?? [];
   const hasVisibleFoundationLinks = showFoundationLinks
     && (categoryGroups.some(group => group.linkedFoundations.length > 0) || unmatchedFoundations.length > 0);
+  const measurementKey = [
+    associatedPeople.map(person => `${person.id}:${person.displayName}`).join(','),
+    categories.map(category => category.id).join(','),
+    linkedFoundations.map(foundation => foundation.id).join(','),
+    showFoundationLinks,
+    rhythm.alsoLogConnection === true
+  ].join('|');
+
+  useLayoutEffect(() => {
+    if (associatedPeople.length < 2 || !onPersonSelect) {
+      setPeopleLayout(null);
+      return;
+    }
+
+    function measurePeopleSpace(row: HTMLDivElement, peopleGroup: HTMLDivElement) {
+      const rowWidth = row.clientWidth || row.getBoundingClientRect().width;
+      if (rowWidth <= 0) return;
+
+      const rowChildren = [...row.children].filter(child =>
+        child !== peopleGroup && !child.classList.contains('visually-hidden')
+      );
+      const rowGapValue = Number.parseFloat(getComputedStyle(row).columnGap);
+      const rowGap = Number.isFinite(rowGapValue) ? rowGapValue : 6;
+      const availableForPeopleGroup = Math.max(
+        0,
+        rowWidth
+          - rowChildren.reduce((width, child) => width + child.getBoundingClientRect().width, 0)
+          - rowGap * rowChildren.length
+      );
+      const peopleGapValue = Number.parseFloat(getComputedStyle(peopleGroup).columnGap);
+      const peopleGap = Number.isFinite(peopleGapValue) ? peopleGapValue : 6;
+      const connection = peopleGroup.querySelector<HTMLElement>('.rhythm-connection-indicator');
+      const connectionWidth = connection
+        ? connection.getBoundingClientRect().width + peopleGap
+        : 0;
+      const control = peopleGroup.querySelector<HTMLElement>(
+        '.rhythm-person-badge, .rhythm-person-badge-overflow'
+      );
+      const controlWidth = control?.getBoundingClientRect().width || 44;
+      const needsWrap = availableForPeopleGroup - connectionWidth < controlWidth;
+      const maxWidth = needsWrap ? rowWidth : availableForPeopleGroup;
+      const availableWidth = Math.max(0, maxWidth - connectionWidth);
+      setPeopleLayout(previous =>
+        previous
+        && previous.maxWidth === maxWidth
+        && previous.availableWidth === availableWidth
+        && previous.wrap === needsWrap
+          ? previous
+          : { maxWidth, availableWidth, wrap: needsWrap }
+      );
+    }
+
+    const row = metadataRowRef.current;
+    const peopleGroup = peopleGroupRef.current;
+    if (!row || !peopleGroup) return;
+    const measure = () => measurePeopleSpace(row, peopleGroup);
+
+    measure();
+    const resizeObserver = typeof ResizeObserver === 'undefined'
+      ? null
+      : new ResizeObserver(measure);
+    resizeObserver?.observe(row);
+    resizeObserver?.observe(peopleGroup);
+    for (const child of row.children) resizeObserver?.observe(child);
+    window.addEventListener('resize', measure);
+    const mutationObserver = typeof MutationObserver === 'undefined'
+      ? null
+      : new MutationObserver(measure);
+    mutationObserver?.observe(row, { childList: true, subtree: true });
+
+    return () => {
+      resizeObserver?.disconnect();
+      mutationObserver?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [measurementKey, associatedPeople.length, onPersonSelect]);
 
   return (
     <>
       {((associatedPeople.length && onPersonSelect) || categoryGroups.length > 0
         || (showFoundationLinks && (unmatchedFoundations.length > 0 || (resolvedLinks?.unresolvedIds.length ?? 0) > 0))) ? (
         <div
+          ref={metadataRowRef}
           className="today-rhythm-details__association-metadata-row"
           role="group"
           aria-label={hasVisibleFoundationLinks
@@ -79,7 +164,15 @@ export function RhythmAssociationRows({
         >
           {associatedPeople.length > 0 && onPersonSelect && (
             <div
-              className="today-rhythm-details__association-people"
+              ref={peopleGroupRef}
+              className={[
+                'today-rhythm-details__association-people',
+                associatedPeople.length > 1 ? 'today-rhythm-details__association-people--adaptive' : '',
+                peopleLayout?.wrap ? 'today-rhythm-details__association-people--wrap-fallback' : ''
+              ].filter(Boolean).join(' ')}
+              style={associatedPeople.length > 1 && peopleLayout
+                ? { maxWidth: peopleLayout.wrap ? '100%' : `${peopleLayout.maxWidth}px` }
+                : undefined}
               role="group"
               aria-label={`People associated with ${rhythm.title}`}
             >
@@ -87,7 +180,7 @@ export function RhythmAssociationRows({
                 people={associatedPeople}
                 rhythmTitle={rhythm.title}
                 onSelect={onPersonSelect}
-                collapsedLimit={2}
+                {...(peopleLayout ? { availableWidth: peopleLayout.availableWidth } : {})}
                 itemsOnly
               />
               {rhythm.alsoLogConnection === true && rhythm.personIds?.length ? (
