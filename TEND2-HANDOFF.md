@@ -1,5 +1,27 @@
 # Tend 2 Foundation handoff
 
+## Adaptive Rhythm-card people display (2026-12-03)
+
+**Maintained checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
+
+**Implementation branch:** `seasons-impact-review`
+
+**Release:** PR [#231](https://github.com/steveotto/tend/pull/231), head `6cc7ecbbf33cd04b97074c086b9a7c66110312a9`, squash-merged to `main` as `10434291076c141d67fb47da2b67a88c015cab46`.
+
+**Responsive follow-up:** PR [#232](https://github.com/steveotto/tend/pull/232), head `13fd7dbb8781bced78a5d7bcf9330c3e4042367a`, passed required checks and squash-merged to `main` as `1c38553e5c1bfd648f54058c5c803ad4e4651313`. If resizing or assignment changes remove all hidden people while the overflow list is open, it now closes and restores focus to a visible person, so narrowing the row later does not reopen it unexpectedly.
+
+**Implementation:** A single assigned person keeps the existing photo-and-name badge. Multiple assigned people render as ordered, individual circular photos using the existing photo/initials fallback. The shared association row measures its available width and reserves the actual Category/Foundation icons, gaps, and connection marker before choosing how many photos fit. A `+N` circle reports exactly the hidden people and opens a compact, keyboard-operable list with their names and photos; Escape/outside dismissal and focus restoration reuse `AnchoredPopover`. Resize, assignment, Category/Foundation, and app text-size changes remeasure the row. When the row cannot fit the overflow control alongside the icons, the people group wraps cleanly instead of clipping.
+
+**Reuse map and architecture notes:** `RhythmCard` → `RhythmCardAssociations` / `RhythmAssociationRows` → `PersonBadgeList`, `PersonBadge`, and `PersonAvatar` for the shared Rhythm cards across existing views; `RhythmDetailsDialog` also uses `RhythmAssociationRows` for inline associations. The people popover composes shared `AnchoredPopover`; Category/Foundation icons and ordering continue through their existing shared components. No parallel card or people-list implementation was added. Cards that omit association metadata, including compact Tended cards, remain unchanged. Component and browser contracts cover behavior and layout, but do not prevent every future source-level duplication or replace physical-device and assistive-technology testing.
+
+**Validation:** Local semantic typecheck passed; component suite passed **2,136/2,136** with the CI 15-second timeout; reader **7/7**; Classic compatibility **177/177**; browser CSS and IndexedDB recovery contracts passed; Pages/scoring and React preview production builds passed; Pages artifact checks **10/10**; `git diff --check` passed. PR Foundation validation [run 47174654603](https://github.com/steveotto/tend/actions/runs/47174654603) and Cloudflare Pages passed. Post-merge Foundation validation [run 47176723890](https://github.com/steveotto/tend/actions/runs/47176723890) passed. The follow-up's local typecheck and focused people-overflow tests passed; PR Foundation validation [run 47179287678](https://github.com/steveotto/tend/actions/runs/47179287678) and Cloudflare Pages passed. Post-merge Foundation validation [run 47181257957](https://github.com/steveotto/tend/actions/runs/47181257957) passed every step: typecheck, reader, full component suite, Classic compatibility, browser CSS and recovery contracts, production builds, and Pages artifact tests.
+
+**Production verification:** Cloudflare Pages reported success for merged revision `1043429` at deployment [`d77e816f-ce15-462d-b380-07a077971ed7`](https://dash.cloudflare.com/?to=/5d18331b9750001e7285be2adc66708a/pages/view/tend-beta/d77e816f-ce15-462d-b380-07a077971ed7). `https://tendwhatmatters.com/` returned HTTP 200 and serves `/assets/main-2IbhiS9p.js` and `/assets/main-DRGecY2P.css` (both HTTP 200); the JavaScript contains build marker `1043429`. `/app-preview` returned HTTP 200. The automatic legacy GitHub Pages workflow was not used for production deployment or verification. Browser/component checks use synthetic fixtures only; no account was signed into or accessed.
+
+**Follow-up production verification:** Cloudflare Pages lists production deployment [`2d943707-4e9d-40a2-9c66-9e864b466bf3`](https://dash.cloudflare.com/?to=/5d18331b9750001e7285be2adc66708a/pages/view/tend-beta/2d943707-4e9d-40a2-9c66-9e864b466bf3) for `main` source revision `1c38553`. `https://tendwhatmatters.com/app-preview` returned HTTP 200 and served `/assets/main-spFdNvbv.js`, which contains build marker `1c38553`; the Cloudflare deployment list, not the automatic legacy GitHub Pages workflow, confirmed the production revision.
+
+**Limits and preservation:** Physical-device and assistive-technology testing remain manual. Existing bundle-size and `/tend.css` build warnings remain. The pre-existing untracked `foundation-preview/tests/history-regression.component.test.tsx` remains untouched and excluded; `supabase/.temp/` and legacy worktrees were not modified.
+
 ## Scoring feedback spacing and alignment refinement (2026-12-03)
 
 **Maintained checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
