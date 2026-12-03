@@ -139,6 +139,12 @@ export function PersonBadgeList({
   );
   const visiblePeople = people.slice(0, visibleCount);
   const hiddenPeople = people.slice(visibleCount);
+  useLayoutEffect(() => {
+    if (hiddenPeople.length > 0 || !popoverOpen) return;
+    setPopoverOpen(false);
+    listRef.current?.querySelector<HTMLButtonElement>('.rhythm-person-badge')
+      ?.focus({ preventScroll: true });
+  }, [hiddenPeople.length, popoverOpen]);
   const badges = visiblePeople.map((person, index) => (
     <PersonBadge
       key={`${person.id}-${index}`}

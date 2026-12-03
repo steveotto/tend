@@ -100,15 +100,16 @@ describe('shared people badge overflow', () => {
     const user = userEvent.setup();
     const onSelect = vi.fn();
     const people = peopleForCount(5);
-    render(
+    const list = (availableWidth: number) => (
       <PersonBadgeList
         people={people}
         rhythmTitle="A shared Rhythm"
         onSelect={onSelect}
-        availableWidth={100}
+        availableWidth={availableWidth}
       />
     );
-    const overflow = screen.getByRole('button', {
+    const { rerender } = render(list(100));
+    let overflow = screen.getByRole('button', {
       name: 'Show 4 hidden people associated with A shared Rhythm'
     });
     overflow.focus();
@@ -124,6 +125,17 @@ describe('shared people badge overflow', () => {
     expect(screen.queryByRole('dialog', { name: 'Hidden people associated with A shared Rhythm' })).toBeNull();
     expect(document.activeElement).toBe(overflow);
 
+    await user.keyboard('{Enter}');
+    rerender(list(236));
+    expect(screen.queryByRole('dialog', { name: 'Hidden people associated with A shared Rhythm' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getAllByRole('button', { name: /^Open synthetic profile/ })[0]);
+
+    rerender(list(100));
+    expect(screen.queryByRole('dialog', { name: 'Hidden people associated with A shared Rhythm' })).toBeNull();
+    overflow = screen.getByRole('button', {
+      name: 'Show 4 hidden people associated with A shared Rhythm'
+    });
+    overflow.focus();
     await user.keyboard('{Enter}');
     await user.click(screen.getByRole('button', {
       name: `Open synthetic profile for ${people[4]!.displayName}`
