@@ -65,7 +65,9 @@ function ScoreComparison({
         appearance="rounded"
         className="scoring-feedback__scorebox"
       />
-      <ScoreChangeBadge before={before} after={after} />
+      <span className="scoring-feedback__change-slot">
+        <ScoreChangeBadge before={before} after={after} />
+      </span>
     </div>
   );
 }
@@ -123,10 +125,12 @@ function ImpactName({
     if (!category) return <>{entry.id}</>;
     return (
       <div className="scoring-feedback__entry-name">
-        <AreaIcon id={category.id} />
         <span className="scoring-feedback__entry-copy">
           <span className="scoring-feedback__type">Category</span>
-          <strong>{category.label}</strong>
+          <span className="scoring-feedback__entry-label">
+            <AreaIcon id={category.id} />
+            <strong>{category.label}</strong>
+          </span>
         </span>
       </div>
     );
@@ -135,10 +139,12 @@ function ImpactName({
   const foundation = foundations.find(item => item.id === entry.id);
   return (
     <div className="scoring-feedback__entry-name">
-      <FoundationIcon id={entry.id} />
       <span className="scoring-feedback__entry-copy">
         <span className="scoring-feedback__type">Foundation</span>
-        <strong>{foundation?.name ?? entry.id}</strong>
+        <span className="scoring-feedback__entry-label">
+          <FoundationIcon id={entry.id} />
+          <strong>{foundation?.name ?? entry.id}</strong>
+        </span>
       </span>
     </div>
   );
@@ -156,8 +162,8 @@ function ImpactEntry({
       <div className="scoring-feedback__entry-main">
         <ImpactName entry={entry} foundations={foundations} />
         <ScoreComparison label={entry.type} before={entry.before} after={entry.after} />
+        <ComponentChanges entry={entry} />
       </div>
-      <ComponentChanges entry={entry} />
     </li>
   );
 }
@@ -201,7 +207,11 @@ export function ScoringFeedbackPanel({
   onUndo?: () => void;
   onClose: () => void;
 }) {
-  const improvedEntries = impact.affected.filter(hasImproved);
+  const improvedEntries = impact.affected
+    .filter(hasImproved)
+    .sort((left, right) => left.type === right.type
+      ? 0
+      : left.type === 'category' ? -1 : 1);
   const announcement = [
     `${impact.rhythmTitle} tended.`,
     `Rhythm Health ${scoreLabel(impact.rhythm.before)} to ${scoreLabel(impact.rhythm.after)}.`,

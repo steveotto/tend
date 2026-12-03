@@ -601,6 +601,12 @@ async function verifyScoringFeedbackResponsiveLayout(browser: Browser, baseUrl: 
       scorebox.setAttribute('aria-label', 'Rhythm Health after: 100');
       scorebox.classList.remove('yellow', 'red', 'neutral');
       scorebox.classList.add('green');
+      const changeSlots = [...element.querySelectorAll<HTMLElement>(
+        '.scoring-feedback__entry .scoring-feedback__change-slot'
+      )];
+      if (!changeSlots.some(slot => slot.childElementCount === 0)) {
+        changeSlots[0]?.replaceChildren();
+      }
     });
 
     for (const viewport of [
@@ -632,8 +638,9 @@ async function verifyScoringFeedbackResponsiveLayout(browser: Browser, baseUrl: 
           const summary = dialog?.querySelector<HTMLElement>('.scoring-feedback__summary-row');
           const summaryLabel = summary?.querySelector<HTMLElement>('h3');
           const summaryScores = summary?.querySelector<HTMLElement>('.scoring-feedback__score-comparison');
+          const summaryTile = dialog?.querySelector<HTMLElement>('.scoring-feedback__rhythm-detail');
           if (!dialog || !title || !close || !footer || !scrollRegion
-            || !summary || !summaryLabel || !summaryScores) {
+            || !summary || !summaryLabel || !summaryScores || !summaryTile) {
             throw new Error('Scoring feedback dialog fixture is incomplete.');
           }
           const dialogBounds = dialog.getBoundingClientRect();
@@ -644,6 +651,7 @@ async function verifyScoringFeedbackResponsiveLayout(browser: Browser, baseUrl: 
             ?.querySelector<HTMLElement>('.scoring-feedback__entry-copy strong');
           const labelBounds = summaryLabel.getBoundingClientRect();
           const scoresBounds = summaryScores.getBoundingClientRect();
+          const summaryTileBounds = summaryTile.getBoundingClientRect();
           const scoreBoxes = [...dialog.querySelectorAll<HTMLElement>('.scoring-feedback__scorebox')];
           const boxData = scoreBoxes.map(box => {
             const bounds = box.getBoundingClientRect();
@@ -656,12 +664,42 @@ async function verifyScoringFeedbackResponsiveLayout(browser: Browser, baseUrl: 
               tone: ['green', 'yellow', 'red', 'neutral'].find(tone => box.classList.contains(tone))
             };
           });
+          const entries = [...dialog.querySelectorAll<HTMLElement>('.scoring-feedback__entry')];
+          const entryLayout = entries.map(entry => {
+            const boxes = [...entry.querySelectorAll<HTMLElement>('.scoring-feedback__scorebox')];
+            const arrow = entry.querySelector<HTMLElement>('.scoring-feedback__arrow');
+            const changeSlot = entry.querySelector<HTMLElement>('.scoring-feedback__change-slot');
+            const metrics = entry.querySelector<HTMLElement>('.scoring-feedback__metrics');
+            const identity = entry.querySelector<HTMLElement>('.scoring-feedback__entry-name');
+            const entryBounds = entry.getBoundingClientRect();
+            const metricsBounds = metrics?.getBoundingClientRect();
+            if (boxes.length !== 2 || !arrow || !changeSlot || !metrics || !identity || !metricsBounds) {
+              throw new Error('Linked impact row does not expose its shared score columns and component details.');
+            }
+            return {
+              beforeLeft: boxes[0]!.getBoundingClientRect().left,
+              arrowLeft: arrow.getBoundingClientRect().left,
+              afterLeft: boxes[1]!.getBoundingClientRect().left,
+              changeLeft: changeSlot.getBoundingClientRect().left,
+              changeRight: changeSlot.getBoundingClientRect().right,
+              changeEmpty: changeSlot.textContent?.trim() === '',
+              detailsCenter: (metricsBounds.left + metricsBounds.right) / 2,
+              rowCenter: (entryBounds.left + entryBounds.right) / 2,
+              rowWidth: entryBounds.width,
+              rowScrollWidth: entry.scrollWidth,
+              identityTop: identity.getBoundingClientRect().top,
+              detailsTop: metricsBounds.top
+            };
+          });
+          const entryTypes = entries.map(entry => entry.querySelector('.scoring-feedback__type')?.textContent);
           return {
             width: document.documentElement.clientWidth,
             documentWidth: document.documentElement.scrollWidth,
             textSize: document.querySelector('.tend-app-preview')?.getAttribute('data-text-size'),
             dialogLeft: dialogBounds.left,
             dialogRight: dialogBounds.right,
+            dialogGutter: dialogBounds.left,
+            footerGap: dialogBounds.bottom - footerBounds.bottom,
             centered: Math.abs((dialogBounds.left + dialogBounds.right) / 2
               - document.documentElement.clientWidth / 2) <= 1,
             dialogHeight: dialogBounds.height,
@@ -682,10 +720,23 @@ async function verifyScoringFeedbackResponsiveLayout(browser: Browser, baseUrl: 
               || scoresBounds.right <= labelBounds.left + 1
               || labelBounds.bottom <= scoresBounds.top + 1
               || scoresBounds.bottom <= labelBounds.top + 1,
+            summaryInset: labelBounds.left - summaryTileBounds.left,
             summaryGeometry: {
               label: { left: labelBounds.left, top: labelBounds.top, width: labelBounds.width, height: labelBounds.height },
               scores: { left: scoresBounds.left, top: scoresBounds.top, width: scoresBounds.width, height: scoresBounds.height }
             },
+            entryLayout,
+            entryTypes,
+            undoStyle: (() => {
+              const undo = footer.querySelector('button');
+              if (!undo) throw new Error('Scoring feedback fixture requires an Undo button.');
+              const style = getComputedStyle(undo);
+              return {
+                background: style.backgroundColor,
+                borderTopStyle: style.borderTopStyle,
+                minHeight: undo.getBoundingClientRect().height
+              };
+            })(),
             scoreBoxes: boxData,
             resultCount: dialog.querySelectorAll('.scoring-feedback__entry').length,
             titleOutline: getComputedStyle(title).outlineStyle,
@@ -700,7 +751,10 @@ async function verifyScoringFeedbackResponsiveLayout(browser: Browser, baseUrl: 
         assert.equal(layout.textSize, textSize);
         assert.equal(layout.centered, true);
         assert.ok(layout.dialogLeft >= 0 && layout.dialogRight <= viewport.width);
+        if (viewport.width <= 430) assert.ok(layout.dialogGutter >= 11 && layout.dialogGutter <= 16);
         assert.ok(layout.dialogHeight <= layout.dialogMaxHeight + 1);
+        assert.ok(layout.footerGap <= 18,
+          `Dialog must not leave excessive blank space after Undo at ${viewport.width}px.`);
         assert.equal(layout.dialogOpen, true);
         assert.equal(layout.scrollOverflow, 'auto');
         assert.ok(layout.scrollHeight >= layout.scrollClientHeight);
@@ -713,8 +767,28 @@ async function verifyScoringFeedbackResponsiveLayout(browser: Browser, baseUrl: 
         assert.equal(layout.focusIsTrapped, true);
         assert.equal(layout.bodyTop, bodyLock.top);
         assert.equal(layout.titleOutline, 'none');
+        assert.equal(layout.undoStyle.background, 'rgba(0, 0, 0, 0)');
+        assert.equal(layout.undoStyle.borderTopStyle, 'none');
+        assert.ok(layout.undoStyle.minHeight >= 44);
         assert.ok(layout.scoreBoxes.length >= 2);
         assert.ok(layout.resultCount >= 2, 'Multiple related impacts remain present in the compact list.');
+        assert.ok(layout.entryTypes.indexOf('Category') < layout.entryTypes.indexOf('Foundation'),
+          'Category impact rows appear before Foundation rows.');
+        assert.ok(layout.summaryInset >= 10,
+          'The shaded Rhythm Health summary keeps its contents inset from the tile edge.');
+        assert.ok(layout.entryLayout.every(row => row.rowScrollWidth <= row.rowWidth + 1),
+          'Linked impact rows must not scroll horizontally.');
+        assert.ok(layout.entryLayout.every(row => Math.abs(row.detailsCenter - row.rowCenter) <= 2),
+          'On Track and Consistency details are centered beneath each impact row.');
+        assert.ok(layout.entryLayout.some(row => row.changeEmpty),
+          'At least one linked result exercises the reserved empty change column.');
+        assert.ok(layout.entryLayout.every(row => row.detailsTop > row.identityTop),
+          'Component details appear below each linked result score row.');
+        for (const column of ['beforeLeft', 'arrowLeft', 'afterLeft', 'changeLeft', 'changeRight'] as const) {
+          const positions = layout.entryLayout.map(row => row[column]);
+          assert.ok(Math.max(...positions) - Math.min(...positions) <= 1,
+            `Linked impact ${column} positions must align across results.`);
+        }
         assert.equal(layout.summaryNoOverlap, true,
           `Rhythm summary content must not overlap at ${viewport.width}px with ${textSize} text.`);
         assert.ok(layout.scoreBoxes.some(box => box.text === '100' && box.tone === 'green'),

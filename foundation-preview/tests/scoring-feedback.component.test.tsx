@@ -104,14 +104,30 @@ describe('scoring feedback presentation', () => {
     expect(within(rhythmSection).getByLabelText('On Track unchanged').textContent).toBe('—');
     expect(within(rhythmSection).getByText('Consistency').parentElement?.textContent).toContain('+1');
 
-    const connection = within(dialog).getAllByRole('listitem')[0]!;
+    const entries = within(dialog).getAllByRole('listitem');
+    expect(entries.map(entry => within(entry).getByText(/^(Category|Foundation)$/).textContent))
+      .toEqual(['Category', 'Category', 'Foundation']);
+
+    const roundedCategory = entries[0]!;
+    const categoryIdentity = roundedCategory.querySelector('.scoring-feedback__entry-name');
+    const categoryType = roundedCategory.querySelector('.scoring-feedback__type');
+    const categoryLabel = roundedCategory.querySelector('.scoring-feedback__entry-label');
+    const categoryIcon = categoryLabel?.querySelector('.area-svg-icon');
+    const categoryName = categoryLabel?.querySelector('strong');
+    expect(categoryIdentity && categoryType && categoryLabel && categoryIcon && categoryName).toBeTruthy();
+    expect(categoryType!.compareDocumentPosition(categoryLabel!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(categoryLabel!.firstElementChild).toBe(categoryIcon);
+    expect(categoryLabel!.lastElementChild).toBe(categoryName);
+
+    const connection = entries[2]!;
     expect(within(connection).getByText(longFoundationName)).toBeTruthy();
     expect(within(connection).getByText('On Track').parentElement?.textContent).toContain('+5');
     expect(within(connection).getByText('Consistency').parentElement?.textContent).toContain('+5');
-    const roundedCategory = within(dialog).getAllByRole('listitem')[1]!;
     const roundedBoxes = within(roundedCategory).getAllByRole('img');
     expect(roundedBoxes.map(box => box.textContent)).toEqual(['49', '49']);
     expect(within(roundedCategory).queryByText(/^\+\d+$/)).toBeNull();
+    const reservedChangeSlot = roundedCategory.querySelector('.scoring-feedback__change-slot');
+    expect(reservedChangeSlot?.textContent?.trim()).toBe('');
     expect(within(roundedCategory).getByLabelText('On Track unavailable').textContent).toBe('—');
     const hundredBox = within(dialog).getByRole('img', { name: 'category after: 100' });
     expect(hundredBox.textContent).toBe('100');
