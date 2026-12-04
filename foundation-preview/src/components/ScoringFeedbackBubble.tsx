@@ -6,16 +6,25 @@ import { formatScore } from '../domain/score-display.ts';
 import { CategoryHealthBadge } from './Cards.tsx';
 
 const ENTRANCE_DURATION_MS = 180;
-const DISPLAY_DURATION_MS = 2000;
+const DISPLAY_DURATION_MS = 3000;
 const EXIT_DURATION_MS = 160;
 const VIEWPORT_GUTTER = 16;
-const ANCHOR_GAP = 8;
+const POINTER_HEIGHT = 8;
+const POINTER_EDGE_CLEARANCE = 24;
+const BUBBLE_BORDER_WIDTH = 1;
 
 type BubblePhase = 'entering' | 'visible' | 'exiting';
 type BubblePlacement =
   | { kind: 'pending' }
   | { kind: 'bottom' }
-  | { kind: 'anchored'; left: number; top: number };
+  | { kind: 'hidden' }
+  | {
+      kind: 'anchored';
+      left: number;
+      top: number;
+      pointerSide: 'above' | 'below';
+      pointerX: number;
+    };
 type ViewportBounds = { left: number; top: number; width: number; height: number };
 type Bounds = Pick<DOMRect, 'left' | 'top' | 'right' | 'bottom' | 'width' | 'height'>;
 
@@ -49,12 +58,24 @@ function isBottomNavigationVisible(viewport: ViewportBounds): boolean {
     && bounds.bottom >= viewport.top + viewport.height - 1;
 }
 
+function topNavigationBoundary(viewport: ViewportBounds): number {
+  const navigation = document.querySelector<HTMLElement>('.sticky-nav');
+  if (!navigation) return viewport.top + VIEWPORT_GUTTER;
+  const position = getComputedStyle(navigation).position;
+  if (position !== 'fixed' && position !== 'sticky') return viewport.top + VIEWPORT_GUTTER;
+  const bounds = navigation.getBoundingClientRect();
+  return bounds.top <= viewport.top + 1 && bounds.bottom > viewport.top
+    ? bounds.bottom + POINTER_HEIGHT
+    : viewport.top + VIEWPORT_GUTTER;
+}
+
 function calculateAnchorPosition(
   anchor: Bounds,
   bubble: Bounds,
   viewport: ViewportBounds,
+  topBoundary: number,
   bottomBoundary: number
-): { left: number; top: number } | null {
+): Omit<Extract<BubblePlacement, { kind: 'anchored' }>, 'kind'> | null {
   const viewportRight = viewport.left + viewport.width;
   const viewportBottom = viewport.top + viewport.height;
   if (anchor.width <= 0 || anchor.height <= 0
@@ -66,23 +87,31 @@ function calculateAnchorPosition(
   if (maxLeft < viewport.left + VIEWPORT_GUTTER) return null;
   const centeredLeft = anchor.left + anchor.width / 2 - bubble.width / 2;
   const left = Math.max(viewport.left + VIEWPORT_GUTTER, Math.min(centeredLeft, maxLeft));
-  const minTop = viewport.top + VIEWPORT_GUTTER;
-  const maxTop = bottomBoundary - bubble.height;
-  const aboveTop = anchor.top - ANCHOR_GAP - bubble.height;
+  const pointerX = Math.max(
+    POINTER_EDGE_CLEARANCE,
+    Math.min(
+      anchor.left + anchor.width / 2 - left - BUBBLE_BORDER_WIDTH,
+      bubble.width - POINTER_EDGE_CLEARANCE
+    )
+  );
+  const minTop = Math.max(viewport.top + VIEWPORT_GUTTER, topBoundary);
+  const aboveTop = anchor.top - POINTER_HEIGHT - bubble.height;
   const aboveFits = aboveTop >= minTop && aboveTop + bubble.height <= bottomBoundary;
-  if (aboveFits) return { left, top: aboveTop };
+  if (aboveFits) return { left, top: aboveTop, pointerSide: 'above', pointerX };
 
-  const belowTop = anchor.bottom + ANCHOR_GAP;
+  const belowTop = anchor.bottom + POINTER_HEIGHT;
   const belowFits = belowTop + bubble.height <= bottomBoundary;
-  if (belowFits) return { left, top: belowTop };
+  if (belowFits) return { left, top: belowTop, pointerSide: 'below', pointerX };
 
-  const aboveSpace = Math.max(0, anchor.top - ANCHOR_GAP - minTop);
-  const belowSpace = Math.max(0, bottomBoundary - anchor.bottom - ANCHOR_GAP);
-  if (Math.max(aboveSpace, belowSpace) < 1 || maxTop < minTop) return null;
-  const top = belowSpace > aboveSpace
-    ? Math.min(belowTop, maxTop)
-    : Math.max(minTop, Math.min(aboveTop, maxTop));
-  return { left, top };
+  return null;
+}
+
+function anchorIsOutsideViewport(anchor: Bounds, viewport: ViewportBounds): boolean {
+  return anchor.width <= 0 || anchor.height <= 0
+    || anchor.right <= viewport.left
+    || anchor.left >= viewport.left + viewport.width
+    || anchor.bottom <= viewport.top
+    || anchor.top >= viewport.top + viewport.height;
 }
 
 function displayedDelta({ before, after }: FeedbackMetricPair): number | null {
@@ -189,31 +218,25 @@ export function ScoringFeedbackBubble({
       }
 
       const targetBounds = target.getBoundingClientRect();
-      const targetCenter = targetBounds.left + targetBounds.width / 2;
-      const viewportRight = viewport.left + viewport.width;
-      const centeredMaxWidth = Math.min(
-        viewport.width - VIEWPORT_GUTTER * 2,
-        2 * (targetCenter - viewport.left - VIEWPORT_GUTTER),
-        2 * (viewportRight - VIEWPORT_GUTTER - targetCenter)
-      );
-      if (centeredMaxWidth <= 0) {
+      if (anchorIsOutsideViewport(targetBounds, viewport)) {
         bubble.style.removeProperty('max-width');
-        setPlacement(current => current.kind === 'bottom' ? current : { kind: 'bottom' });
+        setPlacement(current => current.kind === 'hidden' ? current : { kind: 'hidden' });
         return;
       }
-      bubble.style.maxWidth = `${centeredMaxWidth}px`;
+      bubble.style.maxWidth = `${viewport.width - VIEWPORT_GUTTER * 2}px`;
       const bubbleBounds = bubble.getBoundingClientRect();
       const navigation = hasNavigation
         ? document.querySelector<HTMLElement>('.sticky-nav')?.getBoundingClientRect()
         : null;
       const bottomBoundary = Math.min(
         viewport.top + viewport.height - VIEWPORT_GUTTER,
-        navigation ? navigation.top - ANCHOR_GAP : Number.POSITIVE_INFINITY
+        navigation ? navigation.top - POINTER_HEIGHT : Number.POSITIVE_INFINITY
       );
       const next = calculateAnchorPosition(
         targetBounds,
         bubbleBounds,
         viewport,
+        topNavigationBoundary(viewport),
         bottomBoundary
       );
       if (!next) {
@@ -224,6 +247,8 @@ export function ScoringFeedbackBubble({
       setPlacement(current => current.kind === 'anchored'
         && Math.abs(current.left - next.left) < 0.5
         && Math.abs(current.top - next.top) < 0.5
+        && current.pointerSide === next.pointerSide
+        && Math.abs(current.pointerX - next.pointerX) < 0.5
         ? current
         : { kind: 'anchored', ...next });
     }
@@ -236,24 +261,24 @@ export function ScoringFeedbackBubble({
       });
     }
 
-    const viewRoot = anchor
+    const viewRoots = anchor
       ? [...document.querySelectorAll<HTMLElement>('[data-scoring-feedback-view]')]
-          .find(element => element.dataset.scoringFeedbackView === anchor.view) ?? null
-      : null;
+          .filter(element => element.dataset.scoringFeedbackView === anchor.view)
+      : [];
     resizeObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedulePosition);
-    if (viewRoot) resizeObserver?.observe(viewRoot);
+    viewRoots.forEach(viewRoot => resizeObserver?.observe(viewRoot));
     if (bubbleRef.current) resizeObserver?.observe(bubbleRef.current);
     const viewMutations = typeof MutationObserver === 'undefined'
       ? null
       : new MutationObserver(schedulePosition);
-    if (viewRoot) {
+    viewRoots.forEach(viewRoot => {
       viewMutations?.observe(viewRoot, {
         attributes: true,
         characterData: true,
         childList: true,
         subtree: true
       });
-    }
+    });
     const documentMutations = typeof MutationObserver === 'undefined'
       ? null
       : new MutationObserver(schedulePosition);
@@ -343,6 +368,7 @@ export function ScoringFeedbackBubble({
         className="scoring-feedback-bubble"
         data-phase={phase}
         data-reduced-motion={reducedMotion}
+        data-pointer-placement={anchored ? placement.pointerSide : 'none'}
         aria-label={`Dismiss scoring feedback for ${impact.rhythmTitle}`}
         onClick={() => setPhase(current => current === 'exiting' ? current : 'exiting')}
         onAnimationEnd={finishEntrance}
@@ -351,6 +377,14 @@ export function ScoringFeedbackBubble({
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
       >
+        {anchored && (
+          <span
+            className="scoring-feedback-bubble__pointer"
+            data-side={placement.pointerSide}
+            style={{ left: placement.pointerX }}
+            aria-hidden="true"
+          />
+        )}
         <span className="scoring-feedback-bubble__title-row">
           <span className="scoring-feedback-bubble__title">{impact.rhythmTitle}</span>
           <ScoreChangeBadge before={impact.rhythm.before} after={impact.rhythm.after} />
