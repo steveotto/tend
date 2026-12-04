@@ -1,5 +1,19 @@
 # Tend 2 Foundation handoff
 
+## Scoring-feedback pointer and card-following refinement (2026-12-04)
+
+**Maintained checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
+
+**Implementation branch:** `seasons-impact-review`
+
+**Implementation:** The scoring-feedback bubble remains anchored by stable Rhythm ID and originating view, tracks the card through completion compaction/reordering, and now has a decorative 14px × 8px pointer whose tip touches the card. It points down above the card and flips upward below it when the sticky header or available space requires; the bubble keeps 16px viewport gutters and avoids fixed navigation. Scroll, resize, and layout changes recalculate placement without restarting the 3-second display timer. The bubble hides when its originating card is fully offscreen and reappears attached when the same card returns; it does not switch views or scroll the page. A genuinely absent card retains the pointer-free fallback. Existing success-only feedback, snapshots, preference, keyboard/tap dismissal, reduced-motion handling, and score badges remain authoritative.
+
+**Reuse map and architecture notes:** `App` still queues the single `ScoringFeedbackBubble` using `{view, rhythmId}` after successful completion. The bubble composes the existing `CategoryHealthBadge`, score formatter, and feedback snapshot; Today, Focus, shared Rhythm lists, Person profiles, and Health & Fitness continue to expose their existing origin roots. The bubble is portaled outside list/card overflow and its pointer is decorative/noninteractive. No duplicate completion, score, or card implementation was introduced. Runtime component and browser contracts verify behavior and measured geometry, but do not prevent every future source-level duplication or replace physical-device and assistive-technology testing.
+
+**Validation:** Semantic typecheck passed; reader **7/7**, component suite **2,158 tests across 132 files**, legacy **177/177**, IndexedDB recovery browser contract, responsive browser CSS contract, Pages and Classic scoring production builds, Pages artifact checks **10/10**, and `git diff --check` passed. Synthetic visual inspection covered **320/375/390/430px** widths at small/medium/large text, **844×390** landscape, and **1280×800** desktop; score-box heights, viewport gutters, bottom-navigation clearance, wrapped long titles, pointer tip contact above/below, and edge-shifted pointer placement were checked. A **390×390** synthetic scroll check moved the target fully offscreen (bubble hidden) and restored it to view (bubble re-anchored). Tests used synthetic data only; no live account was accessed.
+
+**Release and production verification:** Pending pull-request checks, merge, and active Cloudflare Production source verification.
+
 ## Independent primary-tab scroll restoration (2026-12-04)
 
 **Maintained checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`

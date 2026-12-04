@@ -41,6 +41,10 @@ describe('scoring feedback bubble', () => {
     const bubble = screen.getByRole('button', {
       name: 'Dismiss scoring feedback for Breakfast Devo'
     });
+    expect(document.querySelector('.scoring-feedback-bubble-anchor')?.getAttribute('data-placement'))
+      .toBe('bottom');
+    expect(bubble.getAttribute('data-pointer-placement')).toBe('none');
+    expect(bubble.querySelector('.scoring-feedback-bubble__pointer')).toBeNull();
     const scores = bubble.querySelectorAll('.scoring-feedback__scorebox');
     expect(bubble.textContent).toContain('Breakfast Devo');
     expect(bubble.textContent).toContain('+2');
@@ -59,12 +63,17 @@ describe('scoring feedback bubble', () => {
     todayView.dataset.scoringFeedbackView = 'today';
     const todayItem = document.createElement('div');
     todayItem.dataset.tendedRhythmItem = 'rhythm-1';
+    todayItem.textContent = 'Breakfast Devo';
     todayView.append(todayItem);
     const focusView = document.createElement('main');
     focusView.dataset.scoringFeedbackView = 'focus';
     const focusItem = document.createElement('div');
     focusItem.dataset.tendedRhythmItem = 'rhythm-1';
-    focusView.append(focusItem);
+    focusItem.textContent = 'Breakfast Devo';
+    const bibleReadingItem = document.createElement('div');
+    bibleReadingItem.dataset.tendedRhythmItem = 'rhythm-bible-reading';
+    bibleReadingItem.textContent = 'Bible Reading';
+    focusView.append(focusItem, bibleReadingItem);
     document.body.append(todayView, focusView);
 
     let focusBounds = makeBounds(270, 240, 40, 40);
@@ -76,6 +85,9 @@ describe('scoring feedback bubble', () => {
           return this.closest('[data-scoring-feedback-view]') === focusView
             ? focusBounds
             : makeBounds(20, 100, 40, 40);
+        }
+        if (this.dataset.tendedRhythmItem === 'rhythm-bible-reading') {
+          return makeBounds(20, 240, 40, 40);
         }
         if (this.classList.contains('scoring-feedback-bubble')) return makeBounds(0, 0, 180, 80);
         return originalBounds.call(this);
@@ -98,6 +110,16 @@ describe('scoring feedback bubble', () => {
       expect(wrapper?.dataset.placement).toBe('anchored');
       expect(wrapper?.style.left).toBe('124px');
       expect(wrapper?.style.top).toBe('152px');
+      expect(document.querySelector('.scoring-feedback-bubble')?.getAttribute('data-pointer-placement'))
+        .toBe('above');
+      expect(document.querySelector('.scoring-feedback-bubble__pointer')?.getAttribute('data-side'))
+        .toBe('above');
+      const pointer = document.querySelector<HTMLElement>('.scoring-feedback-bubble__pointer');
+      const pointerCenter = Number.parseFloat(wrapper?.style.left ?? '0')
+        + Number.parseFloat(pointer?.style.left ?? '0') + 1;
+      expect(pointerCenter).toBeGreaterThanOrEqual(focusBounds.left);
+      expect(pointerCenter).toBeLessThanOrEqual(focusBounds.right);
+      expect(pointerCenter).toBeGreaterThan(60);
 
       focusBounds = makeBounds(120, 350, 40, 45);
       fireEvent.scroll(window);
@@ -108,8 +130,12 @@ describe('scoring feedback bubble', () => {
 
       focusBounds = makeBounds(120, 700, 40, 45);
       fireEvent.scroll(window);
-      await waitFor(() => expect(wrapper?.dataset.placement).toBe('bottom'));
+      await waitFor(() => expect(wrapper?.dataset.placement).toBe('hidden'));
       expect(wrapper?.style.top).toBe('');
+
+      focusBounds = makeBounds(330, 350, 40, 45);
+      fireEvent.scroll(window);
+      await waitFor(() => expect(wrapper?.dataset.placement).toBe('hidden'));
       expect(boundsSpy).toHaveBeenCalled();
     } finally {
       boundsSpy.mockRestore();
@@ -117,6 +143,109 @@ describe('scoring feedback bubble', () => {
       heightSpy.mockRestore();
       todayView.remove();
       focusView.remove();
+    }
+  });
+
+  it('keeps the pointer attached below a card and shifts it clear of viewport edges', async () => {
+    const view = document.createElement('main');
+    view.dataset.scoringFeedbackView = 'today';
+    const item = document.createElement('div');
+    item.dataset.tendedRhythmItem = 'rhythm-1';
+    view.append(item);
+    document.body.append(view);
+
+    let targetBounds = makeBounds(2, 40, 40, 40);
+    const originalBounds = HTMLElement.prototype.getBoundingClientRect;
+    const boundsSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        if (this.dataset.scoringFeedbackView) return makeBounds(0, 0, 320, 640);
+        if (this.dataset.tendedRhythmItem === 'rhythm-1') return targetBounds;
+        if (this.classList.contains('scoring-feedback-bubble')) return makeBounds(0, 0, 180, 80);
+        return originalBounds.call(this);
+      });
+    const widthSpy = vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(320);
+    const heightSpy = vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(640);
+
+    try {
+      render(
+        <ScoringFeedbackBubble
+          impact={impact()}
+          anchor={{ view: 'today', rhythmId: 'rhythm-1' }}
+          onDismiss={() => undefined}
+        />
+      );
+      const wrapper = document.querySelector<HTMLElement>('.scoring-feedback-bubble-anchor');
+      const bubble = document.querySelector<HTMLButtonElement>('.scoring-feedback-bubble');
+      await waitFor(() => expect(wrapper?.dataset.placement).toBe('anchored'));
+      expect(wrapper?.style.left).toBe('16px');
+      expect(wrapper?.style.top).toBe('88px');
+      expect(bubble?.dataset.pointerPlacement).toBe('below');
+      expect(bubble?.querySelector('.scoring-feedback-bubble__pointer')?.getAttribute('data-side'))
+        .toBe('below');
+      expect(bubble?.querySelector<HTMLElement>('.scoring-feedback-bubble__pointer')?.style.left)
+        .toBe('24px');
+
+      targetBounds = makeBounds(120, 240, 40, 40);
+      fireEvent.scroll(window);
+      await waitFor(() => {
+        expect(wrapper?.style.left).toBe('50px');
+        expect(wrapper?.style.top).toBe('152px');
+      });
+      expect(bubble?.dataset.pointerPlacement).toBe('above');
+      expect(bubble?.querySelector<HTMLElement>('.scoring-feedback-bubble__pointer')?.style.left)
+        .toBe('89px');
+    } finally {
+      boundsSpy.mockRestore();
+      widthSpy.mockRestore();
+      heightSpy.mockRestore();
+      view.remove();
+    }
+  });
+
+  it('avoids the sticky app header when choosing the pointer side', async () => {
+    const navigation = document.createElement('div');
+    navigation.className = 'sticky-nav';
+    navigation.style.position = 'sticky';
+    const view = document.createElement('main');
+    view.dataset.scoringFeedbackView = 'today';
+    const item = document.createElement('div');
+    item.dataset.tendedRhythmItem = 'rhythm-1';
+    view.append(item);
+    document.body.append(navigation, view);
+
+    const originalBounds = HTMLElement.prototype.getBoundingClientRect;
+    const boundsSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        if (this === navigation) return makeBounds(0, 0, 320, 120);
+        if (this.dataset.scoringFeedbackView) return makeBounds(0, 0, 320, 640);
+        if (this.dataset.tendedRhythmItem === 'rhythm-1') return makeBounds(120, 160, 40, 40);
+        if (this.classList.contains('scoring-feedback-bubble')) return makeBounds(0, 0, 180, 80);
+        return originalBounds.call(this);
+      });
+    const widthSpy = vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(320);
+    const heightSpy = vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(640);
+
+    try {
+      render(
+        <ScoringFeedbackBubble
+          impact={impact()}
+          anchor={{ view: 'today', rhythmId: 'rhythm-1' }}
+          onDismiss={() => undefined}
+        />
+      );
+      await waitFor(() => {
+        const wrapper = document.querySelector<HTMLElement>('.scoring-feedback-bubble-anchor');
+        expect(wrapper?.dataset.placement).toBe('anchored');
+        expect(wrapper?.style.top).toBe('208px');
+      });
+      expect(document.querySelector('.scoring-feedback-bubble')?.getAttribute('data-pointer-placement'))
+        .toBe('below');
+    } finally {
+      boundsSpy.mockRestore();
+      widthSpy.mockRestore();
+      heightSpy.mockRestore();
+      navigation.remove();
+      view.remove();
     }
   });
 
@@ -245,10 +374,68 @@ describe('scoring feedback bubble', () => {
     act(() => { vi.advanceTimersByTime(5000); });
     expect(onDismiss).not.toHaveBeenCalled();
     bubble.blur();
-    act(() => { vi.advanceTimersByTime(2000); });
+    act(() => { vi.advanceTimersByTime(1500); });
+    fireEvent.scroll(window);
+    act(() => { vi.advanceTimersByTime(1500); });
     expect(bubble.getAttribute('data-phase')).toBe('exiting');
     act(() => { vi.advanceTimersByTime(160); });
     expect(onDismiss).toHaveBeenCalledOnce();
+  });
+
+  it('does not restart the three-second display when its card repositions', () => {
+    vi.useFakeTimers();
+    const view = document.createElement('main');
+    view.dataset.scoringFeedbackView = 'today';
+    const item = document.createElement('div');
+    item.dataset.tendedRhythmItem = 'rhythm-1';
+    view.append(item);
+    document.body.append(view);
+
+    let targetBounds = makeBounds(120, 240, 40, 40);
+    const originalBounds = HTMLElement.prototype.getBoundingClientRect;
+    const boundsSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        if (this.dataset.scoringFeedbackView) return makeBounds(0, 0, 320, 640);
+        if (this.dataset.tendedRhythmItem === 'rhythm-1') return targetBounds;
+        if (this.classList.contains('scoring-feedback-bubble')) return makeBounds(0, 0, 180, 80);
+        return originalBounds.call(this);
+      });
+    const widthSpy = vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(320);
+    const heightSpy = vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(640);
+
+    try {
+      render(
+        <ScoringFeedbackBubble
+          impact={impact()}
+          anchor={{ view: 'today', rhythmId: 'rhythm-1' }}
+          onDismiss={() => undefined}
+        />
+      );
+      const wrapper = document.querySelector<HTMLElement>('.scoring-feedback-bubble-anchor');
+      const bubble = document.querySelector<HTMLButtonElement>('.scoring-feedback-bubble');
+      act(() => { vi.advanceTimersByTime(180); });
+      expect(bubble?.dataset.phase).toBe('visible');
+
+      act(() => { vi.advanceTimersByTime(1500); });
+      targetBounds = makeBounds(120, 350, 40, 40);
+      fireEvent.scroll(window);
+      act(() => { vi.advanceTimersByTime(16); });
+      expect(wrapper?.style.top).toBe('262px');
+
+      targetBounds = makeBounds(40, 380, 40, 40);
+      fireEvent(window, new Event('resize'));
+      act(() => { vi.advanceTimersByTime(16); });
+      expect(wrapper?.style.left).toBe('16px');
+      expect(wrapper?.style.top).toBe('292px');
+
+      act(() => { vi.advanceTimersByTime(1500); });
+      expect(bubble?.dataset.phase).toBe('exiting');
+    } finally {
+      boundsSpy.mockRestore();
+      widthSpy.mockRestore();
+      heightSpy.mockRestore();
+      view.remove();
+    }
   });
 
   it('dismisses by keyboard activation and displays queued bubbles sequentially', async () => {
