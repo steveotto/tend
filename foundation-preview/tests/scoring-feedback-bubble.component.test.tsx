@@ -133,6 +133,10 @@ describe('scoring feedback bubble', () => {
       await waitFor(() => expect(wrapper?.dataset.placement).toBe('hidden'));
       expect(wrapper?.style.top).toBe('');
 
+      focusBounds = makeBounds(120, 350, 40, 45);
+      fireEvent.scroll(window);
+      await waitFor(() => expect(wrapper?.dataset.placement).toBe('anchored'));
+
       focusBounds = makeBounds(330, 350, 40, 45);
       fireEvent.scroll(window);
       await waitFor(() => expect(wrapper?.dataset.placement).toBe('hidden'));

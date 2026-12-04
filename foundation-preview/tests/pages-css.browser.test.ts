@@ -894,9 +894,17 @@ async function verifyScoringFeedbackResponsiveLayout(browser: Browser, baseUrl: 
       )].find(element => element.dataset.tendedRhythmItem === anchorRhythmId);
       target?.scrollIntoView({ block: 'center' });
     }, rhythmId);
-    await page.waitForFunction(() => document.querySelector<HTMLElement>(
-      '.scoring-feedback-bubble-anchor'
-    )?.dataset.placement === 'anchored');
+    await page.waitForFunction(anchorRhythmId => {
+      const wrapper = document.querySelector<HTMLElement>('.scoring-feedback-bubble-anchor');
+      const target = [...document.querySelectorAll<HTMLElement>(
+        '[data-scoring-feedback-view="today"] [data-tended-rhythm-item]'
+      )].find(element => element.dataset.tendedRhythmItem === anchorRhythmId);
+      if (!wrapper || !target) return false;
+      const bounds = target.getBoundingClientRect();
+      return wrapper.dataset.placement !== 'hidden'
+        && bounds.bottom > 0
+        && bounds.top < window.innerHeight;
+    }, rhythmId);
 
     await page.getByRole('button', { name: 'Survey' }).click();
     assert.equal(await page.getByRole('button', { name: 'Survey' }).count(), 1);
