@@ -94,7 +94,7 @@ export default defineConfig(({ mode }) => {
   const buildId = resolveBuildId(
     process.env,
     () => execFileSync('git', ['rev-parse', 'HEAD'], { cwd: projectRoot, encoding: 'utf8' }),
-    isPagesBuild
+    mode
   );
   const env = loadEnv(mode, projectRoot, 'VITE_');
   const hasPublicAuthConfig = Boolean(
