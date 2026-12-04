@@ -5758,7 +5758,6 @@ function PreviewWorkspace({
                         evaluationInstant={scoringInstant}
                         localTimeZone={localTimeZone || 'UTC'}
                         onOpenDetails={(rhythmId, event) => openRhythmHistory(rhythmId, event)}
-                        onEditRhythm={(rhythm, event) => openRhythmEditor(event, rhythm)}
                         onPersonSelect={openPersonProfile}
                         onPrioritize={(rhythmId, period) => saveRhythmPriority(rhythmId, period)}
                         onRemovePriority={rhythmId => saveRhythmPriority(rhythmId, null)}

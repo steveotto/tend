@@ -7873,6 +7873,18 @@ The repository currently has no rulesets or main-branch protection. `.github/wor
 
 **Final marker verification:** PR #258 merged the build-ID resolver fix and handoff update as `9750ced3b3304a3695e02994355033299a70cded`. Active Cloudflare Pages deployment `45deb20e-5ad0-49dc-b0ba-8bb9e638d7f2` serves source `9750ced`. A cache-busted browser request returned HTTP 200 and displayed `Build 9750ced`, confirming that the served build marker matches the deployed merge revision. The Survey implementation therefore has confirmed repository and production revision evidence.
 
+## Survey Ahead planning cards
+
+**Component reuse:** Ahead planning entries now use scoped planning variants in the shared `RhythmCard` and `PersonPrayerCard` renderers rather than parallel card implementations. `AheadView` supplies existing Survey Ahead section eligibility/grouping, bounded occurrences, existing priority periods, and existing people/context metadata. Rhythms use the existing `RhythmPriorityAction` and amber/fill star treatment; Prayer cards retain the purple Prayer theme and do not add unsupported priority state. Direct Edit Rhythm and Tend/Log actions are removed only from Ahead planning cards; details remain available through the card title, and Rhythm details retains the existing edit flow.
+
+**Instructions and metadata:** This week shows “Star what you want to focus on this week.” Later planning sections show “Star what you want to prioritize.” Cards keep familiar typography, corners, people associations, Category metadata, descriptions, and compact planning footers. The star is in the card header beside the title, remains independent from the details button, and uses the existing persisted priority period calculations.
+
+**Planning dates:** Planning footers show the next distinct upcoming occurrence with the existing Today/Tomorrow treatment or an exact weekday/date label. Broad month/quarter/year-period entries use their existing period label instead of inventing an exact date. Items with multiple bounded occurrences show the next badge plus a compact `+N dates` disclosure; the disclosure expands only additional distinct occurrences, ordered within the existing section range. Prayer cards use the same planning footer and existing details/history flow.
+
+**Visual verification:** Browser/CSS contracts passed at 320/375/390/430px, small/medium/large text, 844x390 landscape, and 1280x900 desktop. The contract verifies planning-card reachability, title/star non-overlap, date disclosures, no horizontal overflow, and existing shared Survey navigation.
+
+**Validation:** Semantic typecheck passed; the full component suite passed **2,176/2,176 across 135 files** with a 15-second timeout; browser CSS passed; reader 7/7, legacy 177/177, recovery browser, both production builds, and Pages artifact 11/11 passed. No live account data was accessed or modified.
+
 ## Strength create-button browser assertion
 
 **Change:** The Strength create-button color assertion now moves the pointer to a neutral position, waits for animations, and verifies that neither the Create card nor its button is hovered before measuring computed colors. The existing color assertions remain unchanged. This is a browser-test-only change; no application behavior or production bundle is changed.

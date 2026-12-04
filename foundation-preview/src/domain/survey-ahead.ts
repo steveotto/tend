@@ -21,6 +21,7 @@ export type SurveyAheadItem = {
   rhythm?: RhythmPreview;
   prayerRequest?: PersonPrayerRequest;
   person?: PersonPreview;
+  people?: readonly PersonPreview[];
   schedule?: RhythmSchedule;
   prepareOnDate?: string | null;
   readyToPrepare?: boolean;
@@ -150,6 +151,7 @@ export function selectSurveyAhead(input: {
     later: []
   };
   const laterByRhythmId = new Map<string, SurveyAheadItem>();
+  const peopleById = new Map(input.people.map(person => [person.id, person]));
 
   for (const rhythm of input.rhythms) {
     const start = rhythm.scoring?.trackingStartDate ?? rhythm.createdLocalDate ?? input.currentDate;
@@ -174,6 +176,9 @@ export function selectSurveyAhead(input: {
         periodLabel: frequencyLabel(schedule, date, input.currentDate),
         rhythm,
         schedule,
+        people: (rhythm.personIds ?? [])
+          .map(personId => peopleById.get(personId))
+          .filter((person): person is PersonPreview => Boolean(person)),
         prepareOnDate: planningDate,
         readyToPrepare
       };
@@ -192,7 +197,6 @@ export function selectSurveyAhead(input: {
     }
   }
 
-  const peopleById = new Map(input.people.map(person => [person.id, person]));
   for (const request of input.prayerRequests) {
     if (request.status !== 'active') continue;
     const timeZone = request.scoring?.timeZone ?? input.localTimeZone;
