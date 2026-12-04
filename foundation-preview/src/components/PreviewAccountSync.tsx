@@ -133,6 +133,7 @@ type PreviewAccountSyncProps = {
   localSaveError: string | null;
   onRetryLocalSave: () => void;
   autoSyncEnabled: boolean;
+  recoveryReviewReadOnly?: boolean;
   visible: boolean;
   showHeading?: boolean;
   onAttentionChange?: (needsAttention: boolean) => void;
@@ -459,6 +460,7 @@ export function PreviewAccountSync({
   localSaveError,
   onRetryLocalSave,
   autoSyncEnabled,
+  recoveryReviewReadOnly = false,
   visible,
   showHeading = true,
   onAttentionChange,
@@ -1740,6 +1742,7 @@ export function PreviewAccountSync({
               cloudRecoveryError={cloudRecoveryError}
               deviceRecoveryRaw={deviceRecoveryRaw}
               deviceRecoveryError={deviceRecoveryError}
+              recoveryReviewReadOnly={recoveryReviewReadOnly}
               autoSyncEnabled={autoSyncEnabled}
               restoreInvalidDeviceAvailable={
                 !localSaveConfirmed

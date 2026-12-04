@@ -185,7 +185,13 @@ type PreviewEnvelopeV2 = {
 };
 
 export type PreviewValidationResult =
-  | { valid: true; envelope: PreviewEnvelope; sourceSchemaVersion: PreviewSchemaVersion; resolvedPersonCategories: number }
+  | {
+      valid: true;
+      envelope: PreviewEnvelope;
+      sourceSchemaVersion: PreviewSchemaVersion;
+      resolvedPersonCategories: number;
+      warning?: PreviewValidationDiagnostic;
+    }
   | {
       valid: false;
       kind: 'invalid' | 'unsupported';
@@ -885,7 +891,11 @@ function cloneRhythmScoring(scoring: RhythmScoringMetadata): RhythmScoringMetada
   };
 }
 
-function validatePreviewEnvelopeInternal(value: unknown, currentDate: string): PreviewValidationResult {
+function validatePreviewEnvelopeInternal(
+  value: unknown,
+  currentDate: string,
+  allowMissingStrengthCompletionLinks = false
+): PreviewValidationResult {
   if (!isValidDate(currentDate)) {
     return { valid: false, kind: 'invalid', message: 'The current date used to validate this preview is invalid.' };
   }
@@ -1465,17 +1475,32 @@ function validatePreviewEnvelopeInternal(value: unknown, currentDate: string): P
     datedRhythmCompletions,
     archivedRhythmIds
   );
+  let strengthCompletionWarning: PreviewValidationDiagnostic | undefined;
   if (strengthCompletionLinks.invalid > 0) {
-    return {
-      valid: false,
-      kind: 'invalid',
-      message: 'A linked Strength workout must reference its Health Rhythm and matching completion.',
-      diagnostic: {
-        code: 'preview.strength.completion-link.invalid',
-        path: 'data.strength.workouts[*].completionId',
-        strengthCompletionLinks
-      }
+    const onlyMissingCompletions = strengthCompletionLinks.missingCompletion > 0
+      && strengthCompletionLinks.missingCompletion === strengthCompletionLinks.invalid
+      && strengthCompletionLinks.incompleteLink === 0
+      && strengthCompletionLinks.missingRhythm === 0
+      && strengthCompletionLinks.nonHealthRhythm === 0
+      && strengthCompletionLinks.rhythmMismatch === 0
+      && strengthCompletionLinks.dateMismatch === 0
+      && strengthCompletionLinks.repeatedCompletion === 0
+      && strengthCompletionLinks.archivedRhythm === 0;
+    const diagnostic = {
+      code: 'preview.strength.completion-link.invalid',
+      path: 'data.strength.workouts[*].completionId',
+      strengthCompletionLinks
     };
+    if (allowMissingStrengthCompletionLinks && onlyMissingCompletions) {
+      strengthCompletionWarning = diagnostic;
+    } else {
+      return {
+        valid: false,
+        kind: 'invalid',
+        message: 'A linked Strength workout must reference its Health Rhythm and matching completion.',
+        diagnostic
+      };
+    }
   }
 
   const weight = isV17 || isV18 || hasCurrentFriendshipsData ? value.data.weight : createWeightData();
@@ -1629,7 +1654,8 @@ function validatePreviewEnvelopeInternal(value: unknown, currentDate: string): P
     valid: true,
     envelope: createPreviewEnvelope(envelopeData),
     sourceSchemaVersion: value.schemaVersion,
-    resolvedPersonCategories: resolvedCategories.resolvedPeople
+    resolvedPersonCategories: resolvedCategories.resolvedPeople,
+    ...(strengthCompletionWarning ? { warning: strengthCompletionWarning } : {})
   };
 }
 
@@ -1708,7 +1734,21 @@ export function validatePreviewEnvelope(value: unknown, currentDate: string): Pr
     : { ...result, diagnostic: result.diagnostic ?? validationDiagnostic(result.message, result.kind) };
 }
 
-export function parsePreviewBackup(text: string, currentDate: string): PreviewValidationResult {
+export function validatePreviewEnvelopeForReadOnlyRecovery(
+  value: unknown,
+  currentDate: string
+): PreviewValidationResult {
+  const result = validatePreviewEnvelopeInternal(value, currentDate, true);
+  return result.valid
+    ? result
+    : { ...result, diagnostic: result.diagnostic ?? validationDiagnostic(result.message, result.kind) };
+}
+
+function parsePreviewBackupWithRecoveryMode(
+  text: string,
+  currentDate: string,
+  readOnlyRecovery: boolean
+): PreviewValidationResult {
   let value: unknown;
   try {
     value = JSON.parse(text);
@@ -1720,7 +1760,20 @@ export function parsePreviewBackup(text: string, currentDate: string): PreviewVa
       diagnostic: { code: 'preview.json.invalid', path: '$' }
     };
   }
-  return validatePreviewEnvelope(value, currentDate);
+  return readOnlyRecovery
+    ? validatePreviewEnvelopeForReadOnlyRecovery(value, currentDate)
+    : validatePreviewEnvelope(value, currentDate);
+}
+
+export function parsePreviewBackup(text: string, currentDate: string): PreviewValidationResult {
+  return parsePreviewBackupWithRecoveryMode(text, currentDate, false);
+}
+
+export function parsePreviewBackupForReadOnlyRecovery(
+  text: string,
+  currentDate: string
+): PreviewValidationResult {
+  return parsePreviewBackupWithRecoveryMode(text, currentDate, true);
 }
 
 export function isVersionOnePreviewRaw(raw: string): boolean {

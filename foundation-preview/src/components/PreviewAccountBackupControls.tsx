@@ -64,6 +64,7 @@ type PreviewAccountBackupControlsProps = {
   deviceRecoveryRaw?: string | null;
   deviceRecoveryError?: string | null;
   autoSyncEnabled?: boolean;
+  recoveryReviewReadOnly?: boolean;
   enabled: boolean;
   restoreInvalidDeviceAvailable?: boolean;
   localSaveConfirmed: boolean;
@@ -305,6 +306,7 @@ export function PreviewAccountBackupControls({
   deviceRecoveryRaw = null,
   deviceRecoveryError = null,
   autoSyncEnabled = true,
+  recoveryReviewReadOnly = false,
   enabled,
   restoreInvalidDeviceAvailable = false,
   localSaveConfirmed,
@@ -928,6 +930,7 @@ export function PreviewAccountBackupControls({
     setAdvancedOpen(true);
     setRemoteRecoveryArchives([]);
     setRemoteRecoveryError('');
+    if (recoveryReviewReadOnly) return;
     if (!api?.listRecoveries) return;
     const requestId = ++remoteRecoveryRequestId.current;
     const requestedAccountId = accountId;
@@ -1031,7 +1034,9 @@ export function PreviewAccountBackupControls({
           title="Account recovery"
           titleId="preview-account-backup-dialog-title"
           labelledBy="preview-account-backup-dialog-title"
-          intro="Account-copy tools for this signed-in account. Replacing a copy is not a merge."
+          intro={recoveryReviewReadOnly
+            ? 'Account reads, writes, and sync are blocked during this read-only recovery review.'
+            : 'Account-copy tools for this signed-in account. Replacing a copy is not a merge.'}
           phoneFullScreen
           dialogClassName="preview-account-backup-dialog"
           closeLabel="Close Account recovery"
@@ -1041,12 +1046,16 @@ export function PreviewAccountBackupControls({
           onClose={closeRecovery}
         >
           <div className="preview-account-backup__dialog-content">
-            {!autoSyncEnabled && (
+            {recoveryReviewReadOnly ? (
+              <p className="preview-account-backup__note">
+                Account reads, writes, and sync are blocked during this read-only recovery review. Download the exact saved source below; it will remain unchanged.
+              </p>
+            ) : !autoSyncEnabled && (
               <p className="preview-account-backup__note">
                 Cross-device sync is off. These account actions run only when you choose them.
               </p>
             )}
-            {!api && (
+            {!api && !recoveryReviewReadOnly && (
               <p className="preview-account-backup__error" role="alert">
                 Account recovery is not configured in this Preview.
               </p>
