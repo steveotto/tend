@@ -353,7 +353,7 @@ export function TodayView({
   }
 
   return (
-    <main className="home-dashboard">
+    <main className="home-dashboard" data-scoring-feedback-view="today">
       <div className="sectiontitle dashboard-greeting">
         <h2>{greeting}</h2>
       </div>

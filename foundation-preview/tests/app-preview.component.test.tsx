@@ -6190,6 +6190,13 @@ describe('Tend Today preview', () => {
       name: 'Dismiss scoring feedback for Pray together'
     });
     expect(feedback.textContent).toContain('Pray together');
+    const feedbackAnchor = document.querySelector<HTMLElement>('.scoring-feedback-bubble-anchor');
+    expect(feedbackAnchor?.dataset.anchorView).toBe('today');
+    expect(feedbackAnchor?.dataset.anchorRhythmId).toBe('sample-pray-together');
+    const todayItem = document.querySelector<HTMLElement>(
+      '[data-scoring-feedback-view="today"] [data-tended-rhythm-item="sample-pray-together"]'
+    );
+    expect(todayItem?.querySelector('[data-tended-rhythm-done-button]')).toBeTruthy();
     expect(screen.queryByRole('dialog', { name: 'Pray together tended' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'View impact' })).toBeNull();
     const collapsedRow = screen.getByRole('button', {
@@ -6240,6 +6247,28 @@ describe('Tend Today preview', () => {
     await waitFor(() => {
       expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Tend Pray together' }));
     });
+  });
+
+  it('anchors feedback to the Focus copy of a Rhythm when the same Rhythm appears on Today', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-20T10:00:00.000Z'));
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByRole('button', { name: 'Focus' }));
+    const focusView = document.querySelector<HTMLElement>('[data-scoring-feedback-view="focus"]');
+    expect(focusView?.querySelector('[data-tended-rhythm-item="sample-pray-together"]')).toBeTruthy();
+    await user.click(within(focusView!).getByRole('button', { name: 'Tend Pray together' }));
+    const completionDialog = screen.getByRole('dialog', { name: 'When did you tend it?' });
+    await user.click(within(completionDialog).getByRole('button', { name: 'Save' }));
+
+    await screen.findByRole('button', { name: 'Dismiss scoring feedback for Pray together' });
+    const feedbackAnchor = document.querySelector<HTMLElement>('.scoring-feedback-bubble-anchor');
+    expect(feedbackAnchor?.dataset.anchorView).toBe('focus');
+    expect(feedbackAnchor?.dataset.anchorRhythmId).toBe('sample-pray-together');
+    expect(focusView?.querySelector(
+      '[data-tended-rhythm-item="sample-pray-together"] [data-tended-rhythm-done-button]'
+    )).toBeTruthy();
   });
 
   it('shows completion feedback only after a successful Tend and undoes that exact completion', async () => {

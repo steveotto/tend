@@ -30,6 +30,7 @@ import {
 import { RhythmDetailsDialog } from './components/RhythmDetailsDialog.tsx';
 import { RhythmCompletionDialog } from './components/RhythmCompletionDialog.tsx';
 import { ScoringFeedbackBubble } from './components/ScoringFeedbackBubble.tsx';
+import type { ScoringFeedbackAnchor } from './components/ScoringFeedbackBubble.tsx';
 import { ScoringFeedbackSettings } from './components/ScoringFeedbackSettings.tsx';
 import { WeeklyReviewView } from './components/WeeklyReviewView.tsx';
 import { AheadView } from './components/AheadView.tsx';
@@ -938,7 +939,12 @@ function PreviewWorkspace({
   const [scoringFeedbackQueue, setScoringFeedbackQueue] = useState<{
     impact: ScoringFeedbackImpact;
     identityKey: string;
+    anchor: ScoringFeedbackAnchor | null;
   }[]>([]);
+  const scoringFeedbackOrigin = useRef<{
+    rhythmId: string;
+    anchor: ScoringFeedbackAnchor | null;
+  } | null>(null);
   const [strengthLogRequest, setStrengthLogRequest] = useState<{
     rhythmId: string;
     mode: StrengthMode;
@@ -1176,6 +1182,7 @@ function PreviewWorkspace({
     : `${identity.kind}:${identity.sessionGeneration}`;
   useEffect(() => {
     setScoringFeedbackQueue([]);
+    scoringFeedbackOrigin.current = null;
   }, [calendarContextKey]);
   const scoreHistoryAvailableRhythmIds = new Set([
     ...editableTodayRhythms.map(rhythm => rhythm.id),
@@ -1223,6 +1230,8 @@ function PreviewWorkspace({
   const healthFitnessCategoryScore = topLevelCategoryScores.healthFitness;
   const categoryHealthScores = topLevelCategoryScores.categoryHealthScores;
   function recordScoringFeedback(completion: RhythmCompletionRecord | DatedRhythmCompletion) {
+    const origin = scoringFeedbackOrigin.current;
+    scoringFeedbackOrigin.current = null;
     if (previewData.showScoringFeedback === false) return;
     const completionKey = `${calendarContextKey}:${completion.id}`;
     if (scoredCompletionIds.current.has(completionKey)) return;
@@ -1246,7 +1255,8 @@ function PreviewWorkspace({
     refreshScoringInstant(evaluationInstant);
     setScoringFeedbackQueue(current => [...current, {
       impact,
-      identityKey: calendarContextKey
+      identityKey: calendarContextKey,
+      anchor: origin?.rhythmId === completion.rhythmId ? origin.anchor : null
     }]);
   }
   function recordNewActivityCompletionFeedback(nextData: PreviewData) {
@@ -2904,6 +2914,16 @@ function PreviewWorkspace({
   function openCompletion(id: string, event: MouseEvent<HTMLButtonElement>) {
     if (!isEditableRhythmId(id) || completedRhythms.has(id)
       || previewData.archivedRhythmIds.includes(id)) return;
+    const rhythmItem = event.currentTarget.closest<HTMLElement>('[data-tended-rhythm-item]');
+    const feedbackView = rhythmItem?.closest<HTMLElement>('[data-scoring-feedback-view]');
+    const view = feedbackView?.dataset.scoringFeedbackView;
+    scoringFeedbackOrigin.current = {
+      rhythmId: id,
+      anchor: rhythmItem?.dataset.tendedRhythmItem === id
+        && view
+        ? { view, rhythmId: id }
+        : null
+    };
     setCompletionDialogInitialDate(undefined);
     const rhythm = allTodayRhythms.find(item => item.id === id);
     if (rhythm?.categoryIds?.includes('health') && rhythm.healthLogCapability !== 'none') {
@@ -2974,6 +2994,7 @@ function PreviewWorkspace({
     const rhythm = editableTodayRhythms.find(item => item.id === occurrence.rhythmId);
     if (!rhythm || !isEditableRhythmId(rhythm.id)
       || previewData.archivedRhythmIds.includes(rhythm.id)) return;
+    scoringFeedbackOrigin.current = null;
     weeklyReviewLogContext.current = {
       rhythmId: occurrence.rhythmId,
       occurrenceDate: occurrence.date,
@@ -5100,7 +5121,15 @@ function PreviewWorkspace({
             />
           </PreviewAccountSync>
         )}
-        <div id="view" hidden={profilePersonId !== null}>
+        <div
+          id="view"
+          hidden={profilePersonId !== null}
+          data-scoring-feedback-view={
+            destination === 'today' || destination === 'focus' || destination === 'health'
+              ? undefined
+              : destination
+          }
+        >
         {!hydrated
           ? <p role="status">Loading saved preview data…</p>
           : destination === 'more'
@@ -6101,6 +6130,7 @@ function PreviewWorkspace({
         <ScoringFeedbackBubble
           key={activeScoringFeedback.impact.completionId}
           impact={activeScoringFeedback.impact}
+          anchor={activeScoringFeedback.anchor}
           onDismiss={() => setScoringFeedbackQueue(current => current.filter(notification =>
             notification.identityKey !== activeScoringFeedback.identityKey
             || notification.impact.completionId !== activeScoringFeedback.impact.completionId
@@ -6229,6 +6259,7 @@ function PreviewWorkspace({
           onClose={() => {
             setCompletionDialogRhythmId(null);
             setCompletionDialogInitialDate(undefined);
+            scoringFeedbackOrigin.current = null;
             returnToWeeklyReviewAfterLog();
           }}
         />

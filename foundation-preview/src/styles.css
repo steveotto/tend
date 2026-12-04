@@ -34171,6 +34171,22 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
   pointer-events: none;
 }
 
+.scoring-feedback-bubble-anchor[data-navigation-present="false"] {
+  bottom: max(16px, env(safe-area-inset-bottom, 0px));
+}
+
+.scoring-feedback-bubble-anchor[data-placement="pending"] {
+  visibility: hidden;
+}
+
+.scoring-feedback-bubble-anchor[data-placement="anchored"] {
+  inset: auto;
+  display: block;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  padding: 0;
+}
+
 .scoring-feedback-bubble {
   display: grid;
   width: fit-content;

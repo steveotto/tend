@@ -584,6 +584,7 @@ export function HealthFitnessView({
       className={`category-page category-page--with-header category-page--segmented health-fitness-page${foundationDetailOpen ? ' health-fitness-page--foundation-detail' : ''}${rhythmFlowOverlay ? ' health-fitness-page--rhythm-flow' : ''}`}
       aria-labelledby={foundationDetailOpen ? undefined : 'health-fitness-title'}
       aria-label={foundationDetailOpen ? 'Health & Fitness Foundation' : undefined}
+      data-scoring-feedback-view="health"
       hidden={hidden}
     >
       {!foundationDetailOpen && (

@@ -221,6 +221,7 @@ export function FocusView({
     <main
       className="focus-page"
       aria-labelledby="focus-title"
+      data-scoring-feedback-view="focus"
     >
       <div className="sectiontitle dashboard-greeting">
         <h2 id="focus-title" ref={titleRef} tabIndex={-1}>Focus</h2>
