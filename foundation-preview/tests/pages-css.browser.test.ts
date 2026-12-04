@@ -512,23 +512,24 @@ async function verifySurveyReviewResponsiveLayout(
     assert.equal(await page.locator('.weekly-review__foundation-results:not([hidden])').count(), 1);
     assert.ok(await page.locator('.weekly-review__foundation-name').first().isVisible());
     const expandedScoreLayout = await page.locator('.weekly-review__category-card').first().evaluate(card => {
-      const scores = [...card.querySelectorAll<HTMLElement>('.weekly-review__category-score')]
+      const scores = [...card.querySelectorAll<HTMLElement>(
+        '.weekly-review__category-score, .weekly-review__foundation-score'
+      )]
         .map(score => score.getBoundingClientRect());
       return {
         count: scores.length,
         lefts: scores.map(score => score.left),
+        centers: scores.map(score => score.left + score.width / 2),
         widths: scores.map(score => score.width)
       };
     });
     assert.ok(expandedScoreLayout.count > 1, 'Expanded Foundations should render their scores beside the Category score.');
-    assert.ok(Math.max(...expandedScoreLayout.lefts) - Math.min(...expandedScoreLayout.lefts) < 1,
-      'Foundation and Category score boxes should align in the same score column.');
-    assert.ok(Math.max(...expandedScoreLayout.widths) - Math.min(...expandedScoreLayout.widths) < 1,
-      'Foundation and Category score boxes should use the same width.');
+    assert.ok(Math.max(...expandedScoreLayout.centers) - Math.min(...expandedScoreLayout.centers) < 1,
+      'Foundation and Category score text should align in the same score column.');
     const firstMonth = await page.locator('.weekly-review__week-range').innerText();
-    await page.getByRole('button', { name: 'Previous month' }).click();
+    await page.getByRole('button', { name: 'Previous month', exact: true }).click();
     assert.notEqual(await page.locator('.weekly-review__week-range').innerText(), firstMonth);
-    await page.getByRole('button', { name: 'Next month' }).click();
+    await page.getByRole('button', { name: 'Next month', exact: true }).click();
     assert.equal(await page.locator('.weekly-review__week-range').innerText(), firstMonth);
     assert.match(await page.locator('.weekly-review__scheduled-total').innerText(), /\d+ scheduled occurrences?/);
     const longPeriodTitle = 'A deliberately long monthly Review Rhythm name that wraps';
@@ -542,7 +543,7 @@ async function verifySurveyReviewResponsiveLayout(
     const sheet = page.getByRole('dialog', { name: longPeriodTitle });
     await sheet.waitFor({ state: 'visible' });
     assert.ok(await sheet.getByText('What this Rhythm feeds').isVisible());
-    assert.ok(await sheet.getByRole('button', { name: 'Open full Rhythm details' }).isVisible());
+    assert.ok(await sheet.getByRole('button', { name: 'Rhythm Details' }).isVisible());
     assert.equal(await sheet.evaluate(element => element.contains(document.activeElement)), true);
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => document.querySelector('.survey-period-sheet') === null);

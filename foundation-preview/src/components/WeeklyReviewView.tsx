@@ -11,9 +11,10 @@ import { shiftSurveyMonth } from '../domain/survey-review.ts';
 import { CategoryHealthBadge } from './Cards.tsx';
 import { areas, foundationCatalogue } from '../domain/preview-data.ts';
 import { AreaIcon } from './AreaIcon.tsx';
-import { FoundationIcon } from './FoundationIcon.tsx';
 import { SegmentedTabs } from './SegmentedTabs.tsx';
 import { SurveyRhythmPeriodSheet } from './SurveyRhythmPeriodSheet.tsx';
+import { HelpPopover } from './HelpPopover.tsx';
+import { scoreTone } from '../domain/score-tone.ts';
 
 type ReviewFoundationScore = {
   foundationId: string;
@@ -188,16 +189,15 @@ function CategoryScoreGrid({
                     return (
                       <div className="weekly-review__foundation-row" key={foundation.id}>
                         <span className="weekly-review__foundation-name">
-                          <FoundationIcon id={foundation.iconId ?? foundation.id} />
                           <span>{foundation.name}</span>
                         </span>
-                        <CategoryHealthBadge
-                          score={result}
-                          displayScore={result}
-                          appearance="rounded"
-                          className="weekly-review__category-score"
-                          accessibleLabel={`${foundation.name}: ${resultLabel}`}
-                        />
+                        <span
+                          className={`weekly-review__foundation-score ${scoreTone(result)}`}
+                          role={result === null ? 'img' : undefined}
+                          aria-label={result === null ? `${foundation.name}: Unavailable` : `${foundation.name}: ${resultLabel}`}
+                        >
+                          {result === null ? '—' : Math.round(result)}
+                        </span>
                         <ScoreDelta delta={delta} />
                       </div>
                     );
@@ -221,6 +221,56 @@ function CategoryScoreGrid({
   );
 }
 
+function RhythmMetricIcon({ kind }: {
+  kind: 'scheduled' | 'tended' | 'missed' | 'open';
+}) {
+  return (
+    <svg className={`weekly-review__rhythm-metric-icon is-${kind}`} viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+      {kind === 'scheduled' && (
+        <>
+          <rect x="2.5" y="4" width="15" height="13.5" rx="2" />
+          <path d="M6 2v4M14 2v4M2.5 8h15" />
+        </>
+      )}
+      {kind === 'tended' && (
+        <>
+          <circle cx="10" cy="10" r="7.5" />
+          <path d="m6.5 10 2.2 2.2 4.8-5" />
+        </>
+      )}
+      {kind === 'missed' && (
+        <>
+          <circle cx="10" cy="10" r="7.5" />
+          <path d="m7 7 6 6M13 7l-6 6" />
+        </>
+      )}
+      {kind === 'open' && (
+        <>
+          <circle cx="10" cy="10" r="7.5" />
+          <path d="M10 5.5V10l3 2" />
+        </>
+      )}
+    </svg>
+  );
+}
+
+function RhythmMetricPair({
+  kind,
+  label,
+  value
+}: {
+  kind: 'scheduled' | 'tended' | 'missed' | 'open';
+  label: string;
+  value: number;
+}) {
+  return (
+    <span className="weekly-review__rhythm-metric" title={label} aria-label={`${label}: ${value}`}>
+      <RhythmMetricIcon kind={kind} />
+      <span>{value}</span>
+    </span>
+  );
+}
+
 function PeriodRhythmRow({
   item,
   onOpen
@@ -239,13 +289,16 @@ function PeriodRhythmRow({
       >
         <span className="weekly-review__period-identity">
           <strong>{item.rhythm.title}</strong>
-          <small>
-            {scheduleCount} scheduled
-            {' · '}Tended {item.tendedCount}
-            {' · '}Missed {item.missedCount}
-            {item.openCount > 0 ? ` · Still open ${item.openCount}` : ''}
-            {item.unavailableReason ? ' · History unavailable' : ''}
-          </small>
+          {item.unavailableReason
+            ? <small>History unavailable</small>
+            : (
+              <span className="weekly-review__rhythm-metrics" aria-label="Rhythm occurrence counts">
+                <RhythmMetricPair kind="scheduled" label="Scheduled" value={scheduleCount} />
+                <RhythmMetricPair kind="tended" label="Tended" value={item.tendedCount} />
+                <RhythmMetricPair kind="missed" label="Missed" value={item.missedCount} />
+                <RhythmMetricPair kind="open" label="Open" value={item.openCount} />
+              </span>
+            )}
         </span>
         <CategoryHealthBadge
           score={item.score}
@@ -304,15 +357,17 @@ function OccurrenceRow({
         )}
         <PersonLine occurrence={occurrence} />
       </button>
-      {occurrence.status === 'missed' && (
+      {(occurrence.status === 'missed' || occurrence.status === 'open') && (
         <button
           type="button"
           className="btn mini ghost weekly-review__log"
           data-weekly-review-log={key}
-          aria-label={`Log a moment for ${occurrence.rhythmTitle}, ${monthDay(occurrence.date, true)}`}
+          aria-label={occurrence.status === 'missed'
+            ? `Log a moment for ${occurrence.rhythmTitle}, ${monthDay(occurrence.date, true)}`
+            : `Complete ${occurrence.rhythmTitle}, ${monthDay(occurrence.date, true)}`}
           onClick={event => onLogMoment(occurrence, event)}
         >
-          Log
+          {occurrence.status === 'missed' ? 'Log' : 'Complete'}
         </button>
       )}
     </li>
@@ -334,19 +389,11 @@ function OccurrenceSection({
   onOpenDetails: (occurrence: WeeklyReviewOccurrence, event: MouseEvent<HTMLButtonElement>) => void;
   onLogMoment: (occurrence: WeeklyReviewOccurrence, event: MouseEvent<HTMLButtonElement>) => void;
 }) {
-  const headingId = `weekly-review-${status}-heading`;
   return (
     <section
       className={`weekly-review__section weekly-review__section--${status}`}
-      aria-labelledby={headingId}
-      {...(status === 'missed' ? { id: 'weekly-review-missed-section' } : {})}
+      aria-label={`${title} occurrences`}
     >
-      <h3 id={headingId} tabIndex={status === 'missed' ? -1 : undefined}>
-        <span>{title}</span>
-        <span className="weekly-review__count" aria-label={`${occurrences.length} occurrences`}>
-          {occurrences.length}
-        </span>
-      </h3>
       {occurrences.length === 0
         ? <p className="weekly-review__empty">No {title.toLowerCase()} occurrences in {periodLabel.toLowerCase()}.</p>
         : (
@@ -382,7 +429,8 @@ export function WeeklyReviewView({
   onOpenDetails,
   onLogMoment,
   onOpenFullDetails,
-  onEditRhythm
+  occurrenceTab = 'missed',
+  onOccurrenceTabChange = () => undefined
 }: {
   selection: SurveyReviewOccurrenceSelection;
   currentWeekStartDate: string;
@@ -399,12 +447,13 @@ export function WeeklyReviewView({
   onMonthChange: (monthAnchorDate: string) => void;
   onOpenDetails: (occurrence: WeeklyReviewOccurrence, event: MouseEvent<HTMLButtonElement>) => void;
   onLogMoment: (occurrence: WeeklyReviewOccurrence, event: MouseEvent<HTMLButtonElement>) => void;
-  onOpenFullDetails: (item: SurveyPeriodRhythm, event: MouseEvent<HTMLButtonElement>) => void;
-  onEditRhythm: (
+  onOpenFullDetails: (
     item: SurveyPeriodRhythm,
     event: MouseEvent<HTMLButtonElement>,
     returnFocusElement: HTMLButtonElement | null
   ) => void;
+  occurrenceTab?: 'tended' | 'open' | 'missed';
+  onOccurrenceTabChange?: (tab: 'tended' | 'open' | 'missed') => void;
 }) {
   const [selectedPeriodRhythm, setSelectedPeriodRhythm] = useState<SurveyPeriodRhythm | null>(null);
   const periodOpener = useRef<HTMLButtonElement | null>(null);
@@ -481,30 +530,20 @@ export function WeeklyReviewView({
             <span>Tended</span>
             <strong>{selection.tended.length}</strong>
           </div>
-          <a
-            className="weekly-review__metric weekly-review__metric--missed"
-            href="#weekly-review-missed-heading"
-            aria-label={`Show ${selection.missed.length} missed occurrences`}
-          >
+          <div className="weekly-review__metric weekly-review__metric--missed">
             <span>Missed</span>
             <strong>{selection.missed.length}</strong>
-          </a>
+          </div>
         </div>
-        {selection.open.length > 0 && (
-          <p className="weekly-review__open-count">
-            {selection.open.length} still open
-          </p>
-        )}
         {followThrough && (
           <p className="weekly-review__follow-through">
-            Eligible follow-through <strong>
-              {followThrough.operator}{followThrough.value}%
-            </strong>
-          </p>
-        )}
-        {scheduledStatusCount < scheduledOccurrenceCount && selection.historyWarnings.length === 0 && (
-          <p className="weekly-review__count-note">
-            Some scheduled occurrences have not entered their completion window.
+            <span>Eligible follow-through</span>
+            <strong>{followThrough.operator}{followThrough.value}%</strong>
+            <HelpPopover
+              label="Explain Eligible follow-through"
+            >
+              Tended occurrences divided by occurrences that completed or were missed within this period. Open and future occurrences are not in the denominator.
+            </HelpPopover>
           </p>
         )}
         <h3 className="weekly-review__subheading">Rhythm results</h3>
@@ -524,6 +563,14 @@ export function WeeklyReviewView({
               ))}
             </ul>
           )}
+        {periodRhythms.length > 0 && (
+          <p className="weekly-review__rhythm-legend" aria-label="Rhythm occurrence count legend">
+            <span><RhythmMetricIcon kind="scheduled" /> Scheduled</span>
+            <span><RhythmMetricIcon kind="tended" /> Tended</span>
+            <span><RhythmMetricIcon kind="missed" /> Missed</span>
+            <span><RhythmMetricIcon kind="open" /> Open = unfinished within the completion window</span>
+          </p>
+        )}
         {selection.historyWarnings.length > 0 && (
           <aside className="weekly-review__history-warning" role="status" aria-label="History unavailable">
             <strong>Some history is unavailable</strong>
@@ -543,31 +590,34 @@ export function WeeklyReviewView({
           && selection.historyWarnings.length === 0 && (
             <p className="weekly-review__no-occurrences">No eligible Rhythm occurrences in {periodLabel.toLowerCase()}.</p>
           )}
-        <div className="weekly-review__sections">
-          <OccurrenceSection
-            title="Tended"
-            status="tended"
-            occurrences={selection.tended}
-            periodLabel={periodLabel}
-            onOpenDetails={onOpenDetails}
-            onLogMoment={onLogMoment}
+        <div className="weekly-review__occurrence-tabs" role="region" aria-label="Rhythm occurrence list">
+          <SegmentedTabs
+            tabs={[
+              { id: 'tended', label: `Tended · ${selection.tended.length}`, tabId: 'weekly-review-occurrence-tended', panelId: 'weekly-review-occurrence-panel' },
+              { id: 'open', label: `Open · ${selection.open.length}`, tabId: 'weekly-review-occurrence-open', panelId: 'weekly-review-occurrence-panel' },
+              { id: 'missed', label: `Missed · ${selection.missed.length}`, tabId: 'weekly-review-occurrence-missed', panelId: 'weekly-review-occurrence-panel' }
+            ]}
+            selectedTabId={occurrenceTab}
+            ariaLabel="Occurrence status"
+            onChange={onOccurrenceTabChange}
+            variant="compact"
           />
-          <OccurrenceSection
-            title="Missed"
-            status="missed"
-            occurrences={selection.missed}
-            periodLabel={periodLabel}
-            onOpenDetails={onOpenDetails}
-            onLogMoment={onLogMoment}
-          />
-          <OccurrenceSection
-            title="Still open"
-            status="open"
-            occurrences={selection.open}
-            periodLabel={periodLabel}
-            onOpenDetails={onOpenDetails}
-            onLogMoment={onLogMoment}
-          />
+          <div
+            id="weekly-review-occurrence-panel"
+            role="tabpanel"
+            aria-labelledby={`weekly-review-occurrence-${occurrenceTab}`}
+            className="weekly-review__occurrence-panel"
+          >
+            {occurrenceTab === 'tended' && (
+              <OccurrenceSection title="Tended" status="tended" occurrences={selection.tended} periodLabel={periodLabel} onOpenDetails={onOpenDetails} onLogMoment={onLogMoment} />
+            )}
+            {occurrenceTab === 'open' && (
+              <OccurrenceSection title="Open" status="open" occurrences={selection.open} periodLabel={periodLabel} onOpenDetails={onOpenDetails} onLogMoment={onLogMoment} />
+            )}
+            {occurrenceTab === 'missed' && (
+              <OccurrenceSection title="Missed" status="missed" occurrences={selection.missed} periodLabel={periodLabel} onOpenDetails={onOpenDetails} onLogMoment={onLogMoment} />
+            )}
+          </div>
         </div>
         </section>
       </div>
@@ -580,13 +630,10 @@ export function WeeklyReviewView({
         }}
         onOpenFullDetails={event => {
           if (!selectedPeriodRhythm) return;
-          onOpenFullDetails(selectedPeriodRhythm, event);
-        }}
-        onEditRhythm={event => {
-          if (!selectedPeriodRhythm) return;
           const item = selectedPeriodRhythm;
+          const returnFocusElement = periodOpener.current;
           setSelectedPeriodRhythm(null);
-          onEditRhythm(item, event, periodOpener.current);
+          onOpenFullDetails(item, event, returnFocusElement);
         }}
       />
     </main>
