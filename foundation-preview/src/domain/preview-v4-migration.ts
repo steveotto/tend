@@ -1,5 +1,14 @@
-import { parsePreviewBackup, PREVIEW_SCHEMA_VERSION } from './preview-state.ts';
-import type { PreviewData, PreviewEnvelope, PreviewSchemaVersion } from './preview-state.ts';
+import {
+  parsePreviewBackup,
+  parsePreviewBackupForReadOnlyRecovery,
+  PREVIEW_SCHEMA_VERSION
+} from './preview-state.ts';
+import type {
+  PreviewData,
+  PreviewEnvelope,
+  PreviewSchemaVersion,
+  PreviewValidationDiagnostic
+} from './preview-state.ts';
 import { rhythmTimeValueFromLabel, rhythmTimeValueFromLegacyLabel } from './rhythm-schedule.ts';
 import { createDefaultTimeBlockSettings } from './time-blocks.ts';
 import type { RhythmTimeLabel, RhythmTimeValue, RhythmSchedule } from './rhythm-schedule.ts';
@@ -37,18 +46,27 @@ export type PreviewV4MigrationResult =
       valid: true;
       envelope: PreviewEnvelope;
       sourceSchemaVersion: PreviewSchemaVersion;
+      warning?: PreviewValidationDiagnostic;
     }
   | { valid: false; kind: 'invalid' | 'unsupported'; message: string };
 
-export function migratePreviewToProposedV4(raw: string, currentDate: string): PreviewV4MigrationResult {
-  const parsed = parsePreviewBackup(raw, currentDate);
+export function migratePreviewToProposedV4(
+  raw: string,
+  currentDate: string,
+  options: { readOnlyRecovery?: boolean } = {}
+): PreviewV4MigrationResult {
+  const parsed = options.readOnlyRecovery
+    ? parsePreviewBackupForReadOnlyRecovery(raw, currentDate)
+    : parsePreviewBackup(raw, currentDate);
   if (!parsed.valid) return parsed;
+  const warning = parsed.warning;
+  const warningField = warning ? { warning } : {};
   if (parsed.sourceSchemaVersion === 8 || parsed.sourceSchemaVersion === 9
     || parsed.sourceSchemaVersion === 10 || parsed.sourceSchemaVersion === 11
     || parsed.sourceSchemaVersion === 12 || parsed.sourceSchemaVersion === 13
     || parsed.sourceSchemaVersion === 14 || parsed.sourceSchemaVersion === 15
     || parsed.sourceSchemaVersion === 16 || parsed.sourceSchemaVersion === 17 || parsed.sourceSchemaVersion === 18) {
-    return { valid: true, envelope: parsed.envelope, sourceSchemaVersion: parsed.sourceSchemaVersion };
+    return { valid: true, envelope: parsed.envelope, sourceSchemaVersion: parsed.sourceSchemaVersion, ...warningField };
   }
   if (parsed.sourceSchemaVersion === 19 || parsed.sourceSchemaVersion === 20
     || parsed.sourceSchemaVersion === 21 || parsed.sourceSchemaVersion === 22
@@ -87,16 +105,16 @@ export function migratePreviewToProposedV4(raw: string, currentDate: string): Pr
     || parsed.sourceSchemaVersion === 61
     || parsed.sourceSchemaVersion === 62
     || parsed.sourceSchemaVersion === PREVIEW_SCHEMA_VERSION) {
-    return { valid: true, envelope: parsed.envelope, sourceSchemaVersion: parsed.sourceSchemaVersion };
+    return { valid: true, envelope: parsed.envelope, sourceSchemaVersion: parsed.sourceSchemaVersion, ...warningField };
   }
   if (parsed.sourceSchemaVersion === 7) {
-    return { valid: true, envelope: parsed.envelope, sourceSchemaVersion: 7 };
+    return { valid: true, envelope: parsed.envelope, sourceSchemaVersion: 7, ...warningField };
   }
   if (parsed.sourceSchemaVersion === 6) {
-    return { valid: true, envelope: parsed.envelope, sourceSchemaVersion: 6 };
+    return { valid: true, envelope: parsed.envelope, sourceSchemaVersion: 6, ...warningField };
   }
   if (parsed.sourceSchemaVersion === 5) {
-    return { valid: true, envelope: parsed.envelope, sourceSchemaVersion: 5 };
+    return { valid: true, envelope: parsed.envelope, sourceSchemaVersion: 5, ...warningField };
   }
   if (parsed.sourceSchemaVersion === 4) {
     const savedRhythms: ProposedSavedRhythmV4[] = [];
@@ -110,7 +128,8 @@ export function migratePreviewToProposedV4(raw: string, currentDate: string): Pr
     return {
       valid: true,
       envelope: { ...parsed.envelope, data: { ...parsed.envelope.data, savedRhythms } },
-      sourceSchemaVersion: 4
+      sourceSchemaVersion: 4,
+      ...warningField
     };
   }
 
@@ -130,6 +149,7 @@ export function migratePreviewToProposedV4(raw: string, currentDate: string): Pr
   return {
     valid: true,
     sourceSchemaVersion: parsed.sourceSchemaVersion,
+    ...warningField,
     envelope: {
       format: parsed.envelope.format,
       schemaVersion: PROPOSED_PREVIEW_SCHEMA_VERSION,

@@ -1,5 +1,5 @@
 import { createPreviewEnvelope, parsePreviewBackup, PREVIEW_SCHEMA_VERSION } from '../domain/preview-state.ts';
-import type { PreviewData } from '../domain/preview-state.ts';
+import type { PreviewData, PreviewValidationDiagnostic } from '../domain/preview-state.ts';
 import { migratePreviewToProposedV4 } from '../domain/preview-v4-migration.ts';
 import {
   DEVELOPMENT_PREVIEW_IDENTITY,
@@ -160,6 +160,13 @@ export type PreviewStorageScope = {
 export type PreviewLoadResult =
   | { kind: 'missing' }
   | { kind: 'loaded'; data: PreviewData; raw: string }
+  | {
+      kind: 'loaded-with-warnings';
+      data: PreviewData;
+      raw: string;
+      warning: PreviewValidationDiagnostic;
+      message: string;
+    }
   | { kind: 'corrupt'; raw: string; message: string }
   | { kind: 'unsupported'; raw: string; message: string }
   | { kind: 'unavailable'; message: string };
@@ -494,11 +501,24 @@ export function loadPreview(storage: PreviewStorage, currentDate: string): Previ
   }
   if (raw === null) return { kind: 'missing' };
 
-  const parsed = migratePreviewToProposedV4(raw, currentDate);
+  const parsed = migratePreviewToProposedV4(raw, currentDate, { readOnlyRecovery: true });
   if (!parsed.valid) {
     return parsed.kind === 'unsupported'
       ? { kind: 'unsupported', raw, message: parsed.message }
       : { kind: 'corrupt', raw, message: parsed.message };
+  }
+  if (parsed.warning) {
+    const links = parsed.warning.strengthCompletionLinks;
+    const message = links
+      ? `Strength workout links need review: ${links.workouts} total, ${links.linked} linked, ${links.unlinked} unlinked, ${links.invalid} invalid; ${links.missingCompletion} reference missing completion records.`
+      : 'Strength workout links need review.';
+    return {
+      kind: 'loaded-with-warnings',
+      data: parsed.envelope.data,
+      raw,
+      warning: parsed.warning,
+      message: `${message} The saved data is available for review; automatic saving and account sync are paused.`
+    };
   }
   return { kind: 'loaded', data: parsed.envelope.data, raw };
 }

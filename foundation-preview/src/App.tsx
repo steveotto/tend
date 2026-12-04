@@ -944,6 +944,7 @@ function PreviewWorkspace({
   const configuredRhythmTimeOptions = rhythmTimeOptionsForBlocks(previewData.timeBlocks);
   const [hydrated, setHydrated] = useState(false);
   const [previewDataLoadError, setPreviewDataLoadError] = useState<string | null>(null);
+  const [previewDataLoadedForReview, setPreviewDataLoadedForReview] = useState(false);
   const [autoSaveEnabled, setAutoSaveEnabled] = useState(false);
   const [persistenceStatus, setPersistenceStatus] = useState<PreviewPersistenceStatus>({ kind: 'loading' });
   const [rhythmConnectionNotice, setRhythmConnectionNotice] = useState('');
@@ -2197,6 +2198,7 @@ function PreviewWorkspace({
       if (loaded.kind === 'loaded') {
         recoveryProtectionError.current = recoveryError;
         setPreviewDataLoadError(null);
+        setPreviewDataLoadedForReview(false);
         expectedRaw.current = loaded.raw;
         setFreshInitialData(null);
         hydratedDataWithoutSave.current = loaded.data;
@@ -2210,6 +2212,7 @@ function PreviewWorkspace({
       } else if (loaded.kind === 'missing') {
         recoveryProtectionError.current = null;
         setPreviewDataLoadError(null);
+        setPreviewDataLoadedForReview(false);
         expectedRaw.current = null;
         const initialData = initialPreviewData();
         setFreshInitialData(initialData);
@@ -2223,14 +2226,28 @@ function PreviewWorkspace({
           }
           : { kind: 'saving' });
         setAutoSaveEnabled(!readOnlyAccountCheckMode);
+      } else if (loaded.kind === 'loaded-with-warnings') {
+        recoveryProtectionError.current = null;
+        setPreviewDataLoadError(loaded.message);
+        setPreviewDataLoadedForReview(true);
+        expectedRaw.current = loaded.raw;
+        setFreshInitialData(null);
+        hydratedDataWithoutSave.current = loaded.data;
+        setPreviewData(loaded.data);
+        setPersistedSatisfiedRhythmIds(satisfiedRhythmIdsForData(loaded.data));
+        setPersistedCompletedRhythmIds(completedRhythmIdsForData(loaded.data));
+        setPersistenceStatus({ kind: 'corrupt', raw: loaded.raw, message: loaded.message });
+        setAutoSaveEnabled(false);
       } else if (loaded.kind === 'corrupt' || loaded.kind === 'unsupported') {
         recoveryProtectionError.current = null;
         setPreviewDataLoadError(loaded.message);
+        setPreviewDataLoadedForReview(false);
         expectedRaw.current = loaded.raw;
         setPersistenceStatus({ kind: loaded.kind, raw: loaded.raw, message: loaded.message });
       } else {
         recoveryProtectionError.current = null;
         setPreviewDataLoadError(loaded.message);
+        setPreviewDataLoadedForReview(false);
         setPersistenceStatus({ kind: 'unavailable', message: loaded.message });
       }
       setHydrated(true);
@@ -5771,8 +5788,10 @@ function PreviewWorkspace({
               rhythmScores={rhythmScoreResults}
               prayerDataStatus={!hydrated
                 ? 'loading'
-                : previewDataLoadError ? 'error' : 'ready'}
-              {...(previewDataLoadError ? { prayerDataError: previewDataLoadError } : {})}
+                : previewDataLoadError && !previewDataLoadedForReview ? 'error' : 'ready'}
+              {...(previewDataLoadError && !previewDataLoadedForReview
+                ? { prayerDataError: previewDataLoadError }
+                : {})}
               prayerRequests={prayerRequests}
               onPrayForRequest={prayForRequest}
               categoryHealthScores={categoryHealthScores}
@@ -6329,7 +6348,9 @@ function PreviewWorkspace({
       )}
       {storageNeedsAttention && !isPreviewSettings && (
         <p className="preview-storage-alert" role="alert">
-          {persistenceStatus.kind === 'error'
+          {previewDataLoadedForReview
+            ? 'Saved data is displayed with unresolved Strength workout links. Automatic saving and account sync are paused, and the original source has not been changed. Download the raw recovery copy from More → Save & sync before attempting any repair or replacement.'
+            : persistenceStatus.kind === 'error'
             ? 'Preview data was not saved on this device. Your changes remain in this tab; open More → Save & sync to retry before leaving.'
             : persistenceStatus.kind === 'conflict'
               ? 'Another tab changed the saved preview. Your current changes remain here until you choose how to resolve it.'
