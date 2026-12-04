@@ -1,5 +1,21 @@
 # Tend 2 Foundation handoff
 
+## Survey Review change badges (2026-12-04)
+
+**Maintained checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
+
+**Implementation branch:** `seasons-impact-review`
+
+**Implementation:** Removed the visible `pts` suffix from signed score changes in Survey → Review. Category and expanded Foundation badges, plus Largest rise/dip, retain their existing signs, rounded values, colors, calculations, and dimensions. Accessible Category labels continue to describe changes in points. Other app labels are unchanged.
+
+**Reuse map and architecture notes:** `WeeklyReviewView` continues using the same `ScoreDelta` renderer and local signed-value formatter for Category rows, expanded Foundation rows, and highlights; there is no duplicate badge or formatter. No other view consumes this formatter. Runtime component coverage checks positive and negative Category/Foundation values, expanded Foundations, highlights, and accessible wording in Week and Month views. No layout or style changes were made. These contracts protect current rendered behavior but do not statically prevent a future duplicate formatter or replace broader assistive-technology testing.
+
+**Validation:** Semantic typecheck passed; reader **7/7**, component suite **2,169/2,169 across 134 files**, Classic compatibility **177/177**, browser CSS, IndexedDB recovery, Pages and Classic scoring production builds, Pages artifact checks **10/10**, and `git diff --check` passed. The focused component contract confirms `+20`, `−5`, Largest rise/dip, and expanded Foundation changes in both Week and Month views; accessible Category labels still say “points.”
+
+**Release and production verification:** PR [#248](https://github.com/steveotto/tend/pull/248) passed required Foundation validation run [47366535335](https://github.com/steveotto/tend/actions/runs/47366535335) and its Cloudflare Pages check, then squash-merged to `main` as `a7f9ef662a724764beee44fadcd851f1a9770e60`. Post-merge Foundation validation run [47368525910](https://github.com/steveotto/tend/actions/runs/47368525910) passed. Cloudflare Pages deployment metadata reports active Production deployment `d6f7a5ae-25c5-401c-9d1a-9e4ddbae795f`, branch `main`, source `a7f9ef6`, status **Active**. `https://tendwhatmatters.com/app-preview` served `assets/main-BdJ5v_O8.js`, whose embedded marker matched `a7f9ef6`. No preview deployment or live account was used as production evidence.
+
+**Preservation and queue:** The unrelated untracked `foundation-preview/tests/history-regression.component.test.tsx` remains untouched. `supabase/.temp/` and legacy worktrees were not modified; no live account was accessed. The queued Survey Review Foundation-group redesign remains next and has not started.
+
 ## Period-scoped Rhythm prioritization (2026-12-04)
 
 **Maintained checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
