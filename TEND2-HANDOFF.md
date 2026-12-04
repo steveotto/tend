@@ -7885,6 +7885,8 @@ The repository currently has no rulesets or main-branch protection. `.github/wor
 
 **Validation:** Semantic typecheck passed; the full component suite passed **2,176/2,176 across 135 files** with a 15-second timeout; browser CSS passed; reader 7/7, legacy 177/177, recovery browser, both production builds, and Pages artifact 11/11 passed. No live account data was accessed or modified.
 
+**Release:** PR #260 merged the Ahead planning-card implementation as `6693f6868dfd6d3ac0a0e4441116a149e467512c`. Active Cloudflare Pages deployment `80adec54-ea10-4e59-a887-e15c37084d3a` serves source `6693f68`. A cache-busted production browser request returned HTTP 200 and displayed `Build 6693f68`, matching the deployed merge revision. Component reuse, date-count behavior, and visual checks are documented above.
+
 ## Strength create-button browser assertion
 
 **Change:** The Strength create-button color assertion now moves the pointer to a neutral position, waits for animations, and verifies that neither the Create card nor its button is hovered before measuring computed colors. The existing color assertions remain unchanged. This is a browser-test-only change; no application behavior or production bundle is changed.
