@@ -7,7 +7,13 @@ import {
   selectAhead
 } from '../src/domain/ahead.ts';
 import type { AheadRangeId } from '../src/domain/ahead.ts';
-import { createRhythmDraft, saveRhythmDraft, validateSavedRhythmsV61 } from '../src/domain/rhythm-editor.ts';
+import {
+  createRhythmDraft,
+  rhythmDraftFrom,
+  saveRhythmDraft,
+  validateSavedRhythmsV61,
+  validateSavedRhythmsV65
+} from '../src/domain/rhythm-editor.ts';
 import { createRhythmSeason } from '../src/domain/rhythm-seasons.ts';
 import type { RhythmSchedule } from '../src/domain/rhythm-schedule.ts';
 import { createDefaultTimeBlockSettings } from '../src/domain/time-blocks.ts';
@@ -261,5 +267,52 @@ describe('Survey Ahead selector', () => {
     expect(legacy.sourceSchemaVersion).toBe(60);
     expect(legacy.envelope.data.surveyTab).toBe('review');
     expect(legacy.envelope.data.savedRhythms[0]?.planningLeadTime).toBeUndefined();
+  });
+
+  it('round-trips priority intervals, preserves them through Rhythm edits, and accepts schema 64 without priority', () => {
+    const rhythmId = 'user-rhythm-84000000-0000-4000-8000-000000000034';
+    const saved = saveRhythmDraft([], {
+      ...createRhythmDraft(),
+      title: 'Priority sample'
+    }, rhythmId, 'create', {
+      currentDate: '2026-03-02',
+      deviceTimeZone: 'UTC'
+    }).savedRhythms!;
+    saved[0]!.priority = { startDate: '2026-03-02', endDateExclusive: '2026-03-09' };
+    expect(validateSavedRhythmsV65(saved)).toBe(true);
+
+    const editedDraft = rhythmDraftFrom(
+      { ...saved[0]!, automation: 'manual', status: 'Not confirmed' },
+      saved[0]!.categoryIds
+    );
+    const edited = saveRhythmDraft(saved, editedDraft, rhythmId, 'edit', {
+      currentDate: '2026-03-02',
+      deviceTimeZone: 'UTC'
+    }).savedRhythms;
+    expect(edited?.[0]?.priority).toEqual(saved[0]!.priority);
+
+    const currentEnvelope = createPreviewEnvelope({
+      ...createEmptyPreviewData(),
+      savedRhythms: edited!
+    });
+    const current = parsePreviewBackup(JSON.stringify(currentEnvelope), '2026-03-02');
+    expect(current.valid).toBe(true);
+    if (!current.valid) return;
+    expect(current.envelope.data.savedRhythms[0]?.priority).toEqual(saved[0]!.priority);
+
+    const schema64 = parsePreviewBackup(JSON.stringify({
+      ...currentEnvelope,
+      schemaVersion: 64,
+      data: {
+        ...currentEnvelope.data,
+        savedRhythms: currentEnvelope.data.savedRhythms.map(({ priority: _priority, ...record }) => record)
+      }
+    }), '2026-03-02');
+    expect(schema64.valid).toBe(true);
+    if (!schema64.valid) return;
+    expect(schema64.envelope.data.savedRhythms[0]?.priority).toBeUndefined();
+
+    const invalid = [{ ...saved[0]!, priority: { startDate: '2026-03-09', endDateExclusive: '2026-03-02' } }];
+    expect(validateSavedRhythmsV65(invalid)).toBe(false);
   });
 });

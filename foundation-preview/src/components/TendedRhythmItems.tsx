@@ -1,5 +1,8 @@
 import type { FocusEvent, ReactNode } from 'react';
 import type { RhythmPreview } from '../domain/preview-data.ts';
+import { localDateInTimeZone } from '../domain/rhythm-occurrences.ts';
+import { isRhythmPriorityActiveOnDate } from '../domain/rhythm-priority.ts';
+import { RhythmPriorityStar } from './RhythmPriorityStar.tsx';
 import {
   selectTendedRhythmSectionOrder,
   type TendedRhythmDisplayItem
@@ -56,6 +59,13 @@ export function TendedRhythmItems({
         }
         if (!item) throw new Error(`Missing tended display item for Rhythm ${rhythm.id}.`);
         const expanded = expandedRhythmIds.has(rhythm.id);
+        const timeZone = rhythm.scoring?.timeZone
+          ?? rhythm.createdTimeZone
+          ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+        const priorityDate = item.dateTime
+          ? localDateInTimeZone(new Date(item.dateTime), timeZone)
+          : localDateInTimeZone(new Date(), timeZone);
+        const prioritized = isRhythmPriorityActiveOnDate(rhythm.priority, priorityDate);
         return (
           <div key={rhythm.id} {...props}>
             <div className="tended-rhythm-done-row__item">
@@ -63,14 +73,15 @@ export function TendedRhythmItems({
                 type="button"
                 className={`tended-rhythm-done-row${item.carriesOver
                   ? ' tended-rhythm-done-row--carry-over'
-                  : ''}`}
+                  : ''}${prioritized ? ' tended-rhythm-done-row--prioritized' : ''}`}
                 data-tended-rhythm-done-button={item.rhythm.id}
                 aria-expanded={expanded}
-                aria-label={`${item.rhythm.title}, ${item.timeLabel}`}
+                aria-label={`${item.rhythm.title}${prioritized ? ', prioritized' : ''}, ${item.timeLabel}`}
                 onClick={() => onToggleRhythm(item.rhythm.id)}
               >
                 <span className="tended-rhythm-done-row__check" aria-hidden="true">✓</span>
                 <span className="tended-rhythm-done-row__title">{item.rhythm.title}</span>
+                {prioritized && <RhythmPriorityStar filled className="tended-rhythm-done-row__priority" />}
                 {item.dateTime
                   ? <time className="tended-rhythm-done-row__time" dateTime={item.dateTime}>{item.timeLabel}</time>
                   : <span className="tended-rhythm-done-row__time">{item.timeLabel}</span>}

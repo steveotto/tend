@@ -10,6 +10,7 @@ import { cardioWeekStart } from '../src/domain/cardio.ts';
 import { formatScore } from '../src/domain/score-display.ts';
 import { localDateTimeInZone } from '../src/domain/rhythm-completion.ts';
 import { localDateInTimeZone, localTimeInTimeZone } from '../src/domain/rhythm-occurrences.ts';
+import { defaultCustomPriorityEndDate, formatRhythmPriorityDate } from '../src/domain/rhythm-priority.ts';
 import {
   createRhythmSeason,
   createUnknownRhythmSeason,
@@ -13518,6 +13519,132 @@ describe('Tend Today preview', () => {
     expect(screen.getByText('No dated commitments due this week.')).toBeTruthy();
     expect(screen.getByText('No upcoming Rhythms to prepare in the next six weeks.')).toBeTruthy();
     expect(screen.getByText('No later Rhythm occurrences this year.')).toBeTruthy();
+  });
+
+  it('prioritizes an Ahead Rhythm, persists only its interval, and isolates the action by account', async () => {
+    const user = userEvent.setup();
+    const accountA = '33333333-3333-4333-8333-333333333341';
+    const accountB = '33333333-3333-4333-8333-333333333342';
+    const identityA = createAuthenticatedPreviewIdentity(accountA, 1);
+    const identityB = createAuthenticatedPreviewIdentity(accountB, 1);
+    const fixtureA = weeklyReviewFixture();
+    const fixtureB = weeklyReviewFixture();
+    window.localStorage.setItem(
+      `${PREVIEW_ACCOUNT_STORAGE_PREFIX}:${accountA}`,
+      JSON.stringify(createPreviewEnvelope(fixtureA.data))
+    );
+    window.localStorage.setItem(
+      `${PREVIEW_ACCOUNT_STORAGE_PREFIX}:${accountB}`,
+      JSON.stringify(createPreviewEnvelope(fixtureB.data))
+    );
+
+    const app = render(<App identity={identityA} />);
+    await user.click(await screen.findByRole('button', { name: 'Survey' }));
+    await user.click(screen.getByRole('tab', { name: 'Ahead' }));
+    await user.click(screen.getByRole('button', { name: 'Prioritize Review sample' }));
+
+    const confirmation = screen.getByRole('dialog', { name: 'Prioritize Review sample' });
+    expect(document.activeElement).toBe(within(confirmation).getByRole('button', { name: 'Prioritize' }));
+    expect(within(confirmation).getByRole('heading', { name: 'Prioritize this Rhythm' })).toBeTruthy();
+    expect(within(confirmation).getByText(/Period: .* through .*/)).toBeTruthy();
+    await user.click(within(confirmation).getByRole('button', { name: 'Prioritize' }));
+
+    await waitFor(() => {
+      const savedA = parsePreviewBackup(
+        window.localStorage.getItem(`${PREVIEW_ACCOUNT_STORAGE_PREFIX}:${accountA}`)!,
+        localDateString(new Date())
+      );
+      expect(savedA.valid && savedA.envelope.data.savedRhythms[0]?.priority).toMatchObject({
+        startDate: expect.any(String),
+        endDateExclusive: expect.any(String)
+      });
+    });
+    expect(screen.getByRole('button', { name: 'Remove prioritization for Review sample' })
+      .getAttribute('aria-pressed')).toBe('true');
+
+    app.rerender(<App identity={identityB} />);
+    await screen.findByRole('button', { name: 'Survey' });
+    await user.click(screen.getByRole('button', { name: 'Survey' }));
+    await user.click(screen.getByRole('tab', { name: 'Ahead' }));
+    expect(screen.getByRole('button', { name: 'Prioritize Review sample' })
+      .getAttribute('aria-pressed')).toBe('false');
+
+    app.rerender(<App identity={identityA} />);
+    await screen.findByRole('button', { name: 'Survey' });
+    await user.click(screen.getByRole('button', { name: 'Survey' }));
+    await user.click(screen.getByRole('tab', { name: 'Ahead' }));
+    await user.click(screen.getByRole('button', { name: 'Remove prioritization for Review sample' }));
+    await waitFor(() => {
+      const savedA = parsePreviewBackup(
+        window.localStorage.getItem(`${PREVIEW_ACCOUNT_STORAGE_PREFIX}:${accountA}`)!,
+        localDateString(new Date())
+      );
+      expect(savedA.valid && savedA.envelope.data.savedRhythms[0]?.priority).toBeUndefined();
+    });
+    const savedB = parsePreviewBackup(
+      window.localStorage.getItem(`${PREVIEW_ACCOUNT_STORAGE_PREFIX}:${accountB}`)!,
+      localDateString(new Date())
+    );
+    expect(savedB.valid && savedB.envelope.data.savedRhythms[0]?.priority).toBeUndefined();
+  });
+
+  it('marks a compact Tended Rhythm with its active priority period', async () => {
+    const { data, rhythmId } = weeklyReviewFixture();
+    const today = localDateString(new Date());
+    data.completedRhythmIds = [rhythmId];
+    data.showTended = true;
+    data.savedRhythms[0]!.priority = {
+      startDate: today,
+      endDateExclusive: addCalendarDays(today, 7)
+    };
+    window.localStorage.setItem(PREVIEW_STORAGE_KEY, JSON.stringify(createPreviewEnvelope(data)));
+    render(<App />);
+
+    const doneRow = await screen.findByRole('button', { name: /Review sample, prioritized/ });
+    expect(doneRow.className).toContain('tended-rhythm-done-row--prioritized');
+    expect(doneRow.querySelector('svg')?.getAttribute('fill')).toBe('currentColor');
+  });
+
+  it('shows and saves the chosen end date for a custom schedule without a clear period', async () => {
+    const user = userEvent.setup();
+    const { data } = weeklyReviewFixture();
+    const rhythm = data.savedRhythms[0]!;
+    const today = localDateString(new Date());
+    const schedule = {
+      frequency: 'custom' as const,
+      unit: 'days' as const,
+      interval: 3,
+      startDate: today
+    };
+    rhythm.schedule = schedule;
+    rhythm.scoring = {
+      trackingStartDate: today,
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+      scheduleHistory: [createRhythmSeason(rhythm.id, today, schedule, 'morning')]
+    };
+    window.localStorage.setItem(PREVIEW_STORAGE_KEY, JSON.stringify(createPreviewEnvelope(data)));
+    render(<App />);
+    await user.click(await screen.findByRole('button', { name: 'Survey' }));
+    await user.click(screen.getByRole('tab', { name: 'Ahead' }));
+    await user.click(screen.getByRole('button', { name: 'Prioritize Review sample' }));
+
+    const confirmation = screen.getByRole('dialog', { name: 'Prioritize Review sample' });
+    const endDateInput = within(confirmation).getByLabelText('Highlight through') as HTMLInputElement;
+    const defaultEndDate = defaultCustomPriorityEndDate(today);
+    expect(endDateInput.value).toBe(defaultEndDate);
+    expect(within(confirmation).getByText(new RegExp(
+      `Highlight its occurrences through ${formatRhythmPriorityDate(defaultEndDate, { weekday: 'long' })}`
+    ))).toBeTruthy();
+
+    await user.click(within(confirmation).getByRole('button', { name: 'Prioritize' }));
+    await waitFor(() => {
+      const saved = parsePreviewBackup(
+        window.localStorage.getItem(PREVIEW_STORAGE_KEY)!,
+        today
+      );
+      expect(saved.valid && saved.envelope.data.savedRhythms[0]?.priority?.endDateExclusive)
+        .toBe(addCalendarDays(defaultEndDate, 1));
+    });
   });
 
   it('opens the matching Rhythm editor from an eligible Ahead Prepare action', async () => {

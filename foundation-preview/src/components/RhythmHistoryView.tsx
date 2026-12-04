@@ -627,6 +627,7 @@ export function RhythmHistoryView({
       <RhythmCard
         variant="details-summary"
         rhythm={rhythm}
+        priorityDate={asOfDate}
         headingId={`rhythm-history-summary-${rhythm.id}`}
         {...(people ? { people } : {})}
         {...(foundations ? { foundations } : {})}

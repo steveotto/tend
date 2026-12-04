@@ -53,6 +53,34 @@ function scoreMap(rhythmId: string, healthScore: number | null) {
 }
 
 describe('shared preview components', () => {
+  it('shows the shared priority border and star only when the rendered date is inside the interval', () => {
+    const rhythm = {
+      ...todayRhythms[0]!,
+      priority: { startDate: '2026-03-02', endDateExclusive: '2026-03-09' }
+    };
+    const { container, rerender } = render(
+      <RhythmCard
+        variant="simple"
+        rhythm={rhythm}
+        priorityDate="2026-03-08"
+        onDetails={() => undefined}
+      />
+    );
+    expect(container.querySelector('.rhythm-card--prioritized')).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'Prioritized' })).toBeTruthy();
+
+    rerender(
+      <RhythmCard
+        variant="simple"
+        rhythm={rhythm}
+        priorityDate="2026-03-09"
+        onDetails={() => undefined}
+      />
+    );
+    expect(container.querySelector('.rhythm-card--prioritized')).toBeNull();
+    expect(screen.queryByRole('img', { name: 'Prioritized' })).toBeNull();
+  });
+
   it('renders an accessible ToolZone with optional explanation and header actions', async () => {
     const user = userEvent.setup();
     const onExplain = vi.fn();

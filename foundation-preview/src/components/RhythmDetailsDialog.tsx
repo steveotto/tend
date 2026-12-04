@@ -28,10 +28,12 @@ import { rhythmTimeLabel } from '../domain/rhythm-schedule.ts';
 import { useRhythmTimeOptions } from './TimeBlocksContext.tsx';
 import { scoreTone } from '../domain/score-tone.ts';
 import { rhythmHealthScore } from '../domain/rhythm-scoring.ts';
+import { isRhythmPriorityActiveOnDate } from '../domain/rhythm-priority.ts';
 import type { RhythmScoreResult } from '../domain/rhythm-scoring.ts';
 import type { StrengthMode } from '../domain/strength.ts';
 import { RhythmActivityMetadata } from './StrengthRhythmMetadata.tsx';
 import { useScrollLock } from '../hooks/useScrollLock.ts';
+import { RhythmPriorityIndicator } from './RhythmPriorityStar.tsx';
 
 type RhythmDetailsDialogProps = {
   rhythm: RhythmPreview;
@@ -194,6 +196,7 @@ export function RhythmDetailsDialog({
     ?? rhythm.createdTimeZone
     ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const asOfDate = localDateInTimeZone(new Date(), scoringTimeZone);
+  const prioritized = isRhythmPriorityActiveOnDate(rhythm.priority, asOfDate);
   const currentHealthScore = rhythmHealthScore(rhythmScores?.get(rhythm.id));
   const usesRegularTend = rhythm.healthLogCapability === 'none';
   const configuredActionLabels = rhythm.healthLogCapability === 'workout'
@@ -296,8 +299,9 @@ export function RhythmDetailsDialog({
               {inline
                 ? (
                   <div className="today-rhythm-details__title-copy">
-                    <div className="today-rhythm-details__title-score-row">
+                    <div className={`today-rhythm-details__title-score-row${prioritized ? ' is-prioritized' : ''}`}>
                       <h3 ref={titleRef} id={titleId}>{rhythm.title}</h3>
+                      {prioritized && <RhythmPriorityIndicator />}
                       {historyAction}
                     </div>
                     {hasInlineDescription && (
@@ -305,7 +309,12 @@ export function RhythmDetailsDialog({
                     )}
                   </div>
                 )
-                : <h2 ref={titleRef} id={titleId} tabIndex={embedded ? -1 : undefined}>{rhythm.title}</h2>}
+                : (
+                  <h2 ref={titleRef} id={titleId} tabIndex={embedded ? -1 : undefined}>
+                    {rhythm.title}
+                    {prioritized && <RhythmPriorityIndicator />}
+                  </h2>
+                )}
               {(!inline || showInlineEdit) && editButton}
               {archived && <RhythmArchivedBadge />}
               {rhythm.personal && <RhythmPersonalBadge />}
@@ -462,7 +471,9 @@ export function RhythmDetailsDialog({
   if (inline) {
     return (
       <article
-        className="today-rhythm-details-dialog today-rhythm-details-dialog--inline"
+        className={`today-rhythm-details-dialog today-rhythm-details-dialog--inline${prioritized
+          ? ' today-rhythm-details-dialog--prioritized'
+          : ''}`}
         aria-labelledby={titleId}
       >
         {surface}

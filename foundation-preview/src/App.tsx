@@ -270,6 +270,8 @@ import {
   validateTimeBlockSettings
 } from './domain/time-blocks.ts';
 import { rhythmSchedulesEqual } from './domain/rhythm-occurrences.ts';
+import { isRhythmPriorityPeriod } from './domain/rhythm-priority.ts';
+import type { RhythmPriorityPeriod } from './domain/rhythm-priority.ts';
 import {
   browserPreviewStorage,
   listenForPreviewChanges,
@@ -3515,6 +3517,28 @@ function PreviewWorkspace({
     return null;
   }
 
+  function saveRhythmPriority(
+    rhythmId: string,
+    priority: RhythmPriorityPeriod | null
+  ): string | null {
+    const rhythm = previewData.savedRhythms.find(item => item.id === rhythmId);
+    if (!rhythm) return 'This Rhythm is no longer available. No priority change was saved.';
+    if (priority !== null && !isRhythmPriorityPeriod(priority)) {
+      return 'The selected priority period is invalid. No changes were saved.';
+    }
+    if (priority === null && rhythm.priority === undefined) return null;
+    if (priority !== null
+      && rhythm.priority?.startDate === priority.startDate
+      && rhythm.priority.endDateExclusive === priority.endDateExclusive) return null;
+    const savedRhythms = previewData.savedRhythms.map(item => {
+      if (item.id !== rhythmId) return item;
+      if (priority !== null) return { ...item, priority: { ...priority } };
+      const { priority: _priority, ...withoutPriority } = item;
+      return withoutPriority;
+    });
+    return persistSeasonHistory({ ...previewData, savedRhythms }, 'Rhythm priority');
+  }
+
   function saveTimeBlockSettings(settings: PreviewData['timeBlocks']): string | null {
     const validation = validateTimeBlockSettings(settings);
     if (!validation.valid) return validation.errors[0] ?? 'Time block settings are invalid.';
@@ -5710,9 +5734,13 @@ function PreviewWorkspace({
                     : (
                       <AheadView
                         selection={aheadSelection}
+                        evaluationInstant={scoringInstant}
+                        localTimeZone={localTimeZone || 'UTC'}
                         onOpenDetails={(rhythmId, event) => openRhythmHistory(rhythmId, event)}
                         onEditRhythm={(rhythm, event) => openRhythmEditor(event, rhythm)}
                         onPersonSelect={openPersonProfile}
+                        onPrioritize={(rhythmId, period) => saveRhythmPriority(rhythmId, period)}
+                        onRemovePriority={rhythmId => saveRhythmPriority(rhythmId, null)}
                       />
                     )}
                 </div>
