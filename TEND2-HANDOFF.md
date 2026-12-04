@@ -7871,6 +7871,8 @@ The repository currently has no rulesets or main-branch protection. `.github/wor
 
 **Release:** PR #257 merged Survey Review and Rhythm-dialog changes as `2a9c562d0cc234b312fdcec96727436c63085fff`. Active Cloudflare Pages deployment `05526b8a-d217-4b9c-b3d3-6469b04ad289` serves source `2a9c562`. The first post-merge browser read returned HTTP 200 with a new production asset but a stale visible build marker `9a70ed9`; that marker is from the prior handoff merge, not the Survey revision. A focused resolver regression now prevents stale GitHub SHA metadata from overriding the checked-out Git/Cloudflare Pages revision. Release documentation and deployed marker verification are completed by the follow-up PR.
 
+**Final marker verification:** PR #258 merged the build-ID resolver fix and handoff update as `9750ced3b3304a3695e02994355033299a70cded`. Active Cloudflare Pages deployment `45deb20e-5ad0-49dc-b0ba-8bb9e638d7f2` serves source `9750ced`. A cache-busted browser request returned HTTP 200 and displayed `Build 9750ced`, confirming that the served build marker matches the deployed merge revision. The Survey implementation therefore has confirmed repository and production revision evidence.
+
 ## Strength create-button browser assertion
 
 **Change:** The Strength create-button color assertion now moves the pointer to a neutral position, waits for animations, and verifies that neither the Create card nor its button is hovered before measuring computed colors. The existing color assertions remain unchanged. This is a browser-test-only change; no application behavior or production bundle is changed.
