@@ -298,8 +298,50 @@ beforeEach(() => {
   window.history.replaceState(historyState, '', window.location.href);
   installMemoryStorage();
 });
+let restoreAppScrollHarness: (() => void) | null = null;
+
+function installAppScrollHarness() {
+  const root = document.scrollingElement ?? document.documentElement;
+  const originalScrollY = Object.getOwnPropertyDescriptor(window, 'scrollY');
+  const originalInnerHeight = Object.getOwnPropertyDescriptor(window, 'innerHeight');
+  const originalScrollHeight = Object.getOwnPropertyDescriptor(root, 'scrollHeight');
+  const originalClientHeight = Object.getOwnPropertyDescriptor(root, 'clientHeight');
+  const originalScrollTop = root.scrollTop;
+  let scrollTop = 0;
+
+  Object.defineProperty(window, 'scrollY', { configurable: true, get: () => scrollTop });
+  Object.defineProperty(window, 'innerHeight', { configurable: true, value: 768 });
+  Object.defineProperty(root, 'scrollHeight', { configurable: true, value: 5000 });
+  Object.defineProperty(root, 'clientHeight', { configurable: true, value: 768 });
+  root.scrollTop = 0;
+  const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+
+  restoreAppScrollHarness = () => {
+    for (const [target, key, descriptor] of [
+      [window, 'scrollY', originalScrollY],
+      [window, 'innerHeight', originalInnerHeight],
+      [root, 'scrollHeight', originalScrollHeight],
+      [root, 'clientHeight', originalClientHeight]
+    ] as const) {
+      if (descriptor) Object.defineProperty(target, key, descriptor);
+      else Reflect.deleteProperty(target, key);
+    }
+    root.scrollTop = originalScrollTop;
+    restoreAppScrollHarness = null;
+  };
+
+  return {
+    scrollTo,
+    setScrollTop(value: number) {
+      scrollTop = value;
+      root.scrollTop = value;
+    }
+  };
+}
+
 afterEach(() => {
   cleanup();
+  restoreAppScrollHarness?.();
   const historyState = { ...(window.history.state ?? {}) };
   delete historyState.tendPersonProfileId;
   delete historyState.__tendGearSettingsDestination;
@@ -5243,6 +5285,68 @@ describe('Tend Today preview', () => {
       name: 'Open synthetic profile for Avery Brooks'
     })).toBe(document.activeElement);
     expect(screen.getAllByRole('heading', { name: 'Pray together' }).length).toBeGreaterThan(0);
+  });
+
+  it('keeps Today scroll memory through a Rhythm details modal and tab switches', async () => {
+    const user = userEvent.setup();
+    const data = createSamplePreviewData();
+    data.savedRhythms = [
+      savedMarriageRhythm('sample-pray-together', 'Pray together', ['intimacy', 'connection'])
+    ];
+    window.localStorage.setItem(PREVIEW_STORAGE_KEY, JSON.stringify(createPreviewEnvelope(data)));
+    const scroll = installAppScrollHarness();
+    testingRender(<App />);
+    await screen.findByText('Preview data saved in this browser.');
+    await showAnytime(user);
+
+    const card = await screen.findByRole('article', { name: 'Pray together' });
+    scroll.setScrollTop(560);
+    await user.click(within(card).getByRole('button', {
+      name: historyButtonName('View scores and history for Pray together')
+    }));
+    const dialog = await screen.findByRole('dialog');
+    scroll.setScrollTop(0);
+    await user.click(within(dialog).getByRole('button', { name: 'Edit Pray together' }));
+    const editor = await screen.findByRole('dialog', { name: 'Edit Rhythm' });
+    await user.click(within(editor).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit Rhythm' })).toBeNull());
+    const returnedDetails = await screen.findByRole('dialog', { name: 'Pray together' });
+    await user.click(within(returnedDetails).getByRole('button', { name: 'Close details' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Pray together' })).toBeNull());
+    scroll.setScrollTop(560);
+
+    await user.click(screen.getByRole('button', { name: 'Focus' }));
+    expect(scroll.scrollTo).toHaveBeenLastCalledWith(0, 0);
+    scroll.setScrollTop(240);
+    await user.click(screen.getByRole('button', { name: 'Today' }));
+    expect(scroll.scrollTo).toHaveBeenLastCalledWith(0, 560);
+  });
+
+  it('preserves the originating tab position when switching from a scrolled Person profile', async () => {
+    const user = userEvent.setup();
+    const scroll = installAppScrollHarness();
+    testingRender(<App />);
+    const navigation = screen.getByRole('navigation', { name: 'Tools and navigation' });
+    await user.click(within(navigation).getByRole('button', { name: 'People' }));
+    await waitFor(() => {
+      expect(within(navigation).getByRole('button', { name: 'People' }).getAttribute('aria-current'))
+        .toBe('page');
+    });
+    scroll.setScrollTop(480);
+    await user.click(screen.getByRole('button', { name: 'Open profile for Avery Brooks' }));
+    expect(await screen.findByRole('main', { name: 'Avery Brooks' })).toBeTruthy();
+
+    scroll.setScrollTop(120);
+    fireEvent.scroll(window);
+    await user.click(within(navigation).getByRole('button', { name: 'Today' }));
+    await waitFor(() => {
+      expect(within(navigation).getByRole('button', { name: 'Today' }).getAttribute('aria-current'))
+        .toBe('page');
+    });
+    expect(scroll.scrollTo).toHaveBeenLastCalledWith(0, 0);
+
+    await user.click(within(navigation).getByRole('button', { name: 'People' }));
+    await waitFor(() => expect(scroll.scrollTo).toHaveBeenLastCalledWith(0, 480));
   });
 
   it('supports browser Back and Forward while preserving the People origin', async () => {
