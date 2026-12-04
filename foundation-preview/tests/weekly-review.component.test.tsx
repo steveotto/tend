@@ -52,7 +52,6 @@ describe('Survey Review score-change badges', () => {
           onOpenDetails={() => undefined}
           onLogMoment={() => undefined}
           onOpenFullDetails={() => undefined}
-          onEditRhythm={() => undefined}
         />
       );
 

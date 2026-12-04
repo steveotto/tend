@@ -194,6 +194,7 @@ import type { WeeklyReviewOccurrence } from './domain/weekly-review.ts';
 import {
   selectSurveyMonthRange,
   selectSurveyPeriodRhythms,
+  selectSurveyPreviousEvaluationDate,
   selectSurveyScheduledOccurrenceCounts
 } from './domain/survey-review.ts';
 import type { SurveyReviewScope } from './domain/survey-review.ts';
@@ -538,14 +539,6 @@ const surveyTabs = [
   }
 ] as const;
 
-function previousMonthEquivalentDate(value: string): string {
-  const [year, month, day] = value.split('-').map(Number);
-  const previousMonth = month === 1 ? 12 : month! - 1;
-  const previousYear = month === 1 ? year! - 1 : year!;
-  const maximumDay = new Date(Date.UTC(previousYear, previousMonth, 0)).getUTCDate();
-  return `${previousYear}-${String(previousMonth).padStart(2, '0')}-${String(Math.min(day!, maximumDay)).padStart(2, '0')}`;
-}
-
 function surveyWeekLabel(startDate: string, endDate: string): string {
   const parts = (value: string) => value.split('-').map(Number);
   const [startYear, startMonth, startDay] = parts(startDate);
@@ -792,6 +785,8 @@ function PreviewWorkspace({
     () => `${localDateString(scoringInstant).slice(0, 7)}-01`
   );
   const [weeklyReviewScope, setWeeklyReviewScope] = useState<SurveyReviewScope>('week');
+  const [weeklyReviewOccurrenceTab, setWeeklyReviewOccurrenceTab] =
+    useState<'tended' | 'open' | 'missed'>('missed');
   const [weeklyReviewReturnRequest, setWeeklyReviewReturnRequest] = useState(0);
   const [peopleSelectedGroups, setPeopleSelectedGroups] = useState<readonly PersonPickerGroupId[]>(['marriage']);
   const [moreSettingsOpen, setMoreSettingsOpen] = useState(false);
@@ -1559,13 +1554,12 @@ function PreviewWorkspace({
     timeBlockSettings: previewData.timeBlocks
   });
   const reviewEvaluationDate = reviewLastDate > currentDate ? currentDate : reviewLastDate;
-  const previousReviewEvaluationDate = weeklyReviewScope === 'week'
-    ? reviewLastDate > currentDate
-      ? addCalendarDays(currentDate, -7)
-      : addCalendarDays(reviewFirstDate, -1)
-    : reviewMonthRange.partial
-      ? previousMonthEquivalentDate(currentDate)
-      : addCalendarDays(reviewFirstDate, -1);
+  const previousReviewEvaluationDate = selectSurveyPreviousEvaluationDate({
+    scope: weeklyReviewScope,
+    firstDate: reviewFirstDate,
+    lastDate: reviewLastDate,
+    currentDate
+  });
   const reviewHistoryAvailableIds = new Set([
     ...editableTodayRhythms.map(rhythm => rhythm.id),
     ...archivedRhythms.map(rhythm => rhythm.id)
@@ -2401,7 +2395,10 @@ function PreviewWorkspace({
         .find(button => button.dataset.weeklyReviewLog === key)
         ?? [...document.querySelectorAll<HTMLButtonElement>('[data-weekly-review-details]')]
           .find(button => button.dataset.weeklyReviewDetails === key);
-      (target ?? document.querySelector<HTMLHeadingElement>('#weekly-review-title'))
+      const occurrenceTab = document.querySelector<HTMLButtonElement>(
+        `#weekly-review-occurrence-${weeklyReviewOccurrenceTab}`
+      );
+      (target ?? occurrenceTab ?? document.querySelector<HTMLHeadingElement>('#weekly-review-title'))
         ?.focus({ preventScroll: true });
       if (weeklyReviewLogContext.current === context) weeklyReviewLogContext.current = null;
     });
@@ -5747,12 +5744,12 @@ function PreviewWorkspace({
                         onMonthChange={setWeeklyReviewMonthAnchorDate}
                         onOpenDetails={(occurrence, event) => openRhythmHistory(occurrence.rhythmId, event)}
                         onLogMoment={openWeeklyReviewLog}
-                        onOpenFullDetails={(item, event) => openRhythmHistory(item.rhythm.id, event)}
-                        onEditRhythm={(item, event, returnFocusElement) => openRhythmEditor(
-                          event,
-                          item.rhythm,
-                          { returnFocusElement }
-                        )}
+                        onOpenFullDetails={(item, event, returnFocusElement) => {
+                          openRhythmHistory(item.rhythm.id, event);
+                          dialogOpener.current = returnFocusElement;
+                        }}
+                        occurrenceTab={weeklyReviewOccurrenceTab}
+                        onOccurrenceTabChange={setWeeklyReviewOccurrenceTab}
                       />
                     )
                     : (

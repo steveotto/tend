@@ -8,6 +8,7 @@ import {
   selectSurveyScheduledOccurrenceCounts,
   selectSurveyMonthRange,
   selectSurveyPeriodRhythms,
+  selectSurveyPreviousEvaluationDate,
   shiftSurveyMonth
 } from '../src/domain/survey-review.ts';
 import { selectSurveyReviewOccurrences } from '../src/domain/weekly-review.ts';
@@ -32,6 +33,21 @@ function rhythm(id: string, schedule: RhythmSchedule, startDate = '2026-03-01'):
 }
 
 describe('Survey Review period selectors', () => {
+  it('compares completed periods with the prior period end and partial months with the prior month end', () => {
+    expect(selectSurveyPreviousEvaluationDate({
+      scope: 'month',
+      firstDate: '2026-03-01',
+      lastDate: '2026-03-31',
+      currentDate: '2026-04-10'
+    })).toBe('2026-02-28');
+    expect(selectSurveyPreviousEvaluationDate({
+      scope: 'month',
+      firstDate: '2026-04-01',
+      lastDate: '2026-04-10',
+      currentDate: '2026-04-10'
+    })).toBe('2026-03-31');
+  });
+
   it('navigates calendar months across year boundaries and counts scheduled occurrences', () => {
     expect(shiftSurveyMonth('2026-01-31', -1)).toBe('2025-12-01');
     expect(shiftSurveyMonth('2025-12-01', 1)).toBe('2026-01-01');

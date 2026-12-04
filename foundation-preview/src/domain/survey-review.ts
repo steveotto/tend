@@ -48,6 +48,20 @@ function monthEnd(value: string): string {
   return addCalendarDays(nextMonth, -1);
 }
 
+export function selectSurveyPreviousEvaluationDate(input: {
+  scope: SurveyReviewScope;
+  firstDate: string;
+  lastDate: string;
+  currentDate: string;
+}): string {
+  if (input.scope === 'week') {
+    return input.lastDate > input.currentDate
+      ? addCalendarDays(input.currentDate, -7)
+      : addCalendarDays(input.firstDate, -1);
+  }
+  return addCalendarDays(input.firstDate, -1);
+}
+
 export function selectSurveyMonthRange(
   monthAnchorDate: string,
   currentDate: string

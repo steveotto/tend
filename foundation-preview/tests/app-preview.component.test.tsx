@@ -13355,8 +13355,7 @@ describe('Tend Today preview', () => {
     expect((screen.getByRole('button', { name: 'Next week' }) as HTMLButtonElement).disabled).toBe(true);
     const summary = screen.getByRole('region', { name: 'Rhythms' });
     expect(summary.querySelectorAll('.weekly-review__metric')).toHaveLength(2);
-    expect(within(summary).getByRole('link', { name: /Show \d+ missed occurrences/ })
-      .getAttribute('href')).toBe('#weekly-review-missed-heading');
+    expect(within(summary).getByRole('tab', { name: /Missed · \d+/ })).toBeTruthy();
     expect(within(summary).getByText(/\d+ scheduled occurrences?/)).toBeTruthy();
 
     const savedBeforeNavigation = window.localStorage.getItem(PREVIEW_STORAGE_KEY);
@@ -13447,19 +13446,21 @@ describe('Tend Today preview', () => {
     await user.click(periodRow);
     const sheet = await screen.findByRole('dialog', { name: 'Review sample' });
     expect(within(sheet).getByText(/Period score/)).toBeTruthy();
-    expect(within(sheet).getByText(/Tended \d+ of \d+ eligible occurrences/)).toBeTruthy();
+    expect(within(sheet).getByRole('region', { name: 'Occurrence summary' })).toBeTruthy();
+    expect(within(sheet).getByText('Compared with the prior period')).toBeTruthy();
+    expect(within(sheet).getByText('Recent trend')).toBeTruthy();
     expect(within(sheet).getByText('Scripture')).toBeTruthy();
     expect(sheet.querySelector('.survey-period-sheet__feeds .marriage-svg-icon')).toBeTruthy();
-    expect(within(sheet).getByRole('button', { name: 'Open full Rhythm details' })).toBeTruthy();
-    await user.click(within(sheet).getByRole('button', { name: 'Done' }));
+    expect(within(sheet).getByRole('button', { name: 'Rhythm Details' })).toBeTruthy();
+    await user.click(within(sheet).getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(document.activeElement).toBe(periodRow));
 
     await user.click(periodRow);
     const reopenedSheet = await screen.findByRole('dialog', { name: 'Review sample' });
-    await user.click(within(reopenedSheet).getByRole('button', { name: 'Edit Rhythm' }));
-    const editor = await screen.findByRole('dialog', { name: 'Edit Rhythm' });
-    expect((within(editor).getByLabelText('Title') as HTMLInputElement).value).toBe('Review sample');
-    await user.click(within(editor).getByRole('button', { name: 'Cancel' }));
+    await user.click(within(reopenedSheet).getByRole('button', { name: 'Rhythm Details' }));
+    const details = await screen.findByRole('dialog', { name: 'Review sample' });
+    expect(within(details).getByRole('button', { name: 'Close details' })).toBeTruthy();
+    await user.click(within(details).getByRole('button', { name: 'Close details' }));
     await waitFor(() => expect(document.activeElement).toBe(periodRow));
   });
 
@@ -13692,11 +13693,9 @@ describe('Tend Today preview', () => {
     await user.click(within(saveDialog).getByRole('button', { name: 'Save' }));
     await screen.findByRole('heading', { name: 'Review', level: 1 });
     await waitFor(() => {
-      const details = container.querySelector<HTMLButtonElement>(
-        `[data-weekly-review-details="${rhythmId}:${weekStart}"]`
-      );
-      expect(details).toBeTruthy();
-      expect(document.activeElement).toBe(details);
+      const missedTab = container.querySelector<HTMLButtonElement>('#weekly-review-occurrence-missed');
+      expect(missedTab?.getAttribute('aria-selected')).toBe('true');
+      expect(document.activeElement).toBe(missedTab);
     });
     const saved = parsePreviewBackup(
       window.localStorage.getItem(PREVIEW_STORAGE_KEY)!,
