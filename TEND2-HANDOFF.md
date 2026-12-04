@@ -7887,6 +7887,29 @@ The repository currently has no rulesets or main-branch protection. `.github/wor
 
 **Release:** PR #260 merged the Ahead planning-card implementation as `6693f6868dfd6d3ac0a0e4441116a149e467512c`. Active Cloudflare Pages deployment `80adec54-ea10-4e59-a887-e15c37084d3a` serves source `6693f68`. A cache-busted production browser request returned HTTP 200 and displayed `Build 6693f68`, matching the deployed merge revision. Component reuse, date-count behavior, and visual checks are documented above.
 
+## Automatic backup history: approval-ready audit and proposal
+
+**Architecture findings:** Canonical account data is stored in `public.tend_user_state` as a JSONB state envelope, with `revision` and `updated_at`, and saved through the revision-checked `public.tend_save_user_state(p_state, p_expected_revision, p_schema_version)` RPC. Reads are RLS-scoped to `auth.uid()`. Existing Preview backup/recovery infrastructure is separate and should not be reused as proof of normal canonical account backup. It already demonstrates account-owned JSONB, strict envelope validation, revision-checked writes, append-only preserved copies, and least-privilege RPC patterns. The exact normal account envelope must be captured after successful canonical validation; loading, UI projection, or recovery-review data must not write backup history.
+
+**Synthetic size measurement:** A representative synthetic envelope with 100 Rhythms, 36,500 completion records, 100 People, and 500 Notes measured 73,972 bytes raw JSON and 5,294 bytes gzip. A small sample envelope measured 4,419 bytes raw and 1,514 bytes gzip. These are synthetic measurements only, not live account estimates.
+
+**Concrete policy proposal:** Add immutable payload records keyed by SHA-256 content hash, account-scoped label records for daily and block checkpoints, and a short-lived pending/successful-save boundary table. Normal saves first validate and commit the canonical revision, then enqueue pending backup metadata; backup failures remain separate and cannot roll back or report a successful save as failed. A backup worker captures the exact validated envelope and source revision associated with that successful save.
+
+- Previous five completed local dates: at most one latest successfully captured state at or before each date's local day end.
+- Today: at most one block checkpoint per account/date/block. Reuse the account's existing timezone and time-block settings; no hardcoded ranges.
+- Before restore: latest pre-restore safety copy, preserved until a newer verified safety copy replaces it.
+- Deduplicate payloads by content hash, keep labels on immutable payloads, and retain referenced file IDs rather than embedding photos repeatedly.
+- Roll today's checkpoints into the daily label when local date changes; expire yesterday's block labels. Exclude future blocks and unavailable/missed boundaries from coverage claims.
+- Reject unchanged snapshots before payload insert; retain coverage-start and unavailable/failure status explicitly.
+
+**Concrete storage proposal:** Reserve 5 MiB per account for daily/checkpoint/safety metadata and payload. At the measured high-content synthetic envelope, the deduplicated retained raw ceiling is approximately 1 MiB per account (five daily + one latest safety + one or more today's labels); gzip-compressed payload is approximately 5.3 KiB per unique snapshot but JSONB provider compression is not yet measured. Use a 500 MiB project-wide reserve for 100 representative accounts and 1 GiB for 200 accounts; exact limits remain a proposal until representative DB sizing and plan limits are approved. Preserve payloads and safety copies at budgets; reduced coverage must be reported rather than silently deleting protected data.
+
+**Concrete scheduling proposal:** Use a Supabase scheduled process/pg_cron only after confirming extension availability and least-privilege role permissions. Run at configured time-block boundary minutes plus a short retry window, keyed by account/date/block and unique `(account_id, date, block_id)`. Keep timezone/DST/midnight boundaries in existing account settings and pending state. A missed scheduler run with no exact successful-save boundary state reports unavailable rather than using a later/earlier state.
+
+**Concrete migration rollback:** Versioned migration adds account-owned backup payload, label, pending-state, and protected-safety tables with RLS, foreign keys, unique constraints, and retention indexes. Scheduled functions are separate migration objects, feature-disabled until synthetic tests pass. Rollback disables scheduling, clears no payloads, and drops only the new objects after a backup export verification window. No migration, RLS policy, production scheduler, or live restore is authorized until separate approval.
+
+**Approval needed:** The smallest next authorization is approval of the migration, scheduling method/extension, storage limits measured in nonproduction, expected cost, least-privilege permissions, and rollback plan. No infrastructure has been provisioned and no live account data was read or written.
+
 ## Strength create-button browser assertion
 
 **Change:** The Strength create-button color assertion now moves the pointer to a neutral position, waits for animations, and verifies that neither the Create card nor its button is hovered before measuring computed colors. The existing color assertions remain unchanged. This is a browser-test-only change; no application behavior or production bundle is changed.
