@@ -1,5 +1,21 @@
 # Tend 2 Foundation handoff
 
+## Period-scoped Rhythm prioritization (2026-12-04)
+
+**Maintained checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
+
+**Implementation branch:** `seasons-impact-review`
+
+**Implementation:** Survey → Ahead now offers accessible prioritize/remove actions for This week and Coming up occurrences. Daily and weekday Rhythms use Monday-to-Sunday weeks; future occurrences use their own week. Monthly, quarterly, yearly, and custom recurrences use their calendar or recurrence-cycle boundaries. Custom multi-day schedules offer an explicit end date defaulting to the selected occurrence's Sunday. Priority stores a validated `[startDate, endDateExclusive)` interval in the existing account-scoped saved-Rhythm state; current intervals begin on confirmation and expiry is derived without cleanup writes. No schedule, scoring, completion, ordering, database, or RLS behavior changed.
+
+**Reuse map and architecture notes:** Ahead composes the shared `RhythmPriorityAction` and `RhythmPriorityStar`; all full Rhythm cards use the shared `RhythmCard` treatment across Today, Focus, Person, Category/Foundation, detail/history, and management views. Compact completed Today rows use `TendedRhythmItems` with the same priority indicator and in-footprint treatment. Ahead's compact occurrence rows keep their row layout and expose the same active-priority state. The anchored confirmation reuses `AnchoredPopover`; its initial focus now waits until the panel is visible, and closing restores focus to the trigger. No category-specific card or second scheduling/scoring implementation was introduced. The compact completed row retains its existing distinct structure and applies only the shared priority treatment. Runtime/component contracts and domain tests protect these boundaries but do not statically prevent every future source duplication or replace physical-device and assistive-technology testing.
+
+**Validation:** Semantic typecheck passed; reader **7/7**, component suite **2,168/2,168 across 133 files** using CI's 15-second timeout, Classic compatibility **177/177**, responsive browser CSS, IndexedDB recovery, Pages and Classic scoring production builds, Pages artifact checks **10/10**, and `git diff --check` passed. The first local default-timeout component run timed out one app integration test at 5 seconds; the full suite passed with the CI timeout. Synthetic visual review covered **320/375/390/430px** at all three app text sizes, landscape, and desktop, including long names and compact completed rows. Keyboard activation moved focus into the visible confirmation and close restored it to the star. No live account was accessed.
+
+**Release and production verification:** PR [#247](https://github.com/steveotto/tend/pull/247) passed required Foundation validation run [47360376999](https://github.com/steveotto/tend/actions/runs/47360376999) and its Cloudflare Pages check, then squash-merged to `main` as `e6c40a16099b1590e4874eb73b3f904742e56607`. Post-merge Foundation validation run [47362369075](https://github.com/steveotto/tend/actions/runs/47362369075) passed. Active Cloudflare Pages Production deployment [`736f38e9-5592-4380-87d3-378300496b05`](https://dash.cloudflare.com/5d18331b9750001e7285be2adc66708a/pages/view/tend-beta/736f38e9-5592-4380-87d3-378300496b05) reports branch `main`, source `e6c40a1`, status **Active**. `https://tendwhatmatters.com/app-preview` served `assets/main-DUnTyEXC.js`, whose embedded build marker is `e6c40a1`; the production page and bundle returned HTTP 200. This source prefix resolves to the merged SHA above. No Access-protected preview was opened or bypassed.
+
+**Preservation:** The unrelated untracked `foundation-preview/tests/history-regression.component.test.tsx` remains untouched and excluded from the release. No live account was accessed; `supabase/.temp/` and legacy worktrees were not modified.
+
 ## Survey Review score-column alignment (2026-12-04)
 
 **Maintained checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
