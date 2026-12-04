@@ -413,6 +413,17 @@ async function verifySurveyReviewResponsiveLayout(
         { width: 1280, height: 900 }
       ]) {
         await page.setViewportSize(viewport);
+        await page.evaluate(() => {
+          const placeholders = [...document.querySelectorAll<HTMLElement>(
+            '.weekly-review__category-grid .weekly-review__delta-placeholder'
+          )];
+          for (const [index, label] of ['↑ +30 pts', '↓ −4 pts'].entries()) {
+            const placeholder = placeholders[index];
+            if (!placeholder) continue;
+            placeholder.className = `weekly-review__category-delta ${index === 0 ? 'is-up' : 'is-down'}`;
+            placeholder.textContent = label;
+          }
+        });
         const layout = await page.evaluate(() => {
         const view = document.querySelector<HTMLElement>('.weekly-review');
         const grid = view?.querySelector<HTMLElement>('.weekly-review__category-grid');
@@ -429,6 +440,16 @@ async function verifySurveyReviewResponsiveLayout(
         };
         const metricCards = [...(view?.querySelectorAll<HTMLElement>('.weekly-review__metric') ?? [])];
         const metricLabels = metricCards.map(element => element.querySelector<HTMLElement>('span')?.getBoundingClientRect());
+        const categoryScoreColumns = new Map<number, number[]>();
+        const categoryScoreWidths: number[] = [];
+        for (const card of grid.querySelectorAll<HTMLElement>('.weekly-review__category-card')) {
+          const score = card.querySelector<HTMLElement>('.weekly-review__category-score');
+          if (!score) continue;
+          const cardLeft = Math.round(card.getBoundingClientRect().left);
+          const scoreRect = score.getBoundingClientRect();
+          categoryScoreColumns.set(cardLeft, [...(categoryScoreColumns.get(cardLeft) ?? []), scoreRect.left]);
+          categoryScoreWidths.push(scoreRect.width);
+        }
         return {
           viewportWidth: document.documentElement.clientWidth,
           documentWidth: document.documentElement.scrollWidth,
@@ -440,6 +461,17 @@ async function verifySurveyReviewResponsiveLayout(
           expectedColumnCount: document.documentElement.clientWidth <= 560 ? 1 : 2,
           categoryCardsInsideViewport: [...grid.querySelectorAll<HTMLElement>('.weekly-review__category-card')]
             .every(boundsWithinViewport),
+          categoryScoreColumnsAligned: [...categoryScoreColumns.values()].every(positions =>
+            Math.max(...positions) - Math.min(...positions) < 1),
+          categoryScoreWidthsMatch: categoryScoreWidths.length > 0
+            && Math.max(...categoryScoreWidths) - Math.min(...categoryScoreWidths) < 1,
+          categoryDeltasAvoidExpanders: [...grid.querySelectorAll<HTMLElement>('.weekly-review__category-card')]
+            .every(card => {
+              const delta = card.querySelector<HTMLElement>('.weekly-review__category-delta');
+              const expander = card.querySelector<HTMLElement>('.weekly-review__expand-icon');
+              return !delta || !expander
+                || delta.getBoundingClientRect().right <= expander.getBoundingClientRect().left + 1;
+            }),
           rhythmRowsInsideViewport: rows.every(boundsWithinViewport),
           metricHeightsMatch: metricCards.length === 2
             && Math.abs(metricCards[0]!.getBoundingClientRect().height
@@ -458,6 +490,12 @@ async function verifySurveyReviewResponsiveLayout(
         assert.equal(layout.surveyTabsShareRow, true, 'Review and Ahead must stay in the shared segmented control.');
         assert.equal(layout.categoryColumnCount, layout.expectedColumnCount);
         assert.equal(layout.categoryCardsInsideViewport, true);
+        assert.equal(layout.categoryScoreColumnsAligned, true,
+          `Category score boxes must align by card column at ${viewport.width}px and ${textSize} text.`);
+        assert.equal(layout.categoryScoreWidthsMatch, true,
+          `Category score boxes must share a width at ${viewport.width}px and ${textSize} text.`);
+        assert.equal(layout.categoryDeltasAvoidExpanders, true,
+          `Category change badges must not overlap expand controls at ${viewport.width}px and ${textSize} text.`);
         assert.equal(layout.rhythmRowsInsideViewport, true);
         assert.equal(layout.metricHeightsMatch, true, 'Tended and Missed tiles must have matching heights.');
         assert.equal(layout.metricLabelsAlign, true, 'Tended and Missed labels must share a vertical position.');
@@ -473,6 +511,20 @@ async function verifySurveyReviewResponsiveLayout(
     assert.equal(await categoryToggle.getAttribute('aria-expanded'), 'true');
     assert.equal(await page.locator('.weekly-review__foundation-results:not([hidden])').count(), 1);
     assert.ok(await page.locator('.weekly-review__foundation-name').first().isVisible());
+    const expandedScoreLayout = await page.locator('.weekly-review__category-card').first().evaluate(card => {
+      const scores = [...card.querySelectorAll<HTMLElement>('.weekly-review__category-score')]
+        .map(score => score.getBoundingClientRect());
+      return {
+        count: scores.length,
+        lefts: scores.map(score => score.left),
+        widths: scores.map(score => score.width)
+      };
+    });
+    assert.ok(expandedScoreLayout.count > 1, 'Expanded Foundations should render their scores beside the Category score.');
+    assert.ok(Math.max(...expandedScoreLayout.lefts) - Math.min(...expandedScoreLayout.lefts) < 1,
+      'Foundation and Category score boxes should align in the same score column.');
+    assert.ok(Math.max(...expandedScoreLayout.widths) - Math.min(...expandedScoreLayout.widths) < 1,
+      'Foundation and Category score boxes should use the same width.');
     const firstMonth = await page.locator('.weekly-review__week-range').innerText();
     await page.getByRole('button', { name: 'Previous month' }).click();
     assert.notEqual(await page.locator('.weekly-review__week-range').innerText(), firstMonth);

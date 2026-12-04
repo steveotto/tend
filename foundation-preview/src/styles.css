@@ -34498,9 +34498,9 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
 .weekly-review__category-toggle,
 .weekly-review__foundation-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, auto) 24px;
+  grid-template-columns: minmax(0, 1fr) 48px 80px 24px;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   width: 100%;
   min-width: 0;
   min-height: 58px;
@@ -34561,6 +34561,10 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
   line-height: 1.15;
 }
 
+.weekly-review__category-score.ma-score {
+  width: 48px;
+}
+
 .weekly-review__category-delta,
 .weekly-review__delta-placeholder {
   grid-column: 3;
@@ -34575,6 +34579,8 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
 }
 
 .weekly-review__category-delta {
+  box-sizing: border-box;
+  max-width: 100%;
   padding: 3px 6px;
   border-radius: 999px;
   background: #eef0ef;
@@ -34582,7 +34588,7 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
   font-size: calc(.75rem * var(--app-text-scale, 1));
   font-weight: 700;
   line-height: 1.2;
-  white-space: nowrap;
+  text-align: center;
 }
 
 .weekly-review__category-delta.is-up {
@@ -34753,7 +34759,7 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
 @media (max-width: 360px) {
   .weekly-review__category-toggle,
   .weekly-review__foundation-row {
-    grid-template-columns: minmax(0, 1fr) auto minmax(44px, auto) 22px;
+    grid-template-columns: minmax(0, 1fr) 44px 80px 22px;
     gap: 5px;
     padding-inline: 7px;
   }
@@ -34764,5 +34770,9 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
 
   .weekly-review__delta-placeholder {
     min-width: 40px;
+  }
+
+  .weekly-review__category-score.ma-score {
+    width: 44px;
   }
 }

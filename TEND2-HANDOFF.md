@@ -1,5 +1,17 @@
 # Tend 2 Foundation handoff
 
+## Survey Review score-column alignment (2026-12-04)
+
+**Maintained checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
+
+**Implementation branch:** `seasons-impact-review`
+
+**Implementation:** Corrected the Category and expanded Foundation score rows in Review to use shared fixed score/change tracks and equal-width score badges, so scores align vertically across rows despite different names and delta labels. Narrow screens use compact tracks; names continue to wrap without horizontal overflow. Scoring values and calculations are unchanged.
+
+**Reuse map and architecture notes:** `WeeklyReviewView` continues composing the shared `CategoryHealthBadge` and `ScoreDelta` for Category and Foundation rows; Today, Focus, and other score consumers are unchanged. No category-specific score component or alternate calculation was introduced. The responsive browser contract now checks measured score positions and equal widths per Category column, plus alignment between Category and expanded Foundation scores. These runtime geometry checks protect this layout but do not statically prevent future source duplication or replace physical-device and assistive-technology review.
+
+**Validation:** Semantic typecheck; reader **7/7**, component **2,158/2,158**, legacy **177/177**, responsive browser CSS, IndexedDB recovery, Pages artifact **10/10**, and production builds passed. Synthetic visual review at **390px** with large text confirmed the Category score column alignment; the browser matrix covers **320/375/390/430px**, all app text sizes, landscape, and desktop. No live account was accessed.
+
 ## Scoring-feedback pointer and card-following refinement (2026-12-04)
 
 **Maintained checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
