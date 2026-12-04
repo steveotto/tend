@@ -37,4 +37,11 @@ describe('resolving build IDs', () => {
     expect(() => resolveBuildId({}, () => 'local', 'pages'))
       .toThrow('Cloudflare Pages build could not resolve the checked-out Git revision.');
   });
+
+  it('does not reuse a stale GitHub SHA for Pages builds without Cloudflare commit metadata', () => {
+    expect(resolveBuildId({
+      GITHUB_SHA: '9a70ed930fc409214b173df28d4c9772051777a8'
+    }, () => 'd1b905fb7bc3129a880c7b9c17d6bfc3fb786249', 'pages'))
+      .toBe('d1b905f');
+  });
 });
