@@ -4,7 +4,7 @@
 
 **Maintained checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
 
-**Working branch / base:** `seasons-impact-review` at `5f37e3e5` (`Document Survey Review badge release`). Incident changes are local and uncommitted; there is no incident PR or deployment.
+**Working branch / base:** `seasons-impact-review`, synchronized with current `main` (`a7f9ef662a72`); incident commit `2d27155`. PR and deployment are pending.
 
 **What is known:** Strict validation rejects the whole preview envelope when a workout completion link is missing. Before this fix, that left the authenticated UI at its empty initial state, explaining the empty-looking view but not why the seven completion records are absent. Current serialization includes dated completions, current parsing iterates them without intentional filtering, and current deletion handlers protect workout-linked completions. The latest visual release touched Survey Review, not Strength parsing or persistence. Historical source data, an older writer/import/replacement, or a source already missing the completions remain possible; no live account or account document was inspected.
 
