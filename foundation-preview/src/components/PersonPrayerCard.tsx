@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { selectPersonPrayerHistory } from '../domain/person-prayer-history.ts';
 import type {
   PersonPrayerLog,
@@ -35,7 +36,8 @@ export function PersonPrayerCard({
   onSaveLog,
   onDeleteLog,
   onUndoDeleteLog,
-  undoLog
+  undoLog,
+  planning
 }: {
   request: PersonPrayerRequest;
   person?: PersonPreview;
@@ -67,6 +69,10 @@ export function PersonPrayerCard({
   ) => PersonPrayerLogUndo | string;
   onUndoDeleteLog?: (undo: PersonPrayerLogUndo, actorId: PersonPreview['id'] | null) => string | null;
   undoLog?: PersonPrayerLogUndo | null;
+  planning?: {
+    headerAction?: ReactNode;
+    footer?: ReactNode;
+  };
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -94,7 +100,18 @@ export function PersonPrayerCard({
         <div className="rhythm-card__simple-content person-prayer-card__content">
           <div className="person-prayer-card__heading">
             <div className="person-prayer-card__heading-main">
-              <h3 id={headingId} className="person-prayer-card__title">{request.title}</h3>
+              {planning
+                ? (
+                  <button
+                    type="button"
+                    className="person-prayer-card__planning-title"
+                    aria-label={`Open ${request.title} prayer details`}
+                    onClick={() => setHistoryOpen(true)}
+                  >
+                    <span id={headingId} role="heading" aria-level={3}>{request.title}</span>
+                  </button>
+                )
+                : <h3 id={headingId} className="person-prayer-card__title">{request.title}</h3>}
               {statusLabel && (
                 <span className={`person-prayer-card__status person-prayer-card__status--${request.status}`}>
                   {statusLabel}
@@ -102,18 +119,22 @@ export function PersonPrayerCard({
               )}
               {request.details && <p className="person-prayer-card__details">{request.details}</p>}
             </div>
-            <button
-              ref={historyOpenerRef}
-              type="button"
-              className="person-prayer-card__history"
-              aria-label={`View prayer history for ${request.title}`}
-              title="View prayer history"
-              onClick={() => setHistoryOpen(true)}
-            >
-              <span className="rhythm-card__history-content" aria-hidden="true">
-                <RhythmMetadataIcon kind="history" />
-              </span>
-            </button>
+            {planning
+              ? planning.headerAction && <span className="person-prayer-card__planning-star">{planning.headerAction}</span>
+              : (
+                <button
+                  ref={historyOpenerRef}
+                  type="button"
+                  className="person-prayer-card__history"
+                  aria-label={`View prayer history for ${request.title}`}
+                  title="View prayer history"
+                  onClick={() => setHistoryOpen(true)}
+                >
+                  <span className="rhythm-card__history-content" aria-hidden="true">
+                    <RhythmMetadataIcon kind="history" />
+                  </span>
+                </button>
+              )}
           </div>
           <div className="person-prayer-card__associations">
             {(showOwner || request.personId !== person?.id) && (
@@ -144,7 +165,7 @@ export function PersonPrayerCard({
               </div>
             )}
           </div>
-          {!request.schedule && (
+          {!planning && !request.schedule && (
             <button
               type="button"
               className="person-prayer-card__set-frequency"
@@ -153,44 +174,50 @@ export function PersonPrayerCard({
               Set prayer frequency
             </button>
           )}
-          <div className="person-prayer-card__actions">
-            <PersonPrayerCountBadge count={history.totalCount} />
-            <button
-              ref={actionsRef}
-              id={`${menuId}-trigger`}
-              type="button"
-              className="person-prayer-card__actions-trigger rhythm-card__tend"
-              aria-haspopup="menu"
-              aria-expanded={menuOpen}
-              aria-controls={menuOpen ? menuId : undefined}
-              aria-label={`Actions for ${request.title}`}
-              onClick={() => setMenuOpen(open => !open)}
-            >
-              Actions
-              <span aria-hidden="true">⌄</span>
-            </button>
-          </div>
+          {!planning && (
+            <div className="person-prayer-card__actions">
+              <PersonPrayerCountBadge count={history.totalCount} />
+              <button
+                ref={actionsRef}
+                id={`${menuId}-trigger`}
+                type="button"
+                className="person-prayer-card__actions-trigger rhythm-card__tend"
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+                aria-controls={menuOpen ? menuId : undefined}
+                aria-label={`Actions for ${request.title}`}
+                onClick={() => setMenuOpen(open => !open)}
+              >
+                Actions
+                <span aria-hidden="true">⌄</span>
+              </button>
+            </div>
+          )}
         </div>
-        <footer className="rhythm-card__meta person-prayer-card__footer">
-          <div className="rhythm-metadata-footer">
-            {request.schedule && (
-              <RhythmScheduleSummary
-                schedule={request.schedule}
-                timeLabel={request.timeOfDay
-                  ? rhythmTimeLabel(request.timeOfDay, timeOptions)
-                  : 'Time of day not set'}
-                presentation="card-footer"
-              />
-            )}
-            <span
-              className="person-prayer-card__last-prayed"
-              aria-label={`Last prayed: ${lastPrayed}`}
-            >
-              <RhythmCalendarIcon />
-              <span>{lastPrayed}</span>
-            </span>
-          </div>
-        </footer>
+        {planning
+          ? planning.footer && <footer className="rhythm-card__meta person-prayer-card__footer rhythm-card__planning-footer">{planning.footer}</footer>
+          : (
+            <footer className="rhythm-card__meta person-prayer-card__footer">
+              <div className="rhythm-metadata-footer">
+                {request.schedule && (
+                  <RhythmScheduleSummary
+                    schedule={request.schedule}
+                    timeLabel={request.timeOfDay
+                      ? rhythmTimeLabel(request.timeOfDay, timeOptions)
+                      : 'Time of day not set'}
+                    presentation="card-footer"
+                  />
+                )}
+                <span
+                  className="person-prayer-card__last-prayed"
+                  aria-label={`Last prayed: ${lastPrayed}`}
+                >
+                  <RhythmCalendarIcon />
+                  <span>{lastPrayed}</span>
+                </span>
+              </div>
+            </footer>
+          )}
       </RecordCardFrame>
 
       {menuOpen && (

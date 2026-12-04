@@ -13391,8 +13391,12 @@ describe('Tend Today preview', () => {
 
     await user.click(screen.getByRole('tab', { name: 'Ahead' }));
     expect(await screen.findByRole('heading', { name: 'Ahead', level: 1 })).toBeTruthy();
+    expect(screen.getByText('Star what you want to focus on this week.')).toBeTruthy();
+    expect(screen.getAllByText('Star what you want to prioritize.').length).toBeGreaterThanOrEqual(2);
     expect(screen.getByRole('heading', { name: /This week/, level: 2 })).toBeTruthy();
     expect(screen.getByRole('heading', { name: /Coming up · Time to plan/, level: 2 })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Edit Rhythm / })).toBeNull();
+    expect(screen.getAllByRole('button', { name: /^Prioritize / }).length).toBeGreaterThan(0);
 
     await user.click(screen.getByRole('tab', { name: 'Review' }));
     await screen.findByRole('heading', { name: 'Review', level: 1 });
@@ -13472,14 +13476,15 @@ describe('Tend Today preview', () => {
     await user.click(await screen.findByRole('button', { name: 'Survey' }));
     await user.click(screen.getByRole('tab', { name: 'Ahead' }));
     const thisWeek = screen.getByRole('region', { name: /This week/ });
-    const routine = within(thisWeek).getByRole('button', { name: /Show \d+ dates for Review sample/ });
-    const routineRow = routine.closest('.ahead-view__item--routine');
-    if (!(routineRow instanceof HTMLElement)) throw new Error('Review sample routine row is missing.');
+    const disclosure = within(thisWeek).getAllByRole('button', { name: /\+\d+ dates?/ })
+      .find(button => button.closest('.rhythm-card--planning')?.textContent?.includes('Review sample'));
+    if (!disclosure) throw new Error('Review sample planning date disclosure is missing.');
+    const routineRow = disclosure.closest('.ahead-view__item');
+    if (!(routineRow instanceof HTMLElement)) throw new Error('Review sample planning row is missing.');
     expect(within(thisWeek).getAllByRole('button', { name: 'Open Review sample details' })).toHaveLength(1);
-    await user.click(routine);
-    expect(routine.getAttribute('aria-expanded')).toBe('true');
-    expect(routineRow?.querySelectorAll('.ahead-view__routine-dates > li').length).toBeGreaterThan(0);
-    expect(within(routineRow).getByRole('button', { name: /Hide \d+ dates for Review sample/ })).toBeTruthy();
+    await user.click(disclosure);
+    expect(disclosure.getAttribute('aria-expanded')).toBe('true');
+    expect(routineRow.querySelectorAll('.ahead-view__expanded-dates > li').length).toBeGreaterThan(0);
   });
 
   it('keeps a brand-new authenticated account empty in both Survey segments', async () => {
@@ -13651,7 +13656,9 @@ describe('Tend Today preview', () => {
     await user.click(await screen.findByRole('button', { name: 'Survey' }));
     await user.click(screen.getByRole('tab', { name: 'Ahead' }));
 
-    await user.click(screen.getByRole('button', { name: 'Edit Rhythm Review sample' }));
+    await user.click(screen.getByRole('button', { name: 'Open Review sample details' }));
+    const details = await screen.findByRole('dialog', { name: 'Review sample' });
+    await user.click(within(details).getByRole('button', { name: 'Edit Review sample' }));
     const editor = await screen.findByRole('dialog', { name: 'Edit Rhythm' });
     expect((within(editor).getByLabelText('Title') as HTMLInputElement).value).toBe('Review sample');
   });

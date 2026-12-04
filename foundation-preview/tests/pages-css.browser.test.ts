@@ -292,33 +292,33 @@ async function verifyAheadResponsiveLayout(
         const view = document.querySelector<HTMLElement>('.ahead-view');
         const row = [...(view?.querySelectorAll<HTMLElement>('.ahead-view__item') ?? [])]
           .find(item => item.textContent?.includes(titleText));
-        const title = row?.querySelector<HTMLElement>('.ahead-view__item-title');
-        const edit = row?.querySelector<HTMLElement>('.ahead-view__edit');
-        const routineRow = [...(view?.querySelectorAll<HTMLElement>('.ahead-view__item--routine') ?? [])]
+        const title = row?.querySelector<HTMLElement>('.rhythm-card__planning-details');
+        const star = row?.querySelector<HTMLElement>('.ahead-view__priority-action');
+        const routineRow = [...(view?.querySelectorAll<HTMLElement>('.rhythm-card--planning') ?? [])]
           .find(item => item.textContent?.includes('A compact daily routine for responsive layout'));
-        const routineToggle = routineRow?.querySelector<HTMLElement>('.ahead-view__routine-toggle');
-        if (!view || !row || !title || !edit) {
-          throw new Error('Ahead responsive fixture is missing its planning row, title, or Edit Rhythm action.');
+        const routineDisclosure = routineRow?.querySelector<HTMLElement>('.ahead-view__date-disclosure');
+        if (!view || !row || !title || !star) {
+          throw new Error('Ahead responsive fixture is missing its planning row, title, or priority star.');
         }
-        if (!routineRow || !routineToggle) {
+        if (!routineRow || !routineDisclosure) {
           throw new Error('Ahead responsive fixture is missing its expandable daily routine row.');
         }
         const titleBounds = title.getBoundingClientRect();
-        const editBounds = edit.getBoundingClientRect();
+        const starBounds = star.getBoundingClientRect();
         const rowBounds = row.getBoundingClientRect();
         const routineBounds = routineRow.getBoundingClientRect();
-        const toggleBounds = routineToggle.getBoundingClientRect();
-        const routineTitle = routineRow.querySelector<HTMLElement>('.ahead-view__item-title');
+        const disclosureBounds = routineDisclosure.getBoundingClientRect();
+        const routineTitle = routineRow.querySelector<HTMLElement>('.rhythm-card__planning-details');
         const routineTitleBounds = routineTitle?.getBoundingClientRect();
         if (!routineTitleBounds) throw new Error('Daily routine row has no Rhythm title.');
-        const routineTitleToggleOverlap = routineTitleBounds.left < toggleBounds.right
-          && routineTitleBounds.right > toggleBounds.left
-          && routineTitleBounds.top < toggleBounds.bottom
-          && routineTitleBounds.bottom > toggleBounds.top;
-        const titleEditOverlap = titleBounds.left < editBounds.right
-          && titleBounds.right > editBounds.left
-          && titleBounds.top < editBounds.bottom
-          && titleBounds.bottom > editBounds.top;
+        const routineTitleDisclosureOverlap = routineTitleBounds.left < disclosureBounds.right
+          && routineTitleBounds.right > disclosureBounds.left
+          && routineTitleBounds.top < disclosureBounds.bottom
+          && routineTitleBounds.bottom > disclosureBounds.top;
+        const titleStarOverlap = titleBounds.left < starBounds.right
+          && titleBounds.right > starBounds.left
+          && titleBounds.top < starBounds.bottom
+          && titleBounds.bottom > starBounds.top;
         return {
           viewportWidth: document.documentElement.clientWidth,
           documentWidth: document.documentElement.scrollWidth,
@@ -326,12 +326,12 @@ async function verifyAheadResponsiveLayout(
           titleHeight: titleBounds.height,
           titleFontSize: Number.parseFloat(getComputedStyle(title).fontSize),
           titleScrolls: title.scrollHeight > title.clientHeight + 1,
-          titleEditOverlap,
+          titleStarOverlap,
           rowInsideViewport: rowBounds.left >= 0 && rowBounds.right <= document.documentElement.clientWidth,
-          editVisible: editBounds.width > 0 && editBounds.height >= 40,
+          starVisible: starBounds.width >= 44 && starBounds.height >= 44,
           routineInsideViewport: routineBounds.left >= 0 && routineBounds.right <= document.documentElement.clientWidth,
-          routineToggleVisible: toggleBounds.width >= 44 && toggleBounds.height >= 44,
-          routineTitleToggleOverlap
+          routineDisclosureVisible: disclosureBounds.width >= 44 && disclosureBounds.height >= 44,
+          routineTitleDisclosureOverlap
         };
       }, 'A deliberately long Rhythm name that must wrap cleanly at narrow phone widths');
       assert.equal(layout.viewportWidth, width);
@@ -340,12 +340,12 @@ async function verifyAheadResponsiveLayout(
       assert.ok(layout.titleHeight > layout.titleFontSize * 1.5,
         `The long Rhythm title should wrap at ${width}px with Large text.`);
       assert.equal(layout.titleScrolls, false, `The Rhythm title must not be clipped at ${width}px.`);
-      assert.equal(layout.titleEditOverlap, false, `The title and Edit Rhythm action must not overlap at ${width}px.`);
+      assert.equal(layout.titleStarOverlap, false, `The title and priority star must not overlap at ${width}px.`);
       assert.equal(layout.rowInsideViewport, true);
-      assert.equal(layout.editVisible, true);
+      assert.equal(layout.starVisible, true);
       assert.equal(layout.routineInsideViewport, true);
-      assert.equal(layout.routineToggleVisible, true);
-      assert.equal(layout.routineTitleToggleOverlap, false);
+      assert.equal(layout.routineDisclosureVisible, true);
+      assert.equal(layout.routineTitleDisclosureOverlap, false);
     }
   } finally {
     await context.close();

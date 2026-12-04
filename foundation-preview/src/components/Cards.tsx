@@ -567,6 +567,12 @@ type RhythmCardProps = RhythmCardBaseProps & (
       onUndo?: () => void;
     }
   | { variant: 'suggestion'; icon?: ReactNode | undefined; onDetails: (event: MouseEvent<HTMLButtonElement>) => void }
+  | {
+      variant: 'planning';
+      onDetails: (event: MouseEvent<HTMLButtonElement>) => void;
+      planningHeaderAction?: ReactNode;
+      planningFooter?: ReactNode;
+    }
 );
 
 export function ScoreMeter({
@@ -614,6 +620,22 @@ export function RhythmCard(props: RhythmCardProps) {
     ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const priorityDate = props.priorityDate ?? localDateInTimeZone(new Date(), priorityTimeZone);
   const prioritized = isRhythmPriorityActiveOnDate(rhythm.priority, priorityDate);
+
+  if (props.variant === 'planning') {
+    return (
+      <PlanningRhythmCard
+        rhythm={rhythm}
+        headingId={headingId ?? `rhythm-${rhythm.id}`}
+        {...(people ? { people } : {})}
+        {...(onPersonSelect ? { onPersonSelect } : {})}
+        {...(onOpenCategory ? { onOpenCategory } : {})}
+        onDetails={props.onDetails}
+        {...(props.planningHeaderAction ? { headerAction: props.planningHeaderAction } : {})}
+        {...(props.planningFooter ? { footer: props.planningFooter } : {})}
+        prioritized={prioritized}
+      />
+    );
+  }
 
   if (props.variant === 'simple') {
     return (
@@ -703,6 +725,58 @@ export function RhythmCard(props: RhythmCardProps) {
         {props.onDetails && <RhythmDetailsButton rhythm={rhythm} onDetails={props.onDetails} />}
       </div>
     </article>
+  );
+}
+
+function PlanningRhythmCard({
+  rhythm,
+  headingId,
+  people,
+  onPersonSelect,
+  onOpenCategory,
+  onDetails,
+  headerAction,
+  footer,
+  prioritized
+}: {
+  rhythm: RhythmPreview;
+  headingId: string;
+  people?: readonly PersonPreview[];
+  onPersonSelect?: (personId: PersonId) => void;
+  onOpenCategory?: (categoryId: Destination, openerId: string) => void;
+  onDetails: (event: MouseEvent<HTMLButtonElement>) => void;
+  headerAction?: ReactNode;
+  footer?: ReactNode;
+  prioritized: boolean;
+}) {
+  return (
+    <RecordCardFrame
+      className="rhythm-card--simple rhythm-card--planning"
+      prioritized={prioritized}
+      headingId={headingId}
+    >
+      <div className="rhythm-card__planning-header">
+        <button
+          type="button"
+          className="rhythm-card__planning-details"
+          aria-label={`Open ${rhythm.title} details`}
+          onClick={onDetails}
+        >
+          <span id={headingId} role="heading" aria-level={3}>{rhythm.title}</span>
+        </button>
+        {headerAction && <span className="rhythm-card__planning-star">{headerAction}</span>}
+      </div>
+      {rhythm.description?.trim() && (
+        <p className="rhythm-card__planning-description">{rhythm.description}</p>
+      )}
+      <RhythmCardAssociations
+        rhythm={rhythm}
+        people={people}
+        onPersonSelect={onPersonSelect}
+        onOpenCategory={onOpenCategory}
+      />
+      {footer && <div className="rhythm-card__planning-footer">{footer}</div>}
+    </RecordCardFrame>
   );
 }
 
