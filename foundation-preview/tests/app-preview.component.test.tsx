@@ -3788,6 +3788,8 @@ describe('Tend Today preview', () => {
   });
 
   it('deletes an empty first Season without extending its successor and reloads the resulting scores', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-30T12:00:00.000Z'));
     const user = userEvent.setup();
     const fixture = seasonDeletionFixture();
     const retainedLogs = fixture.records.filter(record => record.effectiveDate >= fixture.middle.startDate);
