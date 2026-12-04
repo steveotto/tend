@@ -77,6 +77,7 @@ export function AnchoredPopover({
 }: Props) {
   const popoverRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
+  const didFocusRef = useRef(false);
   onCloseRef.current = onClose;
   const [position, setPosition] = useState<PopoverPosition | null>(null);
 
@@ -127,14 +128,8 @@ export function AnchoredPopover({
     if (popoverRef.current) {
       mutations?.observe(popoverRef.current, { childList: true, characterData: true, subtree: true });
     }
-    const firstFocusable = initialFocusSelector
-      ? popoverRef.current?.querySelector<HTMLElement>(initialFocusSelector)
-      : null;
-    (firstFocusable ?? popoverRef.current?.querySelector<HTMLElement>(
-      role === 'menu' ? '[role="menuitem"]' : 'button, input, select, textarea'
-    ))?.focus({ preventScroll: true });
-
     return () => {
+      didFocusRef.current = false;
       observer?.disconnect();
       mutations?.disconnect();
       window.removeEventListener('resize', position);
@@ -144,6 +139,17 @@ export function AnchoredPopover({
       anchorRef.current?.focus({ preventScroll: true });
     };
   }, [anchorRef, mobileSheet, role]);
+
+  useLayoutEffect(() => {
+    if (!position || didFocusRef.current) return;
+    const firstFocusable = initialFocusSelector
+      ? popoverRef.current?.querySelector<HTMLElement>(initialFocusSelector)
+      : null;
+    (firstFocusable ?? popoverRef.current?.querySelector<HTMLElement>(
+      role === 'menu' ? '[role="menuitem"]' : 'button, input, select, textarea'
+    ))?.focus({ preventScroll: true });
+    didFocusRef.current = true;
+  }, [initialFocusSelector, position, role]);
 
   useLayoutEffect(() => {
     function dismissOutside(event: PointerEvent) {

@@ -22,6 +22,7 @@ import {
   type RhythmPreview
 } from '../domain/preview-data.ts';
 import { localDateInTimeZone } from '../domain/rhythm-occurrences.ts';
+import { isRhythmPriorityActiveOnDate } from '../domain/rhythm-priority.ts';
 import { RhythmAssociationRows } from './RhythmAssociationRows.tsx';
 import { RhythmArchivedBadge } from './RhythmArchivedBadge.tsx';
 import { RhythmPersonalBadge } from './RhythmPersonalBadge.tsx';
@@ -31,6 +32,7 @@ import { RhythmCompletionActions } from './RhythmCompletionActions.tsx';
 import { RecordCardFrame } from './RecordCardFrame.tsx';
 import { TimelineChart } from './TimelineChart.tsx';
 import { scoreTone } from '../domain/score-tone.ts';
+import { RhythmPriorityIndicator } from './RhythmPriorityStar.tsx';
 import { formatScore } from '../domain/score-display.ts';
 import type { Destination } from './AppNavigation.tsx';
 import type { RhythmSchedule } from '../domain/rhythm-schedule.ts';
@@ -523,6 +525,7 @@ export function IllustrativeScore({
 
 type RhythmCardBaseProps = {
   rhythm: RhythmPreview;
+  priorityDate?: string;
   headingId?: string;
   people?: readonly PersonPreview[];
   onPersonSelect?: (personId: PersonId) => void;
@@ -606,6 +609,11 @@ export function ScoreMeter({
 export function RhythmCard(props: RhythmCardProps) {
   const { rhythm, headingId, people, onPersonSelect, onOpenCategory } = props;
   const externallyAutomated = rhythm.automation === 'external';
+  const priorityTimeZone = rhythm.scoring?.timeZone
+    ?? rhythm.createdTimeZone
+    ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const priorityDate = props.priorityDate ?? localDateInTimeZone(new Date(), priorityTimeZone);
+  const prioritized = isRhythmPriorityActiveOnDate(rhythm.priority, priorityDate);
 
   if (props.variant === 'simple') {
     return (
@@ -623,6 +631,7 @@ export function RhythmCard(props: RhythmCardProps) {
         onDetails={props.onDetails}
         onTend={props.onTend}
         onUndo={props.onUndo}
+        prioritized={prioritized}
       />
     );
   }
@@ -638,6 +647,7 @@ export function RhythmCard(props: RhythmCardProps) {
         suggestion
         icon={props.icon}
         onDetails={props.onDetails}
+        prioritized={false}
       />
     );
   }
@@ -665,18 +675,23 @@ export function RhythmCard(props: RhythmCardProps) {
         completedActionLabel={props.completedActionLabel}
         onTend={props.onTend}
         onUndo={props.onUndo}
+        prioritized={prioritized}
       />
     );
   }
 
   return (
-    <article className="rhythm-card" aria-labelledby={headingId ?? `rhythm-${rhythm.id}`}>
+    <article
+      className={`rhythm-card${prioritized ? ' rhythm-card--prioritized' : ''}`}
+      aria-labelledby={headingId ?? `rhythm-${rhythm.id}`}
+    >
       <div className="rhythm-icon" aria-hidden="true">{props.icon ?? '↻'}</div>
       <div className="rhythm-content">
         <RhythmCardSummary
           rhythm={rhythm}
           externallyAutomated={externallyAutomated}
           headingId={headingId ?? `rhythm-${rhythm.id}`}
+          prioritized={prioritized}
         />
         <p className="rhythm-cadence">{rhythm.cadence} · {rhythm.status}</p>
         <RhythmCardAssociations
@@ -706,7 +721,8 @@ function SimpleRhythmCard({
   icon,
   onDetails,
   onTend,
-  onUndo
+  onUndo,
+  prioritized = false
 }: {
   rhythm: RhythmPreview;
   headingId: string;
@@ -723,6 +739,7 @@ function SimpleRhythmCard({
   onDetails: (event: MouseEvent<HTMLButtonElement>) => void;
   onTend?: ((event: MouseEvent<HTMLButtonElement>) => void) | undefined;
   onUndo?: (() => void) | undefined;
+  prioritized?: boolean;
 }) {
   const tendButtonRef = useRef<HTMLButtonElement>(null);
   const timeZone = rhythm.scoring?.timeZone
@@ -733,6 +750,7 @@ function SimpleRhythmCard({
   return (
     <RecordCardFrame
       className={`rhythm-card--simple${suggestion ? ' rhythm-card--suggestion' : ''}`}
+      prioritized={prioritized && !suggestion}
       headingId={headingId}
     >
       {suggestion && icon && <span className="rhythm-icon rhythm-card__suggestion-icon" aria-hidden="true">{icon}</span>}
@@ -743,6 +761,7 @@ function SimpleRhythmCard({
           headingId={headingId}
           showDescription={false}
           archived={archived}
+          prioritized={prioritized && !suggestion}
         />
         <RhythmCardAssociations
           rhythm={rhythm}
@@ -798,7 +817,8 @@ function RhythmDetailsSummaryCard({
   completionActionLabel,
   completedActionLabel,
   onTend,
-  onUndo
+  onUndo,
+  prioritized
 }: {
   rhythm: RhythmPreview;
   headingId: string;
@@ -825,11 +845,12 @@ function RhythmDetailsSummaryCard({
   completedActionLabel?: string | undefined;
   onTend?: ((event: MouseEvent<HTMLButtonElement>) => void) | undefined;
   onUndo?: (() => void) | undefined;
+  prioritized: boolean;
 }) {
   const tendButtonRef = useRef<HTMLButtonElement>(null);
   return (
     <article
-      className="rhythm-card rhythm-card--details-summary"
+      className={`rhythm-card rhythm-card--details-summary${prioritized ? ' rhythm-card--prioritized' : ''}`}
       aria-labelledby={headingId}
     >
       <div className="rhythm-card__details-summary-header">
@@ -842,6 +863,7 @@ function RhythmDetailsSummaryCard({
             descriptionClassName="rhythm-card__details-summary-description"
             archived={archived}
             statusLabel={statusLabel}
+            prioritized={prioritized}
           />
         </div>
         {onEdit && (
@@ -962,7 +984,8 @@ function RhythmCardSummary({
   descriptionClassName,
   archived = false,
   statusLabel,
-  showDescription = true
+  showDescription = true,
+  prioritized = false
 }: {
   rhythm: RhythmPreview;
   externallyAutomated: boolean;
@@ -972,11 +995,13 @@ function RhythmCardSummary({
   archived?: boolean;
   statusLabel?: string | undefined;
   showDescription?: boolean;
+  prioritized?: boolean;
 }) {
   return (
     <>
       <div className="rhythm-title-row">
         <h3 id={headingId} className={titleClassName}>{rhythm.title}</h3>
+        {prioritized && <RhythmPriorityIndicator />}
         {archived && <RhythmArchivedBadge />}
         {statusLabel && <span className="rhythm-card__details-summary-badge">{statusLabel}</span>}
         {rhythm.personal && <RhythmPersonalBadge />}

@@ -40,6 +40,8 @@ import {
 } from './rhythm-seasons.ts';
 import { isValidDate } from './money-goals.ts';
 import { rhythmSchedulesEqual } from './rhythm-occurrences.ts';
+import { isRhythmPriorityPeriod } from './rhythm-priority.ts';
+import type { RhythmPriorityPeriod } from './rhythm-priority.ts';
 import { rhythmSeasonForDate } from './rhythm-seasons.ts';
 import { resolveRhythmSeasonRange } from './rhythm-season-range.ts';
 import {
@@ -105,6 +107,7 @@ export type SavedRhythm = {
   healthCardioActivityType?: 'walk' | 'run';
   alsoLogConnection?: boolean;
   planningLeadTime?: RhythmPlanningLeadTime;
+  priority?: RhythmPriorityPeriod;
 };
 
 export type RhythmDraft = {
@@ -210,6 +213,7 @@ const savedRhythmV53Keys = [
   'alsoLogConnection'
 ];
 const savedRhythmV61Keys = [...savedRhythmV53Keys, 'planningLeadTime'];
+const savedRhythmV65Keys = [...savedRhythmV61Keys, 'priority'];
 
 function isRhythmPlanningLeadTime(value: unknown): value is RhythmPlanningLeadTime {
   if (value === 'same-day' || value === '3-days' || value === '1-week' || value === '1-month') return true;
@@ -353,6 +357,15 @@ export function validateSavedRhythmsV61(value: unknown): value is SavedRhythm[] 
   return value.every(record =>
     (record.alsoLogConnection === undefined || typeof record.alsoLogConnection === 'boolean')
     && (record.planningLeadTime === undefined || isRhythmPlanningLeadTime(record.planningLeadTime))
+  );
+}
+
+export function validateSavedRhythmsV65(value: unknown): value is SavedRhythm[] {
+  if (!validateSavedRhythmsWithHealthTarget(value, savedRhythmV65Keys)) return false;
+  return value.every(record =>
+    (record.alsoLogConnection === undefined || typeof record.alsoLogConnection === 'boolean')
+    && (record.planningLeadTime === undefined || isRhythmPlanningLeadTime(record.planningLeadTime))
+    && (record.priority === undefined || isRhythmPriorityPeriod(record.priority))
   );
 }
 
@@ -946,7 +959,8 @@ export function saveRhythmDraft(
       ? {}
       : draft.planningLeadTime === undefined
         ? existing?.planningLeadTime === undefined ? {} : { planningLeadTime: existing.planningLeadTime }
-        : { planningLeadTime: draft.planningLeadTime })
+        : { planningLeadTime: draft.planningLeadTime }),
+    ...(existing?.priority === undefined ? {} : { priority: { ...existing.priority } })
   };
   return {
     savedRhythms: [
@@ -1021,7 +1035,8 @@ export function applySavedRhythmOverrides(
     ...(saved.alsoLogConnection === undefined
       ? {}
       : { alsoLogConnection: saved.alsoLogConnection }),
-    ...(saved.planningLeadTime === undefined ? {} : { planningLeadTime: saved.planningLeadTime })
+    ...(saved.planningLeadTime === undefined ? {} : { planningLeadTime: saved.planningLeadTime }),
+    ...(saved.priority === undefined ? {} : { priority: { ...saved.priority } })
   };
 }
 
