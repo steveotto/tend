@@ -570,6 +570,34 @@ function resolveRhythmsForIdentity(
     : resolveSavedTodayRhythms(savedRhythms);
 }
 
+type PrimaryTabDestination = Extract<Destination, 'today' | 'focus' | 'people' | 'survey'>;
+
+function isPrimaryTabDestination(destination: Destination): destination is PrimaryTabDestination {
+  return destination === 'today'
+    || destination === 'focus'
+    || destination === 'people'
+    || destination === 'survey';
+}
+
+function hasActiveModal() {
+  return document.querySelector('[aria-modal="true"], dialog[open]') !== null;
+}
+
+function currentDocumentScrollTop() {
+  return Math.max(0, window.scrollY, document.scrollingElement?.scrollTop ?? 0);
+}
+
+function maximumDocumentScrollTop() {
+  const scrollingElement = document.scrollingElement ?? document.documentElement;
+  const contentHeight = Math.max(
+    scrollingElement.scrollHeight,
+    document.documentElement.scrollHeight,
+    document.body.scrollHeight
+  );
+  const viewportHeight = window.innerHeight || scrollingElement.clientHeight;
+  return Math.max(0, contentHeight - viewportHeight);
+}
+
 export function App({
   identity = defaultPreviewIdentity,
   authRefreshSequence = 0,
@@ -741,6 +769,20 @@ function PreviewWorkspace({
     ? createSamplePreviewData()
     : createEmptyPreviewData();
   const [destination, setDestination] = useState<Destination>('today');
+  const primaryTabScrollPositions = useRef<Record<PrimaryTabDestination, number>>({
+    today: 0,
+    focus: 0,
+    people: 0,
+    survey: 0
+  });
+  const activeTabScrollToTop = useRef<PrimaryTabDestination | null>(null);
+  const pendingPrimaryTabRestore = useRef<{
+    destination: PrimaryTabDestination;
+    scrollTop: number;
+    sequence: number;
+  } | null>(null);
+  const primaryTabRestoreSequence = useRef(0);
+  const [isPrimaryTabRestoring, setIsPrimaryTabRestoring] = useState(false);
   const [weeklyReviewWeekStartDate, setWeeklyReviewWeekStartDate] = useState(
     () => mondayWeekStartForDate(localDateString(scoringInstant))
   );
@@ -765,6 +807,107 @@ function PreviewWorkspace({
   );
   const [healthFitnessVisited, setHealthFitnessVisited] = useState(false);
   const [previewData, setPreviewData] = useState<PreviewData>(initialPreviewData);
+  useLayoutEffect(() => {
+    if (currentDocumentScrollTop() !== 0) window.scrollTo(0, 0);
+  }, []);
+
+  useEffect(() => {
+    if (!isPrimaryTabDestination(destination)) return;
+    const activeDestination = destination;
+
+    function rememberScrollPosition() {
+      if (hasActiveModal()) {
+        activeTabScrollToTop.current = null;
+        return;
+      }
+      if (activeTabScrollToTop.current === activeDestination) {
+        if (currentDocumentScrollTop() === 0) activeTabScrollToTop.current = null;
+        return;
+      }
+      primaryTabScrollPositions.current[activeDestination] = currentDocumentScrollTop();
+    }
+
+    function interruptScrollToTop() {
+      activeTabScrollToTop.current = null;
+    }
+
+    window.addEventListener('scroll', rememberScrollPosition, { passive: true });
+    window.addEventListener('wheel', interruptScrollToTop, { passive: true });
+    window.addEventListener('touchstart', interruptScrollToTop, { passive: true });
+    window.addEventListener('keydown', interruptScrollToTop);
+    return () => {
+      window.removeEventListener('scroll', rememberScrollPosition);
+      window.removeEventListener('wheel', interruptScrollToTop);
+      window.removeEventListener('touchstart', interruptScrollToTop);
+      window.removeEventListener('keydown', interruptScrollToTop);
+    };
+  }, [destination]);
+
+  useLayoutEffect(() => {
+    const request = pendingPrimaryTabRestore.current;
+    if (!request || request.destination !== destination) return;
+    const restoreRequest = request;
+
+    let active = true;
+    let frame = 0;
+    let settleTimer = 0;
+    let hardLimitTimer = 0;
+    let lastContentHeight = document.documentElement.scrollHeight;
+
+    function finishAtAvailablePosition() {
+      finish(Math.min(restoreRequest.scrollTop, maximumDocumentScrollTop()));
+    }
+
+    function finish(scrollTop: number) {
+      if (!active || pendingPrimaryTabRestore.current?.sequence !== restoreRequest.sequence) return;
+      window.clearTimeout(settleTimer);
+      window.clearTimeout(hardLimitTimer);
+      window.scrollTo(0, scrollTop);
+      primaryTabScrollPositions.current[restoreRequest.destination] = scrollTop;
+      pendingPrimaryTabRestore.current = null;
+      setIsPrimaryTabRestoring(false);
+    }
+
+    function restoreWhenReady() {
+      if (!active || pendingPrimaryTabRestore.current?.sequence !== restoreRequest.sequence) return;
+
+      const maximumScrollTop = maximumDocumentScrollTop();
+      if (maximumScrollTop >= restoreRequest.scrollTop) {
+        finish(restoreRequest.scrollTop);
+        return;
+      }
+
+      const contentHeight = Math.max(
+        document.documentElement.scrollHeight,
+        document.body.scrollHeight
+      );
+      if (contentHeight !== lastContentHeight) {
+        lastContentHeight = contentHeight;
+        window.clearTimeout(settleTimer);
+        settleTimer = window.setTimeout(finishAtAvailablePosition, 160);
+      }
+
+      frame = window.requestAnimationFrame(restoreWhenReady);
+    }
+
+    const maximumScrollTop = maximumDocumentScrollTop();
+    if (maximumScrollTop >= restoreRequest.scrollTop) {
+      finish(restoreRequest.scrollTop);
+    } else {
+      window.scrollTo(0, 0);
+      settleTimer = window.setTimeout(finishAtAvailablePosition, 160);
+      hardLimitTimer = window.setTimeout(finishAtAvailablePosition, 1200);
+      frame = window.requestAnimationFrame(restoreWhenReady);
+    }
+
+    return () => {
+      active = false;
+      window.cancelAnimationFrame(frame);
+      window.clearTimeout(settleTimer);
+      window.clearTimeout(hardLimitTimer);
+    };
+  }, [destination]);
+
   const prayerRequests = useMemo<PrayerRequestPreview[]>(() =>
     previewData.prayerRequests.filter(
       (request): request is typeof request & { personId: PersonId } => request.personId !== null
@@ -2342,6 +2485,27 @@ function PreviewWorkspace({
         || next === 'health' || next === 'finances' || next === 'friendships'
         ? 'today'
         : next;
+    if (safeDestination !== destination) {
+      const modalOpen = hasActiveModal();
+      if (!modalOpen && isPrimaryTabDestination(destination)) {
+        if (activeTabScrollToTop.current !== destination) {
+          primaryTabScrollPositions.current[destination] = currentDocumentScrollTop();
+        }
+        activeTabScrollToTop.current = null;
+      }
+      if (!modalOpen && isPrimaryTabDestination(safeDestination)) {
+        const scrollTop = primaryTabScrollPositions.current[safeDestination];
+        pendingPrimaryTabRestore.current = {
+          destination: safeDestination,
+          scrollTop,
+          sequence: ++primaryTabRestoreSequence.current
+        };
+        setIsPrimaryTabRestoring(scrollTop > 0);
+      } else {
+        pendingPrimaryTabRestore.current = null;
+        setIsPrimaryTabRestoring(false);
+      }
+    }
     if (profilePersonId !== null) {
       const state = { ...(window.history.state ?? {}) };
       delete state[personProfileHistoryKey];
@@ -5007,6 +5171,19 @@ function PreviewWorkspace({
         {...(identity.kind === 'authenticated' && identity.email ? { accountEmail: identity.email } : {})}
         settingsPanelReturnRequest={settingsPanelReturnRequest}
         onNavigate={next => {
+          if (isPrimaryTabDestination(next) && next === destination) {
+            if (hasActiveModal()) return;
+            primaryTabScrollPositions.current[next] = 0;
+            activeTabScrollToTop.current = next;
+            pendingPrimaryTabRestore.current = null;
+            setIsPrimaryTabRestoring(false);
+            if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+              window.scrollTo(0, 0);
+            } else {
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+            return;
+          }
           clearGearSettingsReturn();
           if (next !== 'more') {
             setSettingsDetail(null);
@@ -5124,6 +5301,8 @@ function PreviewWorkspace({
         <div
           id="view"
           hidden={profilePersonId !== null}
+          data-primary-tab-scroll-restoring={isPrimaryTabRestoring ? 'true' : undefined}
+          style={isPrimaryTabRestoring ? { visibility: 'hidden' } : undefined}
           data-scoring-feedback-view={
             destination === 'today' || destination === 'focus' || destination === 'health'
               ? undefined

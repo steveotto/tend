@@ -146,8 +146,73 @@ function fakeAuth(
   };
 }
 
+let restoreScrollHarness: (() => void) | null = null;
+let restoreMatchMedia: (() => void) | null = null;
+
+function installScrollHarness() {
+  const originalScrollY = Object.getOwnPropertyDescriptor(window, 'scrollY');
+  const originalInnerHeight = Object.getOwnPropertyDescriptor(window, 'innerHeight');
+  const root = document.documentElement;
+  const originalScrollHeight = Object.getOwnPropertyDescriptor(root, 'scrollHeight');
+  const originalClientHeight = Object.getOwnPropertyDescriptor(root, 'clientHeight');
+  const originalRootScrollTop = root.scrollTop;
+  let scrollTop = 0;
+
+  Object.defineProperty(window, 'scrollY', {
+    configurable: true,
+    get: () => scrollTop
+  });
+  Object.defineProperty(window, 'innerHeight', { configurable: true, value: 768 });
+  Object.defineProperty(root, 'scrollHeight', { configurable: true, value: 10000 });
+  Object.defineProperty(root, 'clientHeight', { configurable: true, value: 768 });
+  root.scrollTop = 0;
+  const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+
+  restoreScrollHarness = () => {
+    for (const [target, key, descriptor] of [
+      [window, 'scrollY', originalScrollY],
+      [window, 'innerHeight', originalInnerHeight],
+      [root, 'scrollHeight', originalScrollHeight],
+      [root, 'clientHeight', originalClientHeight]
+    ] as const) {
+      if (descriptor) Object.defineProperty(target, key, descriptor);
+      else Reflect.deleteProperty(target, key);
+    }
+    root.scrollTop = originalRootScrollTop;
+    restoreScrollHarness = null;
+  };
+
+  return {
+    scrollTo,
+    setScrollTop(value: number) {
+      scrollTop = value;
+    },
+    setMaximumScrollTop(value: number) {
+      Object.defineProperty(root, 'scrollHeight', {
+        configurable: true,
+        value: value + window.innerHeight
+      });
+    }
+  };
+}
+
+function preferReducedMotion() {
+  const originalMatchMedia = Object.getOwnPropertyDescriptor(window, 'matchMedia');
+  Object.defineProperty(window, 'matchMedia', {
+    configurable: true,
+    value: () => ({ matches: true })
+  });
+  restoreMatchMedia = () => {
+    if (originalMatchMedia) Object.defineProperty(window, 'matchMedia', originalMatchMedia);
+    else Reflect.deleteProperty(window, 'matchMedia');
+    restoreMatchMedia = null;
+  };
+}
+
 afterEach(() => {
   cleanup();
+  restoreScrollHarness?.();
+  restoreMatchMedia?.();
   window.history.replaceState(null, '', '/');
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
@@ -375,6 +440,137 @@ describe('PreviewIdentityHost', () => {
     expect(screen.getByRole('region', { name: "Today's plan" })).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Preview could not open' })).toBeNull();
     expect(storage.getItem('tend:supabase-auth')).toBe('classic-session-sentinel');
+  });
+
+  it('restores independent scroll positions for Today, Focus, People, and Survey', async () => {
+    installMemoryStorage();
+    const scroll = installScrollHarness();
+    const user = userEvent.setup();
+    const auth = fakeAuth(session);
+    render(
+      <PreviewIdentityHost
+        accessReady
+        supabaseUrl="https://project.supabase.co"
+        supabasePublishableKey="synthetic-public-key"
+        clientFactory={auth.clientFactory}
+      />
+    );
+
+    await screen.findByRole('region', { name: "Today's plan" });
+    scroll.setScrollTop(120);
+    await user.click(screen.getByRole('button', { name: 'Focus' }));
+    expect(scroll.scrollTo).toHaveBeenLastCalledWith(0, 0);
+
+    scroll.setScrollTop(220);
+    await user.click(screen.getByRole('button', { name: 'People' }));
+    expect(scroll.scrollTo).toHaveBeenLastCalledWith(0, 0);
+
+    scroll.setScrollTop(320);
+    await user.click(screen.getByRole('button', { name: 'Survey' }));
+    expect(scroll.scrollTo).toHaveBeenLastCalledWith(0, 0);
+
+    scroll.setScrollTop(420);
+    await user.click(screen.getByRole('button', { name: 'Today' }));
+    expect(scroll.scrollTo).toHaveBeenLastCalledWith(0, 120);
+
+    scroll.setScrollTop(520);
+    await user.click(screen.getByRole('button', { name: 'Focus' }));
+    expect(scroll.scrollTo).toHaveBeenLastCalledWith(0, 220);
+
+    scroll.setScrollTop(620);
+    await user.click(screen.getByRole('button', { name: 'People' }));
+    expect(scroll.scrollTo).toHaveBeenLastCalledWith(0, 320);
+
+    scroll.setScrollTop(720);
+    await user.click(screen.getByRole('button', { name: 'Survey' }));
+    expect(scroll.scrollTo).toHaveBeenLastCalledWith(0, 420);
+
+    await user.click(screen.getByRole('tab', { name: 'Ahead' }));
+    scroll.setScrollTop(560);
+    await user.click(screen.getByRole('button', { name: 'Survey' }));
+    expect(scroll.scrollTo).toHaveBeenLastCalledWith({ top: 0, behavior: 'smooth' });
+    expect(screen.getByRole('tab', { name: 'Ahead' }).getAttribute('aria-selected')).toBe('true');
+
+    preferReducedMotion();
+    scroll.setScrollTop(80);
+    await user.click(screen.getByRole('button', { name: 'Survey' }));
+    expect(scroll.scrollTo).toHaveBeenLastCalledWith(0, 0);
+    restoreMatchMedia?.();
+
+    scroll.setScrollTop(0);
+    await user.click(screen.getByRole('button', { name: 'Today' }));
+    await user.click(screen.getByRole('button', { name: 'Survey' }));
+    expect(scroll.scrollTo).toHaveBeenLastCalledWith(0, 0);
+  });
+
+  it('waits for delayed tab layout, clamps short pages, and resets positions on account changes', async () => {
+    installMemoryStorage();
+    const scroll = installScrollHarness();
+    const user = userEvent.setup();
+    const auth = fakeAuth(session);
+    render(
+      <PreviewIdentityHost
+        accessReady
+        supabaseUrl="https://project.supabase.co"
+        supabasePublishableKey="synthetic-public-key"
+        clientFactory={auth.clientFactory}
+      />
+    );
+
+    await screen.findByRole('region', { name: "Today's plan" });
+    scroll.setScrollTop(460);
+    await user.click(screen.getByRole('button', { name: 'Focus' }));
+
+    scroll.setScrollTop(180);
+    await user.click(screen.getByRole('button', { name: 'Today' }));
+    expect(scroll.scrollTo).toHaveBeenLastCalledWith(0, 460);
+
+    scroll.setScrollTop(300);
+    await user.click(screen.getByRole('button', { name: 'People' }));
+    scroll.setScrollTop(300);
+    await user.click(screen.getByRole('button', { name: 'Focus' }));
+    scroll.setScrollTop(90);
+
+    scroll.setMaximumScrollTop(100);
+    await user.click(screen.getByRole('button', { name: 'People' }));
+    expect(document.getElementById('view')?.dataset.primaryTabScrollRestoring).toBe('true');
+    await new Promise(resolve => window.setTimeout(resolve, 40));
+    scroll.setMaximumScrollTop(900);
+    await waitFor(() => expect(scroll.scrollTo).toHaveBeenLastCalledWith(0, 300));
+    expect(document.getElementById('view')?.dataset.primaryTabScrollRestoring).toBeUndefined();
+
+    scroll.setScrollTop(210);
+    await user.click(screen.getByRole('button', { name: 'Focus' }));
+    scroll.setMaximumScrollTop(70);
+    await user.click(screen.getByRole('button', { name: 'People' }));
+    await new Promise(resolve => window.setTimeout(resolve, 200));
+    expect(scroll.scrollTo).toHaveBeenLastCalledWith(0, 70);
+
+    act(() => auth.emitEvent('SIGNED_IN', {
+      user: {
+        id: 'b0000000-0000-4000-8000-000000000002',
+        email: 'account-b@example.test'
+      }
+    }));
+    await screen.findByRole('region', { name: "Today's plan" });
+    expect(scroll.scrollTo).toHaveBeenLastCalledWith(0, 0);
+    scroll.setScrollTop(0);
+    await user.click(screen.getByRole('button', { name: 'People' }));
+    expect(scroll.scrollTo).toHaveBeenLastCalledWith(0, 0);
+
+    act(() => auth.emitEvent('SIGNED_OUT', null));
+    await screen.findByRole('heading', { name: 'Sign in with Tend' });
+    act(() => auth.emitEvent('SIGNED_IN', {
+      user: {
+        id: 'b0000000-0000-4000-8000-000000000002',
+        email: 'account-b@example.test'
+      }
+    }));
+    await screen.findByRole('region', { name: "Today's plan" });
+    expect(scroll.scrollTo).toHaveBeenLastCalledWith(0, 0);
+    scroll.setScrollTop(0);
+    await user.click(screen.getByRole('button', { name: 'Focus' }));
+    expect(scroll.scrollTo).toHaveBeenLastCalledWith(0, 0);
   });
 
   it('keeps Today and Focus Rhythms isolated while switching between authenticated accounts', async () => {
