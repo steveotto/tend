@@ -11254,16 +11254,29 @@ async function main() {
           assert.equal(await routines.getByRole('heading', { name: 'Create workout' }).isVisible(), true);
           assert.equal(await routines.getByRole('heading', { name: 'Browse suggested workouts' }).isVisible(), true);
           assert.equal(await routines.getByText('Choose exercises, sets, and reps.').isVisible(), true);
-          await routines.getByText('Choose exercises, sets, and reps.').hover();
-          await routines.evaluate(async dialog => {
+          await page.mouse.move(0, 0);
+          const createHoverState = await routines.evaluate(async dialog => {
             const buttons = [
               dialog.querySelector<HTMLElement>('.strength-workout-suggestions__create > .btn'),
               dialog.querySelector<HTMLElement>('.strength-workout-suggestion > .btn')
             ].filter((button): button is HTMLElement => button !== null);
+            const createCard = dialog.querySelector<HTMLElement>('.strength-workout-suggestions__create');
+            const createButton = createCard?.querySelector<HTMLElement>(':scope > .btn');
+            if (!createCard || !createButton) {
+              throw new Error('Add workout browser is missing the Create action.');
+            }
             await Promise.all(buttons.flatMap(button =>
               button.getAnimations().map(animation => animation.finished.catch(() => undefined))
             ));
+            return {
+              cardHovered: createCard.matches(':hover'),
+              buttonHovered: createButton.matches(':hover')
+            };
           });
+          assert.equal(createHoverState.cardHovered, false,
+            'Create action colors should be measured without the create card hovered.');
+          assert.equal(createHoverState.buttonHovered, false,
+            'Create action colors should be measured without the button hovered.');
           const createCardLayout = await routines.evaluate(dialog => {
             const createCard = dialog.querySelector<HTMLElement>('.strength-workout-suggestions__create');
             const copy = createCard?.querySelector<HTMLElement>(':scope > div');
