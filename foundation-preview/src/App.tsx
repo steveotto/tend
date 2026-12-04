@@ -1159,6 +1159,12 @@ function PreviewWorkspace({
     if (!isIdentityCurrent()) {
       return { kind: 'error' as const, message: 'Preview identity changed. No changes were saved.' };
     }
+    if (previewDataLoadedForReview) {
+      return {
+        kind: 'error' as const,
+        message: 'Saved data has unresolved Strength workout links; this recovery review is read-only. No local data was changed.'
+      };
+    }
     const recoveryWasBlocked = recoveryProtectionError.current !== null;
     if (recoveryProtectionError.current) {
       const currentRecoveryError = recoveryProtectionError.current;
@@ -5251,7 +5257,7 @@ function PreviewWorkspace({
           <PreviewAccountSync
             portalTarget={accountSyncTarget}
             recoveryPortalTarget={accountRecoveryTarget}
-            api={accountBackupApi ?? null}
+            api={previewDataLoadedForReview ? null : accountBackupApi ?? null}
             accountId={identity.accountId}
             {...(identity.email ? { email: identity.email } : {})}
             authRefreshSequence={authRefreshSequence}
@@ -5285,7 +5291,8 @@ function PreviewWorkspace({
             }
             onAttentionChange={setAccountSyncNeedsAttention}
             onRetryLocalSave={retrySave}
-            autoSyncEnabled
+            autoSyncEnabled={!previewDataLoadedForReview}
+            recoveryReviewReadOnly={previewDataLoadedForReview}
             visible={destination === 'more'}
             showHeading={!isGearSaveSyncScreen}
             onOpenRecovery={() => {
@@ -6349,7 +6356,7 @@ function PreviewWorkspace({
       {storageNeedsAttention && !isPreviewSettings && (
         <p className="preview-storage-alert" role="alert">
           {previewDataLoadedForReview
-            ? 'Saved data is displayed with unresolved Strength workout links. Automatic saving and account sync are paused, and the original source has not been changed. Download the raw recovery copy from More → Save & sync before attempting any repair or replacement.'
+            ? 'Saved data is displayed read-only because of unresolved Strength workout links. All local writes and account sync are blocked; the original source is unchanged. Download the exact saved source from More → Save & sync before any separate repair review.'
             : persistenceStatus.kind === 'error'
             ? 'Preview data was not saved on this device. Your changes remain in this tab; open More → Save & sync to retry before leaving.'
             : persistenceStatus.kind === 'conflict'

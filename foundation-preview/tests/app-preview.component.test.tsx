@@ -1656,7 +1656,7 @@ describe('Tend Today preview', () => {
     expect(parsePreviewBackup(originalRaw, localDateString(new Date())).valid).toBe(true);
   });
 
-  it('restores a valid account copy over invalid saved bytes without a stale autosave', async () => {
+  it('blocks account restoration while unresolved workout links are under recovery review', async () => {
     const user = userEvent.setup();
     const accountId = 'c0000000-0000-4000-8000-000000000046';
     const identity = createAuthenticatedPreviewIdentity(accountId, 1);
@@ -1783,55 +1783,34 @@ describe('Tend Today preview', () => {
     };
 
     const firstView = testingRender(<App identity={identity} accountBackupApi={accountBackupApi} />);
+    expect(await screen.findByText(/Saved data is displayed read-only because of unresolved Strength workout links/)).toBeTruthy();
     await openPreviewSettings(user, 'backup-recovery');
     const advancedRecovery = screen.getByText('Advanced recovery');
     if (!advancedRecovery.closest('details')?.open) await user.click(advancedRecovery);
     await user.click(await screen.findByRole('button', { name: /Account recovery/ }));
-    await user.click(await screen.findByRole('button', {
+    const restoreButton = await screen.findByRole('button', {
       name: /Replace this device’s data with account copy/
-    }));
-    const confirmation = await screen.findByRole('dialog', { name: 'Replace this device’s data?' });
+    });
+    expect((restoreButton as HTMLButtonElement).disabled).toBe(true);
     expect(storage.getItem(PREVIEW_STORAGE_KEY)).toBe(invalidRaw);
-    await user.click(within(confirmation).getByRole('button', { name: 'Replace this device’s data' }));
-    expect(await screen.findByText(/account copy replaced this device’s data/i)).toBeTruthy();
+    expect(accountBackupApi.read).not.toHaveBeenCalled();
+    expect(accountBackupApi.save).not.toHaveBeenCalled();
     expect(storage.getItem(PREVIEW_CLOUD_RESTORE_RECOVERY_KEY)).toBe(earlierRecoveryRaw);
-    expect(await screen.findByRole('button', { name: /Download recovery archive/ })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Download preserved device copy/ })).toBeTruthy();
-
-    const recoveryArchiveRaw = storage.getItem(PREVIEW_IMPORT_RECOVERY_KEY);
-    expect(JSON.parse(recoveryArchiveRaw ?? '')).toEqual({
+    expect(storage.getItem(PREVIEW_IMPORT_RECOVERY_KEY)).toBe(JSON.stringify({
       format: 'tend.preview-import-recovery',
       schemaVersion: 1,
-      copies: [earlierArchiveCopy, invalidRaw],
+      copies: [earlierArchiveCopy],
       sources: [earlierArchiveSource]
-    });
-
-    const restoredRaw = storage.getItem(PREVIEW_STORAGE_KEY);
-    if (!restoredRaw) throw new Error('The account copy was not stored on this device.');
-    const restored = parsePreviewBackup(restoredRaw, date);
-    if (!restored.valid) throw new Error(`The restored account copy is invalid: ${restored.message}`);
-    expect(restored.envelope.data.people[0]?.displayName).toBe('Synthetic restored account');
-    expect(restored.envelope.data.strength.workouts).toHaveLength(7);
-    expect(restored.envelope.data.datedRhythmCompletions).toHaveLength(92);
-    expect(restored.envelope.data.rhythmHistoryIds).toHaveLength(19);
-    expect(restored.envelope.data.strength.workouts[0]?.completionId)
-      .toBe(restored.envelope.data.datedRhythmCompletions[0]?.id);
-    await user.click(screen.getByRole('button', { name: /Check data/ }));
-    expect(await screen.findByText(/passed backup validation/i)).toBeTruthy();
-    expect(accountBackupApi.save).not.toHaveBeenCalled();
+    }));
     firstView.unmount();
-    testingRender(<App identity={identity} accountBackupApi={accountBackupApi} />);
-    await screen.findByRole('button', { name: 'Open settings menu' });
-    await openPreviewSettings(user, 'backup-recovery');
-    const reloadedAdvancedRecovery = screen.getByText('Advanced recovery');
-    if (!reloadedAdvancedRecovery.closest('details')?.open) await user.click(reloadedAdvancedRecovery);
-    await user.click(await screen.findByRole('button', { name: /Account recovery/ }));
-    await user.click(screen.getByRole('button', { name: /Check data/ }));
-    expect(await screen.findByText(/passed backup validation/i)).toBeTruthy();
-    expect(storage.getItem(PREVIEW_STORAGE_KEY)).toBe(restoredRaw);
+    expect(storage.getItem(PREVIEW_STORAGE_KEY)).toBe(invalidRaw);
     expect(storage.getItem(PREVIEW_CLOUD_RESTORE_RECOVERY_KEY)).toBe(earlierRecoveryRaw);
-    expect(storage.getItem(PREVIEW_IMPORT_RECOVERY_KEY)).toBe(recoveryArchiveRaw);
-    expect(accountBackupApi.save).not.toHaveBeenCalled();
+    expect(storage.getItem(PREVIEW_IMPORT_RECOVERY_KEY)).toBe(JSON.stringify({
+      format: 'tend.preview-import-recovery',
+      schemaVersion: 1,
+      copies: [earlierArchiveCopy],
+      sources: [earlierArchiveSource]
+    }));
   });
 
   it('shows an unavailable Overall Health state and direct Settings action when every category is disabled', async () => {

@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/App.tsx';
 import { createAuthenticatedPreviewIdentity } from '../src/domain/preview-identity.ts';
@@ -84,6 +85,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe('Strength completion recovery', () => {
@@ -162,7 +164,79 @@ describe('Strength completion recovery', () => {
     };
 
     render(<App identity={identity} accountBackupApi={accountBackupApi} />);
-    expect(await screen.findByText(/Saved data is displayed with unresolved Strength workout links/)).toBeTruthy();
+    expect(await screen.findByText(/Saved data is displayed read-only because of unresolved Strength workout links/)).toBeTruthy();
+    await userWaitForTodayView();
+    expect(screen.getByRole('button', { name: 'Start workout Recovery Workout Rhythm 1' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Start workout Recovery Workout Rhythm 7' })).toBeTruthy();
+    expect(storage.getItem(PREVIEW_STORAGE_KEY)).toBe(raw);
+    expect(accountBackupApi.read).not.toHaveBeenCalled();
+    expect(accountBackupApi.save).not.toHaveBeenCalled();
+  });
+
+  it('blocks an explicit empty-backup replacement and preserves the rejected source across reload', async () => {
+    const user = userEvent.setup();
+    const createObjectURL = vi.fn((_blob: Blob) => 'blob:exact-recovery-source');
+    vi.stubGlobal('URL', {
+      createObjectURL,
+      revokeObjectURL: vi.fn()
+    });
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+
+    const identity = createAuthenticatedPreviewIdentity(accountId, 1);
+    const storage = browserPreviewStorage(identity);
+    if (!storage) throw new Error('Synthetic account storage scope is unavailable.');
+    const raw = JSON.stringify(createPreviewEnvelope(missingCompletionData()));
+    storage.setItem(PREVIEW_STORAGE_KEY, raw);
+
+    const emptyAccount = createSamplePreviewData();
+    emptyAccount.savedRhythms = [];
+    emptyAccount.archivedRhythmIds = [];
+    emptyAccount.rhythmHistoryIds = [];
+    emptyAccount.datedRhythmCompletions = [];
+    emptyAccount.activeRhythmCompletions = [];
+    emptyAccount.completedRhythmIds = [];
+    emptyAccount.rhythmCompletionOverrides = [];
+    emptyAccount.strength.workouts = [];
+    const emptyBackupRaw = JSON.stringify(createPreviewEnvelope(emptyAccount));
+    expect(parsePreviewBackup(emptyBackupRaw, currentDate).valid).toBe(true);
+
+    const accountBackupApi: PreviewAccountBackupApi = {
+      read: vi.fn(async () => null),
+      save: vi.fn(async () => 1)
+    };
+
+    const firstApp = render(<App identity={identity} accountBackupApi={accountBackupApi} />);
+    expect(await screen.findByText(/Saved data is displayed read-only because of unresolved Strength workout links/)).toBeTruthy();
+    await userWaitForTodayView();
+    expect(screen.getByRole('button', { name: 'Start workout Recovery Workout Rhythm 1' })).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: 'Open settings menu' }));
+    await user.click(await screen.findByRole('button', { name: 'Backup & recovery' }));
+    await user.upload(
+      screen.getByLabelText('Import backup'),
+      new File([emptyBackupRaw], 'synthetic-empty-account.json', { type: 'application/json' })
+    );
+    const dialog = await screen.findByRole('dialog', { name: 'Replace data on this device?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Replace with backup' }));
+
+    expect(await screen.findAllByText(/this recovery review is read-only\. No local data was changed/i)).toHaveLength(2);
+    expect(storage.getItem(PREVIEW_STORAGE_KEY)).toBe(raw);
+    expect(accountBackupApi.read).not.toHaveBeenCalled();
+    expect(accountBackupApi.save).not.toHaveBeenCalled();
+
+    const advancedRecovery = screen.getByText('Advanced recovery');
+    if (!advancedRecovery.closest('details')?.open) await user.click(advancedRecovery);
+    await user.click(await screen.findByRole('button', { name: /Account recovery/ }));
+    await user.click(await screen.findByRole('button', { name: /Download exact saved source/ }));
+    const downloadedSource = createObjectURL.mock.calls[0]?.[0];
+    if (!downloadedSource) throw new Error('The exact local source was not offered for download.');
+    expect(await downloadedSource.text()).toBe(raw);
+    expect(accountBackupApi.read).not.toHaveBeenCalled();
+    expect(accountBackupApi.save).not.toHaveBeenCalled();
+
+    firstApp.unmount();
+    render(<App identity={identity} accountBackupApi={accountBackupApi} />);
+    expect(await screen.findByText(/Saved data is displayed read-only because of unresolved Strength workout links/)).toBeTruthy();
     await userWaitForTodayView();
     expect(screen.getByRole('button', { name: 'Start workout Recovery Workout Rhythm 1' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Start workout Recovery Workout Rhythm 7' })).toBeTruthy();
