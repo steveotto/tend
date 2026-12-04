@@ -23,6 +23,10 @@ describe('resolving build IDs', () => {
     expect(resolveBuildId({ CF_PAGES: '1' }, () => cloudflareRevision)).toBe('f1e2135');
   });
 
+  it('requires the checked-out Git SHA for Pages-mode builds without platform markers', () => {
+    expect(resolveBuildId({}, () => cloudflareRevision, true)).toBe('f1e2135');
+  });
+
   it('keeps local builds labeled local without invoking Git', () => {
     expect(resolveBuildId({}, () => {
       throw new Error('Git should not be read for a local development build.');
@@ -30,7 +34,7 @@ describe('resolving build IDs', () => {
   });
 
   it('fails Pages builds if neither environment nor Git provides a valid revision', () => {
-    expect(() => resolveBuildId({ CF_PAGES: '1' }, () => 'local'))
+    expect(() => resolveBuildId({}, () => 'local', true))
       .toThrow('Cloudflare Pages build could not resolve the checked-out Git revision.');
   });
 });

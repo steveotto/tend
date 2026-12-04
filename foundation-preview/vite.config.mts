@@ -9,9 +9,6 @@ import { resolveBuildId } from './src/build-id.ts';
 
 const projectRoot = import.meta.dirname;
 const legacyStyles = path.resolve(projectRoot, '..', 'tend.css');
-const buildId = resolveBuildId(process.env, () =>
-  execFileSync('git', ['rev-parse', 'HEAD'], { cwd: projectRoot, encoding: 'utf8' })
-);
 
 function legacyStylesPlugin(isPagesBuild: boolean): Plugin {
   return {
@@ -94,6 +91,11 @@ function legacyShellPlugin(): Plugin {
 
 export default defineConfig(({ mode }) => {
   const isPagesBuild = mode === 'pages';
+  const buildId = resolveBuildId(
+    process.env,
+    () => execFileSync('git', ['rev-parse', 'HEAD'], { cwd: projectRoot, encoding: 'utf8' }),
+    isPagesBuild
+  );
   const env = loadEnv(mode, projectRoot, 'VITE_');
   const hasPublicAuthConfig = Boolean(
     env.VITE_TEND_SUPABASE_URL?.trim()

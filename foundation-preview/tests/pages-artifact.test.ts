@@ -599,6 +599,19 @@ describe('Pages production artifact', () => {
     }
   });
 
+  it('embeds the checked-out revision in the React Pages build label', () => {
+    const previewHtml = readFileSync(path.resolve(artifactDirectory, 'app-preview.html'), 'utf8');
+    const script = previewHtml.match(/<script type="module" crossorigin src="\/assets\/([^"]+\.js)"><\/script>/);
+    assert.ok(script, 'The React Preview bundle should be referenced.');
+    const bundle = readFileSync(path.resolve(artifactDirectory, 'assets', script[1]!), 'utf8');
+    const revision = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: previewDirectory, encoding: 'utf8' }).trim();
+
+    assert.ok(
+      bundle.includes(revision.slice(0, 7)),
+      'The React Pages bundle should include the checked-out revision.'
+    );
+  });
+
   it('serves the Classic fallback shell and its assets under /classic/', () => {
     const sourceShell = readFileSync(path.resolve(previewDirectory, '../index.html'), 'utf8');
     const classicDirectory = path.resolve(artifactDirectory, 'classic');
