@@ -2487,7 +2487,7 @@ function PreviewWorkspace({
         ? 'today'
         : next;
     if (safeDestination !== destination) {
-      const modalOpen = hasActiveModal();
+      const modalOpen = hasActiveModal() && profilePersonId === null;
       if (!modalOpen && isPrimaryTabDestination(destination)) {
         if (activeTabScrollToTop.current !== destination) {
           primaryTabScrollPositions.current[destination] = profilePersonId === null

@@ -5328,6 +5328,10 @@ describe('Tend Today preview', () => {
     testingRender(<App />);
     const navigation = screen.getByRole('navigation', { name: 'Tools and navigation' });
     await user.click(within(navigation).getByRole('button', { name: 'People' }));
+    await waitFor(() => {
+      expect(within(navigation).getByRole('button', { name: 'People' }).getAttribute('aria-current'))
+        .toBe('page');
+    });
     scroll.setScrollTop(480);
     await user.click(screen.getByRole('button', { name: 'Open profile for Avery Brooks' }));
     expect(await screen.findByRole('main', { name: 'Avery Brooks' })).toBeTruthy();
@@ -5335,10 +5339,14 @@ describe('Tend Today preview', () => {
     scroll.setScrollTop(120);
     fireEvent.scroll(window);
     await user.click(within(navigation).getByRole('button', { name: 'Today' }));
+    await waitFor(() => {
+      expect(within(navigation).getByRole('button', { name: 'Today' }).getAttribute('aria-current'))
+        .toBe('page');
+    });
     expect(scroll.scrollTo).toHaveBeenLastCalledWith(0, 0);
 
     await user.click(within(navigation).getByRole('button', { name: 'People' }));
-    expect(scroll.scrollTo).toHaveBeenLastCalledWith(0, 480);
+    await waitFor(() => expect(scroll.scrollTo).toHaveBeenLastCalledWith(0, 480));
   });
 
   it('supports browser Back and Forward while preserving the People origin', async () => {
