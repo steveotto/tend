@@ -6,6 +6,7 @@ import {
   mergePrayerRequestsIntoClassicState
 } from '../src/storage/canonical-account.ts';
 import type { CanonicalAccountSupabaseClient } from '../src/storage/canonical-account.ts';
+import { validatePreviewAccountBackup } from '../src/storage/preview-account-backup.ts';
 import {
   createPreviewEnvelope,
   createEmptyPreviewData,
@@ -161,6 +162,13 @@ describe('canonical authenticated account adapter', () => {
       rhythmHistoryIds: 1,
       categoryPreferenceKeys: Object.keys(data.categoryPreferences).length,
       foundationPreferenceKeys: Object.keys(data.foundationPreferences).length
+    });
+    if (!record) throw new Error('Expected a canonical account record.');
+    const roundTripped = validatePreviewAccountBackup(record, '2026-11-25');
+    expect(roundTripped.data).toMatchObject({
+      savedRhythms: data.savedRhythms,
+      datedRhythmCompletions: data.datedRhythmCompletions,
+      rhythmHistoryIds: data.rhythmHistoryIds
     });
     expect(JSON.stringify(record?.canonicalStructure)).not.toMatch(/private|relationship|content|name/i);
     expect(rpc).not.toHaveBeenCalled();
