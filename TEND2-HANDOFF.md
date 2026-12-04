@@ -7852,3 +7852,11 @@ The repository currently has no rulesets or main-branch protection. `.github/wor
 **Independent Prayer sync status:** PR [#133](https://github.com/steveotto/tend/pull/133) remains deployed at application source `2dc3d2d`. It contains the populated older-document validation compatibility fix. Real iPhone loading remains awaiting the user's confirmation; no live account read or write was performed.
 
 **Preserved work:** Unrelated stale-event UI edits remain uncommitted and unstaged. `supabase/.temp/` remains untouched. No account data, DNS, production storage, or calendar feed was modified.
+
+## Strength create-button browser assertion
+
+**Change:** The Strength create-button color assertion now moves the pointer to a neutral position, waits for animations, and verifies that neither the Create card nor its button is hovered before measuring computed colors. The existing color assertions remain unchanged. This is a browser-test-only change; no application behavior or production bundle is changed.
+
+**Validation:** Semantic typechecking, the two production builds, and Pages artifact tests passed. The full component suite passed **2,174/2,174 across 135 files** with the established **15-second per-test timeout**. Reader, legacy, browser CSS, and recovery IndexedDB browser suites passed independently. An earlier concurrent run with the default 5-second timeout reported timeouts; the isolated CI-timeout rerun passed.
+
+**Release:** The fix is isolated to `foundation-preview/tests/pages-css.browser.test.ts`; this handoff entry is its only documentation change. The unrelated untracked `foundation-preview/tests/history-regression.component.test.tsx` remains untouched and unstaged. No live account or data was accessed. The historical data-loss cause remains unproven. PR and merge/deployment verification are recorded after release; production app code is unchanged.
