@@ -1,5 +1,21 @@
 # Tend 2 Foundation handoff
 
+## Anchored scoring-feedback bubble (2026-12-04)
+
+**Maintained checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
+
+**Implementation branch:** `seasons-impact-review`
+
+**Implementation:** Scoring-feedback bubbles now retain the stable Rhythm ID and originating view from the successful completion. The shared bubble renderer finds that exact card, tracks it through compacting/reordering and layout changes, and prefers an 8px gap above it. Placement stays within viewport gutters and clear of bottom navigation; if the card is absent or offscreen, the bubble uses the existing bottom-of-screen fallback without scrolling or changing views. The bubble remains portaled outside list/card overflow containers.
+
+**Reuse map and architecture notes:** `App` captures the completion origin and queues the existing `ScoringFeedbackBubble` with `{view, rhythmId}`. Today, Focus, shared route lists, Person profiles, and Health & Fitness expose origin roots; the single bubble component owns lookup, measurement, and placement. It composes the existing score badges and feedback snapshot and does not add a card, scoring, or completion implementation. Synthetic browser/component contracts cover stable identity across duplicate Rhythm appearances and completed-card transitions; they do not prevent every future source-level duplication or replace physical-device and assistive-technology testing.
+
+**Validation:** Semantic typecheck, reader tests, Classic compatibility, IndexedDB recovery/browser contracts, browser CSS contracts, production builds, artifact checks, and hosted [Foundation validation run 47242294903](https://github.com/steveotto/tend/actions/runs/47242294903) passed. The full component suite passed **2,146 tests** with CI's 15-second timeout; the preserved untracked history-regression test exceeded its default 5-second timeout on an earlier run. An additional local full-suite run under `TZ=UTC` had seven unresolved Strength-test failures; do not treat that run as a clean UTC result. Synthetic browser inspection confirmed the bubble above the reordered completed card with an approximately 8px gap and no bottom-navigation overlap; the synthetic completion was undone.
+
+**Release and production verification:** PR [#239](https://github.com/steveotto/tend/pull/239) merged to `main` as `f1e2135e98c98f2b16dbb5cd98618827873f4ddf`. Post-merge [Foundation validation run 47245406780](https://github.com/steveotto/tend/actions/runs/47245406780) and deployment workflow run 47245405359 passed. `https://tendwhatmatters.com/` and `/app-preview` returned HTTP 200; the latter stopped at the sign-in check with no preview account data opened. Its served assets, `main-CXk8sUhU.js` and `main-hPfjt2JC.css`, contain the anchor implementation markers and styling. **The exact Cloudflare production source revision is not independently confirmed:** the served bundle reports build ID `local`, and the Cloudflare dashboard metadata is not available here. The Cloudflare Pages check links to deployment `203aba0f-b19f-4eeb-91aa-ad820f3ba0e6`, but this is not evidence that the deployment is the active production revision. The separate `github-pages` deployment at `f1e2135` is legacy and was not used as production evidence.
+
+**Limits and preservation:** Tests and visual checks used synthetic data only; no live account was accessed. The pre-existing untracked `foundation-preview/tests/history-regression.component.test.tsx` remains untouched. `supabase/.temp/` and legacy worktrees were not modified.
+
 ## Survey Review and Ahead redesign (2026-12-03)
 
 **Maintained checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
