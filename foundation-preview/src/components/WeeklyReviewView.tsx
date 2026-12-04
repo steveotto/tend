@@ -85,7 +85,7 @@ function relativeMonthLabel(monthAnchorDate: string, currentDate: string): strin
 
 function signedPoints(value: number): string {
   const rounded = Math.round(value);
-  return `${rounded > 0 ? '+' : rounded < 0 ? '−' : ''}${Math.abs(rounded)} pts`;
+  return `${rounded > 0 ? '+' : rounded < 0 ? '−' : ''}${Math.abs(rounded)}`;
 }
 
 function accessibleDelta(delta: number | null, label: string, periodLabel: string): string {
