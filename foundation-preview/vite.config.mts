@@ -1,17 +1,17 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { Plugin } from 'vite';
 import { loadEnv } from 'vite';
+import { resolveBuildId } from './src/build-id.ts';
 
 const projectRoot = import.meta.dirname;
 const legacyStyles = path.resolve(projectRoot, '..', 'tend.css');
-const buildId = (
-  process.env.CF_PAGES_COMMIT_SHA?.trim()
-  || process.env.GITHUB_SHA?.trim()
-  || 'local'
-).slice(0, 7);
+const buildId = resolveBuildId(process.env, () =>
+  execFileSync('git', ['rev-parse', 'HEAD'], { cwd: projectRoot, encoding: 'utf8' })
+);
 
 function legacyStylesPlugin(isPagesBuild: boolean): Plugin {
   return {

@@ -1,0 +1,36 @@
+import { describe, expect, it } from 'vitest';
+import { resolveBuildId } from '../src/build-id.ts';
+
+const cloudflareRevision = 'f1e2135e98c98f2b16dbb5cd98618827873f4ddf';
+
+describe('resolving build IDs', () => {
+  it('prefers the Cloudflare commit SHA over the GitHub or checkout SHA', () => {
+    expect(resolveBuildId({
+      CF_PAGES_COMMIT_SHA: cloudflareRevision,
+      GITHUB_SHA: '0123456789abcdef0123456789abcdef01234567'
+    }, () => 'abcdef0123456789abcdef0123456789abcdef01')).toBe('f1e2135');
+  });
+
+  it('uses the GitHub Actions commit SHA when the Cloudflare value is absent', () => {
+    expect(resolveBuildId({
+      GITHUB_SHA: '0123456789abcdef0123456789abcdef01234567'
+    }, () => {
+      throw new Error('Git should not be read when an environment SHA is available.');
+    })).toBe('0123456');
+  });
+
+  it('uses the checked-out Git SHA for Pages builds when system SHA is unavailable', () => {
+    expect(resolveBuildId({ CF_PAGES: '1' }, () => cloudflareRevision)).toBe('f1e2135');
+  });
+
+  it('keeps local builds labeled local without invoking Git', () => {
+    expect(resolveBuildId({}, () => {
+      throw new Error('Git should not be read for a local development build.');
+    })).toBe('local');
+  });
+
+  it('fails Pages builds if neither environment nor Git provides a valid revision', () => {
+    expect(() => resolveBuildId({ CF_PAGES: '1' }, () => 'local'))
+      .toThrow('Cloudflare Pages build could not resolve the checked-out Git revision.');
+  });
+});
