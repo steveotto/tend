@@ -12,6 +12,8 @@
 
 **Validation:** Semantic typecheck; reader **7/7**, component **2,158/2,158**, legacy **177/177**, responsive browser CSS, IndexedDB recovery, Pages artifact **10/10**, and production builds passed. Synthetic visual review at **390px** with large text confirmed the Category score column alignment; the browser matrix covers **320/375/390/430px**, all app text sizes, landscape, and desktop. No live account was accessed.
 
+**Release and production verification:** PR [#245](https://github.com/steveotto/tend/pull/245) passed required validation and Cloudflare Pages checks, then merged to `main` as `74c9fa9c39c620d8ac894b19d72facf9c909d309`. Post-merge Foundation validation run [47346801299](https://github.com/steveotto/tend/actions/runs/47346801299) and Pages workflow [47346800135](https://github.com/steveotto/tend/actions/runs/47346800135) passed. Active Cloudflare Pages Production deployment `fb955539-54a5-4f1a-92ec-b823add42b62` reports branch `main`, source `74c9fa9`; the served app bundle `main-BLO8oBvK.js` contains marker `74c9fa9`, and `main-8zpdUq6r.css` contains the fixed score-grid tracks. No live account was accessed.
+
 ## Scoring-feedback pointer and card-following refinement (2026-12-04)
 
 **Maintained checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
