@@ -619,18 +619,42 @@ async function verifyScoringFeedbackResponsiveLayout(browser: Browser, baseUrl: 
               : 'larger';
           document.documentElement.dataset.mobileTextSizeLevel = size === 'large' ? 'larger' : size;
         }, textSize);
-        const layout = await page.evaluate(() => {
+        await page.waitForFunction(anchorRhythmId => {
+          const bubbleAnchor = document.querySelector<HTMLElement>('.scoring-feedback-bubble-anchor');
+          const bubble = document.querySelector<HTMLButtonElement>('.scoring-feedback-bubble');
+          const target = [...document.querySelectorAll<HTMLElement>(
+            '[data-scoring-feedback-view="today"] [data-tended-rhythm-item]'
+          )].find(element => element.dataset.tendedRhythmItem === anchorRhythmId);
+          if (!bubbleAnchor || !bubble || !target) return false;
+          const bubbleBounds = bubble.getBoundingClientRect();
+          const targetBounds = target.getBoundingClientRect();
+          if (bubbleAnchor.dataset.placement === 'bottom') {
+            return targetBounds.bottom <= 0 || targetBounds.top >= window.innerHeight;
+          }
+          return bubbleAnchor.dataset.placement === 'anchored'
+            && Math.abs((bubbleBounds.left + bubbleBounds.right) / 2
+              - (targetBounds.left + targetBounds.right) / 2) <= 1
+            && Math.abs(Math.min(
+              Math.abs(targetBounds.top - bubbleBounds.bottom),
+              Math.abs(bubbleBounds.top - targetBounds.bottom)
+            ) - 8) <= 1;
+        }, rhythmId);
+        const layout = await page.evaluate(anchorRhythmId => {
           const anchor = document.querySelector<HTMLElement>('.scoring-feedback-bubble-anchor');
           const bubble = document.querySelector<HTMLButtonElement>('.scoring-feedback-bubble');
           const title = bubble?.querySelector<HTMLElement>('.scoring-feedback-bubble__title');
           const scoreRow = bubble?.querySelector<HTMLElement>('.scoring-feedback-bubble__score-row');
           const scores = bubble ? [...bubble.querySelectorAll<HTMLElement>('.scoring-feedback__scorebox')] : [];
           const nav = document.querySelector<HTMLElement>('.sticky-nav');
-          if (!anchor || !bubble || !title || !scoreRow || scores.length !== 2) {
+          const rhythmAnchor = [...document.querySelectorAll<HTMLElement>(
+            '[data-scoring-feedback-view="today"] [data-tended-rhythm-item]'
+          )].find(element => element.dataset.tendedRhythmItem === anchorRhythmId);
+          if (!anchor || !bubble || !title || !scoreRow || scores.length !== 2 || !rhythmAnchor) {
             throw new Error('Scoring feedback bubble fixture is incomplete.');
           }
           const bubbleBounds = bubble.getBoundingClientRect();
           const titleBounds = title.getBoundingClientRect();
+          const rhythmBounds = rhythmAnchor.getBoundingClientRect();
           const scoreBounds = scores.map(score => score.getBoundingClientRect());
           const navBounds = nav?.getBoundingClientRect();
           const scoreStyles = scores.map(score => getComputedStyle(score));
@@ -644,8 +668,17 @@ async function verifyScoringFeedbackResponsiveLayout(browser: Browser, baseUrl: 
             bubbleLeft: bubbleBounds.left,
             bubbleRight: bubbleBounds.right,
             bubbleCenter: (bubbleBounds.left + bubbleBounds.right) / 2,
+            rhythmCenter: (rhythmBounds.left + rhythmBounds.right) / 2,
             bubbleTop: bubbleBounds.top,
             bubbleBottom: bubbleBounds.bottom,
+            rhythmTop: rhythmBounds.top,
+            rhythmBottom: rhythmBounds.bottom,
+            rhythmVisible: rhythmBounds.bottom > 0 && rhythmBounds.top < window.innerHeight,
+            anchorGap: Math.min(
+              Math.abs(rhythmBounds.top - bubbleBounds.bottom),
+              Math.abs(bubbleBounds.top - rhythmBounds.bottom)
+            ),
+            placement: anchor.dataset.placement,
             bubbleWidth: bubbleBounds.width,
             bubbleHeight: bubbleBounds.height,
             anchorPointerEvents: anchorStyle.pointerEvents,
@@ -662,6 +695,8 @@ async function verifyScoringFeedbackResponsiveLayout(browser: Browser, baseUrl: 
             scoreFontSizes: scoreStyles.map(style => style.fontSize),
             scorePadding: scoreStyles.map(style => `${style.paddingTop}/${style.paddingBottom}`),
             centered: Math.abs((bubbleBounds.left + bubbleBounds.right) / 2 - window.innerWidth / 2) <= 1,
+            anchorCentered: Math.abs((bubbleBounds.left + bubbleBounds.right) / 2
+              - (rhythmBounds.left + rhythmBounds.right) / 2) <= 1,
             sideGutters: bubbleBounds.left >= 16 && bubbleBounds.right <= window.innerWidth - 16,
             navClearance: bottomEdge - bubbleBounds.bottom,
             textSize: document.querySelector('.tend-app-preview')?.getAttribute('data-text-size'),
@@ -674,12 +709,22 @@ async function verifyScoringFeedbackResponsiveLayout(browser: Browser, baseUrl: 
             bubbleFocused: document.activeElement === bubble,
             focusOutline: getComputedStyle(bubble).outlineStyle
           };
-        });
+        }, rhythmId);
         assert.equal(layout.width, viewport.width);
         assert.equal(layout.documentWidth, viewport.width,
           `Bubble must not cause horizontal page overflow at ${viewport.width}px with ${textSize} text.`);
         assert.equal(layout.textSize, textSize);
-        assert.equal(layout.centered, true);
+        if (layout.placement === 'anchored') {
+          assert.equal(layout.anchorCentered, true,
+            `Bubble should center on the Rhythm card at ${viewport.width}px with ${textSize} text: ${JSON.stringify(layout)}.`);
+          assert.ok(Math.abs(layout.anchorGap - 8) <= 1,
+            `Bubble should sit 8px from its Rhythm card at ${viewport.width}px with ${textSize} text.`);
+        } else {
+          assert.equal(layout.placement, 'bottom');
+          assert.equal(layout.centered, true);
+          assert.equal(layout.rhythmVisible, false,
+            'An offscreen originating card should use the bottom-of-screen fallback.');
+        }
         assert.equal(layout.sideGutters, true);
         assert.equal(layout.anchorPointerEvents, 'none');
         assert.equal(layout.bubblePointerEvents, 'auto');
@@ -704,9 +749,127 @@ async function verifyScoringFeedbackResponsiveLayout(browser: Browser, baseUrl: 
       }
     }
 
+    const scrollBefore = await page.evaluate(() => {
+      const target = [...document.querySelectorAll<HTMLElement>(
+        '[data-scoring-feedback-view="today"] [data-tended-rhythm-item]'
+      )].find(element => element.dataset.tendedRhythmItem === document
+        .querySelector<HTMLElement>('.scoring-feedback-bubble-anchor')?.dataset.anchorRhythmId);
+      if (!target) throw new Error('The originating Rhythm card is missing.');
+      const ancestors: HTMLElement[] = [];
+      let current = target.parentElement;
+      while (current && current !== document.body) {
+        ancestors.push(current);
+        current = current.parentElement;
+      }
+      const scrollableAncestor = ancestors.find(element => {
+        const overflowY = getComputedStyle(element).overflowY;
+        return (overflowY === 'auto' || overflowY === 'scroll')
+          && element.scrollHeight > element.clientHeight;
+      });
+      const scroller = scrollableAncestor ?? document.scrollingElement;
+      if (!scroller || scroller.scrollHeight <= scroller.clientHeight) {
+        throw new Error('The synthetic Today page has no independently scrollable container.');
+      }
+      const previousTop = scroller.scrollTop;
+      const maxTop = scroller.scrollHeight - scroller.clientHeight;
+      scroller.scrollTop = previousTop < maxTop
+        ? Math.min(previousTop + 40, maxTop)
+        : Math.max(0, previousTop - 40);
+      scroller.dispatchEvent(new Event('scroll'));
+      return {
+        moved: scroller.scrollTop !== previousTop,
+        previousTop,
+        scrollTop: scroller.scrollTop,
+        maxTop,
+        scroller: `${scroller.tagName}.${scroller.className}`,
+        targetTop: target.getBoundingClientRect().top
+      };
+    });
+    assert.equal(scrollBefore.moved, true, 'The fixture must exercise actual scrolling.');
+    const scrollAfter = await page.evaluate(async anchorRhythmId => {
+      await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      const bubbleAnchor = document.querySelector<HTMLElement>('.scoring-feedback-bubble-anchor');
+      const bubble = document.querySelector<HTMLButtonElement>('.scoring-feedback-bubble');
+      const target = [...document.querySelectorAll<HTMLElement>(
+        '[data-scoring-feedback-view="today"] [data-tended-rhythm-item]'
+      )].find(element => element.dataset.tendedRhythmItem === anchorRhythmId);
+      if (!bubbleAnchor || !bubble || !target) throw new Error('The anchored bubble fixture is incomplete.');
+      const bubbleBounds = bubble.getBoundingClientRect();
+      const targetBounds = target.getBoundingClientRect();
+      return {
+        placement: bubbleAnchor.dataset.placement,
+        targetTop: targetBounds.top,
+        targetBottom: targetBounds.bottom,
+        bubbleTop: bubbleBounds.top,
+        bubbleBottom: bubbleBounds.bottom,
+        targetVisible: targetBounds.bottom > 0 && targetBounds.top < window.innerHeight,
+        gap: Math.min(
+          Math.abs(targetBounds.top - bubbleBounds.bottom),
+          Math.abs(bubbleBounds.top - targetBounds.bottom)
+        )
+      };
+    }, rhythmId);
+    assert.ok(
+      (scrollAfter.placement === 'anchored' && Math.abs(scrollAfter.gap - 8) <= 1)
+        || (scrollAfter.placement === 'bottom'
+          && !scrollAfter.targetVisible),
+      `The bubble should follow a visible card during scrolling or use bottom fallback when offscreen: ${JSON.stringify({ scrollBefore, scrollAfter })}`
+    );
+
+    await page.evaluate(anchorRhythmId => {
+      const target = [...document.querySelectorAll<HTMLElement>(
+        '[data-scoring-feedback-view="today"] [data-tended-rhythm-item]'
+      )].find(element => element.dataset.tendedRhythmItem === anchorRhythmId);
+      if (!target) throw new Error('The originating Rhythm card is missing.');
+      const ancestors: HTMLElement[] = [];
+      let current = target.parentElement;
+      while (current && current !== document.body) {
+        ancestors.push(current);
+        current = current.parentElement;
+      }
+      const scrollableAncestor = ancestors.find(element => {
+        const overflowY = getComputedStyle(element).overflowY;
+        return (overflowY === 'auto' || overflowY === 'scroll')
+          && element.scrollHeight > element.clientHeight;
+      });
+      const scroller = scrollableAncestor ?? document.scrollingElement;
+      if (!scroller) throw new Error('The page scroll container is missing.');
+      scroller.scrollTop = 0;
+      if (target.getBoundingClientRect().bottom > 0
+        && target.getBoundingClientRect().top < window.innerHeight) {
+        scroller.scrollTop = scroller.scrollHeight;
+      }
+      scroller.dispatchEvent(new Event('scroll'));
+    }, rhythmId);
+    const offscreenLayout = await page.evaluate(async anchorRhythmId => {
+      await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      const wrapper = document.querySelector<HTMLElement>('.scoring-feedback-bubble-anchor');
+      const target = [...document.querySelectorAll<HTMLElement>(
+        '[data-scoring-feedback-view="today"] [data-tended-rhythm-item]'
+      )].find(element => element.dataset.tendedRhythmItem === anchorRhythmId);
+      if (!wrapper || !target) throw new Error('The originating card fixture is incomplete.');
+      const bounds = target.getBoundingClientRect();
+      return {
+        placement: wrapper.dataset.placement,
+        top: bounds.top,
+        bottom: bounds.bottom,
+        viewportHeight: window.innerHeight,
+        scrollY: window.scrollY,
+        documentScrollTop: document.scrollingElement?.scrollTop
+      };
+    }, rhythmId);
+    assert.ok(
+      (offscreenLayout.bottom <= 0 || offscreenLayout.top >= offscreenLayout.viewportHeight)
+        && offscreenLayout.placement === 'bottom',
+      `An offscreen card should use the bottom fallback: ${JSON.stringify(offscreenLayout)}`
+    );
+
     await page.getByRole('button', { name: 'Survey' }).click();
     assert.equal(await bubble.isVisible(), true,
       'The notification does not block navigation or dismiss on unrelated page interaction.');
+    await page.waitForFunction(() => document.querySelector<HTMLElement>(
+      '.scoring-feedback-bubble-anchor'
+    )?.dataset.placement === 'bottom');
     await bubble.press('Enter');
     await bubble.waitFor({ state: 'detached' });
     assert.equal(await page.locator('.scoring-feedback-bubble-anchor').count(), 0);

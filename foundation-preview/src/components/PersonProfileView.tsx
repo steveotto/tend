@@ -593,7 +593,11 @@ export function PersonProfileView({
   }
 
   return (
-    <main className="person-profile-page" aria-labelledby="person-profile-title">
+    <main
+      className="person-profile-page"
+      aria-labelledby="person-profile-title"
+      data-scoring-feedback-view="person-profile"
+    >
       <div className="person-profile-page__back">
         <BackButton onClick={onClose}>Back to {returnLabel}</BackButton>
       </div>
