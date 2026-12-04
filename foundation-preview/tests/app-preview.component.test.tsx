@@ -5322,6 +5322,25 @@ describe('Tend Today preview', () => {
     expect(scroll.scrollTo).toHaveBeenLastCalledWith(0, 560);
   });
 
+  it('preserves the originating tab position when switching from a scrolled Person profile', async () => {
+    const user = userEvent.setup();
+    const scroll = installAppScrollHarness();
+    testingRender(<App />);
+    const navigation = screen.getByRole('navigation', { name: 'Tools and navigation' });
+    await user.click(within(navigation).getByRole('button', { name: 'People' }));
+    scroll.setScrollTop(480);
+    await user.click(screen.getByRole('button', { name: 'Open profile for Avery Brooks' }));
+    expect(await screen.findByRole('main', { name: 'Avery Brooks' })).toBeTruthy();
+
+    scroll.setScrollTop(120);
+    fireEvent.scroll(window);
+    await user.click(within(navigation).getByRole('button', { name: 'Today' }));
+    expect(scroll.scrollTo).toHaveBeenLastCalledWith(0, 0);
+
+    await user.click(within(navigation).getByRole('button', { name: 'People' }));
+    expect(scroll.scrollTo).toHaveBeenLastCalledWith(0, 480);
+  });
+
   it('supports browser Back and Forward while preserving the People origin', async () => {
     const user = userEvent.setup();
     render(<App />);

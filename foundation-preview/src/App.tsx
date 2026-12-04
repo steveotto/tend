@@ -816,6 +816,7 @@ function PreviewWorkspace({
     const activeDestination = destination;
 
     function rememberScrollPosition() {
+      if (profileReturnScrollTop.current !== null) return;
       if (hasActiveModal()) {
         activeTabScrollToTop.current = null;
         return;
@@ -2489,7 +2490,9 @@ function PreviewWorkspace({
       const modalOpen = hasActiveModal();
       if (!modalOpen && isPrimaryTabDestination(destination)) {
         if (activeTabScrollToTop.current !== destination) {
-          primaryTabScrollPositions.current[destination] = currentDocumentScrollTop();
+          primaryTabScrollPositions.current[destination] = profilePersonId === null
+            ? currentDocumentScrollTop()
+            : profileReturnScrollTop.current ?? currentDocumentScrollTop();
         }
         activeTabScrollToTop.current = null;
       }
