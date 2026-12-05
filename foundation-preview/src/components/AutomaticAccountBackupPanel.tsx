@@ -14,6 +14,8 @@ type AutomaticAccountBackupPanelProps = {
   currentDate: string;
   isIdentityCurrent: () => boolean;
   setupError: string;
+  setupBusy: boolean;
+  onRetrySetup: () => void;
 };
 
 type BackupPreviewSummary = {
@@ -38,7 +40,9 @@ export function AutomaticAccountBackupPanel({
   refreshSequence,
   currentDate,
   isIdentityCurrent,
-  setupError
+  setupError,
+  setupBusy,
+  onRetrySetup
 }: AutomaticAccountBackupPanelProps) {
   const identityCurrentRef = useRef(isIdentityCurrent);
   identityCurrentRef.current = isIdentityCurrent;
@@ -46,6 +50,7 @@ export function AutomaticAccountBackupPanel({
   const [timeZoneDraft, setTimeZoneDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [historyError, setHistoryError] = useState('');
   const [preview, setPreview] = useState<BackupPreviewSummary | null>(null);
 
   useEffect(() => {
@@ -54,6 +59,7 @@ export function AutomaticAccountBackupPanel({
     setTimeZoneDraft('');
     setPreview(null);
     setMessage('');
+    setHistoryError('');
     setBusy(false);
     if (!api || !identityCurrentRef.current()) return () => { active = false; };
 
@@ -66,7 +72,7 @@ export function AutomaticAccountBackupPanel({
       },
       error => {
         if (!active || !identityCurrentRef.current()) return;
-        setMessage(error instanceof Error
+        setHistoryError(error instanceof Error
           ? error.message
           : 'Automatic backup history could not be loaded.');
       }
@@ -81,6 +87,7 @@ export function AutomaticAccountBackupPanel({
     if (!api || busy || !identityCurrentRef.current()) return;
     setBusy(true);
     setMessage('');
+    setHistoryError('');
     try {
       const result = await api.list();
       if (!identityCurrentRef.current()) return;
@@ -89,7 +96,7 @@ export function AutomaticAccountBackupPanel({
       setPreview(null);
     } catch (error) {
       if (identityCurrentRef.current()) {
-        setMessage(error instanceof Error
+        setHistoryError(error instanceof Error
           ? error.message
           : 'Automatic backup history could not be refreshed.');
       }
@@ -149,11 +156,29 @@ export function AutomaticAccountBackupPanel({
   }
 
   const status = backupList?.status;
+  const statusMessage = status
+    ? stateMessages[status.state]
+    : historyError
+      ? 'Automatic backup status could not be loaded.'
+      : busy
+        ? 'Checking automatic backup status…'
+        : 'Automatic backup status is unavailable.';
   return (
     <section className="automatic-account-backups" aria-labelledby="automatic-account-backups-title">
       <h3 id="automatic-account-backups-title">Automatic account backups</h3>
-      <p role="status">{status ? stateMessages[status.state] : 'Checking automatic backup status…'}</p>
+      <p role="status">{statusMessage}</p>
       {setupError && <p className="automatic-account-backups__error" role="alert">{setupError}</p>}
+      {setupError && (
+        <button
+          type="button"
+          className="btn mini ghost"
+          disabled={setupBusy}
+          onClick={onRetrySetup}
+        >
+          {setupBusy ? 'Retrying initialization…' : 'Retry initialization'}
+        </button>
+      )}
+      {historyError && <p className="automatic-account-backups__error" role="alert">{historyError}</p>}
       {status?.lastErrorCode && (
         <p className="automatic-account-backups__error" role="alert">
           Latest backup status: {status.lastErrorCode}.
@@ -191,7 +216,7 @@ export function AutomaticAccountBackupPanel({
         <div className="automatic-account-backups__history-heading">
           <h4>Backup history</h4>
           <button type="button" className="btn mini ghost" disabled={busy || !api} onClick={() => void refreshList()}>
-            {busy ? 'Working…' : 'Refresh'}
+            {busy ? 'Working…' : historyError ? 'Retry' : 'Refresh'}
           </button>
         </div>
         {backupList && backupList.labels.length === 0 && (

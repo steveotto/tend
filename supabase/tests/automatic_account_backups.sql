@@ -22,13 +22,19 @@ returns uuid
 language sql
 stable
 as $$
-  select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid;
+  select coalesce(
+    nullif(current_setting('request.jwt.claim.sub', true), '')::uuid,
+    (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub')::uuid
+  );
 $$;
 grant usage on schema auth to anon, authenticated;
 grant execute on function auth.uid() to anon, authenticated;
 
 \ir ../migrations/202610160001_private_tend_accounts.sql
 \ir ../migrations/202612050001_automatic_account_backups.sql
+revoke usage on schema auth from tend_backup_worker;
+revoke execute on function auth.uid() from tend_backup_worker;
+\ir ../migrations/202612050002_backup_worker_auth_schema_usage.sql
 
 do $$
 begin
@@ -64,6 +70,12 @@ begin
   if has_schema_privilege('tend_backup_worker', 'private', 'create')
     or has_schema_privilege('tend_backup_worker', 'public', 'create') then
     raise exception 'The backup worker retained schema creation privileges';
+  end if;
+  if not has_schema_privilege('tend_backup_worker', 'auth', 'usage')
+    or not has_function_privilege('tend_backup_worker', 'auth.uid()', 'execute')
+    or has_schema_privilege('tend_backup_worker', 'auth', 'create')
+    or has_table_privilege('tend_backup_worker', 'auth.users', 'select') then
+    raise exception 'The backup worker auth grants are missing or too broad';
   end if;
   if exists (
     select 1

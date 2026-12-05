@@ -7972,11 +7972,21 @@ Deployment order after separate approval: apply the migration with scheduling di
 
 **Validation:** Semantic typecheck passed; full local `npm test` passed (reader 7/7, components 2,188/2,188 across 138 files, legacy 177/177, browser CSS, and recovery IndexedDB). Final targeted backup/account-sync component run passed 82/82; the isolated automatic-backup SQL integration suite passed; Pages and scoring production builds passed; Pages artifact tests passed 11/11; `git diff --check` passed.
 
-**Production status and blocker:** PR [#264](https://github.com/steveotto/tend/pull/264) merged as `400f25dde2c52de9cdc7e195b536aa9e545ba13d` after all required checks passed. Its first Cloudflare preview attempt failed before clone/build with `Failed: unable to submit build job`; the authenticated Cloudflare dashboard showed no active build for that failed attempt, so the supported retry was used. The retry deployed successfully and Cloudflare Pages passed. At the last read-only Supabase preflight, the plan was Free, compute Nano, and the spend cap was enabled; no billing, payment, plan, or compute setting has been changed. Migration `202612050001` was the sole pending version, and its tracked push failed at function ownership transfer because the executor could not `SET ROLE tend_backup_worker`; the transaction rolled back. The migration remains uninstalled, the scheduler was not enabled, and no valid production backup was confirmed. The local fix temporarily grants the migration executor membership in the worker role and schema CREATE only for ownership transfer, then revokes both before completion. A synthetic non-superuser CREATEROLE ownership-transfer regression and the full SQL integration suite now pass locally, including checks that worker CREATE and executor membership are not retained. This does not yet verify Supabase's remote migration identity; re-read remote history/schema and dry-run before any retry, and never bypass tracked migrations through SQL Editor.
+**Production status and verification:** PR [#264](https://github.com/steveotto/tend/pull/264) merged as `400f25dde2c52de9cdc7e195b536aa9e545ba13d`; its backup SQL and artifact checks and Cloudflare Pages check passed. PR [#265](https://github.com/steveotto/tend/pull/265) merged as `3649812b70762a59f11e4c532ded137d16d0bffc`; its backup SQL, artifact, and Cloudflare Pages checks passed. The supported Cloudflare retry for the earlier failed #264 attempt was used only after confirming no healthy build was running.
 
-**Credential scope review:** Supabase CLI 3.5.0 is authenticated with an active Access Token shown in the dashboard as **LEGACY**, with no expiration. It successfully listed projects, read migration history, and attempted database writes, so it technically has broad account access; exact billing/payment API permissions were not probed and must not be assumed absent. A candidate least-privilege token for review is a new **scoped** PAT limited to the existing Tend organization and project `fhujqvudflxdpcvonids`, with only `projects_read`, `database_read`, `database_pooling_config_read`, `database_write`, and `branching_production_read`; omit `project_admin_read` and optional network-ban permissions. `database_read` is required for the CLI's read-only remote catalog query; the CLI marks the other listed scopes as required or potentially required for migration history and push. Do not create it, rotate/revoke the existing token, or change account permissions without separate approval. The active GitHub `GH_TOKEN` scope report includes repository/workflow and other listed scopes; no billing endpoints were tested. No credentials were printed, copied into chat, or changed.
+Before deployment, a fresh read-only catalog query confirmed `202612050001` was pending and no backup tables, worker role, trigger, or cron jobs existed. After the user completed the Supabase CLI browser sign-in, a sequential `migration list` and `db push --dry-run` succeeded; the dry run selected only `202612050001_automatic_account_backups.sql`. The tracked `supabase db push --remote fhujqvudflxdpcvonids --skip-vault` then applied it. A read-only post-check confirmed the migration is tracked, the worker is NOLOGIN/NOINHERIT/NOSUPERUSER/NOBYPASSRLS, it has no schema CREATE privilege, and the migration executor retained no worker membership. The account-save trigger is installed. `pg_cron` was already installed.
 
-**Working checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`; branch `seasons-impact-review`, based on merged `main` revision `400f25dde2c52de9cdc7e195b536aa9e545ba13d`. Ownership fix commit `ff7888c` and handoff commit `edc638e` are in PR [#265](https://github.com/steveotto/tend/pull/265); its initial head `edc638e` passed all required checks, and the token-scope correction below requires CI to rerun. Preserve the existing untracked `foundation-preview/tests/history-regression.component.test.tsx`, `supabase/.temp/`, and all other worktrees.
+The reviewed `supabase/ops/enable-automatic-account-backups.sql` enabled the fixed capacity row and created the active `*/5 * * * *` job `tend-automatic-account-backups`. `cron.job_run_details` subsequently recorded a successful run at `2026-12-05T21:45:00Z`. At that check there were zero configured backup accounts, zero payloads, and zero ready labels. The scheduler is active and has executed, but **no valid backup has yet been captured**; the first account must initialize backup settings through the authenticated recovery page. No restore, canonical overwrite, or deletion of current account data or protected backups occurred. The retention cleanup path found no backup data to clean.
+
+The production React preview returned “Checking Tend sign-in” and “No Preview account data has been opened.” Its deployed `main-kk7Rnprq.js` bundle contains `tend_initialize_account_backups`, `tend_set_backup_time_zone`, `tend_list_account_backups`, and `tend_preview_account_backup`, confirming the recovery integration is in the served build. The authenticated page itself is not verified because this browser is signed out. To begin first-backup verification, the owner must sign into Tend in their own browser and open **More → Save & sync → Backup & recovery**. Initialization records the account's backup settings and a validated immutable source version in backup-only tables, without changing canonical state or performing a restore. A labelled daily/block backup is created only at the next eligible configured boundary; the scheduler must then be checked for a ready label and payload using aggregate status only, without exposing account IDs.
+
+The last supplied Supabase dashboard readings (2026-12-05) showed Free, Nano/shared compute, and the spend cap enabled. No plan, compute, spend-cap, payment, or other billing setting was changed. The dashboard opened for this post-activation check was signed out, so fresh post-activation dashboard confirmation remains pending. A read-only database-size query measured 15,464,115 bytes after migration; the fixed project ceiling remains 405,692,000 bytes. `pg_cron` is installed and no paid resource or provider was added.
+
+**Credential scope review:** `SUPABASE_ACCESS_TOKEN` and `SUPABASE_DB_PASSWORD` were both absent from the current shell environment (presence only was checked). After the user completed the Supabase CLI browser sign-in, sequential project listing, migration listing, read-only SQL, dry-run, and tracked migration push succeeded without a database password; no reset is required for this deployment path. An earlier concurrent migration-list attempt failed authentication, but the sequential retry succeeded. During the browser sign-in flow, Supabase added another non-expiring **LEGACY** PAT, shown in the dashboard as never used; the pre-existing token remained present. No token values were copied into chat, and neither token was revoked or modified. The exact PAT used by CLI calls cannot be attributed from the available metadata, so treat the stored legacy credential as potentially broad account access; exact billing/payment API permissions were not probed.
+
+For review only, Supabase CLI 3.5.0 documents the following scoped-token requirements for these operations: `projects_read`, `database_read`, `database_pooling_config_read`, `database_write`, and `branching_production_read`; omit optional `project_admin_read` and network-ban scopes. This configuration has not been created or applied. Do not create or revoke tokens, change scopes, or permissions without separate approval. The active GitHub `GH_TOKEN` scope report includes repository/workflow and other listed scopes; no billing endpoints were tested.
+
+**Working checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`; branch `seasons-impact-review`, now fast-forwarded to merged `main` revision `3649812b70762a59f11e4c532ded137d16d0bffc`. Preserve the untracked `foundation-preview/tests/history-regression.component.test.tsx` and `supabase/.temp/`; neither was staged or modified.
 
 ## Permanent financial and credential restrictions
 
@@ -7985,3 +7995,39 @@ These are standing constraints for all future Tend work. Never change service pl
 The current backup approval is limited to the named migration, restricted permissions, and scheduler under the existing Supabase Free/Nano configuration, enabled spend cap, and approved capacity budgets. Preserve capacity stop conditions. No live restore, canonical account overwrite, or deletion of current account data or protected backups is authorized. Before external mutations, inspect the effects of commands, migrations, and deployment configurations that could provision resources; automated setup must not make unreviewed billing, plan, compute, or account changes.
 
 Never print, copy into chat, or commit secrets. Use the narrowest existing credential, inspect available permission scopes without changing them, and report technical capabilities separately from written authorization. Written restrictions do not technically reduce credential permissions. If stronger technical restrictions are available, propose the exact role/token configuration for review; do not rotate credentials or change account permissions without separate approval.
+
+## 2026-12-05 backup recovery RPC follow-up
+
+**Cause and implementation:** The authenticated recovery RPC fault was an
+`auth.uid()` ownership check on `tend_backup_worker` with no `USAGE` grant on
+the `auth` schema. The migration and worker role already had the intended narrow
+function execute privilege, but the missing schema privilege caused
+`Could not initialize` and `Could not read backup history`. A targeted migration
+`202612050002_backup_worker_auth_schema_usage.sql` restores `USAGE ON SCHEMA
+auth` and reasserts `EXECUTE ON FUNCTION auth.uid()` only. It explicitly fails
+if `tend_backup_worker` gains auth-table `SELECT` or auth-schema `CREATE`
+privilege and reloads the PostgREST schema cache.
+
+**Recovery UI:** Initialization now reports settings separately from history;
+history retries do not reinitialize, initialization retries are deduplicated,
+and permission/schema/sign-in failures render sanitized retry guidance instead
+of remaining in a permanent checking state.
+
+**Remote migration state:** A fresh CLI migration listing shows
+`202612050001` tracked/applied and `202612050002` pending locally only. A fresh
+`db push --dry-run --remote fhujqvudflxdpcvonids --skip-vault` selected exactly
+the corrective migration. The migration remains unapplied until the required
+checks pass and the corrective PR is merged.
+
+**Validation:** The full repository suite passed: reader, components,
+legacy, browser CSS, and recovery IndexedDB. Independent semantic typecheck,
+two production builds, Pages artifact tests (11/11), isolated PostgreSQL backup
+SQL integration assertions, and synthetic authenticated PostgREST isolation all
+passed. The preserved untracked `foundation-preview/tests/history-regression.component.test.tsx`
+and `supabase/.temp/` remain untouched.
+
+**Working checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`;
+branch `seasons-impact-review`. PR #265 is merged as
+`3649812b70762a59f11e4c532ded137d16d0bffc`. The corrective work is based on
+the maintained checkout and must be committed and reviewed separately from the
+preserved untracked history test.

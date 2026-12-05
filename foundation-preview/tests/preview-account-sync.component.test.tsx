@@ -27,6 +27,8 @@ import { selectRhythmScore } from '../src/domain/rhythm-scoring.ts';
 import { todayRhythms } from '../src/domain/preview-data.ts';
 import { peopleWithSavedPhotos } from '../src/domain/person-details.ts';
 import type {
+  AutomaticAccountBackupApi,
+  AutomaticAccountBackupList,
   PreviewAccountBackupApi,
   PreviewAccountBackupRecord,
   PreviewAccountBackupSupabaseClient
@@ -683,6 +685,71 @@ describe('Preview account sync', () => {
     await new Promise(resolve => setTimeout(resolve, 950));
 
     expect(maybeSingle).toHaveBeenCalledTimes(1);
+    view.unmount();
+  });
+
+  it('retries backup initialization explicitly and keeps history retries independent', async () => {
+    const data = createSamplePreviewData();
+    const service = backend(cloudRecord(data));
+    const storage = makeStorage(data);
+    const settings = {
+      timeZone: 'UTC',
+      timeZoneUpdatedAt: '2026-12-05T12:00:00Z',
+      timeZoneSource: 'first-browser' as const
+    };
+    const emptyHistory: AutomaticAccountBackupList = {
+      settings,
+      status: {
+        state: 'waiting',
+        lastAttemptAt: null,
+        lastSuccessAt: null,
+        lastBoundaryAt: null,
+        lastErrorCode: null
+      },
+      labels: []
+    };
+    let initializationAttempts = 0;
+    let historyAttempts = 0;
+    const initialize = vi.fn(async () => {
+      initializationAttempts += 1;
+      if (initializationAttempts === 1) {
+        throw new PreviewAccountBackupError(
+          'request',
+          'Could not initialize: the backup service rejected its permission check (42501).'
+        );
+      }
+      return settings;
+    });
+    const list = vi.fn(async () => {
+      historyAttempts += 1;
+      if (historyAttempts < 3) {
+        throw new PreviewAccountBackupError('request', 'Could not read backup history (42501).');
+      }
+      return emptyHistory;
+    });
+    const automaticBackups: AutomaticAccountBackupApi = {
+      initialize,
+      setTimeZone: async () => settings,
+      list,
+      preview: async () => { throw new Error('Unexpected synthetic backup preview.'); }
+    };
+    const api: PreviewAccountBackupApi = {
+      ...service.api,
+      automaticBackups
+    };
+    const view = render(<Browser api={api} storage={storage.storage} initialData={data} />);
+
+    await waitFor(() => expect(initialize).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: /Backup & recovery/ }));
+    expect(await screen.findByText(/permission check \(42501\)/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry initialization' }));
+    expect(await screen.findByText('Automatic backup status could not be loaded.')).toBeTruthy();
+    expect(screen.queryByText('Checking automatic backup status…')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('No completed backup history is available yet.')).toBeTruthy();
+
+    expect(initialize).toHaveBeenCalledTimes(2);
+    expect(list).toHaveBeenCalledTimes(3);
     view.unmount();
   });
 
