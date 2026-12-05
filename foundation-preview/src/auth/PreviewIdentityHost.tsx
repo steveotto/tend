@@ -6,6 +6,7 @@ import { createAuthenticatedPreviewIdentity } from '../domain/preview-identity.t
 import type { PreviewIdentityState } from '../domain/preview-identity.ts';
 import { createCanonicalAccountApi } from '../storage/canonical-account.ts';
 import type { CanonicalAccountSupabaseClient } from '../storage/canonical-account.ts';
+import type { AutomaticAccountBackupSupabaseClient } from '../storage/preview-account-backup.ts';
 
 const classicUrl = 'https://steveotto.github.io/tend/';
 const authStorageKey = 'tend2:preview:auth-session';
@@ -49,7 +50,7 @@ export type PreviewAuthClient = {
     signOut(options: { scope: 'local' }): Promise<AuthResult>;
   };
   from?: CanonicalAccountSupabaseClient['from'];
-  rpc?: CanonicalAccountSupabaseClient['rpc'];
+  rpc?: CanonicalAccountSupabaseClient['rpc'] & AutomaticAccountBackupSupabaseClient['rpc'];
 };
 
 export type PreviewSupabaseClientFactory = (
@@ -99,10 +100,11 @@ export function PreviewIdentityHost({
   const [isSavingPassword, setIsSavingPassword] = useState(false);
   const accountBackupApi = useMemo(() => {
     if (!client?.from || !client.rpc) return undefined;
+    const rpc = client.rpc.bind(client);
     return createCanonicalAccountApi({
       from: client.from.bind(client),
       rpc: client.rpc.bind(client)
-    });
+    }, undefined, { rpc });
   }, [client]);
   const activeUserId = useRef<string | null>(null);
   const recoveryUserId = useRef<string | null>(null);
