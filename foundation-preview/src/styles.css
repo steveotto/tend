@@ -34016,11 +34016,23 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
 }
 
 .rhythm-card--planning,
-.ahead-view__prayer-item .person-prayer-card {
+.ahead-view .person-prayer-card {
   box-sizing: border-box;
+  display: block;
   width: 100%;
   min-width: 0;
   border-radius: 14px;
+}
+
+.rhythm-card--planning {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+}
+
+.rhythm-card--planning > * {
+  min-width: 0;
 }
 
 .rhythm-card__planning-header {
@@ -34028,13 +34040,16 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
   align-items: start;
   justify-content: space-between;
   gap: 8px;
+  width: 100%;
   min-width: 0;
 }
 
 .rhythm-card__planning-details,
 .person-prayer-card__planning-title {
+  flex: 1 1 0%;
   min-width: 0;
   min-height: 44px;
+  width: 100%;
   padding: 2px 0;
   border: 0;
   background: transparent;
@@ -34042,7 +34057,8 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
   font: inherit;
   text-align: left;
   cursor: pointer;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .rhythm-card__planning-details [role="heading"],
@@ -34071,17 +34087,44 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
 }
 
 .rhythm-card__planning-description {
-  margin: 2px 0 8px;
+  margin: 0;
   color: var(--ink-soft);
   font-size: calc(.8125rem * var(--app-text-scale, 1));
   line-height: 1.35;
 }
 
-.rhythm-card__planning-footer,
-.person-prayer-card__planning-footer {
-  margin-top: 8px;
-  padding-top: 8px;
+.rhythm-card--planning > .today-rhythm-details__association-metadata-row {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
+
+.rhythm-card__planning-footer {
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 0;
+  padding-top: 12px;
   border-top: 1px solid var(--tend-line);
+}
+
+.ahead-view .person-prayer-card__content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+}
+
+.ahead-view .person-prayer-card__heading--planning {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.ahead-view .person-prayer-card__heading--planning-action {
+  grid-template-columns: minmax(0, 1fr) 44px;
+}
+
+.ahead-view .person-prayer-card > .rhythm-card__planning-footer {
+  margin-top: 12px;
 }
 
 .ahead-view__planning-dates {
