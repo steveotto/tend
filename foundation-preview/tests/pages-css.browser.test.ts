@@ -10269,14 +10269,26 @@ async function main() {
                 );
                 const actualGroupCount = await actualGroups.count();
                 if (actualGroupCount > 1) {
-                const finalDisclosure = page.locator(
+                const finalDisclosureSelector =
                   '.today-plan-section .today-plan__results .today-plan__agenda-rail--all-today > .today-plan__agenda-group:last-child .today-timeframe-header__disclosure'
-                );
+                const finalDisclosure = page.locator(finalDisclosureSelector);
                 const finalMarker = finalDisclosure.locator('.today-plan__agenda-marker');
                 const originalExpanded = await finalDisclosure.getAttribute('aria-expanded');
                 if (originalExpanded !== 'true' && originalExpanded !== 'false') {
                   throw new Error('Cannot read the live All today group state.');
                 }
+                  const assertExpandedAfterKeyboard = async (expected: string) => {
+                    await page.waitForFunction(
+                      ({ selector, value }) =>
+                        document.querySelector<HTMLElement>(selector)?.getAttribute('aria-expanded') === value,
+                      { selector: finalDisclosureSelector, value: expected },
+                      { timeout: 2000 }
+                    );
+                    await page.evaluate(() => new Promise<void>(resolve => {
+                      requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+                    }));
+                    assert.equal(await finalDisclosure.getAttribute('aria-expanded'), expected);
+                  };
                   const assertActualRailEndpoints = async () => {
                     const endpoints = await page.evaluate(() => {
                       const rail = document.querySelector<HTMLElement>(
@@ -10325,13 +10337,21 @@ async function main() {
                   );
                   await assertActualRailEndpoints();
                   await finalDisclosure.focus();
-                  await page.keyboard.press('Space');
+                  assert.equal(
+                    await finalDisclosure.evaluate(element => document.activeElement === element),
+                    true,
+                    'The disclosure must receive focus before keyboard activation.'
+                  );
+                  await finalDisclosure.press('Space');
+                  const toggledExpanded = originalExpanded === 'true' ? 'false' : 'true';
+                  await assertExpandedAfterKeyboard(toggledExpanded);
                   assert.equal(
                     await finalDisclosure.getAttribute('aria-expanded'),
-                    originalExpanded === 'true' ? 'false' : 'true',
+                    toggledExpanded,
                     'Keyboard activation should toggle exactly once.'
                   );
-                  await page.keyboard.press('Enter');
+                  await finalDisclosure.press('Enter');
+                  await assertExpandedAfterKeyboard(originalExpanded);
                   assert.equal(await finalDisclosure.getAttribute('aria-expanded'), originalExpanded);
                   await assertActualRailEndpoints();
                 }
