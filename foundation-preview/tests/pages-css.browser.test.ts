@@ -239,7 +239,8 @@ async function verifyAheadResponsiveLayout(
   browser: Browser,
   baseUrl: string,
   previewData: ReturnType<typeof createSamplePreviewData>,
-  storageKey: string
+  storageKey: string,
+  currentDate: string
 ): Promise<void> {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
   await context.addInitScript(({ key, value }) => {
@@ -271,6 +272,7 @@ async function verifyAheadResponsiveLayout(
   });
   const page = await context.newPage();
   try {
+    await page.clock.install({ time: new Date(`${currentDate}T12:00:00.000Z`) });
     await page.route('https://cdn.jsdelivr.net/**', route => route.abort());
     await page.route('https://fonts.googleapis.com/**', route => route.abort());
     await page.route('https://fonts.gstatic.com/**', route => route.abort());
@@ -279,73 +281,164 @@ async function verifyAheadResponsiveLayout(
     await page.getByRole('button', { name: 'Survey', exact: true }).click();
     await page.getByRole('tab', { name: 'Ahead' }).click();
     await page.locator('.ahead-view').waitFor();
-    await setPreviewTextSize(page, 'large');
     const planningSection = page.getByRole('region', { name: /Coming up · Time to plan/ });
     const planningItem = planningSection.locator('.ahead-view__item').filter({
-      hasText: 'A deliberately long Rhythm name that must wrap cleanly at narrow phone widths'
+      hasText: 'Double Date with Hannah & Lucas'
     });
     await planningItem.waitFor();
 
-    for (const width of [320, 375, 390, 430]) {
-      await page.setViewportSize({ width, height: 844 });
-      const layout = await page.evaluate(titleText => {
-        const view = document.querySelector<HTMLElement>('.ahead-view');
-        const row = [...(view?.querySelectorAll<HTMLElement>('.ahead-view__item') ?? [])]
-          .find(item => item.textContent?.includes(titleText));
-        const title = row?.querySelector<HTMLElement>('.rhythm-card__planning-details');
-        const star = row?.querySelector<HTMLElement>('.ahead-view__priority-action');
-        const routineRow = [...(view?.querySelectorAll<HTMLElement>('.rhythm-card--planning') ?? [])]
-          .find(item => item.textContent?.includes('A compact daily routine for responsive layout'));
-        const routineDisclosure = routineRow?.querySelector<HTMLElement>('.ahead-view__date-disclosure');
-        if (!view || !row || !title || !star) {
-          throw new Error('Ahead responsive fixture is missing its planning row, title, or priority star.');
-        }
-        if (!routineRow || !routineDisclosure) {
-          throw new Error('Ahead responsive fixture is missing its expandable daily routine row.');
-        }
-        const titleBounds = title.getBoundingClientRect();
-        const starBounds = star.getBoundingClientRect();
-        const rowBounds = row.getBoundingClientRect();
-        const routineBounds = routineRow.getBoundingClientRect();
-        const disclosureBounds = routineDisclosure.getBoundingClientRect();
-        const routineTitle = routineRow.querySelector<HTMLElement>('.rhythm-card__planning-details');
-        const routineTitleBounds = routineTitle?.getBoundingClientRect();
-        if (!routineTitleBounds) throw new Error('Daily routine row has no Rhythm title.');
-        const routineTitleDisclosureOverlap = routineTitleBounds.left < disclosureBounds.right
-          && routineTitleBounds.right > disclosureBounds.left
-          && routineTitleBounds.top < disclosureBounds.bottom
-          && routineTitleBounds.bottom > disclosureBounds.top;
-        const titleStarOverlap = titleBounds.left < starBounds.right
-          && titleBounds.right > starBounds.left
-          && titleBounds.top < starBounds.bottom
-          && titleBounds.bottom > starBounds.top;
-        return {
-          viewportWidth: document.documentElement.clientWidth,
-          documentWidth: document.documentElement.scrollWidth,
-          textSize: document.querySelector('.tend-app-preview')?.getAttribute('data-text-size'),
-          titleHeight: titleBounds.height,
-          titleFontSize: Number.parseFloat(getComputedStyle(title).fontSize),
-          titleScrolls: title.scrollHeight > title.clientHeight + 1,
-          titleStarOverlap,
-          rowInsideViewport: rowBounds.left >= 0 && rowBounds.right <= document.documentElement.clientWidth,
-          starVisible: starBounds.width >= 44 && starBounds.height >= 44,
-          routineInsideViewport: routineBounds.left >= 0 && routineBounds.right <= document.documentElement.clientWidth,
-          routineDisclosureVisible: disclosureBounds.width >= 44 && disclosureBounds.height >= 44,
-          routineTitleDisclosureOverlap
-        };
-      }, 'A deliberately long Rhythm name that must wrap cleanly at narrow phone widths');
-      assert.equal(layout.viewportWidth, width);
-      assert.equal(layout.documentWidth, width, `Ahead must not overflow horizontally at ${width}px.`);
-      assert.equal(layout.textSize, 'large');
-      assert.ok(layout.titleHeight > layout.titleFontSize * 1.5,
-        `The long Rhythm title should wrap at ${width}px with Large text.`);
-      assert.equal(layout.titleScrolls, false, `The Rhythm title must not be clipped at ${width}px.`);
-      assert.equal(layout.titleStarOverlap, false, `The title and priority star must not overlap at ${width}px.`);
-      assert.equal(layout.rowInsideViewport, true);
-      assert.equal(layout.starVisible, true);
-      assert.equal(layout.routineInsideViewport, true);
-      assert.equal(layout.routineDisclosureVisible, true);
-      assert.equal(layout.routineTitleDisclosureOverlap, false);
+    for (const textSize of ['small', 'medium', 'large'] as const) {
+      await setPreviewTextSize(page, textSize);
+      for (const { width, height } of [
+        { width: 320, height: 800 },
+        { width: 375, height: 812 },
+        { width: 390, height: 844 },
+        { width: 430, height: 900 },
+        { width: 844, height: 390 },
+        { width: 1280, height: 800 }
+      ]) {
+        await page.setViewportSize({ width, height });
+        const layout = await page.evaluate(titleText => {
+          const view = document.querySelector<HTMLElement>('.ahead-view');
+          const rows = [...(view?.querySelectorAll<HTMLElement>('.ahead-view__item') ?? [])];
+          const row = rows.find(item => item.textContent?.includes(titleText));
+          const card = row?.querySelector<HTMLElement>('.rhythm-card--planning');
+          const title = card?.querySelector<HTMLElement>('.rhythm-card__planning-details');
+          const header = card?.querySelector<HTMLElement>('.rhythm-card__planning-header');
+          const star = card?.querySelector<HTMLElement>('.ahead-view__priority-action');
+          const metadata = card?.querySelector<HTMLElement>('.today-rhythm-details__association-metadata-row');
+          const footer = card?.querySelector<HTMLElement>('.rhythm-card__planning-footer');
+          const routineRow = [...(view?.querySelectorAll<HTMLElement>('.rhythm-card--planning') ?? [])]
+            .find(item => item.textContent?.includes('A compact daily routine for responsive layout'));
+          const routineDisclosure = routineRow?.querySelector<HTMLElement>('.ahead-view__date-disclosure');
+          const routineStar = routineRow?.querySelector<HTMLElement>('.ahead-view__priority-action');
+          const prayerCard = [...(view?.querySelectorAll<HTMLElement>('.person-prayer-card') ?? [])]
+            .find(item => item.textContent?.includes('Bedtime Prayer'));
+          const prayerFooter = prayerCard?.querySelector<HTMLElement>('.rhythm-card__planning-footer');
+          const prayerTitle = prayerCard?.querySelector<HTMLElement>('.person-prayer-card__planning-title');
+          if (!view || !row || !card || !title || !header || !star || !metadata || !footer) {
+            throw new Error('Ahead responsive fixture is missing the long planning card, metadata, footer, or priority star.');
+          }
+          if (!routineRow || !routineDisclosure || !routineStar) {
+            throw new Error(`Ahead responsive fixture is missing the multi-date Rhythm disclosure or star: ${
+              JSON.stringify({
+                routineRow: Boolean(routineRow),
+                routineDisclosure: Boolean(routineDisclosure),
+                routineStar: Boolean(routineStar),
+                currentDate: view?.getAttribute('data-current-date')
+              })
+            }`);
+          }
+          if (!prayerCard || !prayerFooter || !prayerTitle) {
+            throw new Error('Ahead responsive fixture is missing the purple Prayer planning card or full-width footer.');
+          }
+          const rect = (element: Element) => element.getBoundingClientRect();
+          const bounds = {
+            row: rect(row),
+            card: rect(card),
+            header: rect(header),
+            title: rect(title),
+            star: rect(star),
+            metadata: rect(metadata),
+            footer: rect(footer),
+            prayerCard: rect(prayerCard),
+            prayerTitle: rect(prayerTitle),
+            prayerFooter: rect(prayerFooter),
+            routine: rect(routineRow),
+            routineDisclosure: rect(routineDisclosure)
+          };
+          const cardStyle = getComputedStyle(card);
+          const innerWidth = card.clientWidth
+            - Number.parseFloat(cardStyle.paddingLeft)
+            - Number.parseFloat(cardStyle.paddingRight);
+          const titleRange = document.createRange();
+          const titleTextNode = title.querySelector('[role="heading"]')?.firstChild;
+          if (!titleTextNode) throw new Error('Ahead long title has no rendered text.');
+          titleRange.selectNodeContents(titleTextNode);
+          const titleLines = new Set([...titleRange.getClientRects()].map(line => Math.round(line.top))).size;
+          const titleStarOverlap = bounds.title.left < bounds.star.right
+            && bounds.title.right > bounds.star.left
+            && bounds.title.top < bounds.star.bottom
+            && bounds.title.bottom > bounds.star.top;
+          const routineTitle = routineRow.querySelector<HTMLElement>('.rhythm-card__planning-details');
+          const routineTitleBounds = routineTitle ? rect(routineTitle) : null;
+          if (!routineTitleBounds) throw new Error('Daily routine row has no Rhythm title.');
+          const routineTitleDisclosureOverlap = routineTitleBounds.left < bounds.routineDisclosure.right
+            && routineTitleBounds.right > bounds.routineDisclosure.left
+            && routineTitleBounds.top < bounds.routineDisclosure.bottom
+            && routineTitleBounds.bottom > bounds.routineDisclosure.top;
+          const prayerStyle = getComputedStyle(prayerCard);
+          const prayerContent = prayerCard.querySelector<HTMLElement>('.person-prayer-card__content');
+          const prayerContentWidth = prayerContent?.getBoundingClientRect().width ?? 0;
+          return {
+            viewportWidth: document.documentElement.clientWidth,
+            documentWidth: document.documentElement.scrollWidth,
+            textSize: document.querySelector('.tend-app-preview')?.getAttribute('data-text-size'),
+            titleFontSize: Number.parseFloat(getComputedStyle(title).fontSize),
+            titleLines,
+            titleScrolls: title.scrollHeight > title.clientHeight + 1,
+            titleWidth: bounds.title.width,
+            titleStarOverlap,
+            headerFullWidth: bounds.header.width >= innerWidth - 1,
+            metadataFullWidth: bounds.metadata.width >= innerWidth - 1,
+            metadataBelowHeader: bounds.metadata.top >= bounds.header.bottom,
+            metadataHasNoHorizontalOverflow: metadata.scrollWidth <= metadata.clientWidth + 1,
+            personLinkCount: metadata.querySelectorAll('.rhythm-person-badge').length,
+            categoryIconCount: metadata.querySelectorAll('.rhythm-area-badge').length,
+            footerFullWidth: bounds.footer.width >= innerWidth - 1,
+            footerBelowMetadata: bounds.footer.top >= bounds.metadata.bottom,
+            cardDirectChildrenFullWidth: [...card.children].every(child =>
+              Math.abs(rect(child).width - innerWidth) <= 1
+            ),
+            rowInsideViewport: bounds.row.left >= 0 && bounds.row.right <= document.documentElement.clientWidth,
+            starVisible: bounds.star.width >= 44 && bounds.star.height >= 44,
+            starActive: star.classList.contains('is-prioritized'),
+            routineInsideViewport: bounds.routine.left >= 0 && bounds.routine.right <= document.documentElement.clientWidth,
+            routineDisclosureVisible: bounds.routineDisclosure.width >= 44 && bounds.routineDisclosure.height >= 44,
+            routineStarInactive: !routineStar.classList.contains('is-prioritized'),
+            routineTitleDisclosureOverlap,
+            hasDateNight: rows.some(item => item.textContent?.includes('Date Night')),
+            hasBedtimePrayerRhythm: rows.some(item => item.textContent?.includes('Bedtime Prayer + Chat')),
+            hasPurplePrayer: Boolean(prayerCard),
+            prayerDisplay: prayerStyle.display,
+            prayerTitleWidth: bounds.prayerTitle.width,
+            prayerContentWidth,
+            prayerFooterWidth: bounds.prayerFooter.width,
+            prayerFooterFullWidth: bounds.prayerFooter.width >= prayerContentWidth - 1
+          };
+        }, 'Double Date with Hannah & Lucas');
+        assert.equal(layout.viewportWidth, width);
+        assert.equal(layout.documentWidth, width, `Ahead must not overflow horizontally at ${width}px / ${textSize}.`);
+        assert.equal(layout.textSize, textSize);
+        assert.ok(layout.titleLines > 0 && layout.titleLines < 8,
+          `The long Rhythm title should wrap naturally rather than one character per line at ${width}px / ${textSize}.`);
+        assert.ok(layout.titleWidth >= layout.titleFontSize * 5,
+          `The title must receive the available header width at ${width}px / ${textSize}.`);
+        assert.equal(layout.titleScrolls, false, `The Rhythm title must not be clipped at ${width}px / ${textSize}.`);
+        assert.equal(layout.titleStarOverlap, false, `The title and priority star must not overlap at ${width}px / ${textSize}.`);
+        assert.equal(layout.headerFullWidth, true);
+        assert.equal(layout.metadataFullWidth, true);
+        assert.equal(layout.metadataBelowHeader, true);
+        assert.equal(layout.metadataHasNoHorizontalOverflow, true);
+        assert.ok(layout.personLinkCount > 0);
+        assert.ok(layout.categoryIconCount > 0);
+        assert.equal(layout.footerFullWidth, true);
+        assert.equal(layout.footerBelowMetadata, true);
+        assert.equal(layout.cardDirectChildrenFullWidth, true);
+        assert.equal(layout.rowInsideViewport, true);
+        assert.equal(layout.starVisible, true);
+        assert.equal(layout.starActive, true);
+        assert.equal(layout.routineInsideViewport, true);
+        assert.equal(layout.routineDisclosureVisible, true);
+        assert.equal(layout.routineStarInactive, true);
+        assert.equal(layout.routineTitleDisclosureOverlap, false);
+        assert.equal(layout.hasDateNight, true);
+        assert.equal(layout.hasBedtimePrayerRhythm, true);
+        assert.equal(layout.hasPurplePrayer, true);
+        assert.equal(layout.prayerDisplay, 'block');
+        assert.ok(layout.prayerTitleWidth >= layout.prayerContentWidth * 0.8);
+        assert.equal(layout.prayerFooterFullWidth, true);
+      }
     }
   } finally {
     await context.close();
@@ -7158,7 +7251,7 @@ async function main() {
     const dashboardPrayerKey = `${PREVIEW_ACCOUNT_STORAGE_PREFIX}:c0000000-0000-4000-8000-000000000003`;
     const dashboardPrayerValue = JSON.stringify(dashboardPrayerEnvelope);
     const aheadFixture = structuredClone(dashboardPrayerFixture);
-    const aheadToday = localDateString(new Date());
+    const aheadToday = '2026-12-07';
     const aheadStart = addCalendarDays(aheadToday, -30);
     const aheadTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
     const aheadDueDate = addCalendarDays(aheadToday, 14);
@@ -7167,17 +7260,23 @@ async function main() {
       pattern: { kind: 'dayOfMonth', day: Number(aheadDueDate.slice(8, 10)) }
     };
     const aheadCategoryIds: CategoryId[] = ['faith'];
+    const aheadCategoryIdsWithMarriage: CategoryId[] = ['faith', 'marriage'];
     aheadFixture.textSize = 'large';
     const planningRhythmId = 'user-rhythm-60000000-0000-4000-8000-000000000111';
     const longPlanningRhythm = {
       ...aheadFixture.savedRhythms[0]!,
       id: planningRhythmId,
-      title: 'A deliberately long Rhythm name that must wrap cleanly at narrow phone widths',
+      title: 'Double Date with Hannah & Lucas, planning the weekend together',
       cadence: 'Monthly',
       schedule: aheadSchedule,
       timeOfDay: 'morning' as const,
-      categoryIds: aheadCategoryIds,
+      personIds: ['sample-person-avery', 'sample-person-morgan', 'sample-person-jordan'],
+      categoryIds: aheadCategoryIdsWithMarriage,
       primaryFoundationId: 'faith-scripture',
+      priority: {
+        startDate: aheadDueDate,
+        endDateExclusive: addCalendarDays(aheadDueDate, 7)
+      },
       planningLeadTime: 'same-day' as const,
       createdLocalDate: aheadStart,
       createdTimeZone: aheadTimeZone,
@@ -7188,6 +7287,20 @@ async function main() {
           createRhythmSeason(planningRhythmId, aheadStart, aheadSchedule, 'morning')
         ]
       }
+    };
+    const dateNightRhythm = {
+      ...longPlanningRhythm,
+      id: 'user-rhythm-60000000-0000-4000-8000-000000000113',
+      title: 'Date Night',
+      personIds: ['sample-person-avery', 'sample-person-morgan'],
+      categoryIds: ['marriage' as CategoryId]
+    };
+    const bedtimePrayerRhythm = {
+      ...longPlanningRhythm,
+      id: 'user-rhythm-60000000-0000-4000-8000-000000000114',
+      title: 'Bedtime Prayer + Chat',
+      personIds: ['sample-person-avery'],
+      categoryIds: aheadCategoryIds
     };
     const dailyRhythmId = 'user-rhythm-60000000-0000-4000-8000-000000000112';
     const dailyRoutine = {
@@ -7204,9 +7317,20 @@ async function main() {
         ]
       }
     };
-    aheadFixture.savedRhythms = [longPlanningRhythm, dailyRoutine];
-    aheadFixture.rhythmHistoryIds = [planningRhythmId, dailyRhythmId];
-    await verifyAheadResponsiveLayout(browser, baseUrl, aheadFixture, dashboardPrayerKey);
+    aheadFixture.savedRhythms = [longPlanningRhythm, dateNightRhythm, bedtimePrayerRhythm, dailyRoutine];
+    aheadFixture.rhythmHistoryIds = [planningRhythmId, dateNightRhythm.id, bedtimePrayerRhythm.id, dailyRhythmId];
+    aheadFixture.prayerRequests = aheadFixture.prayerRequests.map(request =>
+      request.id === 'browser-active-prayer-request'
+        ? {
+            ...request,
+            title: 'Bedtime Prayer',
+            createdAt: new Date(`${aheadStart}T12:00:00.000Z`).toISOString(),
+            schedule: { frequency: 'daily' as const },
+            timeOfDay: 'evening' as const
+          }
+        : request
+    );
+    await verifyAheadResponsiveLayout(browser, baseUrl, aheadFixture, dashboardPrayerKey, aheadToday);
 
     const reviewFixture = structuredClone(dashboardPrayerFixture);
     const reviewToday = localDateString(new Date());
@@ -7240,6 +7364,7 @@ async function main() {
       secondaryFoundationIds: [],
       createdLocalDate: reviewStart,
       createdTimeZone: reviewTimeZone,
+      planningLeadTime: '1-week' as const,
       scoring: {
         trackingStartDate: reviewStart,
         timeZone: reviewTimeZone,
@@ -10144,14 +10269,26 @@ async function main() {
                 );
                 const actualGroupCount = await actualGroups.count();
                 if (actualGroupCount > 1) {
-                const finalDisclosure = page.locator(
+                const finalDisclosureSelector =
                   '.today-plan-section .today-plan__results .today-plan__agenda-rail--all-today > .today-plan__agenda-group:last-child .today-timeframe-header__disclosure'
-                );
+                const finalDisclosure = page.locator(finalDisclosureSelector);
                 const finalMarker = finalDisclosure.locator('.today-plan__agenda-marker');
                 const originalExpanded = await finalDisclosure.getAttribute('aria-expanded');
                 if (originalExpanded !== 'true' && originalExpanded !== 'false') {
                   throw new Error('Cannot read the live All today group state.');
                 }
+                  const assertExpandedAfterKeyboard = async (expected: string) => {
+                    await page.waitForFunction(
+                      ({ selector, value }) =>
+                        document.querySelector<HTMLElement>(selector)?.getAttribute('aria-expanded') === value,
+                      { selector: finalDisclosureSelector, value: expected },
+                      { timeout: 2000 }
+                    );
+                    await page.evaluate(() => new Promise<void>(resolve => {
+                      requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+                    }));
+                    assert.equal(await finalDisclosure.getAttribute('aria-expanded'), expected);
+                  };
                   const assertActualRailEndpoints = async () => {
                     const endpoints = await page.evaluate(() => {
                       const rail = document.querySelector<HTMLElement>(
@@ -10200,13 +10337,21 @@ async function main() {
                   );
                   await assertActualRailEndpoints();
                   await finalDisclosure.focus();
-                  await page.keyboard.press('Space');
+                  assert.equal(
+                    await finalDisclosure.evaluate(element => document.activeElement === element),
+                    true,
+                    'The disclosure must receive focus before keyboard activation.'
+                  );
+                  await finalDisclosure.press('Space');
+                  const toggledExpanded = originalExpanded === 'true' ? 'false' : 'true';
+                  await assertExpandedAfterKeyboard(toggledExpanded);
                   assert.equal(
                     await finalDisclosure.getAttribute('aria-expanded'),
-                    originalExpanded === 'true' ? 'false' : 'true',
+                    toggledExpanded,
                     'Keyboard activation should toggle exactly once.'
                   );
-                  await page.keyboard.press('Enter');
+                  await finalDisclosure.press('Enter');
+                  await assertExpandedAfterKeyboard(originalExpanded);
                   assert.equal(await finalDisclosure.getAttribute('aria-expanded'), originalExpanded);
                   await assertActualRailEndpoints();
                 }

@@ -11289,6 +11289,9 @@ describe('Tend Today preview', () => {
   });
 
   it('keeps an active guided session and rest timer mounted while navigating away from Progress and back', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const initialInstant = new Date('2026-11-20T10:00:00.000Z');
+    vi.setSystemTime(initialInstant);
     const now = new Date().toISOString();
     const template: StrengthSavedWorkout = {
       id: 'health-session-template',
@@ -11347,7 +11350,7 @@ describe('Tend Today preview', () => {
       within(screen.getByRole('navigation', { name: 'Areas' }))
         .getByRole('button', { name: 'Faith' })
     );
-    await new Promise(resolve => setTimeout(resolve, 1250));
+    vi.setSystemTime(new Date(initialInstant.getTime() + 2200));
     await user.click(
       within(screen.getByRole('navigation', { name: 'Areas' }))
         .getByRole('button', { name: 'Health & Fitness' })
@@ -11357,7 +11360,7 @@ describe('Tend Today preview', () => {
       .getByRole('button', { name: /Open Strength foundation details/ }));
 
     const resumedSession = screen.getByRole('dialog', { name: 'Continuity workout' });
-    expect(within(resumedSession).getByRole('timer', timerName).textContent).toMatch(/^02:5[89]$/);
+    expect(within(resumedSession).getByRole('timer', timerName).textContent).toBe('02:58');
     expect(data.strength.guidedSessionDraft).toEqual(running.session);
     expect(screen.getByRole('region', { name: 'Strength Foundation' })).toBeTruthy();
   }, 10000);

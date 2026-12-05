@@ -84,6 +84,7 @@ export function PersonPrayerCard({
   );
   const headingId = `person-prayer-title-${request.id}`;
   const menuId = `person-prayer-actions-${request.id}`;
+  const showOwnerAssociation = showOwner || request.personId !== person?.id;
   const timeOptions = useRhythmTimeOptions();
   const lastPrayed = history.lastPrayedDate
     ? formatRhythmActivityDate(history.lastPrayedDate, today)
@@ -98,7 +99,11 @@ export function PersonPrayerCard({
         headingId={headingId}
       >
         <div className="rhythm-card__simple-content person-prayer-card__content">
-          <div className="person-prayer-card__heading">
+          <div className={[
+            'person-prayer-card__heading',
+            planning && 'person-prayer-card__heading--planning',
+            planning?.headerAction && 'person-prayer-card__heading--planning-action'
+          ].filter(Boolean).join(' ')}>
             <div className="person-prayer-card__heading-main">
               {planning
                 ? (
@@ -136,35 +141,37 @@ export function PersonPrayerCard({
                 </button>
               )}
           </div>
-          <div className="person-prayer-card__associations">
-            {(showOwner || request.personId !== person?.id) && (
-              <div
-                className="person-prayer-card__association"
-                role="group"
-                aria-label={request.personId === null ? 'Person association' : 'Request owner'}
-              >
-                <span>{request.personId === null ? 'Person association' : 'Owned by'}</span>
-                {owner
-                  ? <PersonBadge person={owner} presentation="static" displayNameMode="full" />
-                  : <span>No person</span>}
-              </div>
-            )}
-            {sharedPeople.length > 0 && (
-              <div className="person-prayer-card__association" role="group" aria-label="Shared with">
-                <span>Shared with</span>
-                <span className="person-prayer-card__badges">
-                  {sharedPeople.map(sharedPerson => (
-                    <PersonBadge
-                      key={sharedPerson.id}
-                      person={sharedPerson}
-                      presentation="static"
-                      displayNameMode="full"
-                    />
-                  ))}
-                </span>
-              </div>
-            )}
-          </div>
+          {(!planning || showOwnerAssociation || sharedPeople.length > 0) && (
+            <div className="person-prayer-card__associations">
+              {showOwnerAssociation && (
+                <div
+                  className="person-prayer-card__association"
+                  role="group"
+                  aria-label={request.personId === null ? 'Person association' : 'Request owner'}
+                >
+                  <span>{request.personId === null ? 'Person association' : 'Owned by'}</span>
+                  {owner
+                    ? <PersonBadge person={owner} presentation="static" displayNameMode="full" />
+                    : <span>No person</span>}
+                </div>
+              )}
+              {sharedPeople.length > 0 && (
+                <div className="person-prayer-card__association" role="group" aria-label="Shared with">
+                  <span>Shared with</span>
+                  <span className="person-prayer-card__badges">
+                    {sharedPeople.map(sharedPerson => (
+                      <PersonBadge
+                        key={sharedPerson.id}
+                        person={sharedPerson}
+                        presentation="static"
+                        displayNameMode="full"
+                      />
+                    ))}
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
           {!planning && !request.schedule && (
             <button
               type="button"
