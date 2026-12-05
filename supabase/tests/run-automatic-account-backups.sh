@@ -13,4 +13,6 @@ trap cleanup EXIT
 createdb "$database_name"
 database_created=1
 psql --set ON_ERROR_STOP=1 --dbname "$database_name" \
+  --file "$(dirname "$0")/automatic_account_backup_owner_transfer.sql"
+psql --set ON_ERROR_STOP=1 --dbname "$database_name" \
   --file "$(dirname "$0")/automatic_account_backups.sql"

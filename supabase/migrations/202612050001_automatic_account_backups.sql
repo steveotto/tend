@@ -1439,6 +1439,9 @@ begin
 end;
 $$;
 
+grant create on schema private, public to tend_backup_worker;
+grant tend_backup_worker to current_user;
+
 alter function private.tend_backup_sha256(bytea) owner to tend_backup_worker;
 alter function private.tend_backup_timezone_is_valid(text) owner to tend_backup_worker;
 alter function private.tend_backup_validate_time_blocks(jsonb) owner to tend_backup_worker;
@@ -1457,12 +1460,12 @@ alter function private.tend_backup_capture_boundary(uuid, text, date, text, text
 alter function private.tend_backup_dispatch(timestamptz) owner to tend_backup_worker;
 alter function private.tend_backup_scheduled_run() owner to tend_backup_worker;
 alter function private.tend_backup_charge_response(jsonb) owner to tend_backup_worker;
-grant create on schema public to tend_backup_worker;
 alter function public.tend_set_backup_time_zone(text) owner to tend_backup_worker;
 alter function public.tend_list_account_backups() owner to tend_backup_worker;
 alter function public.tend_preview_account_backup(uuid) owner to tend_backup_worker;
 alter function public.tend_initialize_account_backups(text) owner to tend_backup_worker;
-revoke create on schema public from tend_backup_worker;
+revoke create on schema private, public from tend_backup_worker;
+revoke tend_backup_worker from current_user;
 
 revoke all on function private.tend_backup_sha256(bytea) from public, anon, authenticated;
 revoke all on function private.tend_backup_timezone_is_valid(text) from public, anon, authenticated;

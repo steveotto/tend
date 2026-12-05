@@ -61,8 +61,19 @@ begin
   ) then
     raise exception 'The backup worker role is not restricted';
   end if;
-  if has_schema_privilege('tend_backup_worker', 'public', 'create') then
-    raise exception 'The backup worker retained public-schema creation privileges';
+  if has_schema_privilege('tend_backup_worker', 'private', 'create')
+    or has_schema_privilege('tend_backup_worker', 'public', 'create') then
+    raise exception 'The backup worker retained schema creation privileges';
+  end if;
+  if exists (
+    select 1
+      from pg_catalog.pg_auth_members membership
+      join pg_catalog.pg_roles worker on worker.oid = membership.roleid
+      join pg_catalog.pg_roles executor on executor.oid = membership.member
+     where worker.rolname = 'tend_backup_worker'
+       and executor.rolname = current_user
+  ) then
+    raise exception 'The migration executor retained backup-worker membership';
   end if;
   if has_function_privilege(
     'authenticated',
