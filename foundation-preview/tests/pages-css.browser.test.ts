@@ -239,7 +239,8 @@ async function verifyAheadResponsiveLayout(
   browser: Browser,
   baseUrl: string,
   previewData: ReturnType<typeof createSamplePreviewData>,
-  storageKey: string
+  storageKey: string,
+  currentDate: string
 ): Promise<void> {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
   await context.addInitScript(({ key, value }) => {
@@ -271,6 +272,7 @@ async function verifyAheadResponsiveLayout(
   });
   const page = await context.newPage();
   try {
+    await page.clock.install({ time: new Date(`${currentDate}T12:00:00.000Z`) });
     await page.route('https://cdn.jsdelivr.net/**', route => route.abort());
     await page.route('https://fonts.googleapis.com/**', route => route.abort());
     await page.route('https://fonts.gstatic.com/**', route => route.abort());
@@ -317,8 +319,18 @@ async function verifyAheadResponsiveLayout(
           if (!view || !row || !card || !title || !header || !star || !metadata || !footer) {
             throw new Error('Ahead responsive fixture is missing the long planning card, metadata, footer, or priority star.');
           }
-          if (!routineRow || !routineDisclosure || !routineStar || !prayerCard || !prayerFooter || !prayerTitle) {
-            throw new Error('Ahead responsive fixture is missing the date disclosure or purple Prayer planning card.');
+          if (!routineRow || !routineDisclosure || !routineStar) {
+            throw new Error(`Ahead responsive fixture is missing the multi-date Rhythm disclosure or star: ${
+              JSON.stringify({
+                routineRow: Boolean(routineRow),
+                routineDisclosure: Boolean(routineDisclosure),
+                routineStar: Boolean(routineStar),
+                currentDate: view?.getAttribute('data-current-date')
+              })
+            }`);
+          }
+          if (!prayerCard || !prayerFooter || !prayerTitle) {
+            throw new Error('Ahead responsive fixture is missing the purple Prayer planning card or full-width footer.');
           }
           const rect = (element: Element) => element.getBoundingClientRect();
           const bounds = {
@@ -7239,7 +7251,7 @@ async function main() {
     const dashboardPrayerKey = `${PREVIEW_ACCOUNT_STORAGE_PREFIX}:c0000000-0000-4000-8000-000000000003`;
     const dashboardPrayerValue = JSON.stringify(dashboardPrayerEnvelope);
     const aheadFixture = structuredClone(dashboardPrayerFixture);
-    const aheadToday = localDateString(new Date());
+    const aheadToday = '2026-12-07';
     const aheadStart = addCalendarDays(aheadToday, -30);
     const aheadTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
     const aheadDueDate = addCalendarDays(aheadToday, 14);
@@ -7312,12 +7324,13 @@ async function main() {
         ? {
             ...request,
             title: 'Bedtime Prayer',
+            createdAt: new Date(`${aheadStart}T12:00:00.000Z`).toISOString(),
             schedule: { frequency: 'daily' as const },
             timeOfDay: 'evening' as const
           }
         : request
     );
-    await verifyAheadResponsiveLayout(browser, baseUrl, aheadFixture, dashboardPrayerKey);
+    await verifyAheadResponsiveLayout(browser, baseUrl, aheadFixture, dashboardPrayerKey, aheadToday);
 
     const reviewFixture = structuredClone(dashboardPrayerFixture);
     const reviewToday = localDateString(new Date());
@@ -7351,6 +7364,7 @@ async function main() {
       secondaryFoundationIds: [],
       createdLocalDate: reviewStart,
       createdTimeZone: reviewTimeZone,
+      planningLeadTime: '1-week' as const,
       scoring: {
         trackingStartDate: reviewStart,
         timeZone: reviewTimeZone,
