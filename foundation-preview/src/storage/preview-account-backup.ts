@@ -92,7 +92,7 @@ export type AutomaticAccountBackupPreview = AutomaticAccountBackupLabel & {
 };
 
 export type AutomaticAccountBackupApi = {
-  initialize: (timeZone: string) => Promise<AutomaticAccountBackupList>;
+  initialize: (timeZone: string) => Promise<AutomaticAccountBackupSettings>;
   setTimeZone: (timeZone: string) => Promise<AutomaticAccountBackupSettings>;
   list: () => Promise<AutomaticAccountBackupList>;
   preview: (labelId: string) => Promise<AutomaticAccountBackupPreview>;
@@ -360,13 +360,12 @@ export function createAutomaticAccountBackupApi(
   client: AutomaticAccountBackupSupabaseClient
 ): AutomaticAccountBackupApi {
   const api: AutomaticAccountBackupApi = {
-    initialize: async timeZone => {
+    initialize: async timeZone => parseAutomaticBackupSettings(
       await automaticBackupRpc(
         'initialize',
         () => client.rpc('tend_initialize_account_backups', { p_initial_time_zone: timeZone })
-      );
-      return api.list();
-    },
+      )
+    ),
     setTimeZone: async timeZone => parseAutomaticBackupSettings(
       await automaticBackupRpc(
         'change the time zone',
@@ -489,9 +488,17 @@ async function automaticBackupRpc(
 ): Promise<unknown> {
   const { data, error } = await request();
   if (error !== null) {
+    const code = errorCode(error);
+    const message = code === '42501'
+      ? `Could not ${action}: the backup service rejected its permission check (42501). Retry after the service update; if it persists, contact support with this code.`
+      : code === 'PGRST202'
+        ? `Could not ${action}: the backup API does not recognize this function yet (PGRST202). Wait briefly, then retry.`
+        : code === 'PGRST301'
+          ? `Could not ${action}: your sign-in could not be verified (PGRST301). Sign in again, then retry.`
+          : `Could not ${action}${code ? ` (${code})` : ''}. Check the connection and that automatic account backups are available.`;
     throw new PreviewAccountBackupError(
       'request',
-      `Could not ${action}. Check the connection and that automatic account backups are available.`
+      message
     );
   }
   return data;

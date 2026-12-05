@@ -7995,3 +7995,39 @@ These are standing constraints for all future Tend work. Never change service pl
 The current backup approval is limited to the named migration, restricted permissions, and scheduler under the existing Supabase Free/Nano configuration, enabled spend cap, and approved capacity budgets. Preserve capacity stop conditions. No live restore, canonical account overwrite, or deletion of current account data or protected backups is authorized. Before external mutations, inspect the effects of commands, migrations, and deployment configurations that could provision resources; automated setup must not make unreviewed billing, plan, compute, or account changes.
 
 Never print, copy into chat, or commit secrets. Use the narrowest existing credential, inspect available permission scopes without changing them, and report technical capabilities separately from written authorization. Written restrictions do not technically reduce credential permissions. If stronger technical restrictions are available, propose the exact role/token configuration for review; do not rotate credentials or change account permissions without separate approval.
+
+## 2026-12-05 backup recovery RPC follow-up
+
+**Cause and implementation:** The authenticated recovery RPC fault was an
+`auth.uid()` ownership check on `tend_backup_worker` with no `USAGE` grant on
+the `auth` schema. The migration and worker role already had the intended narrow
+function execute privilege, but the missing schema privilege caused
+`Could not initialize` and `Could not read backup history`. A targeted migration
+`202612050002_backup_worker_auth_schema_usage.sql` restores `USAGE ON SCHEMA
+auth` and reasserts `EXECUTE ON FUNCTION auth.uid()` only. It explicitly fails
+if `tend_backup_worker` gains auth-table `SELECT` or auth-schema `CREATE`
+privilege and reloads the PostgREST schema cache.
+
+**Recovery UI:** Initialization now reports settings separately from history;
+history retries do not reinitialize, initialization retries are deduplicated,
+and permission/schema/sign-in failures render sanitized retry guidance instead
+of remaining in a permanent checking state.
+
+**Remote migration state:** A fresh CLI migration listing shows
+`202612050001` tracked/applied and `202612050002` pending locally only. A fresh
+`db push --dry-run --remote fhujqvudflxdpcvonids --skip-vault` selected exactly
+the corrective migration. The migration remains unapplied until the required
+checks pass and the corrective PR is merged.
+
+**Validation:** The full repository suite passed: reader, components,
+legacy, browser CSS, and recovery IndexedDB. Independent semantic typecheck,
+two production builds, Pages artifact tests (11/11), isolated PostgreSQL backup
+SQL integration assertions, and synthetic authenticated PostgREST isolation all
+passed. The preserved untracked `foundation-preview/tests/history-regression.component.test.tsx`
+and `supabase/.temp/` remain untouched.
+
+**Working checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`;
+branch `seasons-impact-review`. PR #265 is merged as
+`3649812b70762a59f11e4c532ded137d16d0bffc`. The corrective work is based on
+the maintained checkout and must be committed and reviewed separately from the
+preserved untracked history test.

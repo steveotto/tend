@@ -1,12 +1,20 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AutomaticAccountBackupPanel } from '../src/components/AutomaticAccountBackupPanel.tsx';
 import { createEmptyPreviewData, createPreviewEnvelope } from '../src/domain/preview-state.ts';
-import type { AutomaticAccountBackupSupabaseClient } from '../src/storage/preview-account-backup.ts';
-import { createAutomaticAccountBackupApi } from '../src/storage/preview-account-backup.ts';
+import type {
+  AutomaticAccountBackupApi,
+  AutomaticAccountBackupSupabaseClient
+} from '../src/storage/preview-account-backup.ts';
+import {
+  createAutomaticAccountBackupApi,
+  PreviewAccountBackupError
+} from '../src/storage/preview-account-backup.ts';
 
 const accountId = 'a0000000-0000-4000-8000-000000000001';
 const backupId = 'b0000000-0000-4000-8000-000000000002';
+
+afterEach(cleanup);
 
 function automaticBackupApi() {
   let timeZone = 'America/Los_Angeles';
@@ -92,7 +100,68 @@ function automaticBackupApi() {
 }
 
 describe('automatic account backup recovery page', () => {
-  it('initializes the time zone, shows history, and validates a read-only preview', async () => {
+  it('initializes settings without coupling initialization to history reads', async () => {
+    const { api, rpc } = automaticBackupApi();
+    await expect(api.initialize('America/Los_Angeles')).resolves.toMatchObject({
+      timeZone: 'America/Los_Angeles',
+      timeZoneSource: 'user-selected'
+    });
+    expect(rpc.mock.calls.map(([name]) => name)).toEqual([
+      'tend_initialize_account_backups'
+    ]);
+  });
+
+  it('shows an actionable permission error without exposing database details', async () => {
+    const api = createAutomaticAccountBackupApi({
+      rpc: vi.fn(async () => ({
+        data: null,
+        error: { code: '42501', message: 'permission denied for schema auth' }
+      }))
+    } satisfies AutomaticAccountBackupSupabaseClient);
+
+    const error = await api.list().catch(value => value);
+    expect(error).toBeInstanceOf(PreviewAccountBackupError);
+    expect((error as Error).message).toContain('permission check (42501)');
+    expect((error as Error).message).not.toContain('permission denied for schema auth');
+  });
+
+  it('shows a history error and retries the history request without an initialization call', async () => {
+    const baseApi = automaticBackupApi().api;
+    let failed = false;
+    const list = vi.fn(async () => {
+      if (!failed) {
+        failed = true;
+        throw new PreviewAccountBackupError('request', 'Could not read backup history (42501).');
+      }
+      return baseApi.list();
+    });
+    const api: AutomaticAccountBackupApi = { ...baseApi, list };
+    const onRetrySetup = vi.fn();
+
+    render(
+      <AutomaticAccountBackupPanel
+        api={api}
+        accountId={accountId}
+        authRefreshSequence={0}
+        refreshSequence={0}
+        currentDate="2026-12-05"
+        isIdentityCurrent={() => true}
+        setupError=""
+        setupBusy={false}
+        onRetrySetup={onRetrySetup}
+      />
+    );
+
+    expect(await screen.findByText('Automatic backup status could not be loaded.')).toBeTruthy();
+    expect(screen.queryByText('Checking automatic backup status…')).toBeNull();
+    expect(screen.getByRole('alert').textContent).toContain('42501');
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('Daily history')).toBeTruthy();
+    expect(list).toHaveBeenCalledTimes(2);
+    expect(onRetrySetup).not.toHaveBeenCalled();
+  });
+
+  it('shows history and validates a read-only preview', async () => {
     const { api, rpc } = automaticBackupApi();
     render(
       <AutomaticAccountBackupPanel
@@ -103,6 +172,8 @@ describe('automatic account backup recovery page', () => {
         currentDate="2026-12-05"
         isIdentityCurrent={() => true}
         setupError=""
+        setupBusy={false}
+        onRetrySetup={() => {}}
       />
     );
 
