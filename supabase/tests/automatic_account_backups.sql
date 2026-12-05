@@ -8,6 +8,9 @@ begin
   if not exists (select 1 from pg_catalog.pg_roles where rolname = 'authenticated') then
     create role authenticated nologin;
   end if;
+  if not exists (select 1 from pg_catalog.pg_roles where rolname = 'postgres') then
+    create role postgres nologin;
+  end if;
 end;
 $$;
 
@@ -49,7 +52,15 @@ begin
   if exists (
     select 1 from pg_catalog.pg_roles
      where rolname = 'tend_backup_worker'
-       and (rolcanlogin or rolsuper or rolinherit or rolbypassrls)
+       and (
+         rolcanlogin
+         or rolsuper
+         or rolinherit
+         or rolbypassrls
+         or rolcreatedb
+         or rolcreaterole
+         or rolreplication
+       )
   ) then
     raise exception 'The backup worker role is not restricted';
   end if;

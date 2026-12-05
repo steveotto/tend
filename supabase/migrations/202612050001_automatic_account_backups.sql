@@ -4,15 +4,28 @@ create schema if not exists private;
 create schema if not exists extensions;
 
 do $$
+declare
+  v_worker_role pg_catalog.pg_roles%rowtype;
 begin
-  if not exists (
-    select 1 from pg_catalog.pg_roles where rolname = 'tend_backup_worker'
-  ) then
+  select *
+    into v_worker_role
+    from pg_catalog.pg_roles
+   where rolname = 'tend_backup_worker';
+
+  if not found then
     create role tend_backup_worker nologin noinherit nosuperuser nobypassrls;
+  elsif v_worker_role.rolcanlogin
+    or v_worker_role.rolsuper
+    or v_worker_role.rolinherit
+    or v_worker_role.rolbypassrls
+    or v_worker_role.rolcreatedb
+    or v_worker_role.rolcreaterole
+    or v_worker_role.rolreplication then
+    raise exception 'Existing backup worker role has unsafe attributes'
+      using errcode = '42501';
   end if;
 end;
 $$;
-alter role tend_backup_worker nologin noinherit nosuperuser nobypassrls;
 
 create extension if not exists pgcrypto with schema extensions;
 
