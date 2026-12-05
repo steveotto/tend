@@ -22,6 +22,7 @@ import {
 } from '../storage/preview-storage.ts';
 import type { PreviewStorage } from '../storage/preview-storage.ts';
 import { PreviewAccountBackupControls } from './PreviewAccountBackupControls.tsx';
+import { AutomaticAccountBackupPanel } from './AutomaticAccountBackupPanel.tsx';
 import type { VerifiedAccountStatus } from './PreviewAccountBackupControls.tsx';
 import type { PreviewPersistenceStatus } from './PreviewDataControls.tsx';
 
@@ -492,6 +493,9 @@ export function PreviewAccountSync({
   const [cloudRecoveryError, setCloudRecoveryError] = useState('');
   const [deviceRecoveryRaw, setDeviceRecoveryRaw] = useState<string | null>(null);
   const [deviceRecoveryError, setDeviceRecoveryError] = useState('');
+  const automaticBackupInitialization = useRef('');
+  const [automaticBackupRefreshSequence, setAutomaticBackupRefreshSequence] = useState(0);
+  const [automaticBackupSetupError, setAutomaticBackupSetupError] = useState('');
   useEffect(() => {
     if (!syncMessage) return;
     const timeout = window.setTimeout(() => setSyncMessage(''), 5_000);
@@ -525,6 +529,36 @@ export function PreviewAccountSync({
   useEffect(() => {
     onAttentionChange?.(status.kind === 'attention' || status.kind === 'conflict');
   }, [onAttentionChange, status.kind]);
+  useEffect(() => {
+    const automaticBackups = api?.automaticBackups;
+    if (!enabled || !automaticBackups) return;
+    const initializationKey = `${accountId}:${authRefreshSequence}`;
+    if (automaticBackupInitialization.current === initializationKey) return;
+    let active = true;
+    setAutomaticBackupSetupError('');
+    void (async () => {
+      try {
+        const account = await latest.current.api?.read();
+        if (account) {
+          validatePreviewAccountBackup(account, latest.current.currentDate);
+        }
+        if (!active || !latest.current.isIdentityCurrent()) return;
+        const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+        if (!timeZone) throw new Error('This browser could not determine an IANA time zone.');
+        await automaticBackups.initialize(timeZone);
+        if (!active || !latest.current.isIdentityCurrent()) return;
+        automaticBackupInitialization.current = initializationKey;
+        setAutomaticBackupRefreshSequence(sequence => sequence + 1);
+      } catch (error) {
+        if (active && latest.current.isIdentityCurrent()) {
+          setAutomaticBackupSetupError(error instanceof Error
+            ? error.message
+            : 'Automatic backup settings could not be initialized.');
+        }
+      }
+    })();
+    return () => { active = false; };
+  }, [api, accountId, authRefreshSequence, enabled]);
   latest.current = {
     api,
     accountId,
@@ -1721,6 +1755,16 @@ export function PreviewAccountSync({
       {recoveryPortalTarget && createPortal((
         <section className="settings-section preview-account-recovery" aria-label="Account recovery tools">
           {children}
+          <AutomaticAccountBackupPanel
+            key={accountId}
+            api={api?.automaticBackups ?? null}
+            accountId={accountId}
+            authRefreshSequence={authRefreshSequence}
+            refreshSequence={automaticBackupRefreshSequence}
+            currentDate={currentDate}
+            isIdentityCurrent={isIdentityCurrent}
+            setupError={automaticBackupSetupError}
+          />
           <details className="preview-account-backup__technical">
             <summary>Advanced recovery</summary>
             <PreviewAccountBackupControls

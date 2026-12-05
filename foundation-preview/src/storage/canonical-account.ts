@@ -5,7 +5,12 @@ import {
 } from '../domain/preview-state.ts';
 import type { PreviewEnvelope, PreviewData } from '../domain/preview-state.ts';
 import { localDateString } from '../domain/money-goals.ts';
-import type { PreviewAccountBackupApi, PreviewAccountBackupRecord } from './preview-account-backup.ts';
+import { createAutomaticAccountBackupApi } from './preview-account-backup.ts';
+import type {
+  AutomaticAccountBackupSupabaseClient,
+  PreviewAccountBackupApi,
+  PreviewAccountBackupRecord
+} from './preview-account-backup.ts';
 import type { PersonPrayerRequest } from '../domain/person-prayers.ts';
 import type { PersonPreview } from '../domain/preview-data.ts';
 import type { RhythmSchedule, RhythmTimeValue } from '../domain/rhythm-schedule.ts';
@@ -743,7 +748,8 @@ export function mergePrayerRequestsIntoClassicState(
 
 export function createCanonicalAccountApi(
   client: CanonicalAccountSupabaseClient,
-  currentDate: () => string = () => localDateString(new Date())
+  currentDate: () => string = () => localDateString(new Date()),
+  automaticBackupClient?: AutomaticAccountBackupSupabaseClient
 ): PreviewAccountBackupApi {
   let inFlightRead: Promise<PreviewAccountBackupRecord | null> | null = null;
 
@@ -779,6 +785,9 @@ export function createCanonicalAccountApi(
   }
 
   return {
+    ...(automaticBackupClient
+      ? { automaticBackups: createAutomaticAccountBackupApi(automaticBackupClient) }
+      : {}),
     read() {
       if (inFlightRead) return inFlightRead;
       inFlightRead = read();

@@ -31424,6 +31424,80 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
   overflow-wrap: anywhere;
 }
 
+.automatic-account-backups {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding-block: 12px;
+  border-bottom: 1px solid var(--tend-line);
+}
+
+.automatic-account-backups h3,
+.automatic-account-backups h4,
+.automatic-account-backups p {
+  margin: 0;
+}
+
+.automatic-account-backups__error {
+  color: var(--tend-danger, #9f3c35);
+}
+
+.automatic-account-backups__timezone,
+.automatic-account-backups__history {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.automatic-account-backups__timezone > div,
+.automatic-account-backups__history-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.automatic-account-backups__timezone input {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.automatic-account-backups__timezone > p,
+.automatic-account-backups__history li span {
+  color: var(--ink-soft);
+  font-size: calc(0.8125rem * var(--app-text-scale, 1));
+}
+
+.automatic-account-backups__history ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.automatic-account-backups__history li {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  padding: 10px 0;
+  border-top: 1px solid var(--tend-line);
+}
+
+.automatic-account-backups__history li > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.automatic-account-backups__history li button {
+  flex: 0 0 auto;
+}
+
 @media (max-width: 520px) {
   .preview-account-sync__status-row {
     flex-wrap: wrap;

@@ -52,12 +52,59 @@ export type PreviewAccountRecoveryArchive = {
   preservedAt: string;
 };
 
+export type AutomaticAccountBackupSettings = {
+  timeZone: string;
+  timeZoneUpdatedAt: string;
+  timeZoneSource: 'first-browser' | 'user-selected';
+};
+
+export type AutomaticAccountBackupStatus = {
+  state: 'waiting' | 'ready' | 'unavailable' | 'error';
+  lastAttemptAt: string | null;
+  lastSuccessAt: string | null;
+  lastBoundaryAt: string | null;
+  lastErrorCode: string | null;
+};
+
+export type AutomaticAccountBackupLabel = {
+  id: string;
+  kind: 'daily' | 'block' | 'pre-restore';
+  localDate: string;
+  blockId: string | null;
+  timeZone: string;
+  boundaryAt: string;
+  sourceRevision: number | null;
+  sourceSchemaVersion: number | null;
+  archiveFormatVersion: number | null;
+  status: 'ready' | 'unavailable';
+  unavailableReason: string | null;
+  protected: boolean;
+};
+
+export type AutomaticAccountBackupList = {
+  settings: AutomaticAccountBackupSettings | null;
+  status: AutomaticAccountBackupStatus;
+  labels: AutomaticAccountBackupLabel[];
+};
+
+export type AutomaticAccountBackupPreview = AutomaticAccountBackupLabel & {
+  sourceState: unknown;
+};
+
+export type AutomaticAccountBackupApi = {
+  initialize: (timeZone: string) => Promise<AutomaticAccountBackupList>;
+  setTimeZone: (timeZone: string) => Promise<AutomaticAccountBackupSettings>;
+  list: () => Promise<AutomaticAccountBackupList>;
+  preview: (labelId: string) => Promise<AutomaticAccountBackupPreview>;
+};
+
 export type PreviewAccountBackupApi = {
   read: () => Promise<PreviewAccountBackupRecord | null>;
   save: (document: PreviewEnvelope, expectedRevision: number) => Promise<number>;
   preserveRecovery?: (expectedRevision: number) => Promise<number>;
   readRecovery?: (sourceRevision: number) => Promise<PreviewAccountRecoveryArchive | null>;
   listRecoveries?: () => Promise<PreviewAccountRecoveryArchive[]>;
+  automaticBackups?: AutomaticAccountBackupApi;
 };
 
 type SupabaseResult = {
@@ -91,6 +138,27 @@ export type PreviewAccountBackupSupabaseClient = {
     (
       functionName: 'tend_list_preview_backup_recoveries',
       parameters: Record<string, never>
+    ): PromiseLike<SupabaseResult>;
+  };
+};
+
+export type AutomaticAccountBackupSupabaseClient = {
+  rpc: {
+    (
+      functionName: 'tend_initialize_account_backups',
+      parameters: { p_initial_time_zone: string }
+    ): PromiseLike<SupabaseResult>;
+    (
+      functionName: 'tend_set_backup_time_zone',
+      parameters: { p_time_zone: string }
+    ): PromiseLike<SupabaseResult>;
+    (
+      functionName: 'tend_list_account_backups',
+      parameters: Record<string, never>
+    ): PromiseLike<SupabaseResult>;
+    (
+      functionName: 'tend_preview_account_backup',
+      parameters: { p_label_id: string }
     ): PromiseLike<SupabaseResult>;
   };
 };
@@ -288,6 +356,42 @@ export function createPreviewAccountBackupApi(
   };
 }
 
+export function createAutomaticAccountBackupApi(
+  client: AutomaticAccountBackupSupabaseClient
+): AutomaticAccountBackupApi {
+  const api: AutomaticAccountBackupApi = {
+    initialize: async timeZone => {
+      await automaticBackupRpc(
+        'initialize',
+        () => client.rpc('tend_initialize_account_backups', { p_initial_time_zone: timeZone })
+      );
+      return api.list();
+    },
+    setTimeZone: async timeZone => parseAutomaticBackupSettings(
+      await automaticBackupRpc(
+        'change the time zone',
+        () => client.rpc('tend_set_backup_time_zone', { p_time_zone: timeZone })
+      )
+    ),
+    list: async () => parseAutomaticAccountBackupList(
+      await automaticBackupRpc(
+        'read backup history',
+        () => client.rpc('tend_list_account_backups', {})
+      )
+    ),
+    preview: async labelId => {
+      if (!isUuid(labelId)) {
+        throw new PreviewAccountBackupError('invalid', 'The selected backup identifier is invalid.');
+      }
+      return parseAutomaticAccountBackupPreview(await automaticBackupRpc(
+        'preview this backup',
+        () => client.rpc('tend_preview_account_backup', { p_label_id: labelId })
+      ));
+    }
+  };
+  return api;
+}
+
 export function validatePreviewAccountBackup(
   record: PreviewAccountBackupRecord,
   currentDate: string
@@ -377,4 +481,131 @@ function formatDiagnostic(diagnostic: PreviewValidationDiagnostic): string {
     + `non-Health Rhythm ${counts.nonHealthRhythm}, missing completion ${counts.missingCompletion}, `
     + `Rhythm mismatch ${counts.rhythmMismatch}, date mismatch ${counts.dateMismatch}, `
     + `repeated completion ${counts.repeatedCompletion}, archived Rhythm ${counts.archivedRhythm})`;
+}
+
+async function automaticBackupRpc(
+  action: string,
+  request: () => PromiseLike<SupabaseResult>
+): Promise<unknown> {
+  const { data, error } = await request();
+  if (error !== null) {
+    throw new PreviewAccountBackupError(
+      'request',
+      `Could not ${action}. Check the connection and that automatic account backups are available.`
+    );
+  }
+  return data;
+}
+
+function parseAutomaticAccountBackupList(value: unknown): AutomaticAccountBackupList {
+  if (!isRecord(value) || !Array.isArray(value.labels)) {
+    throw new PreviewAccountBackupError('invalid', 'The automatic backup history response is incomplete.');
+  }
+  const settings = value.settings === null ? null : parseAutomaticBackupSettings(value.settings);
+  const status = parseAutomaticBackupStatus(value.status);
+  return {
+    settings,
+    status,
+    labels: value.labels.map(parseAutomaticBackupLabel)
+  };
+}
+
+function parseAutomaticBackupSettings(value: unknown): AutomaticAccountBackupSettings {
+  if (!isRecord(value)
+    || typeof value.timeZone !== 'string'
+    || !value.timeZone
+    || typeof value.timeZoneUpdatedAt !== 'string'
+    || (value.timeZoneSource !== 'first-browser' && value.timeZoneSource !== 'user-selected')) {
+    throw new PreviewAccountBackupError('invalid', 'The automatic backup time-zone settings are invalid.');
+  }
+  return {
+    timeZone: value.timeZone,
+    timeZoneUpdatedAt: value.timeZoneUpdatedAt,
+    timeZoneSource: value.timeZoneSource
+  };
+}
+
+function parseAutomaticBackupStatus(value: unknown): AutomaticAccountBackupStatus {
+  if (!isRecord(value)
+    || (value.state !== 'waiting'
+      && value.state !== 'ready'
+      && value.state !== 'unavailable'
+      && value.state !== 'error')
+    || !nullableString(value.lastAttemptAt)
+    || !nullableString(value.lastSuccessAt)
+    || !nullableString(value.lastBoundaryAt)
+    || !nullableString(value.lastErrorCode)) {
+    throw new PreviewAccountBackupError('invalid', 'The automatic backup status is invalid.');
+  }
+  return {
+    state: value.state,
+    lastAttemptAt: value.lastAttemptAt,
+    lastSuccessAt: value.lastSuccessAt,
+    lastBoundaryAt: value.lastBoundaryAt,
+    lastErrorCode: value.lastErrorCode
+  };
+}
+
+function parseAutomaticBackupLabel(value: unknown): AutomaticAccountBackupLabel {
+  if (!isRecord(value)
+    || !isUuid(value.id)
+    || (value.kind !== 'daily' && value.kind !== 'block' && value.kind !== 'pre-restore')
+    || typeof value.localDate !== 'string'
+    || !/^\d{4}-\d{2}-\d{2}$/.test(value.localDate)
+    || !nullableString(value.blockId)
+    || typeof value.timeZone !== 'string'
+    || !value.timeZone
+    || typeof value.boundaryAt !== 'string'
+    || !nullableNumber(value.sourceRevision)
+    || !nullableNumber(value.sourceSchemaVersion)
+    || !nullableNumber(value.archiveFormatVersion)
+    || (value.status !== 'ready' && value.status !== 'unavailable')
+    || !nullableString(value.unavailableReason)
+    || typeof value.protected !== 'boolean') {
+    throw new PreviewAccountBackupError('invalid', 'An automatic backup history entry is invalid.');
+  }
+  if (value.status === 'ready'
+    && (value.sourceRevision === null
+      || value.sourceSchemaVersion === null
+      || value.archiveFormatVersion === null
+      || value.unavailableReason !== null)) {
+    throw new PreviewAccountBackupError('invalid', 'A ready automatic backup entry is incomplete.');
+  }
+  return {
+    id: value.id,
+    kind: value.kind,
+    localDate: value.localDate,
+    blockId: value.blockId,
+    timeZone: value.timeZone,
+    boundaryAt: value.boundaryAt,
+    sourceRevision: value.sourceRevision,
+    sourceSchemaVersion: value.sourceSchemaVersion,
+    archiveFormatVersion: value.archiveFormatVersion,
+    status: value.status,
+    unavailableReason: value.unavailableReason,
+    protected: value.protected
+  };
+}
+
+function parseAutomaticAccountBackupPreview(value: unknown): AutomaticAccountBackupPreview {
+  if (!isRecord(value) || !('sourceState' in value)) {
+    throw new PreviewAccountBackupError('invalid', 'The selected backup preview is incomplete.');
+  }
+  return {
+    ...parseAutomaticBackupLabel(value),
+    sourceState: value.sourceState
+  };
+}
+
+function nullableString(value: unknown): value is string | null {
+  return value === null || typeof value === 'string';
+}
+
+function nullableNumber(value: unknown): value is number | null {
+  return value === null || (Number.isSafeInteger(value) && (value as number) > 0);
+}
+
+function isUuid(value: unknown): value is string {
+  return typeof value === 'string'
+    && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }

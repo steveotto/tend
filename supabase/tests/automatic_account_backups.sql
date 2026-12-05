@@ -1,0 +1,607 @@
+\set ON_ERROR_STOP on
+
+do $$
+begin
+  if not exists (select 1 from pg_catalog.pg_roles where rolname = 'anon') then
+    create role anon nologin;
+  end if;
+  if not exists (select 1 from pg_catalog.pg_roles where rolname = 'authenticated') then
+    create role authenticated nologin;
+  end if;
+end;
+$$;
+
+create schema auth;
+create table auth.users (
+  id uuid primary key,
+  email text,
+  raw_user_meta_data jsonb not null default '{}'::jsonb
+);
+create function auth.uid()
+returns uuid
+language sql
+stable
+as $$
+  select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid;
+$$;
+grant usage on schema auth to anon, authenticated;
+grant execute on function auth.uid() to anon, authenticated;
+
+\ir ../migrations/202610160001_private_tend_accounts.sql
+\ir ../migrations/202612050001_automatic_account_backups.sql
+
+do $$
+begin
+  if has_table_privilege('authenticated', 'private.tend_backup_assets', 'select')
+    or has_table_privilege('authenticated', 'private.tend_backup_payloads', 'select')
+    or has_table_privilege('authenticated', 'private.tend_backup_source_versions', 'select')
+    or has_table_privilege('authenticated', 'private.tend_backup_labels', 'select')
+    or has_table_privilege('authenticated', 'private.tend_backup_response_usage', 'select') then
+    raise exception 'Authenticated users received direct backup-table access';
+  end if;
+  if has_table_privilege('tend_backup_worker', 'public.tend_user_state', 'select')
+    = false
+    or has_table_privilege('tend_backup_worker', 'public.tend_user_state', 'update')
+    or has_table_privilege('tend_backup_worker', 'public.tend_user_state', 'insert')
+    or has_table_privilege('tend_backup_worker', 'public.tend_user_state', 'delete') then
+    raise exception 'The backup worker canonical-state grant is not read-only';
+  end if;
+  if exists (
+    select 1 from pg_catalog.pg_roles
+     where rolname = 'tend_backup_worker'
+       and (rolcanlogin or rolsuper or rolinherit or rolbypassrls)
+  ) then
+    raise exception 'The backup worker role is not restricted';
+  end if;
+  if has_schema_privilege('tend_backup_worker', 'public', 'create') then
+    raise exception 'The backup worker retained public-schema creation privileges';
+  end if;
+  if has_function_privilege(
+    'authenticated',
+    'private.tend_backup_dispatch(timestamptz)',
+    'execute'
+  ) then
+    raise exception 'Authenticated users can invoke the scheduler';
+  end if;
+  if has_function_privilege(
+    'authenticated',
+    'private.tend_backup_scheduled_run()',
+    'execute'
+  ) or has_function_privilege(
+    'authenticated',
+    'private.tend_backup_capture_source(uuid,bigint,integer,timestamptz,text,jsonb)',
+    'execute'
+  ) then
+    raise exception 'Authenticated users can invoke privileged backup routines';
+  end if;
+  if has_function_privilege('anon', 'public.tend_preview_account_backup(uuid)', 'execute') then
+    raise exception 'Anonymous users can preview account backups';
+  end if;
+  if to_regprocedure('public.tend_restore_account_backup(uuid)') is not null then
+    raise exception 'A production restore RPC must not be enabled in this activation';
+  end if;
+  if (
+    select count(*)
+      from pg_catalog.pg_proc function
+      join pg_catalog.pg_namespace namespace on namespace.oid = function.pronamespace
+     where namespace.nspname = 'public'
+       and function.proname in (
+         'tend_initialize_account_backups',
+         'tend_set_backup_time_zone',
+         'tend_list_account_backups',
+         'tend_preview_account_backup'
+       )
+       and pg_catalog.pg_get_userbyid(function.proowner) = 'tend_backup_worker'
+  ) <> 4 then
+    raise exception 'Authenticated backup RPCs are not owned by the restricted worker';
+  end if;
+  if (select maximum_total_bytes from private.tend_backup_capacity where singleton) <> 134217728
+    or (select maximum_account_bytes from private.tend_backup_capacity where singleton) <> 8388608
+    or (select maximum_response_bytes_per_month from private.tend_backup_capacity where singleton) <> 268435456
+    or (select enabled from private.tend_backup_capacity where singleton) then
+    raise exception 'Fixed backup caps or disabled-by-default activation state are incorrect';
+  end if;
+end;
+$$;
+
+insert into auth.users (id, email) values
+  ('a0000000-0000-4000-8000-000000000001', 'backup-a@example.test'),
+  ('b0000000-0000-4000-8000-000000000002', 'backup-b@example.test'),
+  ('c0000000-0000-4000-8000-000000000003', 'backup-c@example.test');
+
+do $$
+declare
+  v_result jsonb;
+begin
+  perform set_config('request.jwt.claim.sub', 'b0000000-0000-4000-8000-000000000002', true);
+  v_result := public.tend_list_account_backups();
+  if v_result #>> '{status,state}' <> 'waiting'
+    or v_result #> '{status,lastAttemptAt}' is distinct from 'null'::jsonb
+    or v_result #> '{status,lastSuccessAt}' is distinct from 'null'::jsonb
+    or v_result #> '{status,lastBoundaryAt}' is distinct from 'null'::jsonb
+    or v_result #> '{status,lastErrorCode}' is distinct from 'null'::jsonb then
+    raise exception 'Uninitialized backup status response is incomplete';
+  end if;
+end;
+$$;
+
+select set_config('request.jwt.claim.sub', 'a0000000-0000-4000-8000-000000000001', false);
+insert into public.tend_user_state (user_id, state, schema_version, revision)
+values (
+  'c0000000-0000-4000-8000-000000000003',
+  '{"syntheticAccount":"C"}',
+  1,
+  1
+);
+set role tend_backup_worker;
+do $$
+begin
+  if exists (
+    select 1
+      from public.tend_user_state
+     where user_id = 'c0000000-0000-4000-8000-000000000003'
+  ) then
+    raise exception 'The backup worker read another account canonical state';
+  end if;
+end;
+$$;
+reset role;
+select public.tend_initialize_account_backups('America/New_York');
+select public.tend_initialize_account_backups('Europe/Paris');
+
+do $$
+declare
+  v_zone text;
+  v_state jsonb;
+  v_revision bigint;
+  v_updated_at timestamptz;
+  v_result record;
+  v_photo text := 'data:image/jpeg;base64,/9j/2Q==';
+begin
+  if private.tend_backup_scheduled_run() <> 0 then
+    raise exception 'Disabled automatic backups ran a scheduled capture';
+  end if;
+
+  select time_zone into strict v_zone
+    from private.tend_backup_settings
+   where user_id = 'a0000000-0000-4000-8000-000000000001';
+  if v_zone <> 'America/New_York' then
+    raise exception 'A second browser changed the captured account time zone';
+  end if;
+
+  v_state := jsonb_build_object(
+    'people', jsonb_build_array(),
+    'prayers', jsonb_build_array(),
+    'tend2AuthenticatedEnvelope', jsonb_build_object(
+      'format', 'tend.synthetic-preview',
+      'schemaVersion', 65,
+      'data', jsonb_build_object(
+        'people', jsonb_build_array(),
+        'personDetails', jsonb_build_array(
+          jsonb_build_object('personId', 'person-a', 'photoDataUrl', v_photo),
+          jsonb_build_object('personId', 'person-b', 'photoDataUrl', v_photo)
+        ),
+        'savedRhythms', jsonb_build_array(
+          jsonb_build_object('id', 'rhythm-a', 'title', 'Synthetic workout')
+        ),
+        'datedRhythmCompletions', jsonb_build_array(
+          jsonb_build_object('id', 'completion-a', 'rhythmId', 'rhythm-a')
+        ),
+        'timeBlocks', jsonb_build_object(
+          'blocks', jsonb_build_array(
+            jsonb_build_object('id', 'test-block', 'name', 'Test block', 'start', '12:00')
+          ),
+          'sleepStart', '22:00'
+        ),
+        'strength', jsonb_build_object(
+          'workouts', jsonb_build_array(
+            jsonb_build_object(
+              'id', 'workout-a',
+              'rhythmId', 'rhythm-a',
+              'completionId', 'completion-a'
+            )
+          )
+        )
+      )
+    )
+  );
+  select revision, updated_at
+    into v_revision, v_updated_at
+    from public.tend_save_user_state(v_state, 0, 1);
+  if v_revision <> 1 then
+    raise exception 'Synthetic account save did not create its first revision';
+  end if;
+  if exists (
+    select 1 from private.tend_backup_source_versions
+     where user_id = 'a0000000-0000-4000-8000-000000000001'
+  ) then
+    raise exception 'The migration captured account data before activation';
+  end if;
+  if (select state from private.tend_backup_status
+       where user_id = 'a0000000-0000-4000-8000-000000000001') <> 'waiting' then
+    raise exception 'Disabled backup status was not reported as waiting';
+  end if;
+
+  update private.tend_backup_capacity set enabled = true where singleton;
+  perform public.tend_initialize_account_backups('America/New_York');
+  if (select count(*) from private.tend_backup_assets
+       where user_id = 'a0000000-0000-4000-8000-000000000001') <> 1 then
+    raise exception 'Repeated synthetic photos were not deduplicated (assets %, status %, code %)',
+      (select count(*) from private.tend_backup_assets
+        where user_id = 'a0000000-0000-4000-8000-000000000001'),
+      (select state from private.tend_backup_status
+        where user_id = 'a0000000-0000-4000-8000-000000000001'),
+      (select last_error_code from private.tend_backup_status
+        where user_id = 'a0000000-0000-4000-8000-000000000001');
+  end if;
+  if (select count(*) from private.tend_backup_payload_assets
+       where user_id = 'a0000000-0000-4000-8000-000000000001') <> 1 then
+    raise exception 'Repeated photos created duplicate payload references';
+  end if;
+  if (select count(*) from private.tend_backup_source_versions
+       where user_id = 'a0000000-0000-4000-8000-000000000001'
+         and revision = 1) <> 1 then
+    raise exception 'The successful canonical save was not journaled';
+  end if;
+  if (select state from private.tend_backup_status
+       where user_id = 'a0000000-0000-4000-8000-000000000001') <> 'ready' then
+    raise exception 'Successful backup source journaling was not reported';
+  end if;
+end;
+$$;
+
+do $$
+declare
+  v_now timestamptz := clock_timestamp();
+  v_local_date date := (v_now at time zone 'UTC')::date + 10;
+  v_boundary timestamptz;
+  v_next_boundary timestamptz;
+  v_original_state jsonb;
+  v_later_state jsonb;
+  v_payload_hash text;
+  v_label private.tend_backup_labels%rowtype;
+  v_preview jsonb;
+  v_before_state jsonb;
+  v_after_state jsonb;
+begin
+  v_boundary := private.tend_backup_local_boundary(v_local_date, '12:00', 'UTC');
+  select state into strict v_original_state
+    from public.tend_user_state
+   where user_id = 'a0000000-0000-4000-8000-000000000001';
+  v_later_state := jsonb_set(
+    v_original_state,
+    '{tend2AuthenticatedEnvelope,data,savedRhythms,0,title}',
+    '"later state"'
+  );
+
+  update private.tend_backup_settings
+     set time_zone = 'UTC',
+         time_zone_updated_at = v_boundary - interval '1 day',
+         time_block_settings = (
+           select document #> '{tend2AuthenticatedEnvelope,data,timeBlocks}'
+             from private.tend_backup_payloads
+            where user_id = 'a0000000-0000-4000-8000-000000000001'
+         ),
+         time_blocks_updated_at = v_boundary - interval '1 day'
+   where user_id = 'a0000000-0000-4000-8000-000000000001';
+
+  update private.tend_backup_source_versions
+     set saved_at = v_boundary - interval '1 second'
+   where user_id = 'a0000000-0000-4000-8000-000000000001' and revision = 1;
+  perform private.tend_backup_capture_source(
+    'a0000000-0000-4000-8000-000000000001',
+    2,
+    1,
+    v_boundary + interval '1 second',
+    'UTC',
+    v_later_state
+  );
+  select payload_hash into strict v_payload_hash
+    from private.tend_backup_source_versions
+   where user_id = 'a0000000-0000-4000-8000-000000000001' and revision = 1;
+
+  perform private.tend_backup_dispatch(v_boundary + interval '5 minutes');
+
+  select * into strict v_label
+    from private.tend_backup_labels
+   where user_id = 'a0000000-0000-4000-8000-000000000001'
+     and kind = 'block'
+     and local_date = v_local_date
+     and block_id = 'test-block';
+  if v_label.source_revision <> 1 or v_label.payload_hash <> v_payload_hash then
+    raise exception 'Delayed processing selected a later source revision instead of the boundary version';
+  end if;
+
+  select state into strict v_before_state
+    from public.tend_user_state
+   where user_id = 'a0000000-0000-4000-8000-000000000001';
+  v_preview := public.tend_preview_account_backup(v_label.id);
+  select state into strict v_after_state
+    from public.tend_user_state
+   where user_id = 'a0000000-0000-4000-8000-000000000001';
+  if v_after_state is distinct from v_before_state then
+    raise exception 'Read-only backup preview changed canonical account data';
+  end if;
+  if v_preview #>> '{sourceState,tend2AuthenticatedEnvelope,data,personDetails,0,photoDataUrl}'
+      <> 'data:image/jpeg;base64,/9j/2Q=='
+    or v_preview #>> '{sourceState,tend2AuthenticatedEnvelope,data,personDetails,1,photoDataUrl}'
+      <> 'data:image/jpeg;base64,/9j/2Q==' then
+    raise exception 'Read-only preview failed to reconstruct deduplicated photos';
+  end if;
+  if v_preview #>> '{sourceState,tend2AuthenticatedEnvelope,data,strength,workouts,0,completionId}'
+      <> 'completion-a' then
+    raise exception 'Read-only preview lost the workout completion relationship';
+  end if;
+
+  v_next_boundary := private.tend_backup_local_boundary(
+    v_local_date + 1, '12:00', 'UTC'
+  );
+  perform private.tend_backup_dispatch(v_next_boundary + interval '5 minutes');
+  if exists (
+    select 1 from private.tend_backup_labels
+     where user_id = 'a0000000-0000-4000-8000-000000000001'
+       and kind = 'block'
+       and local_date = v_local_date + 1
+  ) then
+    raise exception 'An unchanged time block created a duplicate checkpoint';
+  end if;
+end;
+$$;
+
+do $$
+declare
+  v_label_id uuid;
+  v_before_boundary timestamptz;
+  v_before_zone text;
+  v_result jsonb;
+  v_unauthorized boolean := false;
+begin
+  select id, boundary_at, time_zone
+    into strict v_label_id, v_before_boundary, v_before_zone
+    from private.tend_backup_labels
+   where user_id = 'a0000000-0000-4000-8000-000000000001'
+     and kind = 'daily'
+     and status = 'ready';
+
+  perform set_config('request.jwt.claim.sub', 'b0000000-0000-4000-8000-000000000002', true);
+  v_result := public.tend_initialize_account_backups('Europe/Paris');
+  if v_result ->> 'timeZone' <> 'Europe/Paris' then
+    raise exception 'Account B did not receive its own time-zone setting';
+  end if;
+
+  begin
+    perform public.tend_preview_account_backup(v_label_id);
+  exception when sqlstate 'P0002' then
+    v_unauthorized := true;
+  end;
+  if not v_unauthorized then
+    raise exception 'Account B could preview Account A backup data';
+  end if;
+
+  perform set_config('request.jwt.claim.sub', 'a0000000-0000-4000-8000-000000000001', true);
+  v_result := public.tend_set_backup_time_zone('Europe/Paris');
+  if v_result ->> 'timeZone' <> 'Europe/Paris' then
+    raise exception 'Manual time-zone change was not persisted';
+  end if;
+  if not exists (
+    select 1
+      from private.tend_backup_labels
+     where id = v_label_id
+       and boundary_at = v_before_boundary
+       and time_zone = v_before_zone
+       and time_zone = 'UTC'
+  ) then
+    raise exception 'Manual time-zone change relabeled an existing backup';
+  end if;
+end;
+$$;
+
+do $$
+declare
+  v_user_id uuid := 'b0000000-0000-4000-8000-000000000002';
+  v_state jsonb;
+  v_revision bigint;
+  v_updated_at timestamptz;
+  v_photo text := 'data:image/jpeg;base64,/9j/2Q==';
+begin
+  perform set_config('request.jwt.claim.sub', v_user_id::text, true);
+  v_state := jsonb_build_object(
+    'people', jsonb_build_array(),
+    'prayers', jsonb_build_array(),
+    'tend2AuthenticatedEnvelope', jsonb_build_object(
+      'format', 'tend.synthetic-preview',
+      'schemaVersion', 65,
+      'data', jsonb_build_object(
+        'people', jsonb_build_array(),
+        'personDetails', jsonb_build_array(
+          jsonb_build_object('personId', 'person-b', 'photoDataUrl', v_photo)
+        ),
+        'savedRhythms', jsonb_build_array(),
+        'datedRhythmCompletions', jsonb_build_array(),
+        'timeBlocks', jsonb_build_object(
+          'blocks', jsonb_build_array(
+            jsonb_build_object('id', 'test-block', 'name', 'Test block', 'start', '12:00')
+          ),
+          'sleepStart', '22:00'
+        ),
+        'strength', jsonb_build_object('workouts', jsonb_build_array())
+      )
+    )
+  );
+  select revision, updated_at
+    into v_revision, v_updated_at
+    from public.tend_save_user_state(v_state, 0, 1);
+  if v_revision <> 1 then
+    raise exception 'Account B synthetic save failed';
+  end if;
+  if (select count(*) from private.tend_backup_assets where sha256 = (
+    select sha256 from private.tend_backup_assets
+     where user_id = 'a0000000-0000-4000-8000-000000000001'
+  )) <> 2 then
+    raise exception 'Identical photos were not isolated by account ownership';
+  end if;
+end;
+$$;
+
+do $$
+declare
+  v_original_state jsonb;
+  v_saved_state jsonb;
+  v_revision bigint;
+  v_updated_at timestamptz;
+  v_user_id uuid := 'a0000000-0000-4000-8000-000000000001';
+begin
+  perform set_config('request.jwt.claim.sub', v_user_id::text, true);
+  update private.tend_backup_capacity
+     set maximum_account_bytes = 1
+   where singleton;
+  select state into strict v_original_state
+    from public.tend_user_state where user_id = v_user_id;
+  v_saved_state := jsonb_set(
+    v_original_state,
+    '{newSyntheticField}',
+    '"primary save must survive backup capacity"'
+  );
+  select revision, updated_at
+    into v_revision, v_updated_at
+    from public.tend_save_user_state(v_saved_state, 1, 1);
+  if v_revision <> 2 then
+    raise exception 'Backup capacity failure rolled back the account save';
+  end if;
+  if (select state from private.tend_backup_status where user_id = v_user_id) <> 'unavailable'
+    or (select last_error_code from private.tend_backup_status where user_id = v_user_id)
+      <> 'capacity-reached' then
+    raise exception 'Backup capacity failure was not surfaced separately';
+  end if;
+  if (select state from public.tend_user_state where user_id = v_user_id)
+      ->> 'newSyntheticField' <> 'primary save must survive backup capacity' then
+    raise exception 'The canonical save did not persist after backup capacity was reached';
+  end if;
+end;
+$$;
+
+do $$
+declare
+  v_label private.tend_backup_labels%rowtype;
+  v_cleanup_at timestamptz := clock_timestamp() + interval '60 days';
+begin
+  select * into strict v_label
+    from private.tend_backup_labels
+   where user_id = 'a0000000-0000-4000-8000-000000000001'
+     and kind = 'daily'
+     and status = 'ready'
+   order by boundary_at
+   limit 1;
+  insert into private.tend_backup_labels (
+    user_id, kind, local_date, time_zone, boundary_at, source_revision,
+    payload_hash, status, protected
+  )
+  values (
+    v_label.user_id,
+    'pre-restore',
+    v_label.local_date,
+    v_label.time_zone,
+    v_label.boundary_at,
+    v_label.source_revision,
+    v_label.payload_hash,
+    'ready',
+    true
+  );
+  insert into private.tend_backup_labels (
+    user_id, kind, local_date, time_zone, boundary_at, source_revision,
+    payload_hash, status, protected
+  )
+  values (
+    v_label.user_id,
+    'daily',
+    v_label.local_date - 30,
+    v_label.time_zone,
+    v_label.boundary_at - interval '30 days',
+    v_label.source_revision,
+    v_label.payload_hash,
+    'ready',
+    false
+  );
+
+  perform private.tend_backup_dispatch(v_cleanup_at);
+  if exists (
+    select 1 from private.tend_backup_labels
+     where user_id = v_label.user_id
+       and kind = 'daily'
+       and local_date = v_label.local_date - 30
+  ) then
+    raise exception 'Retention cleanup kept expired daily history';
+  end if;
+  if not exists (
+    select 1 from private.tend_backup_labels
+     where user_id = v_label.user_id
+       and kind = 'pre-restore'
+       and protected
+  ) then
+    raise exception 'Retention cleanup deleted a protected recovery copy';
+  end if;
+  if not exists (
+    select 1 from public.tend_user_state
+     where user_id = v_label.user_id
+  ) then
+    raise exception 'Retention cleanup deleted current canonical account state';
+  end if;
+end;
+$$;
+
+do $$
+declare
+  v_month_start date := date_trunc('month', clock_timestamp() at time zone 'UTC')::date;
+  v_before_bytes bigint;
+  v_after_bytes bigint;
+  v_rejected boolean := false;
+begin
+  select response_bytes
+    into v_before_bytes
+    from private.tend_backup_response_usage
+   where month_start = v_month_start;
+  update private.tend_backup_capacity
+     set maximum_response_bytes_per_month = 1
+   where singleton;
+  begin
+    perform public.tend_list_account_backups();
+  exception when sqlstate '54000' then
+    v_rejected := true;
+  end;
+  if not v_rejected then
+    raise exception 'Automatic backup reads exceeded the response budget';
+  end if;
+  select response_bytes
+    into v_after_bytes
+    from private.tend_backup_response_usage
+   where month_start = v_month_start;
+  if coalesce(v_after_bytes, 0) <> coalesce(v_before_bytes, 0) then
+    raise exception 'Rejected response bytes were charged to the monthly budget';
+  end if;
+end;
+$$;
+
+do $$
+declare
+  v_spring_midnight timestamptz;
+  v_spring_block timestamptz;
+  v_fall_ambiguous timestamptz;
+begin
+  v_spring_midnight := private.tend_backup_local_boundary(
+    date '2026-03-08', '00:00', 'America/New_York'
+  );
+  v_spring_block := private.tend_backup_local_boundary(
+    date '2026-03-08', '03:00', 'America/New_York'
+  );
+  v_fall_ambiguous := private.tend_backup_local_boundary(
+    date '2026-11-01', '01:30', 'America/New_York'
+  );
+  if v_spring_midnight <> timestamptz '2026-03-08 05:00:00+00'
+    or v_spring_block <> timestamptz '2026-03-08 07:00:00+00'
+    or v_fall_ambiguous <> timestamptz '2026-11-01 06:30:00+00' then
+    raise exception 'IANA boundary conversion failed across daylight-saving changes';
+  end if;
+end;
+$$;
+
+select 'automatic account backup SQL integration assertions passed' as result;
