@@ -32,6 +32,16 @@ grant execute on function auth.uid() to anon, authenticated;
 
 \ir ../migrations/202610160001_private_tend_accounts.sql
 \ir ../migrations/202612050001_automatic_account_backups.sql
+
+create temporary table backup_worker_memberships_before as
+select membership.roleid,
+       membership.member,
+       membership.grantor,
+       membership.admin_option
+  from pg_catalog.pg_auth_members membership
+  join pg_catalog.pg_roles worker on worker.oid = membership.roleid
+ where worker.rolname = 'tend_backup_worker';
+
 \ir ../migrations/202612050002_backup_worker_auth_schema_usage.sql
 \ir ../migrations/202612050002_backup_worker_auth_schema_usage.sql
 
@@ -153,14 +163,29 @@ begin
     raise exception 'A backup worker function still depends on auth.uid()';
   end if;
   if exists (
-    select 1
+    select membership.roleid,
+           membership.member,
+           membership.grantor,
+           membership.admin_option
       from pg_catalog.pg_auth_members membership
       join pg_catalog.pg_roles worker on worker.oid = membership.roleid
-      join pg_catalog.pg_roles executor on executor.oid = membership.member
      where worker.rolname = 'tend_backup_worker'
-       and executor.rolname = current_user
+    except
+    select roleid, member, grantor, admin_option
+      from pg_temp.backup_worker_memberships_before
+  ) or exists (
+    select roleid, member, grantor, admin_option
+      from pg_temp.backup_worker_memberships_before
+    except
+    select membership.roleid,
+           membership.member,
+           membership.grantor,
+           membership.admin_option
+      from pg_catalog.pg_auth_members membership
+      join pg_catalog.pg_roles worker on worker.oid = membership.roleid
+     where worker.rolname = 'tend_backup_worker'
   ) then
-    raise exception 'The migration executor retained backup-worker membership';
+    raise exception 'The migration changed backup-worker role memberships';
   end if;
   if has_function_privilege(
     'authenticated',

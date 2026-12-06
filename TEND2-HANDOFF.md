@@ -8206,3 +8206,50 @@ its tracking, not billing, account data, restore, or canonical writes.
 
 The scheduler, recovery-page initialization/history, and first valid
 production backup remain unverified for this revised implementation.
+
+## 2026-12-06 authless migration retry and executor-membership correction
+
+PR [#267](https://github.com/steveotto/tend/pull/267) merged after all required
+checks passed as `1da591882c340ee576af353a5a7738ada06ff292`. A fresh remote
+migration listing confirmed `202612050001` applied and `202612050002` pending;
+the dry run selected only `202612050002_backup_worker_auth_schema_usage.sql`.
+
+The approved `supabase migration up --remote ... --yes` path attempted that
+single migration but failed at its postcondition because the migration
+executor was found in `tend_backup_worker` membership. Post-failure read-only
+checks confirmed the migration remains pending and its helper/policy/function
+changes were not installed: the worker still has no `auth` schema usage, no
+`auth.users` SELECT, the six existing worker functions still reference
+`auth.uid()`, and the policy still uses `auth.uid()`. The worker remains
+NOLOGIN/NOINHERIT/NOSUPERUSER/NOBYPASSRLS.
+
+The remote catalog currently reports a `postgres` membership in
+`tend_backup_worker`, granted by `supabase_admin` with admin option. Its
+presence was not measured before the failed attempt, so do not claim its
+provenance or attempt to remove it. The failure exposed that the revised
+migration's temporary `GRANT`/`REVOKE` and "no executor membership" assertion
+cannot safely assume membership is absent or revocable under the migration
+executor. The follow-up removes those role-membership mutations and instead
+snapshots and verifies that the migration leaves worker memberships unchanged;
+temporary schema `CREATE` privileges are still revoked and asserted absent.
+
+Local validation of the actual migration passed twice in the isolated
+PostgreSQL runner, including synthetic authenticated PostgREST isolation and
+authless scheduled capture. Semantic typecheck, the full reader/component/
+legacy/browser/recovery suite, both production builds, and Pages artifact tests
+(11/11) also passed. No live account rows were read or changed. The migration
+remains pending until this correction passes required checks, is merged, and is
+successfully reapplied and verified.
+
+No scheduler configuration was changed in this retry. Previously observed
+scheduler activation and successful execution remain historical evidence; the
+first valid production backup and authenticated recovery-page history remain
+unconfirmed. No restore, canonical overwrite, or cleanup was performed. No
+plan, compute, spend-cap, payment, or billing setting was changed; the last
+available dashboard reading remains the 2026-12-05 Free/Nano/spend-cap-enabled
+snapshot, not a fresh post-retry inspection.
+
+**Working checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
+**Branch:** `seasons-impact-review`. Preserve the untracked
+`foundation-preview/tests/history-regression.component.test.tsx` and
+`supabase/.temp/`; neither is part of this follow-up.
