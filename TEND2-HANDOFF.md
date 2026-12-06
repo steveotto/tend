@@ -8286,6 +8286,70 @@ unconfirmed.
 `foundation-preview/tests/history-regression.component.test.tsx` and
 `supabase/.temp/`.
 
+## 2026-12-06 authless backup deployment and runtime verification
+
+PR [#271](https://github.com/steveotto/tend/pull/271) passed all required
+checks, including PostgreSQL 14 and PostgreSQL 17 migration integration, and
+merged as `c08efa4127c4905e89fed315ab6d1a4903cda6f5`. A fresh preflight
+confirmed only `202612050002` was pending and the dry run selected exactly
+that migration. The authenticated Supabase CLI migration command then applied
+and tracked it successfully; history now contains `202612050001` and
+`202612050002`.
+
+Post-deployment checks on PostgreSQL 17.11 confirm the private request-identity
+helper is installed; all six worker-owned backup functions use it, none still
+references `auth.uid()`, and the worker RLS policy uses the helper. The worker
+remains NOLOGIN, NOINHERIT, NOSUPERUSER, and NOBYPASSRLS, with no `auth`
+schema USAGE/CREATE, no `auth.users` SELECT, and no CREATE on `private` or
+`public`. Authenticated users cannot invoke the helper. The existing
+`postgres` membership remains granted by `supabase_admin` with ADMIN true,
+INHERIT false, SET false.
+
+The existing scheduler remains enabled at `*/5 * * * *`. A post-migration
+run at `2026-12-06 13:55:00 UTC` succeeded. Capacity safeguards are enabled
+and unchanged at 128 MiB total, 8 MiB per account, and 256 MiB of response
+bytes per month. However, aggregate checks found zero initialized backup
+settings, zero scheduled settings, zero labels, zero protected labels, zero
+payloads, and zero source versions/assets. No valid production backup exists
+yet. Do not initialize a live account on its behalf; an account owner must
+explicitly initialize Backup & recovery before the scheduler has an account
+to capture.
+
+The recovery UI path is `PreviewAccountSync` → `AutomaticAccountBackupPanel`;
+it initializes the authenticated account, requests history, and only previews
+ready labels. Its synthetic initialization/history/preview tests and the
+authenticated RPC/account-isolation integration tests passed in CI. No
+production account history was opened and no restore was performed. Because
+there are no initialized settings or labels, live history visibility and a
+valid preview remain unconfirmed.
+
+**Permission discrepancy requiring separate approval:** The production ACLs
+for `tend_initialize_account_backups`, `tend_set_backup_time_zone`,
+`tend_list_account_backups`, and `tend_preview_account_backup` still include
+`PUBLIC:EXECUTE`; consequently `anon` has SQL EXECUTE through PUBLIC, despite
+the migration source and isolated tests intending authenticated-only execute.
+The functions now derive identity from verified request claims and reject a
+null user before account reads/writes; no anonymous account data was read.
+Do not silently expand this deployment. A proposed follow-up migration
+`202612050003` would revoke EXECUTE from PUBLIC/anon on those four functions
+and grant it to `authenticated`, without changing worker grants or data. It
+needs separate approval, then migration tracking and ACL verification. The
+exact rollback would revoke the direct authenticated grants and restore
+PUBLIC EXECUTE on those same functions.
+
+The Supabase dashboard browser was not authenticated, so no fresh plan,
+compute, or spend-cap reading was available. No plan, compute, spend-cap,
+billing, payment, account, or ownership setting was changed. The last known
+dashboard snapshot is 2026-12-05 Free/Nano/spend-cap enabled. The authenticated
+CLI credential demonstrably supports project metadata reads and database
+migration writes; its complete PAT scope was not exposed for inspection, and
+no broader project or billing action was attempted.
+
+**Working checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
+**Branch:** `seasons-impact-review`. Preserve the untracked
+`foundation-preview/tests/history-regression.component.test.tsx` and
+`supabase/.temp/`.
+
 ## 2026-12-06 migration executor role restoration
 
 After PR [#270](https://github.com/steveotto/tend/pull/270) merged as
