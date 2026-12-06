@@ -8551,3 +8551,43 @@ branch `seasons-impact-review`, based on current `origin/main`
 `d7bdc23b39cc16a048bcd60247bb43a7b51381d9`. Preserve untracked
 `foundation-preview/tests/history-regression.component.test.tsx` and
 `supabase/.temp/`.
+
+## 2026-12-06 backup preview deployment blocker
+
+The user approved only the exact preview-contract migration blob at commit
+`70e1ebaa6348fe70958e393efdcdfaf7d15a1767`; that blob is unchanged in the
+current branch. PR [#273](https://github.com/steveotto/tend/pull/273) contains
+the migration, regression coverage, CI setup, and handoff update. Its
+PostgreSQL 14 authenticated PostgREST/history-to-panel test, PostgreSQL 17
+migration test, Cloudflare Pages check, and full artifact/typecheck/test job
+passed on run `47685111134` at PR head `8d9e52d183efc52c9d2ed0853992ab659867656e`.
+It remains open and unmerged.
+
+The installed Supabase CLI 3.5.0 is authenticated, but its supported remote
+read-only query path executes as `supabase_read_only_user`. A fresh read-only
+role check confirmed this identity is not a member of `tend_backup_worker`
+and has no INHERIT/SET authority. Production still lacks migrations
+`202612050003` and `202612060001`; all four backup RPCs remain owned by
+`tend_backup_worker`, with effective EXECUTE for both `anon` and
+`authenticated` through PUBLIC. This is a technical authorization limitation,
+not an authentication failure. Do not attempt role changes, use CLI consent
+bypass, assume the browser SQL Editor is available, or record either migration
+as applied.
+
+No production SQL was changed. The minimal next step is execution by an
+already-authorized Supabase project database administrator through the
+project SQL Editor or another supported owner-level deployment context:
+apply the already-approved `202612050003` permission migration, then the
+user-approved `202612060001` preview-contract migration, verifying schema
+and grants before recording accurate migration history. Afterward verify
+anonymous and cross-account denial, authenticated owner preview, scheduler
+ACL parity, and revision 755 preview plus stored payload integrity without
+displaying or restoring its contents. Revision 755 and its payload have not
+been read or changed in this continuation. No billing, plan, compute, spend
+cap, restore, or canonical account changes occurred.
+
+Continue from checkout
+`/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`,
+branch `seasons-impact-review`; preserve untracked
+`foundation-preview/tests/history-regression.component.test.tsx` and
+`supabase/.temp/`.
