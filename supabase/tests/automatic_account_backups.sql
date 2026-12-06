@@ -43,6 +43,56 @@ select membership.roleid,
  where worker.rolname = 'tend_backup_worker';
 
 \ir ../migrations/202612050002_backup_worker_auth_schema_usage.sql
+
+do $$
+begin
+  if exists (
+    select membership.roleid,
+           membership.member,
+           membership.grantor,
+           membership.admin_option
+      from pg_catalog.pg_auth_members membership
+      join pg_catalog.pg_roles worker on worker.oid = membership.roleid
+     where worker.rolname = 'tend_backup_worker'
+    except
+    select roleid, member, grantor, admin_option
+      from pg_temp.backup_worker_memberships_before
+  ) or exists (
+    select roleid, member, grantor, admin_option
+      from pg_temp.backup_worker_memberships_before
+    except
+    select membership.roleid,
+           membership.member,
+           membership.grantor,
+           membership.admin_option
+      from pg_catalog.pg_auth_members membership
+      join pg_catalog.pg_roles worker on worker.oid = membership.roleid
+     where worker.rolname = 'tend_backup_worker'
+  ) then
+    raise exception 'The migration changed backup-worker role memberships';
+  end if;
+end;
+$$;
+
+select current_user as migration_executor \gset
+grant tend_backup_worker to :"migration_executor";
+do $$
+begin
+  if current_setting('server_version_num')::integer >= 160000 then
+    execute 'grant tend_backup_worker to current_user with set false';
+  end if;
+end;
+$$;
+truncate pg_temp.backup_worker_memberships_before;
+insert into pg_temp.backup_worker_memberships_before
+select membership.roleid,
+       membership.member,
+       membership.grantor,
+       membership.admin_option
+  from pg_catalog.pg_auth_members membership
+  join pg_catalog.pg_roles worker on worker.oid = membership.roleid
+ where worker.rolname = 'tend_backup_worker';
+
 \ir ../migrations/202612050002_backup_worker_auth_schema_usage.sql
 
 do $$
@@ -893,3 +943,4 @@ end;
 $$;
 
 select 'automatic account backup SQL integration assertions passed' as result;
+revoke tend_backup_worker from :"migration_executor";
