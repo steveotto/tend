@@ -8421,3 +8421,70 @@ and a successful run were previously observed; first valid backup capture and
 authenticated recovery-page history are still unconfirmed. The failed
 migration attempts did not restore data, modify canonical account rows, alter
 the scheduler, or change billing, plan, compute, or spend-cap settings.
+
+## 2026-12-06 backup RPC ACL follow-up and first-account initialization
+
+The owner reported initializing Backup & recovery in the signed-in Tend
+account; the UI now shows `America/New_York` and loads history, with no
+completed backup yet. This is a user-reported UI state, not an independently
+verified production capture. The user-triggered initialization created the
+authorized backup settings; no canonical account state was edited by us and no
+restore was performed. No plan, compute, billing, payment, or spend-cap setting
+was changed by this follow-up.
+
+The four user-facing RPC signatures are
+`public.tend_initialize_account_backups(text)`,
+`public.tend_set_backup_time_zone(text)`,
+`public.tend_list_account_backups()`, and
+`public.tend_preview_account_backup(uuid)`. The last production catalog check
+reported `PUBLIC:EXECUTE` on each; `anon` therefore had effective EXECUTE via
+PUBLIC, `authenticated` could execute, and `tend_backup_worker` retained its
+owner execution. The intended ACL is no PUBLIC/anon execute, explicit
+authenticated EXECUTE on those four RPCs, and unchanged worker ownership and
+execution. Scheduler-function ACLs and role memberships must remain unchanged.
+
+The current repository's migration `202612050001` already contains the
+PUBLIC/anon revokes and authenticated grants. Migration `202612050002`
+rewrites worker function bodies using `CREATE OR REPLACE`, which preserves
+function ACLs and does not normalize them. The migration ledger stores
+versions, not applied SQL hashes, so it cannot establish whether the live ACL
+was later re-granted or the applied SQL differed; the precise origin of the
+drift is unproven. Current RPC checks reject a null request identity before
+initialization, setting writes, or history reads. Preview also requires both
+the requested label ID and authenticated owner ID. The public grant is still
+unnecessary and violates the intended least-privilege boundary.
+
+Migration `202612050003_backup_rpc_authenticated_only.sql` is prepared but
+not applied. It verifies all four signatures exist and remain owned by
+`tend_backup_worker`, revokes ALL from PUBLIC and `anon`, grants EXECUTE
+explicitly to `authenticated`, then verifies the effective grants and absence
+of a PUBLIC ACL entry. It does not change function bodies, ownership, worker
+permissions, scheduler functions, data, or billing. Its rollback is to revoke
+the direct `authenticated` grants and restore PUBLIC EXECUTE on the same four
+signatures; this reopens anonymous invocation and is for rollback only.
+Application requires the owner's separate approval.
+
+Synthetic validation of the actual migrations passed on local PostgreSQL
+14.20: the SQL suite simulated the observed PUBLIC-only drift, applied
+`202612050003` twice, denied all four calls as `anon`, preserved authenticated
+initialization/history/preview/time-zone access and cross-account denial,
+confirmed the cloud restore RPC remains absent, and compared scheduler ACLs
+and worker execution before/after. The backup recovery component suite's
+focused test passed, including absence of a Restore action; semantic
+typechecking passed. The full component suite passed (138 files, 2,192 tests).
+PostgreSQL 17 CI has not yet run for this follow-up.
+
+The next eligible capture and scheduler run are not independently verified
+yet. The prior authenticated Supabase CLI is unavailable in the current shell
+(`supabase` is not on PATH), and the terminal/browser canvases for remote
+checks did not respond. Do not claim a production backup exists until a
+read-only history check confirms a ready label and its preview is visible.
+Preserve the user's current recovery page; do not restore or edit account data.
+
+The queued save/sync diagnostics task remains pending behind the
+`automatic-backup-history` task; no diagnostics implementation has started.
+Continue from checkout
+`/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`,
+branch `seasons-impact-review`. Preserve untracked
+`foundation-preview/tests/history-regression.component.test.tsx` and
+`supabase/.temp/`.
