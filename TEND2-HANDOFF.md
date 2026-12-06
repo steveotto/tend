@@ -8526,29 +8526,26 @@ envelope.
 Local validation passed: PostgreSQL 14 synthetic migrations and authenticated
 PostgREST/panel regression; semantic typecheck; reader, component, legacy,
 browser-CSS and recovery tests; both production builds; and Pages artifact
-checks. CI has not yet run for these changes. The workflow now installs
-PostgREST 14.3 with a pinned checksum and runs the authenticated integration
-on PostgreSQL 14; the PostgreSQL 17 job installs Node 24 for the generated
-synthetic envelope.
+checks. The workflow installs PostgREST 14.3 with a pinned checksum and runs
+the authenticated integration on PostgreSQL 14; the PostgreSQL 17 job
+installs Node 24 for the generated synthetic envelope. PR validation run
+`47687620658` passed at head
+`5bc7f9522d1dfe98ef243eee05ff365ccb26c893`; main validation run
+`47688819561` also passed all three jobs.
 
 The user explicitly approved migration `202612060001_backup_preview_contract.sql`
 at commit `70e1ebaa6348fe70958e393efdcdfaf7d15a1767`, for application only
-through a verified authorized path. This approval does not grant technical
-permissions. Migration `202612050003` remains unapplied, and the previously
-verified deployment identity cannot act as `tend_backup_worker` (its existing
-membership does not permit SET ROLE). Do not alter membership, bypass CLI
-consent, or retry the proven failing grant path. Required local checks pass,
-but CI for this change has not run. No new PR, production migration, frontend
-deployment, or live payload preview has occurred. After CI and owner-authorized
-application of migrations 003 and 004, verify RPC ownership/ACLs, anonymous
-and cross-account denial, scheduler permissions, and revision 755's preview
-and integrity without displaying or restoring contents. Keep the financial
-plan, compute, spend cap, and capacity safeguards unchanged.
+through a verified authorized path. PR [#273](https://github.com/steveotto/tend/pull/273)
+was merged as `fb38a9addde5269d1a392af6c408f8d714d18d4f`. The merge-triggered
+`pages build and deployment` workflow is the legacy GitHub Pages route and is
+not production evidence. The public Cloudflare app at
+`https://tendwhatmatters.com/app-preview` still reports `Build d7bdc23`, not
+the merged revision; this PR changed no frontend files.
 
 Continue from checkout
 `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`,
-branch `seasons-impact-review`, based on current `origin/main`
-`d7bdc23b39cc16a048bcd60247bb43a7b51381d9`. Preserve untracked
+branch `seasons-impact-review`, now at merged `origin/main`
+`fb38a9addde5269d1a392af6c408f8d714d18d4f`. Preserve untracked
 `foundation-preview/tests/history-regression.component.test.tsx` and
 `supabase/.temp/`.
 
@@ -8560,8 +8557,10 @@ current branch. PR [#273](https://github.com/steveotto/tend/pull/273) contains
 the migration, regression coverage, CI setup, and handoff update. Its
 PostgreSQL 14 authenticated PostgREST/history-to-panel test, PostgreSQL 17
 migration test, Cloudflare Pages check, and full artifact/typecheck/test job
-passed on run `47685111134` at PR head `8d9e52d183efc52c9d2ed0853992ab659867656e`.
-It remains open and unmerged.
+passed on run `47687620658` at PR head
+`5bc7f9522d1dfe98ef243eee05ff365ccb26c893`. PR #273 was merged as
+`fb38a9addde5269d1a392af6c408f8d714d18d4f`; post-merge validation run
+`47688819561` passed all three jobs.
 
 The installed Supabase CLI 3.5.0 is authenticated, but its supported remote
 read-only query path executes as `supabase_read_only_user`. A fresh read-only
@@ -8582,12 +8581,15 @@ user-approved `202612060001` preview-contract migration, verifying schema
 and grants before recording accurate migration history. Afterward verify
 anonymous and cross-account denial, authenticated owner preview, scheduler
 ACL parity, and revision 755 preview plus stored payload integrity without
-displaying or restoring its contents. Revision 755 and its payload have not
-been read or changed in this continuation. No billing, plan, compute, spend
-cap, restore, or canonical account changes occurred.
+displaying or restoring its contents. No live payload content was read or
+changed in this continuation. The merged PR's production effect remains
+pending these migrations; the Cloudflare app build is still `d7bdc23`. No
+billing, plan, compute, spend-cap, restore, or canonical account changes
+occurred.
 
 Continue from checkout
 `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`,
-branch `seasons-impact-review`; preserve untracked
+branch `seasons-impact-review`, now at
+`fb38a9addde5269d1a392af6c408f8d714d18d4f`; preserve untracked
 `foundation-preview/tests/history-regression.component.test.tsx` and
 `supabase/.temp/`.
