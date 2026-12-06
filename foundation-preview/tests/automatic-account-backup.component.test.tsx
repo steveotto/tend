@@ -180,6 +180,7 @@ describe('automatic account backup recovery page', () => {
     expect(await screen.findByText('Daily history')).toBeTruthy();
     expect(screen.getByText('Automatic account backups are active.')).toBeTruthy();
     expect(screen.getByLabelText('Backup time zone')).toHaveProperty('value', 'America/Los_Angeles');
+    expect(screen.queryByRole('button', { name: /restore/i })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
     expect(await screen.findByText(

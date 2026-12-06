@@ -91,6 +91,91 @@ select to_jsonb(membership)
 
 \ir ../migrations/202612050002_backup_worker_auth_schema_usage.sql
 
+create temporary table backup_scheduler_acl_before as
+select function.oid, function.proacl
+  from pg_catalog.pg_proc function
+ where function.oid in (
+   'private.tend_backup_dispatch(timestamptz)'::regprocedure,
+   'private.tend_backup_scheduled_run()'::regprocedure
+ );
+
+create temporary table backup_worker_rpc_access_before as
+select signature, has_function_privilege('tend_backup_worker', signature, 'execute') as can_execute
+  from (values
+    ('public.tend_initialize_account_backups(text)'),
+    ('public.tend_set_backup_time_zone(text)'),
+    ('public.tend_list_account_backups()'),
+    ('public.tend_preview_account_backup(uuid)')
+  ) as backup_rpc(signature);
+
+grant execute on function public.tend_initialize_account_backups(text) to public;
+grant execute on function public.tend_set_backup_time_zone(text) to public;
+grant execute on function public.tend_list_account_backups() to public;
+grant execute on function public.tend_preview_account_backup(uuid) to public;
+revoke execute on function public.tend_initialize_account_backups(text) from authenticated;
+revoke execute on function public.tend_set_backup_time_zone(text) from authenticated;
+revoke execute on function public.tend_list_account_backups() from authenticated;
+revoke execute on function public.tend_preview_account_backup(uuid) from authenticated;
+
+\ir ../migrations/202612050003_backup_rpc_authenticated_only.sql
+\ir ../migrations/202612050003_backup_rpc_authenticated_only.sql
+
+do $$
+begin
+  if exists (
+    select 1
+      from backup_scheduler_acl_before before_acl
+      join pg_catalog.pg_proc function on function.oid = before_acl.oid
+     where function.proacl is distinct from before_acl.proacl
+  ) or (select count(*) from backup_scheduler_acl_before) <> 2 then
+    raise exception 'The ACL fix changed scheduler function permissions';
+  end if;
+  if exists (
+    select 1
+      from backup_worker_rpc_access_before before_access
+     where before_access.can_execute
+       is distinct from has_function_privilege(
+         'tend_backup_worker',
+         before_access.signature,
+         'execute'
+       )
+  ) then
+    raise exception 'The ACL fix changed restricted worker RPC access';
+  end if;
+end;
+$$;
+
+select set_config('request.jwt.claim.sub', '', false);
+select set_config('request.jwt.claims', '', false);
+set role anon;
+do $$
+declare
+  v_call text;
+  v_denied boolean;
+begin
+  for v_call in
+    select call
+      from (values
+        ('select public.tend_initialize_account_backups(''UTC'')'),
+        ('select public.tend_set_backup_time_zone(''UTC'')'),
+        ('select public.tend_list_account_backups()'),
+        ('select public.tend_preview_account_backup(''00000000-0000-4000-8000-000000000000''::uuid)')
+      ) as backup_call(call)
+  loop
+    v_denied := false;
+    begin
+      execute v_call;
+    exception when insufficient_privilege then
+      v_denied := true;
+    end;
+    if not v_denied then
+      raise exception 'Anonymous role executed a restricted backup RPC: %', v_call;
+    end if;
+  end loop;
+end;
+$$;
+reset role;
+
 do $$
 declare
   v_auth_user_id uuid;
@@ -315,8 +400,10 @@ begin
 end;
 $$;
 reset role;
+set role authenticated;
 select public.tend_initialize_account_backups('America/New_York');
 select public.tend_initialize_account_backups('Europe/Paris');
+reset role;
 
 do $$
 declare
@@ -647,6 +734,10 @@ begin
   v_result := public.tend_preview_account_backup(v_label_id);
   if v_result ->> 'id' <> v_label_id::text then
     raise exception 'Authenticated Account A could not preview its own backup';
+  end if;
+  v_result := public.tend_set_backup_time_zone('America/New_York');
+  if v_result ->> 'timeZone' <> 'America/New_York' then
+    raise exception 'Authenticated Account A could not update its own backup setting';
   end if;
 
   perform set_config(
