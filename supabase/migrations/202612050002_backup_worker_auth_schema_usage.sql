@@ -56,7 +56,6 @@ begin
 end;
 $$;
 
-grant tend_backup_worker to current_user;
 grant create on schema private, public to tend_backup_worker;
 set local role tend_backup_worker;
 
@@ -106,7 +105,6 @@ $$;
 
 reset role;
 revoke create on schema private, public from tend_backup_worker;
-revoke tend_backup_worker from current_user;
 
 drop policy if exists "Backup worker reads own state" on public.tend_user_state;
 create policy "Backup worker reads own state"
@@ -116,16 +114,8 @@ create policy "Backup worker reads own state"
 do $$
 begin
   if has_schema_privilege('tend_backup_worker', 'private', 'create')
-    or has_schema_privilege('tend_backup_worker', 'public', 'create')
-    or exists (
-      select 1
-        from pg_catalog.pg_auth_members membership
-        join pg_catalog.pg_roles worker on worker.oid = membership.roleid
-        join pg_catalog.pg_roles executor on executor.oid = membership.member
-       where worker.rolname = 'tend_backup_worker'
-         and executor.rolname = current_user
-    ) then
-    raise exception 'The worker retained temporary schema or membership privileges'
+    or has_schema_privilege('tend_backup_worker', 'public', 'create') then
+    raise exception 'The worker retained temporary schema privileges'
       using errcode = '42501';
   end if;
   if has_schema_privilege('tend_backup_worker', 'auth', 'usage')
