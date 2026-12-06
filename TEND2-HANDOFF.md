@@ -8174,15 +8174,30 @@ list/preview and Account B denial, check mismatched versus matching save
 identity in the trigger, and require a ready synthetic scheduled backup after
 clearing JWT claims. The full SQL suite passed.
 
-**Validation:** Semantic typecheck, both production builds, Pages artifact
-checks (11/11), and focused backup recovery component tests (62/62) passed. The
-full component suite has two reproducible unrelated Ahead-view failures in
-`app-preview.component.test.tsx`; the other 2,190 component tests passed. No
-files in that view or its tests were changed in this task.
+**Working checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
+**Branch:** `seasons-impact-review`
 
-**Pending:** The merge conflicts with current `main` are resolved locally but
-not yet committed or pushed. Push the updated PR and wait for every required
-GitHub check (Cloudflare alone is insufficient).
-Do not apply `202612050002` until the authless migration/RLS scope above has
-explicit approval. The scheduler, recovery-page initialization/history, and
-first valid production backup remain unverified for this revised implementation.
+**Validation:** Semantic typecheck, both production builds, Pages artifact
+checks (11/11), full component tests (2,192/2,192), reader tests (7/7), legacy
+tests (177/177), browser CSS, recovery-browser, and authenticated backup RPC
+integration all pass locally. The first PR component check failed two Ahead
+tests because their weekly fixture used the wall-clock date; on Sunday, the
+fixture did not provide the future occurrences those tests assumed. Both tests
+now freeze the clock to a stable weekday. The standalone SQL runner expects a
+local `postgres` role; the authenticated RPC test runner creates and cleans up
+that test-only role, then the actual migration and account-isolation checks
+pass.
+
+**Current:** Merge conflicts with `main` are resolved. PR #267 is open at
+`f98bc92dc1feafa3327b12a2f4405058374660fe`; Cloudflare Pages and the automatic
+backup SQL check passed, while the component check failed on the date-dependent
+tests described above. The test fix and this handoff update are local changes
+and must be committed and pushed before considering the checks current.
+
+**Pending:** Do not merge or apply `202612050002` until every required check
+passes on the final PR head. The owner explicitly approved applying this exact
+authless migration after checks pass. Approval covers only this migration and
+its tracking, not billing, account data, restore, or canonical writes.
+
+The scheduler, recovery-page initialization/history, and first valid
+production backup remain unverified for this revised implementation.

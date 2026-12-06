@@ -13420,6 +13420,8 @@ describe('Tend Today preview', () => {
   });
 
   it('returns from Rhythm details to the same Ahead group and focused row', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-03-10T12:00:00.000Z'));
     const user = userEvent.setup();
     const { data } = weeklyReviewFixture();
     data.savedRhythms[0]!.planningLeadTime = 'same-day';
@@ -13472,6 +13474,8 @@ describe('Tend Today preview', () => {
   });
 
   it('groups upcoming daily occurrences and expands their dates without duplicating rows', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-03-10T12:00:00.000Z'));
     const user = userEvent.setup();
     const { data } = weeklyReviewFixture();
     window.localStorage.setItem(PREVIEW_STORAGE_KEY, JSON.stringify(createPreviewEnvelope(data)));
