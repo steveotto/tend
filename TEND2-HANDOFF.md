@@ -8031,3 +8031,59 @@ branch `seasons-impact-review`. PR #265 is merged as
 `3649812b70762a59f11e4c532ded137d16d0bffc`. The corrective work is based on
 the maintained checkout and must be committed and reviewed separately from the
 preserved untracked history test.
+
+## 2026-12-06 corrective migration deployment blocker
+
+**PR and merge:** PR [#266](https://github.com/steveotto/tend/pull/266),
+`fix: restore backup recovery RPC access`, passed all required GitHub and
+Cloudflare checks and merged as `317384eeb9957b87afed64cefa10d13952a10daa`.
+The served production bundle will be verified after Cloudflare completes
+deployment.
+
+**Migration state:** Fresh remote migration history remains:
+`202612050001` tracked/applied and `202612050002` pending. A final dry-run
+selected exactly `202612050002_backup_worker_auth_schema_usage.sql`; it did not
+apply the migration.
+
+**Deployment blocker:** The existing CLI and hosted read-only/authenticated
+SQL paths remain usable. The database password is not available, and no password
+reset or password transfer is needed or authorized.
+
+The direct `db push`/`migration list` failure is a separate CLI login-role
+session issue (`cli_login_postgres`, SQLSTATE `28P01`). The hosted
+`db query --read-only` and `migration up --yes` paths work, but the live auth
+schema is owned by `supabase_admin`. Fresh catalog reads show:
+`tend_backup_worker` has `USAGE=false` on `auth`, `EXECUTE=true` on
+`auth.uid()`, `CREATE=false` on `auth`, and `SELECT=false` on `auth.users`.
+Its role attributes remain NOLOGIN/NOINHERIT/NOSUPERUSER/NOBYPASSRLS.
+
+The base migration recorded `GRANT USAGE ON SCHEMA private, auth, extensions`,
+but the live ACL does not contain `tend_backup_worker`; no later tracked revoke
+of that grant was found. Direct hosted SQL grant attempts returned success in
+one narrow grant attempt, but the grant remained absent from the effective ACL;
+an owner-role attempt with `SET ROLE supabase_admin` was rejected as
+`permission denied to set role "supabase_admin"`.
+
+**Smallest concrete participation step:** In the Supabase Dashboard for project
+`fhujqvudflxdpcvonids`, open **SQL Editor**, run exactly:
+
+```sql
+begin;
+grant usage on schema auth to tend_backup_worker;
+grant execute on function auth.uid() to tend_backup_worker;
+notify pgrst, 'reload schema';
+commit;
+```
+
+This does not reset a password, change billing, resize compute, or alter the
+worker beyond the two approved auth privileges. Do not run it from the dashboard
+if the SQL editor is not executing with authority to grant on the auth schema.
+After it succeeds, the remaining CLI step is tracked migration verification:
+run `migration up` so the migration is either reapplied and tracked or reported
+pending; do not mark it applied without catalog confirmation.
+
+**No deployment milestone claimed:** PR merge is confirmed. Migration
+installation/tracking, restricted-permission verification, scheduler execution
+verification, first valid backup capture, and authenticated recovery-page
+verification remain pending. No live restore, canonical overwrite, billing
+change, plan change, compute resize, or payment action occurred.

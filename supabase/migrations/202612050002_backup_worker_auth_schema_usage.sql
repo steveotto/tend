@@ -22,9 +22,12 @@ grant execute on function auth.uid() to tend_backup_worker;
 
 do $$
 begin
-  if not has_schema_privilege('tend_backup_worker', 'auth', 'usage')
-    or not has_function_privilege('tend_backup_worker', 'auth.uid()', 'execute') then
-    raise exception 'The backup worker cannot evaluate authenticated ownership'
+  if not has_schema_privilege('tend_backup_worker', 'auth', 'usage') then
+    raise exception 'The backup worker is missing auth schema usage'
+      using errcode = '42501';
+  end if;
+  if not has_function_privilege('tend_backup_worker', 'auth.uid()', 'execute') then
+    raise exception 'The backup worker is missing auth.uid() execute'
       using errcode = '42501';
   end if;
   if has_table_privilege('tend_backup_worker', 'auth.users', 'select')
