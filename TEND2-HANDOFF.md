@@ -8499,3 +8499,95 @@ Continue from checkout
 branch `seasons-impact-review`. Preserve untracked
 `foundation-preview/tests/history-regression.component.test.tsx` and
 `supabase/.temp/`.
+
+## 2026-12-06 backup preview contract fix
+
+The Dec 6 Lunch checkpoint preview failure was reproduced through the
+synthetic authenticated PostgREST history-to-preview path using the real
+`AutomaticAccountBackupPanel`. Its history label metadata was valid. The
+installed preview RPC omitted `status`, `unavailableReason`, and `protected`,
+which the frontend's preview parser requires; this failed before payload or
+source-data validation. The production payload for revision 755 was not read,
+changed, or restored.
+
+Prepared migration
+`supabase/migrations/202612060001_backup_preview_contract.sql` adds the
+missing response metadata and validates supported archive format, embedded
+envelope version metadata, stored byte length, and SHA-256 before photo
+rehydration. It retains authenticated request identity, owner-scoped label,
+source and payload lookups, the restricted `tend_backup_worker` owner, and
+existing ACLs. The SQL regression applies it twice, checks owner/ACL
+preservation, confirms response fields, rejects altered payload bytes and
+altered photo assets, and verifies read-only preview does not change canonical
+state. The PostgREST/component regression exercises history selection and
+Preview through the actual panel with a generated valid schema-65 synthetic
+envelope.
+
+Local validation passed: PostgreSQL 14 synthetic migrations and authenticated
+PostgREST/panel regression; semantic typecheck; reader, component, legacy,
+browser-CSS and recovery tests; both production builds; and Pages artifact
+checks. CI has not yet run for these changes. The workflow now installs
+PostgREST 14.3 with a pinned checksum and runs the authenticated integration
+on PostgreSQL 14; the PostgreSQL 17 job installs Node 24 for the generated
+synthetic envelope.
+
+The user explicitly approved migration `202612060001_backup_preview_contract.sql`
+at commit `70e1ebaa6348fe70958e393efdcdfaf7d15a1767`, for application only
+through a verified authorized path. This approval does not grant technical
+permissions. Migration `202612050003` remains unapplied, and the previously
+verified deployment identity cannot act as `tend_backup_worker` (its existing
+membership does not permit SET ROLE). Do not alter membership, bypass CLI
+consent, or retry the proven failing grant path. Required local checks pass,
+but CI for this change has not run. No new PR, production migration, frontend
+deployment, or live payload preview has occurred. After CI and owner-authorized
+application of migrations 003 and 004, verify RPC ownership/ACLs, anonymous
+and cross-account denial, scheduler permissions, and revision 755's preview
+and integrity without displaying or restoring contents. Keep the financial
+plan, compute, spend cap, and capacity safeguards unchanged.
+
+Continue from checkout
+`/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`,
+branch `seasons-impact-review`, based on current `origin/main`
+`d7bdc23b39cc16a048bcd60247bb43a7b51381d9`. Preserve untracked
+`foundation-preview/tests/history-regression.component.test.tsx` and
+`supabase/.temp/`.
+
+## 2026-12-06 backup preview deployment blocker
+
+The user approved only the exact preview-contract migration blob at commit
+`70e1ebaa6348fe70958e393efdcdfaf7d15a1767`; that blob is unchanged in the
+current branch. PR [#273](https://github.com/steveotto/tend/pull/273) contains
+the migration, regression coverage, CI setup, and handoff update. Its
+PostgreSQL 14 authenticated PostgREST/history-to-panel test, PostgreSQL 17
+migration test, Cloudflare Pages check, and full artifact/typecheck/test job
+passed on run `47685111134` at PR head `8d9e52d183efc52c9d2ed0853992ab659867656e`.
+It remains open and unmerged.
+
+The installed Supabase CLI 3.5.0 is authenticated, but its supported remote
+read-only query path executes as `supabase_read_only_user`. A fresh read-only
+role check confirmed this identity is not a member of `tend_backup_worker`
+and has no INHERIT/SET authority. Production still lacks migrations
+`202612050003` and `202612060001`; all four backup RPCs remain owned by
+`tend_backup_worker`, with effective EXECUTE for both `anon` and
+`authenticated` through PUBLIC. This is a technical authorization limitation,
+not an authentication failure. Do not attempt role changes, use CLI consent
+bypass, assume the browser SQL Editor is available, or record either migration
+as applied.
+
+No production SQL was changed. The minimal next step is execution by an
+already-authorized Supabase project database administrator through the
+project SQL Editor or another supported owner-level deployment context:
+apply the already-approved `202612050003` permission migration, then the
+user-approved `202612060001` preview-contract migration, verifying schema
+and grants before recording accurate migration history. Afterward verify
+anonymous and cross-account denial, authenticated owner preview, scheduler
+ACL parity, and revision 755 preview plus stored payload integrity without
+displaying or restoring its contents. Revision 755 and its payload have not
+been read or changed in this continuation. No billing, plan, compute, spend
+cap, restore, or canonical account changes occurred.
+
+Continue from checkout
+`/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`,
+branch `seasons-impact-review`; preserve untracked
+`foundation-preview/tests/history-regression.component.test.tsx` and
+`supabase/.temp/`.

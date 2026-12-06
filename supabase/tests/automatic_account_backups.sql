@@ -1,5 +1,11 @@
 \set ON_ERROR_STOP on
 
+select set_config(
+  'tend.test.backup_preview_envelope',
+  :'backup_preview_envelope',
+  false
+);
+
 do $$
 begin
   if not exists (select 1 from pg_catalog.pg_roles where rolname = 'anon') then
@@ -141,6 +147,29 @@ begin
        )
   ) then
     raise exception 'The ACL fix changed restricted worker RPC access';
+  end if;
+end;
+$$;
+
+create temporary table backup_preview_rpc_acl_before as
+select function.oid, function.proacl, function.proowner
+  from pg_catalog.pg_proc function
+ where function.oid = 'public.tend_preview_account_backup(uuid)'::regprocedure;
+
+\ir ../migrations/202612060001_backup_preview_contract.sql
+\ir ../migrations/202612060001_backup_preview_contract.sql
+
+do $$
+begin
+  if (select count(*) from backup_preview_rpc_acl_before) <> 1
+    or exists (
+      select 1
+        from backup_preview_rpc_acl_before before_acl
+        join pg_catalog.pg_proc function on function.oid = before_acl.oid
+       where function.proacl is distinct from before_acl.proacl
+          or function.proowner is distinct from before_acl.proowner
+    ) then
+    raise exception 'The preview contract migration changed RPC grants or ownership';
   end if;
 end;
 $$;
@@ -409,6 +438,7 @@ do $$
 declare
   v_zone text;
   v_state jsonb;
+  v_envelope jsonb := current_setting('tend.test.backup_preview_envelope')::jsonb;
   v_revision bigint;
   v_updated_at timestamptz;
   v_result record;
@@ -428,38 +458,29 @@ begin
   v_state := jsonb_build_object(
     'people', jsonb_build_array(),
     'prayers', jsonb_build_array(),
-    'tend2AuthenticatedEnvelope', jsonb_build_object(
-      'format', 'tend.synthetic-preview',
-      'schemaVersion', 65,
-      'data', jsonb_build_object(
-        'people', jsonb_build_array(),
-        'personDetails', jsonb_build_array(
-          jsonb_build_object('personId', 'person-a', 'photoDataUrl', v_photo),
-          jsonb_build_object('personId', 'person-b', 'photoDataUrl', v_photo)
-        ),
-        'savedRhythms', jsonb_build_array(
-          jsonb_build_object('id', 'rhythm-a', 'title', 'Synthetic workout')
-        ),
-        'datedRhythmCompletions', jsonb_build_array(
-          jsonb_build_object('id', 'completion-a', 'rhythmId', 'rhythm-a')
-        ),
-        'timeBlocks', jsonb_build_object(
-          'blocks', jsonb_build_array(
-            jsonb_build_object('id', 'test-block', 'name', 'Test block', 'start', '12:00')
-          ),
-          'sleepStart', '22:00'
-        ),
-        'strength', jsonb_build_object(
-          'workouts', jsonb_build_array(
-            jsonb_build_object(
-              'id', 'workout-a',
-              'rhythmId', 'rhythm-a',
-              'completionId', 'completion-a'
-            )
-          )
+    'personDetails', jsonb_build_array(
+      jsonb_build_object('personId', 'person-a', 'photoDataUrl', v_photo),
+      jsonb_build_object('personId', 'person-b', 'photoDataUrl', v_photo)
+    ),
+    'datedRhythmCompletions', jsonb_build_array(
+      jsonb_build_object('id', 'completion-a', 'rhythmId', 'rhythm-a')
+    ),
+    'timeBlocks', jsonb_build_object(
+      'blocks', jsonb_build_array(
+        jsonb_build_object('id', 'test-block', 'name', 'Test block', 'start', '12:00')
+      ),
+      'sleepStart', '22:00'
+    ),
+    'strength', jsonb_build_object(
+      'workouts', jsonb_build_array(
+        jsonb_build_object(
+          'id', 'workout-a',
+          'rhythmId', 'rhythm-a',
+          'completionId', 'completion-a'
         )
       )
-    )
+    ),
+    'tend2AuthenticatedEnvelope', v_envelope
   );
   select revision, updated_at
     into v_revision, v_updated_at
@@ -609,20 +630,19 @@ declare
   v_original_state jsonb;
   v_later_state jsonb;
   v_payload_hash text;
+  v_asset_hash text;
+  v_payload_integrity_error text;
+  v_photo_integrity_error text;
   v_label private.tend_backup_labels%rowtype;
   v_preview jsonb;
   v_before_state jsonb;
   v_after_state jsonb;
 begin
-  v_boundary := private.tend_backup_local_boundary(v_local_date, '12:00', 'UTC');
+  v_boundary := private.tend_backup_local_boundary(v_local_date, '11:30', 'UTC');
   select state into strict v_original_state
     from public.tend_user_state
    where user_id = 'a0000000-0000-4000-8000-000000000001';
-  v_later_state := jsonb_set(
-    v_original_state,
-    '{tend2AuthenticatedEnvelope,data,savedRhythms,0,title}',
-    '"later state"'
-  );
+  v_later_state := jsonb_set(v_original_state, '{strength,workouts,0,id}', '"workout-later"');
 
   update private.tend_backup_settings
      set time_zone = 'UTC',
@@ -657,7 +677,7 @@ begin
    where user_id = 'a0000000-0000-4000-8000-000000000001'
      and kind = 'block'
      and local_date = v_local_date
-     and block_id = 'test-block';
+     and block_id = 'lunch';
   if v_label.source_revision <> 1 or v_label.payload_hash <> v_payload_hash then
     raise exception 'Delayed processing selected a later source revision instead of the boundary version';
   end if;
@@ -666,21 +686,64 @@ begin
     from public.tend_user_state
    where user_id = 'a0000000-0000-4000-8000-000000000001';
   v_preview := public.tend_preview_account_backup(v_label.id);
+  if not (v_preview ?& array[
+    'id', 'kind', 'localDate', 'blockId', 'timeZone', 'boundaryAt',
+    'sourceRevision', 'sourceSchemaVersion', 'archiveFormatVersion',
+    'status', 'unavailableReason', 'protected', 'sourceState'
+  ]) then
+    raise exception 'Authenticated preview RPC omitted required frontend contract fields';
+  end if;
+  if v_preview ->> 'status' is distinct from v_label.status
+    or v_preview ->> 'unavailableReason' is distinct from v_label.unavailable_reason
+    or v_preview ->> 'protected' is distinct from v_label.protected::text
+    or (v_preview ->> 'sourceSchemaVersion')::integer <> 1
+    or (v_preview ->> 'archiveFormatVersion')::integer <> 1 then
+    raise exception 'Authenticated preview RPC returned incorrect label or version metadata';
+  end if;
   select state into strict v_after_state
     from public.tend_user_state
    where user_id = 'a0000000-0000-4000-8000-000000000001';
   if v_after_state is distinct from v_before_state then
     raise exception 'Read-only backup preview changed canonical account data';
   end if;
-  if v_preview #>> '{sourceState,tend2AuthenticatedEnvelope,data,personDetails,0,photoDataUrl}'
+  if v_preview #>> '{sourceState,personDetails,0,photoDataUrl}'
       <> 'data:image/jpeg;base64,/9j/2Q=='
-    or v_preview #>> '{sourceState,tend2AuthenticatedEnvelope,data,personDetails,1,photoDataUrl}'
+    or v_preview #>> '{sourceState,personDetails,1,photoDataUrl}'
       <> 'data:image/jpeg;base64,/9j/2Q==' then
     raise exception 'Read-only preview failed to reconstruct deduplicated photos';
   end if;
-  if v_preview #>> '{sourceState,tend2AuthenticatedEnvelope,data,strength,workouts,0,completionId}'
+  if v_preview #>> '{sourceState,strength,workouts,0,completionId}'
       <> 'completion-a' then
     raise exception 'Read-only preview lost the workout completion relationship';
+  end if;
+
+  begin
+    update private.tend_backup_payloads
+       set document = jsonb_set(document, '{syntheticIntegrityProbe}', 'true'::jsonb, true)
+     where user_id = v_label.user_id and payload_hash = v_label.payload_hash;
+    perform public.tend_preview_account_backup(v_label.id);
+  exception when sqlstate '22000' then
+    get stacked diagnostics v_payload_integrity_error = message_text;
+  end;
+  if v_payload_integrity_error <> 'Backup payload integrity check failed' then
+    raise exception 'Preview did not reject a payload whose stored content hash changed';
+  end if;
+
+  select asset_hash into strict v_asset_hash
+    from private.tend_backup_payload_assets
+   where user_id = v_label.user_id and payload_hash = v_label.payload_hash
+   order by asset_hash
+   limit 1;
+  begin
+    update private.tend_backup_assets
+       set image_bytes = pg_catalog.decode('ffd8ff', 'hex')
+     where user_id = v_label.user_id and sha256 = v_asset_hash;
+    perform public.tend_preview_account_backup(v_label.id);
+  exception when sqlstate '22000' then
+    get stacked diagnostics v_photo_integrity_error = message_text;
+  end;
+  if v_photo_integrity_error <> 'Backup photo integrity check failed' then
+    raise exception 'Preview did not reject a photo asset whose content hash changed';
   end if;
 
   v_next_boundary := private.tend_backup_local_boundary(
