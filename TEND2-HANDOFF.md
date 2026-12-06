@@ -8531,14 +8531,18 @@ PostgREST 14.3 with a pinned checksum and runs the authenticated integration
 on PostgreSQL 14; the PostgreSQL 17 job installs Node 24 for the generated
 synthetic envelope.
 
-No new PR, production migration, frontend deployment, or live payload preview
-has occurred. Migration `202612050003` remains unapplied because the existing
-deployment identity cannot act as `tend_backup_worker`; do not change role
-membership or bypass CLI consent. Applying the new preview-contract migration
-also requires separate approval under the repository database-change rule and
-an already-authorized function-owner execution path. After approval and
-application, verify both the RPC contract and revision 755's preview/hash
-integrity without displaying or restoring its contents. Keep the financial
+The user explicitly approved migration `202612060001_backup_preview_contract.sql`
+at commit `70e1ebaa6348fe70958e393efdcdfaf7d15a1767`, for application only
+through a verified authorized path. This approval does not grant technical
+permissions. Migration `202612050003` remains unapplied, and the previously
+verified deployment identity cannot act as `tend_backup_worker` (its existing
+membership does not permit SET ROLE). Do not alter membership, bypass CLI
+consent, or retry the proven failing grant path. Required local checks pass,
+but CI for this change has not run. No new PR, production migration, frontend
+deployment, or live payload preview has occurred. After CI and owner-authorized
+application of migrations 003 and 004, verify RPC ownership/ACLs, anonymous
+and cross-account denial, scheduler permissions, and revision 755's preview
+and integrity without displaying or restoring contents. Keep the financial
 plan, compute, spend cap, and capacity safeguards unchanged.
 
 Continue from checkout
