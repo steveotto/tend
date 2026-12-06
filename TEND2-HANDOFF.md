@@ -8087,3 +8087,48 @@ installation/tracking, restricted-permission verification, scheduler execution
 verification, first valid backup capture, and authenticated recovery-page
 verification remain pending. No live restore, canonical overwrite, billing
 change, plan change, compute resize, or payment action occurred.
+
+## 2026-12-06 restricted-worker design investigation
+
+**Sign-in versus database authority:** Supabase Dashboard is already signed in to
+the Tend project, and the Supabase CLI's Management API authentication remains
+valid for project, migration-history, and read-only catalog requests. No
+Dashboard or CLI sign-in is needed; repeating either sign-in will not grant SQL
+privileges. Direct `db push` separately fails PostgreSQL password
+authentication for `cli_login_postgres` (`28P01`). The hosted migration path
+authenticated successfully but its postcondition still found the worker
+without `USAGE` on `auth`. The SQL Editor preflight ran as `postgres`, which
+does not own `auth`, has no grant option, and cannot assume `supabase_admin`.
+This is a confirmed database grant-authority limitation, not an expired
+Dashboard/CLI sign-in. Do not ask for a password or rerun the previous grant
+SQL: the preflight proves that role cannot apply it.
+
+**Disposable synthetic prototype:** In temporary local PostgreSQL databases,
+the worker-owned helper that reads the legacy JWT subject setting first and
+the JSON claims subject second matched the test `auth.uid()` implementation,
+including precedence. With worker `auth` schema usage revoked, direct
+`auth.uid()` resolution was denied while the worker-only helper continued to
+resolve the request identity. Synthetic authenticated RPC checks showed that
+Account A could list/preview its own backup, Account B could neither list nor
+preview A's backup, and the helper was not directly executable by
+`authenticated`. A save carrying B's identity did not journal A's row; a
+matching A identity did. With JWT claims cleared, the scheduler then captured
+two synthetic backup boundaries from the immutable source journal and produced
+a ready daily label. Thus an authless helper design can preserve the tested
+ownership checks and scheduled capture path without granting the worker auth
+schema access.
+
+The prototype rewrote functions and the RLS policy only inside disposable
+databases; it did not edit or apply a production migration. Those databases
+and the temporary local `postgres` test role were cleaned up. No live rows,
+credentials, grants, or billing settings were inspected or changed by this
+prototype. A production code/migration proposal remains subject to review and
+separate approval before application.
+
+**Current release state:** `202612050001` remains tracked/applied and
+`202612050002` remains pending; no migration was marked applied. PR #267 remains
+open at `22833cba56cce7e549e7d6f1434388a08292ca8b`, with merge state `DIRTY`;
+Cloudflare Pages is the only reported successful check. Do not merge this PR
+without refreshing its required checks and resolving its merge state. No
+production migration, scheduler, or backup milestone is claimed from the
+synthetic prototype.
