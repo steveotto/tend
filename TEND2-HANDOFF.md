@@ -8031,7 +8031,6 @@ branch `seasons-impact-review`. PR #265 is merged as
 `3649812b70762a59f11e4c532ded137d16d0bffc`. The corrective work is based on
 the maintained checkout and must be committed and reviewed separately from the
 preserved untracked history test.
-
 ## 2026-12-06 corrective migration deployment blocker
 
 **PR and merge:** PR [#266](https://github.com/steveotto/tend/pull/266),
@@ -8132,3 +8131,58 @@ Cloudflare Pages is the only reported successful check. Do not merge this PR
 without refreshing its required checks and resolving its merge state. No
 production migration, scheduler, or backup milestone is claimed from the
 synthetic prototype.
+
+## 2026-12-06 authless worker implementation
+
+**Versioned change:** The pending `202612050002` migration now defines a
+worker-owned `private.tend_backup_request_user_id()` that matches the
+production `auth.uid()` implementation: the legacy JWT subject setting takes
+precedence over the JSON claims subject, with the selected value cast to UUID.
+It replaces the six worker-owned backup functions' `auth.uid()` calls, updates
+the worker RLS policy to the private helper, conditionally revokes any direct
+worker `USAGE`/`EXECUTE` ACL entries on `auth`/`auth.uid()`, and asserts the
+resulting privileges and policy. The migration temporarily grants `CREATE` on
+`private` and `public` and worker membership only inside its transaction to
+replace the worker-owned functions; it removes both before commit. The
+scheduler uses saved immutable source versions and continues to operate with
+both JWT claim settings empty.
+
+**Scope difference—do not apply without separate approval:** The earlier
+proposal was grant-only: add worker `USAGE` on `auth` and `EXECUTE` on
+`auth.uid()`. The revised migration instead removes both worker grants and
+changes the worker-owned functions and RLS policy to use a private JWT-claim
+helper. It does not expose a new client RPC or allow auth-table reads, auth
+schema creation, service-role access, restore, or canonical writes. This is a
+database/RLS implementation change beyond the previously approved grant-only
+migration; it must be presented for explicit approval before production
+application.
+
+**Fresh read-only production preflight:** Supabase CLI 3.5.0 authenticated
+without another sign-in. Migration history reports `202612050001` applied and
+`202612050002` pending. The SQL query ran as `supabase_read_only_user` and
+confirmed the worker remains NOLOGIN/NOINHERIT/NOSUPERUSER/NOBYPASSRLS, has no
+auth schema usage/create or `auth.users` SELECT, still has effective
+`auth.uid()` execute, and has no helper installed; its RLS policy still calls
+`auth.uid()`. The live `auth.uid()` definition was read-only inspected and
+matches the helper's claim precedence and UUID conversion. No live account rows
+or credentials were read, and no production change was made.
+
+**Regression coverage:** The real migration is applied twice in the isolated
+PostgreSQL suite. Tests compare claim parity, assert the worker cannot resolve
+`auth.uid()` after losing auth schema usage, verify authenticated Account A
+list/preview and Account B denial, check mismatched versus matching save
+identity in the trigger, and require a ready synthetic scheduled backup after
+clearing JWT claims. The full SQL suite passed.
+
+**Validation:** Semantic typecheck, both production builds, Pages artifact
+checks (11/11), and focused backup recovery component tests (62/62) passed. The
+full component suite has two reproducible unrelated Ahead-view failures in
+`app-preview.component.test.tsx`; the other 2,190 component tests passed. No
+files in that view or its tests were changed in this task.
+
+**Pending:** The merge conflicts with current `main` are resolved locally but
+not yet committed or pushed. Push the updated PR and wait for every required
+GitHub check (Cloudflare alone is insufficient).
+Do not apply `202612050002` until the authless migration/RLS scope above has
+explicit approval. The scheduler, recovery-page initialization/history, and
+first valid production backup remain unverified for this revised implementation.
