@@ -8500,56 +8500,50 @@ branch `seasons-impact-review`. Preserve untracked
 `foundation-preview/tests/history-regression.component.test.tsx` and
 `supabase/.temp/`.
 
-## 2026-12-06 backup deployment continuation
+## 2026-12-06 backup preview contract fix
 
-The existing Supabase CLI authentication is active; a fresh verification code
-or password was not needed. Supabase CLI 3.5.0 successfully listed projects.
-This checkout has no `supabase/config.toml` or
-`supabase/.temp/project-ref`, so an initial remote query failed with
-`ProjectRefNotLinkedError`, not an authentication error. Selecting the
-existing `Tend` production project and passing its reference explicitly to
-the CLI restored the read-only database query path without writing link
-configuration. Project listing and read-only database access were verified;
-the credential's broader technical scopes were not inspected, and no token
-or password was read. A non-read-only role-inspection query was stopped by
-the CLI's hosted-mutation consent gate before execution; do not bypass it with
-`--yes`.
+The Dec 6 Lunch checkpoint preview failure was reproduced through the
+synthetic authenticated PostgREST history-to-preview path using the real
+`AutomaticAccountBackupPanel`. Its history label metadata was valid. The
+installed preview RPC omitted `status`, `unavailableReason`, and `protected`,
+which the frontend's preview parser requires; this failed before payload or
+source-data validation. The production payload for revision 755 was not read,
+changed, or restored.
 
-Production migration history still contains `202612050001` and
-`202612050002`, but not `202612050003`. All four approved user-facing backup
-RPCs remain owned by `tend_backup_worker`; PUBLIC EXECUTE remains, so `anon`
-has effective execution and `authenticated` has effective execution only
-through PUBLIC, with no explicit authenticated grant. The prior application
-attempt failed its anonymous-execution postcondition and made no tracked or
-ACL change. The existing `postgres` membership in `tend_backup_worker` is
-admin-enabled but has INHERIT and SET disabled. Therefore it is not an
-authorized `SET ROLE tend_backup_worker` path. Do not alter membership
-options, elevate privileges, retry the migration, or mark it applied without
-an already-authorized owner-level execution path. The exact role used by the
-failed migration statement was not captured in the current read-only check.
+Prepared migration
+`supabase/migrations/202612060001_backup_preview_contract.sql` adds the
+missing response metadata and validates supported archive format, embedded
+envelope version metadata, stored byte length, and SHA-256 before photo
+rehydration. It retains authenticated request identity, owner-scoped label,
+source and payload lookups, the restricted `tend_backup_worker` owner, and
+existing ACLs. The SQL regression applies it twice, checks owner/ACL
+preservation, confirms response fields, rejects altered payload bytes and
+altered photo assets, and verifies read-only preview does not change canonical
+state. The PostgREST/component regression exercises history selection and
+Preview through the actual panel with a generated valid schema-65 synthetic
+envelope.
 
-Read-only production checks show the scheduler is active on `*/5`, with its
-latest run succeeding at `2026-12-06 17:40 UTC`. Aggregate backup state shows
-one settings row, one ready label, zero unavailable labels, two payloads,
-two source versions, 14 assets, and enabled capacity safeguards. This confirms
-a ready backend backup exists; it does not independently confirm visibility
-in the user's account UI. The available browser canvas is signed out and has
-no Backup & recovery panel; the user's earlier signed-in view reported no
-completed history. Refresh that signed-in history to reconcile the UI state.
-No restore, canonical account edit, scheduler change, or billing/plan/compute/
-spend-cap change was made.
+Local validation passed: PostgreSQL 14 synthetic migrations and authenticated
+PostgREST/panel regression; semantic typecheck; reader, component, legacy,
+browser-CSS and recovery tests; both production builds; and Pages artifact
+checks. CI has not yet run for these changes. The workflow now installs
+PostgREST 14.3 with a pinned checksum and runs the authenticated integration
+on PostgreSQL 14; the PostgreSQL 17 job installs Node 24 for the generated
+synthetic envelope.
 
-PR [#272](https://github.com/steveotto/tend/pull/272) is merged as
-`d7bdc23b39cc16a048bcd60247bb43a7b51381d9`; its current required checks,
-including PostgreSQL 14/17 integrations and the Cloudflare Pages check, pass.
-That Pages check is not evidence of a custom-domain production deployment.
-The currently served public app bundle reports build marker `317384e`,
-resolving to `317384eeb9957b87afed64cefa10d13952a10daa`, while current `main`
-is `d7bdc23b39cc16a048bcd60247bb43a7b51381d9`. Treat the served Cloudflare
-app as behind main; the legacy GitHub Pages workflow is not production
-evidence.
+No new PR, production migration, frontend deployment, or live payload preview
+has occurred. Migration `202612050003` remains unapplied because the existing
+deployment identity cannot act as `tend_backup_worker`; do not change role
+membership or bypass CLI consent. Applying the new preview-contract migration
+also requires separate approval under the repository database-change rule and
+an already-authorized function-owner execution path. After approval and
+application, verify both the RPC contract and revision 755's preview/hash
+integrity without displaying or restoring its contents. Keep the financial
+plan, compute, spend cap, and capacity safeguards unchanged.
 
-Keep `automatic-backup-history` blocked on owner-authorized ACL application
-and signed-in history visibility. Keep `save-sync-diagnostics` pending. Work
-from this checkout and branch; preserve the untracked history-regression test
-and `supabase/.temp/`.
+Continue from checkout
+`/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`,
+branch `seasons-impact-review`, based on current `origin/main`
+`d7bdc23b39cc16a048bcd60247bb43a7b51381d9`. Preserve untracked
+`foundation-preview/tests/history-regression.component.test.tsx` and
+`supabase/.temp/`.

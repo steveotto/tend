@@ -38,8 +38,30 @@ jobs:
       PGPASSWORD: postgres
     steps:
       - uses: actions/checkout@v4
-      - name: Run isolated PostgreSQL integration test
-        run: bash supabase/tests/run-automatic-account-backups.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: foundation-preview/package-lock.json
+      - name: Install locked preview dependencies
+        working-directory: foundation-preview
+        run: npm ci
+      - name: Install pinned PostgREST
+        run: |
+          asset="postgrest-v14.3-linux-static-x86-64.tar.xz"
+          archive="$RUNNER_TEMP/$asset"
+          curl --fail --show-error --location \
+            "https://github.com/PostgREST/postgrest/releases/download/v14.3/$asset" \
+            --output "$archive"
+          printf '%s  %s\n' \
+            '3d619a36f0532c736857a5d6ead168b2864e2a383ab167d67acdd3d38e97508e' \
+            "$archive" | sha256sum --check
+          install_dir="$RUNNER_TEMP/postgrest"
+          mkdir -p "$install_dir"
+          tar --extract --xz --file "$archive" --directory "$install_dir"
+          echo "$install_dir" >> "$GITHUB_PATH"
+      - name: Run synthetic authenticated history-to-preview integration
+        run: bash supabase/tests/run-automatic-account-backup-rpc.sh
 
   automatic-account-backups-postgres17:
     name: Validate backup migration on PostgreSQL 17
@@ -64,6 +86,9 @@ jobs:
       PGPASSWORD: postgres
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       - name: Run isolated PostgreSQL integration test
         run: bash supabase/tests/run-automatic-account-backups.sh
 

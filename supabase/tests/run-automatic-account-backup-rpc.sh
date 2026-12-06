@@ -15,6 +15,7 @@ role_created=0
 postgres_role_created=0
 server_pid=''
 runtime_dir="$(mktemp -d "${TMPDIR:-/tmp}/tend-backup-rpc.XXXXXX")"
+foundation_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../foundation-preview" && pwd)"
 config_path="$runtime_dir/postgrest.conf"
 log_path="$runtime_dir/postgrest.log"
 response_path="$runtime_dir/response.json"
@@ -180,3 +181,8 @@ assert not 200 <= unauthenticated_status < 300, "unauthenticated history request
 PY
 
 echo "Authenticated PostgREST backup RPC isolation checks passed."
+
+TEND_BACKUP_RPC_URL="http://127.0.0.1:$rpc_port" \
+TEND_BACKUP_RPC_TOKEN="$token_a" \
+  npm --prefix "$foundation_root" run test:components -- \
+    --testTimeout=15000 tests/automatic-account-backup-rpc.component.test.tsx

@@ -28,7 +28,16 @@ cleanup() {
 }
 trap cleanup EXIT
 
+foundation_root="$(cd "$(dirname "$0")/../../foundation-preview" && pwd)"
+preview_envelope="$(
+  cd "$foundation_root"
+  node --experimental-strip-types --input-type=module -e "
+    import { createEmptyPreviewData, createPreviewEnvelope } from './src/domain/preview-state.ts';
+    process.stdout.write(JSON.stringify(createPreviewEnvelope(createEmptyPreviewData())));
+  "
+)"
+
 psql --set ON_ERROR_STOP=1 --dbname "$database_name" \
   --file "$(dirname "$0")/automatic_account_backup_owner_transfer.sql"
-psql --set ON_ERROR_STOP=1 --dbname "$database_name" \
+psql --set ON_ERROR_STOP=1 --set "backup_preview_envelope=$preview_envelope" --dbname "$database_name" \
   --file "$(dirname "$0")/automatic_account_backups.sql"
