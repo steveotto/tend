@@ -8462,7 +8462,9 @@ of a PUBLIC ACL entry. It does not change function bodies, ownership, worker
 permissions, scheduler functions, data, or billing. Its rollback is to revoke
 the direct `authenticated` grants and restore PUBLIC EXECUTE on the same four
 signatures; this reopens anonymous invocation and is for rollback only.
-Application requires the owner's separate approval.
+The owner specifically approved applying this exact migration on 2026-12-06.
+That approval does not waive the required pre-application inspection of remote
+migration history/schema or post-application verification.
 
 Synthetic validation of the actual migrations passed on local PostgreSQL
 14.20: the SQL suite simulated the observed PUBLIC-only drift, applied
@@ -8472,17 +8474,23 @@ confirmed the cloud restore RPC remains absent, and compared scheduler ACLs
 and worker execution before/after. The backup recovery component suite's
 focused test passed, including absence of a Restore action; semantic
 typechecking passed. The full component suite passed (138 files, 2,192 tests).
-The first validation run for [PR #272](https://github.com/steveotto/tend/pull/272)
-passed PostgreSQL 14 and PostgreSQL 17 integration, Cloudflare Pages, and the
-preview/production artifact workflow (including the full component, browser,
-build, and artifact checks). The PR remains open; the migration is not applied.
+The latest validation run for [PR #272](https://github.com/steveotto/tend/pull/272),
+run `47663191021`, passed both PostgreSQL 14/17 integrations, Cloudflare Pages,
+and the preview/production artifact workflow, including typecheck, component,
+browser-recovery, build, and artifact checks. At the time of this update the PR
+is open and mergeable; the migration is not applied.
 
-The next eligible capture and scheduler run are not independently verified
-yet. The prior authenticated Supabase CLI is unavailable in the current shell
-(`supabase` is not on PATH), and the terminal/browser canvases for remote
-checks did not respond. Do not claim a production backup exists until a
-read-only history check confirms a ready label and its preview is visible.
-Preserve the user's current recovery page; do not restore or edit account data.
+The required live pre-application inspection is currently blocked: the Supabase
+CLI is unavailable, `psql` has no configured connection in this session, and
+the opened Supabase project page shows a sign-in screen rather than an
+authenticated dashboard. No credential was requested or inspected. Do not
+repeat the sign-in request; use an already-authorized deployment context when
+available. Until remote history/schema and ACLs can be read, do not apply or
+mark the migration. The next eligible capture, scheduler run, and first valid
+backup are also not independently verified. Do not claim a production backup
+exists until a read-only history check confirms a ready label and its preview
+is visible. Preserve the user's current recovery page; do not restore or edit
+account data.
 
 The queued save/sync diagnostics task remains pending behind the
 `automatic-backup-history` task; no diagnostics implementation has started.
