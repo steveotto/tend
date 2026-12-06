@@ -8544,8 +8544,9 @@ the merged revision; this PR changed no frontend files.
 
 Continue from checkout
 `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`,
-branch `seasons-impact-review`, now at merged `origin/main`
-`fb38a9addde5269d1a392af6c408f8d714d18d4f`. Preserve untracked
+branch `seasons-impact-review`, based on merged `origin/main`
+`fb38a9addde5269d1a392af6c408f8d714d18d4f` with the final handoff update
+committed on top. Preserve untracked
 `foundation-preview/tests/history-regression.component.test.tsx` and
 `supabase/.temp/`.
 
@@ -8589,7 +8590,8 @@ occurred.
 
 Continue from checkout
 `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`,
-branch `seasons-impact-review`, now at
-`fb38a9addde5269d1a392af6c408f8d714d18d4f`; preserve untracked
+branch `seasons-impact-review`, based on
+`fb38a9addde5269d1a392af6c408f8d714d18d4f` with the final handoff update
+committed on top; preserve untracked
 `foundation-preview/tests/history-regression.component.test.tsx` and
 `supabase/.temp/`.
