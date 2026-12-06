@@ -8574,19 +8574,61 @@ not an authentication failure. Do not attempt role changes, use CLI consent
 bypass, assume the browser SQL Editor is available, or record either migration
 as applied.
 
-No production SQL was changed. The minimal next step is execution by an
-already-authorized Supabase project database administrator through the
-project SQL Editor or another supported owner-level deployment context:
-apply the already-approved `202612050003` permission migration, then the
-user-approved `202612060001` preview-contract migration, verifying schema
-and grants before recording accurate migration history. Afterward verify
-anonymous and cross-account denial, authenticated owner preview, scheduler
-ACL parity, and revision 755 preview plus stored payload integrity without
-displaying or restoring its contents. No live payload content was read or
-changed in this continuation. The merged PR's production effect remains
+No production SQL was changed. The merged PR's production effect remains
 pending these migrations; the Cloudflare app build is still `d7bdc23`. No
-billing, plan, compute, spend-cap, restore, or canonical account changes
-occurred.
+live payload content was read or changed in this continuation. No billing,
+plan, compute, spend-cap, restore, or canonical account changes occurred.
+
+### Supported migration-push attempt
+
+The authenticated Supabase CLI 3.5.0 deployment path was tested with
+`npx --yes supabase@3.5.0 db push
+--remote=fhujqvudflxdpcvonids --skip-vault`, without `--yes` or a database
+password. It reached the ordinary confirmation prompt and listed exactly
+`202612050003_backup_rpc_authenticated_only.sql` and
+`202612060001_backup_preview_contract.sql`. After approval, the first
+migration failed its own postcondition with SQLSTATE `42501`:
+`Anonymous execution remains enabled for
+public.tend_initialize_account_backups(text)`. The CLI did not expose the
+database role used by that migration session; do not infer it from the
+separate read-only query executor.
+
+A fresh read-only query after the failure confirmed rollback: neither version
+is present in `supabase_migrations.schema_migrations`, and all four functions
+remain owned by `tend_backup_worker` with ACL
+`{=X/tend_backup_worker,tend_backup_worker=X/tend_backup_worker}`. Effective
+execution remains true for both `anon` and `authenticated` via PUBLIC, and
+worker execution remains true. Thus the CLI request was authenticated and
+reached SQL execution; this was not a password prompt or login failure. Its
+deployment context did not remove the PUBLIC grant from the worker-owned
+function, so the migration correctly aborted and was not tracked. No second
+push or history-repair command has been run.
+
+The exact remaining action is an existing authorized project database
+administrator applying the two unchanged migration files in order through an
+owner-capable Supabase Dashboard SQL Editor context. The current CLI cannot
+perform the required revoke in its deployment context. The SQL Editor must
+show `current_user` as a superuser, the function owner, or a role with
+effective owner authority for `tend_backup_worker`; do not change memberships
+or function ownership to achieve this. The SQL Editor was opened at
+`https://supabase.com/dashboard/project/fhujqvudflxdpcvonids/sql/new` and
+redirected to Supabase sign-in in the browser canvas. Once the authorized
+Dashboard session is available, first verify the active project is Tend
+production (`fhujqvudflxdpcvonids`) and verify the SQL Editor role's authority.
+If authority is absent, stop and request an existing owner/admin to perform
+the migrations; do not try a role change.
+
+After both migration bodies succeed, record exactly versions `202612050003`
+and `202612060001` as applied with the supported CLI command
+`npx --yes supabase@3.5.0 migration repair --remote=fhujqvudflxdpcvonids
+--status applied 202612050003 202612060001` (do not append the Supabase CLI
+`--yes` consent-bypass flag). If that command cannot write migration history,
+use the SQL Editor only after confirming its role can write that table. Then
+independently verify history, all four ACLs and owners, scheduler ACL parity,
+anonymous denial, authenticated owner access, and cross-account denial. Only
+then perform the approved preview-only integrity check of revision 755,
+without displaying or restoring its contents. No migration version may be
+recorded before its SQL has succeeded.
 
 Continue from checkout
 `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`,
