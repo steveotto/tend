@@ -1,6 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { APP_DISPLAY_VERSION } from '../domain/app-version.ts';
+import type { DiagnosticIncident, DiagnosticStage } from '../domain/diagnostics.ts';
+import { PREVIEW_SCHEMA_VERSION } from '../domain/preview-state.ts';
 import type { PreviewData, PreviewEnvelope } from '../domain/preview-state.ts';
 import {
   PreviewAccountBackupError,
@@ -23,8 +26,15 @@ import {
 import type { PreviewStorage } from '../storage/preview-storage.ts';
 import { PreviewAccountBackupControls } from './PreviewAccountBackupControls.tsx';
 import { AutomaticAccountBackupPanel } from './AutomaticAccountBackupPanel.tsx';
+import { DiagnosticReportDisclosure } from './DiagnosticReportDisclosure.tsx';
 import type { VerifiedAccountStatus } from './PreviewAccountBackupControls.tsx';
 import type { PreviewPersistenceStatus } from './PreviewDataControls.tsx';
+import type { PreviewStorageDiagnostic } from '../storage/preview-storage.ts';
+import { diagnosticForPreviewStorageFailure } from '../storage/preview-storage-diagnostics.ts';
+import {
+  backupFailureMessage,
+  createBackupDiagnosticIncident
+} from '../storage/preview-backup-diagnostics.ts';
 
 const syncStateKey = `${PREVIEW_STORAGE_KEY}:account-sync-state`;
 const syncCloudRecoveryKey = `${PREVIEW_STORAGE_KEY}:account-sync-cloud-recovery`;
@@ -102,7 +112,7 @@ type SyncStatus =
   | { kind: 'saving' }
   | { kind: 'account'; savedAt: string | null }
   | { kind: 'offline' }
-  | { kind: 'attention'; message: string }
+  | { kind: 'attention'; message: string; diagnostic?: DiagnosticIncident; retryable?: boolean }
   | { kind: 'conflict' };
 
 type PreviewAccountSyncProps = {
@@ -131,7 +141,7 @@ type PreviewAccountSyncProps = {
   enabled: boolean;
   localSaveConfirmed: boolean;
   localSaveStatus: PreviewPersistenceStatus['kind'];
-  localSaveError: string | null;
+  localSaveDiagnostic?: PreviewStorageDiagnostic | null;
   onRetryLocalSave: () => void;
   autoSyncEnabled: boolean;
   recoveryReviewReadOnly?: boolean;
@@ -150,8 +160,87 @@ type PreviewAccountSyncProps = {
   onManualOperationLockChange: (locked: boolean) => void;
 };
 
-function messageFor(error: unknown): string {
-  return error instanceof Error ? error.message : 'Account sync could not be completed.';
+function syncErrorCode(error: unknown): string {
+  if (error instanceof PreviewAccountBackupError) {
+    if (error.kind === 'invalid' && error.diagnostic) return error.diagnostic.code;
+    return `account-sync.${error.kind}`;
+  }
+  return 'account-sync.unknown';
+}
+
+function syncFailureMessage(error: unknown, stage: DiagnosticStage): string {
+  if (error instanceof PreviewAccountBackupError) {
+    if (error.kind === 'invalid') {
+      return 'Account data failed validation and was not applied. Review the diagnostic before taking further action.';
+    }
+    if (error.kind === 'stale') {
+      return 'The account revision changed during sync. No account copy was overwritten; review the latest version.';
+    }
+    if (error.kind === 'recovery-conflict') {
+      return 'A different recovery copy already exists. It was left unchanged, and no account data was replaced.';
+    }
+    return stage === 'cloud-upload'
+      ? 'The account upload could not be confirmed. The account save status is unknown; the device copy status is shown separately.'
+      : 'The account could not be checked. Its current save status is unknown.';
+  }
+  return `Sync failed during ${stage.replaceAll('-', ' ')}. The cause could not be confirmed; review the diagnostic before retrying.`;
+}
+
+function syncIncident(
+  error: unknown,
+  stage: DiagnosticStage,
+  deviceSave: DiagnosticIncident['deviceSave']
+): DiagnosticIncident {
+  const invalid = error instanceof PreviewAccountBackupError && error.kind === 'invalid';
+  const knownNoWrite = error instanceof PreviewAccountBackupError
+    && (error.kind === 'stale' || error.kind === 'recovery-conflict');
+  const fieldPath = error instanceof PreviewAccountBackupError ? error.diagnostic?.path : undefined;
+  const code = syncErrorCode(error);
+  const operation = stage === 'cloud-upload' ? 'sync-upload'
+    : stage === 'cloud-download' || stage === 'data-validation' ? 'sync-download'
+      : stage === 'apply-downloaded-data' ? 'apply-cloud-data'
+        : 'unknown';
+  return {
+    code,
+    stage,
+    operation,
+    occurredAt: new Date().toISOString(),
+    appBuild: APP_DISPLAY_VERSION,
+    deviceSave,
+    accountSave: stage === 'data-validation' || stage === 'apply-downloaded-data'
+      ? 'saved'
+      : knownNoWrite || invalid ? 'rejected' : 'unknown',
+    cause: {
+      certainty: invalid || knownNoWrite ? 'confirmed' : 'unknown',
+      code
+    },
+    sourceSchemaVersion: null,
+    applicationSchemaVersion: PREVIEW_SCHEMA_VERSION,
+    accountSchemaVersion: null,
+    deviceRevision: null,
+    accountRevision: null,
+    safeError: error instanceof PreviewAccountBackupError && error.safeError
+      ? error.safeError
+      : {
+      category: invalid ? 'invalid-response'
+        : error instanceof PreviewAccountBackupError && error.kind === 'stale' ? 'conflict'
+          : 'unknown'
+      },
+    fieldPaths: fieldPath ? [fieldPath] : [],
+    affectedRecords: error instanceof PreviewAccountBackupError
+      ? error.diagnostic?.affectedRecords ?? []
+      : [],
+    affectedRecordErrorCount: error instanceof PreviewAccountBackupError
+      ? error.diagnostic?.affectedRecordErrorCount ?? 0
+      : 0,
+    affectedRecordUniqueCount: error instanceof PreviewAccountBackupError
+      ? error.diagnostic?.affectedRecordUniqueCount ?? 0
+      : 0,
+    affectedRecordsTruncated: error instanceof PreviewAccountBackupError
+      ? error.diagnostic?.affectedRecordsTruncated ?? false
+      : false,
+    recoveryActions: []
+  };
 }
 
 function conflictResolutionFailureMessage(
@@ -335,23 +424,6 @@ function conflictProgressMessage(progress: ConflictResolutionProgress): string {
   return 'Applying the account copy to this device…';
 }
 
-function syncAttentionSummary(message: string): string {
-  if (message.includes('archive-readback-missing')) {
-    return 'The previous account version could not be verified, so the account was not updated.';
-  }
-  if (message.includes('archive-write-failed') || message.includes('archive-readback-failed')
-    || message.includes('archive-readback-mismatch')) {
-    return 'The previous account version could not be safely preserved, so the account was not updated.';
-  }
-  if (message.includes('latest account copy could not be read')) {
-    return 'The account copy could not be checked. No upload was made.';
-  }
-  if (message.includes('may have completed') || message.includes('could not be confirmed')) {
-    return 'The account save needs confirmation before another upload.';
-  }
-  return 'Automatic sync did not finish. Review the details before retrying.';
-}
-
 function resolvePendingImportGuard(storage: PreviewStorage): string | null {
   const result = loadPreviewImportSyncGuard(storage);
   if (result.kind === 'error') return result.message;
@@ -458,7 +530,7 @@ export function PreviewAccountSync({
   enabled,
   localSaveConfirmed,
   localSaveStatus,
-  localSaveError,
+  localSaveDiagnostic = null,
   onRetryLocalSave,
   autoSyncEnabled,
   recoveryReviewReadOnly = false,
@@ -473,6 +545,10 @@ export function PreviewAccountSync({
   onManualOperationLockChange
 }: PreviewAccountSyncProps) {
   const [status, setStatus] = useState<SyncStatus>({ kind: 'checking' });
+  const localSaveIncident = useMemo(
+    () => localSaveDiagnostic ? diagnosticForPreviewStorageFailure(localSaveDiagnostic) : null,
+    [localSaveDiagnostic]
+  );
   const statusRef = useRef(status);
   const [verifiedAccountStatus, setVerifiedAccountStatus] = useState<{
     accountId: string;
@@ -497,6 +573,8 @@ export function PreviewAccountSync({
   const automaticBackupInitializationInFlight = useRef(new Map<string, Promise<void>>());
   const [automaticBackupRefreshSequence, setAutomaticBackupRefreshSequence] = useState(0);
   const [automaticBackupSetupError, setAutomaticBackupSetupError] = useState('');
+  const [automaticBackupSetupIncident, setAutomaticBackupSetupIncident] =
+    useState<DiagnosticIncident | null>(null);
   const [automaticBackupSetupBusy, setAutomaticBackupSetupBusy] = useState(false);
   const [automaticBackupRetrySequence, setAutomaticBackupRetrySequence] = useState(0);
   useEffect(() => {
@@ -513,6 +591,7 @@ export function PreviewAccountSync({
     currentDate,
     localRaw,
     enabled,
+    localSaveConfirmed,
     autoSyncEnabled,
     manualOperationLocked,
     isIdentityCurrent,
@@ -539,6 +618,7 @@ export function PreviewAccountSync({
     if (automaticBackupInitialization.current.has(initializationKey)) return;
     let active = true;
     setAutomaticBackupSetupError('');
+    setAutomaticBackupSetupIncident(null);
     setAutomaticBackupSetupBusy(true);
     const existingRequest = automaticBackupInitializationInFlight.current.get(initializationKey);
     const request = existingRequest ?? (async () => {
@@ -560,9 +640,10 @@ export function PreviewAccountSync({
       setAutomaticBackupRefreshSequence(sequence => sequence + 1);
     }).catch(error => {
       if (active && latest.current.isIdentityCurrent()) {
-        setAutomaticBackupSetupError(error instanceof Error
-          ? error.message
-          : 'Automatic backup settings could not be initialized.');
+        setAutomaticBackupSetupError(backupFailureMessage(error, 'backup-history'));
+        setAutomaticBackupSetupIncident(
+          createBackupDiagnosticIncident(error, 'backup-history', 'backup-history')
+        );
       }
     }).finally(() => {
       if (automaticBackupInitializationInFlight.current.get(initializationKey) === request) {
@@ -581,6 +662,7 @@ export function PreviewAccountSync({
     currentDate,
     localRaw,
     enabled,
+    localSaveConfirmed,
     autoSyncEnabled,
     manualOperationLocked,
     isIdentityCurrent,
@@ -592,11 +674,11 @@ export function PreviewAccountSync({
       setCloudRecoveryError('');
       setDeviceRecoveryRaw(storage.getItem(syncDeviceRecoveryKey));
       setDeviceRecoveryError('');
-    } catch (error) {
+    } catch {
       setCloudRecoveryRaw(null);
-      setCloudRecoveryError(messageFor(error));
+      setCloudRecoveryError('A recovery copy could not be read from this device.');
       setDeviceRecoveryRaw(null);
-      setDeviceRecoveryError(messageFor(error));
+      setDeviceRecoveryError('A recovery copy could not be read from this device.');
     }
   }, [storage, accountId]);
 
@@ -631,10 +713,23 @@ export function PreviewAccountSync({
       localTimer = null;
     }
 
-    function setAttention(error: unknown) {
+    function setAttention(error: unknown, stage: DiagnosticStage = 'unknown') {
       if (!current()) return;
       if (!navigator.onLine) setStatus({ kind: 'offline' });
-      else setStatus({ kind: 'attention', message: messageFor(error) });
+      else {
+        const deviceSave = stage === 'apply-downloaded-data'
+          ? 'unknown'
+          : latest.current.localSaveConfirmed ? 'saved' : 'unknown';
+        const incident = syncIncident(error, stage, deviceSave);
+        const retryable = (stage === 'cloud-download' || stage === 'cloud-upload')
+          && (!(error instanceof PreviewAccountBackupError) || error.kind === 'request');
+        setStatus({
+          kind: 'attention',
+          message: syncFailureMessage(error, stage),
+          diagnostic: incident,
+          retryable
+        });
+      }
     }
 
     function hasPendingLocalChanges(): boolean | null {
@@ -722,6 +817,7 @@ export function PreviewAccountSync({
         if (!previewEnvelopesEqual(newest.envelope, local.envelope)) scheduleLocalSync();
       } catch (writeError) {
         if (!current()) return;
+        let retryStage: DiagnosticStage = 'cloud-download';
         try {
           const observed = await currentApi.read();
           if (!current()) return;
@@ -730,6 +826,7 @@ export function PreviewAccountSync({
             return;
           }
           if (observed) {
+            retryStage = 'data-validation';
             const validated = validatePreviewAccountBackup(observed, latest.current.currentDate);
             if (previewEnvelopesEqual(validated.envelope, document)) {
               remember(validated.envelope, observed.revision, observed.updatedAt);
@@ -760,6 +857,7 @@ export function PreviewAccountSync({
           if (writeError instanceof Error
             && 'kind' in writeError
             && writeError.kind === 'stale') {
+            retryStage = 'cloud-download';
             const latestCloud = await currentApi.read();
             if (!current()) return;
             if (latest.current.manualOperationLocked) {
@@ -767,9 +865,10 @@ export function PreviewAccountSync({
               return;
             }
             if (latestCloud) presentConflict(local, latestCloud);
-            else setStatus({ kind: 'attention', message: messageFor(writeError) });
+            else setAttention(writeError, 'cloud-download');
             return;
           }
+          retryStage = 'cloud-upload';
           const retryRevision = await currentApi.save(document, expectedRevision);
           if (!current()) return;
           const savedAt = new Date().toISOString();
@@ -779,7 +878,7 @@ export function PreviewAccountSync({
           setSyncMessage('');
         } catch (retryError) {
           if (!current()) return;
-          setAttention(retryError);
+          setAttention(retryError, retryStage);
         }
       }
     }
@@ -793,6 +892,7 @@ export function PreviewAccountSync({
       busy = true;
       refreshRequested = false;
       clearLocalTimer();
+      let failureStage: DiagnosticStage = 'cloud-download';
       try {
         setStatus({ kind: 'checking' });
         const cloud = await api.read();
@@ -801,6 +901,7 @@ export function PreviewAccountSync({
           refreshRequested = true;
           return;
         }
+        failureStage = 'unknown';
         const local = readLocalSnapshot(
           latest.current.data,
           latest.current.localRaw,
@@ -837,7 +938,7 @@ export function PreviewAccountSync({
           await settleWrite(local.envelope, 0, local);
           return;
         }
-
+        failureStage = 'data-validation';
         const cloudValidated = validatePreviewAccountBackup(cloud, latest.current.currentDate);
         setVerifiedAccountStatus({
           accountId,
@@ -863,6 +964,7 @@ export function PreviewAccountSync({
 
         if (metadata === null) {
           if (local.raw === null || latest.current.localIsPristine) {
+            failureStage = 'apply-downloaded-data';
             await applyCloud(local, cloud, cloudValidated);
           } else {
             presentConflict(local, cloud);
@@ -878,6 +980,7 @@ export function PreviewAccountSync({
           : !previewEnvelopesEqual(cloudValidated.envelope, metadata.syncedEnvelope);
 
         if (!localChanged && cloudChanged) {
+          failureStage = 'apply-downloaded-data';
           await applyCloud(local, cloud, cloudValidated, false);
           return;
         }
@@ -898,7 +1001,7 @@ export function PreviewAccountSync({
         }
         presentConflict(local, cloud);
       } catch (error) {
-        setAttention(error);
+        setAttention(error, failureStage);
       } finally {
         busy = false;
         if (active && refreshRequested && !latest.current.manualOperationLocked) {
@@ -919,7 +1022,7 @@ export function PreviewAccountSync({
         metadata ??= parseMetadata(storage, accountId, latest.current.currentDate);
         hasPendingChanges = hasPendingLocalChanges();
       } catch (error) {
-        setAttention(error);
+        setAttention(error, 'unknown');
         return;
       }
       if (!navigator.onLine) {
@@ -942,7 +1045,7 @@ export function PreviewAccountSync({
             metadata ??= parseMetadata(storage, accountId, latest.current.currentDate);
             if (hasPendingLocalChanges()) setStatus({ kind: 'offline' });
           } catch (error) {
-            setAttention(error);
+            setAttention(error, 'unknown');
           }
         }
         return;
@@ -1616,7 +1719,7 @@ export function PreviewAccountSync({
                     : status.kind === 'conflict'
                       ? 'Your device and account copies differ. Choose which copy to keep.'
                       : status.kind === 'attention'
-                        ? syncAttentionSummary(status.message)
+                      ? status.message
                         : '';
 
   return (
@@ -1653,7 +1756,7 @@ export function PreviewAccountSync({
                 </p>
               )}
             </div>
-            {status.kind === 'attention' && api && autoSyncEnabled && localSaveConfirmed && !conflict && (
+            {status.kind === 'attention' && status.retryable && api && autoSyncEnabled && localSaveConfirmed && !conflict && (
               <button
                 type="button"
                 className="btn mini ghost preview-account-sync__retry"
@@ -1682,9 +1785,15 @@ export function PreviewAccountSync({
               <summary>Technical details</summary>
               {status.kind === 'attention' && <p role="alert">{status.message}</p>}
               {!localSaveConfirmed && restoreFailure && <p role="alert">{restoreFailure}</p>}
-              {!localSaveConfirmed && !manualBusy && !restoreFailure && localSaveError
-                && <p role="alert">{localSaveError}</p>}
-              <p>Account identity: {accountId.slice(-4)}.</p>
+              {status.kind === 'attention' && status.diagnostic && (
+                <DiagnosticReportDisclosure incident={status.diagnostic} />
+              )}
+              {!localSaveConfirmed && !restoreFailure && localSaveIncident && (
+                <DiagnosticReportDisclosure incident={localSaveIncident} />
+              )}
+              {!localSaveConfirmed && !restoreFailure && !localSaveIncident && (
+                <p role="status">No structured device diagnostic is available yet.</p>
+              )}
             </details>
           )}
           {syncMessage && status.kind !== 'attention' && status.kind !== 'conflict' && (
@@ -1777,6 +1886,7 @@ export function PreviewAccountSync({
             currentDate={currentDate}
             isIdentityCurrent={isIdentityCurrent}
             setupError={automaticBackupSetupError}
+            setupIncident={automaticBackupSetupIncident}
             setupBusy={automaticBackupSetupBusy}
             onRetrySetup={() => setAutomaticBackupRetrySequence(sequence => sequence + 1)}
           />

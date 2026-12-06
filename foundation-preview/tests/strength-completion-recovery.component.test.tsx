@@ -219,7 +219,7 @@ describe('Strength completion recovery', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Replace data on this device?' });
     await user.click(within(dialog).getByRole('button', { name: 'Replace with backup' }));
 
-    expect(await screen.findAllByText(/this recovery review is read-only\. No local data was changed/i)).toHaveLength(2);
+    expect(await screen.findAllByText(/this recovery review is read-only\. No local data was changed/i)).toHaveLength(1);
     expect(storage.getItem(PREVIEW_STORAGE_KEY)).toBe(raw);
     expect(accountBackupApi.read).not.toHaveBeenCalled();
     expect(accountBackupApi.save).not.toHaveBeenCalled();

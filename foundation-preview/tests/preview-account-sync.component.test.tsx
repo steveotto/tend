@@ -389,7 +389,6 @@ function Browser({
         enabled={localSave.confirmed}
         localSaveConfirmed={localSave.confirmed}
         localSaveStatus={localSave.status}
-        localSaveError={localSave.error}
         onRetryLocalSave={() => {}}
         autoSyncEnabled={autoSyncEnabled}
         visible
@@ -477,7 +476,12 @@ describe('Preview account sync', () => {
       />
     );
 
-    expect(await screen.findByText(diagnostic)).toBeTruthy();
+    expect((await screen.findAllByText(/Sync failed during cloud download/i)).length).toBeGreaterThan(0);
+    expect(screen.queryByText(diagnostic)).toBeNull();
+    fireEvent.click(screen.getByText('Technical details'));
+    const report = screen.getByRole('textbox', { name: 'Diagnostic report preview' }) as HTMLTextAreaElement;
+    expect(report.value).toContain('"cause":');
+    expect(report.value).not.toContain('personIdType');
     expect(read).toHaveBeenCalled();
     expect(save).not.toHaveBeenCalled();
     expect(values.get(PREVIEW_STORAGE_KEY)).toBe(previousRaw);
@@ -715,7 +719,9 @@ describe('Preview account sync', () => {
       if (initializationAttempts === 1) {
         throw new PreviewAccountBackupError(
           'request',
-          'Could not initialize: the backup service rejected its permission check (42501).'
+          'Could not initialize: the backup service rejected its permission check.',
+          undefined,
+          { category: 'authorization', backendCode: '42501' }
         );
       }
       return settings;
@@ -723,7 +729,12 @@ describe('Preview account sync', () => {
     const list = vi.fn(async () => {
       historyAttempts += 1;
       if (historyAttempts < 3) {
-        throw new PreviewAccountBackupError('request', 'Could not read backup history (42501).');
+        throw new PreviewAccountBackupError(
+          'request',
+          'Could not read backup history.',
+          undefined,
+          { category: 'authorization', backendCode: '42501' }
+        );
       }
       return emptyHistory;
     });
@@ -741,7 +752,7 @@ describe('Preview account sync', () => {
 
     await waitFor(() => expect(initialize).toHaveBeenCalledTimes(1));
     fireEvent.click(screen.getByRole('button', { name: /Backup & recovery/ }));
-    expect(await screen.findByText(/permission check \(42501\)/)).toBeTruthy();
+    expect((await screen.findAllByText(/Access to this backup operation was denied/)).length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole('button', { name: 'Retry initialization' }));
     expect(await screen.findByText('Automatic backup status could not be loaded.')).toBeTruthy();
     expect(screen.queryByText('Checking automatic backup status…')).toBeNull();
@@ -775,7 +786,7 @@ describe('Preview account sync', () => {
     const storage = makeStorage(localData);
     const view = render(<Browser api={service.api} storage={storage.storage} />);
 
-    await screen.findAllByText(/not supported/i);
+    expect((await screen.findAllByText(/Account data failed validation/i)).length).toBeGreaterThan(0);
     expect(service.saveCalls).toBe(0);
     expect(storage.values.get(PREVIEW_STORAGE_KEY)).toBe(localRaw);
     expect((service.record?.document as typeof futureDocument).data.futureField)
@@ -804,8 +815,8 @@ describe('Preview account sync', () => {
     const storage = makeStorage(data);
     const view = render(<Browser api={api} storage={storage.storage} initialData={data} />);
 
-    const readError = 'The account backup could not be read. Check the connection and that Preview storage is configured.';
-    expect(await screen.findByText(readError)).toBeTruthy();
+    const readError = 'The account could not be checked. Its current save status is unknown.';
+    expect((await screen.findAllByText(readError)).length).toBeGreaterThan(0);
     expect(maybeSingle).toHaveBeenCalledTimes(1);
 
     await act(async () => window.dispatchEvent(new Event('online')));
@@ -840,7 +851,14 @@ describe('Preview account sync', () => {
       read: async () => {
         readCalls += 1;
         if (!navigator.onLine) throw new TypeError('Failed to fetch');
-        if (!accessTokenValid) throw new Error('HTTP 401: access token expired');
+        if (!accessTokenValid) {
+          throw new PreviewAccountBackupError(
+            'request',
+            'Authentication expired.',
+            undefined,
+            { category: 'authentication', httpStatus: 401, backendCode: 'PGRST301' }
+          );
+        }
         return cloudRecord(cloudData, savedRevision);
       },
       save: async (document, expectedRevision) => {
@@ -864,7 +882,11 @@ describe('Preview account sync', () => {
     Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
     await act(async () => window.dispatchEvent(new Event('online')));
     await waitFor(() => expect(readCalls).toBe(2));
-    expect(await screen.findByText(/HTTP 401: access token expired/)).toBeTruthy();
+    expect((await screen.findAllByText(/The account could not be checked/i)).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByText('Technical details'));
+    const report = screen.getByRole('textbox', { name: 'Diagnostic report preview' }) as HTMLTextAreaElement;
+    expect(report.value).toContain('"category": "authentication"');
+    expect(report.value).toContain('"backendCode": "PGRST301"');
     expect(savedData).toBeNull();
 
     await act(async () => {
@@ -1690,7 +1712,7 @@ describe('Preview account sync', () => {
     const service = backend();
     const view = render(<Browser api={service.api} storage={storage.storage} />);
 
-    expect(await screen.findByText(/Imported Preview data is saved on this device/)).toBeTruthy();
+    expect((await screen.findAllByText(/Imported Preview data is saved on this device/)).length).toBeGreaterThan(0);
     await new Promise(resolve => setTimeout(resolve, 1000));
     expect(service.saveCalls).toBe(0);
     expect(service.record).toBeNull();
@@ -1717,7 +1739,8 @@ describe('Preview account sync', () => {
     };
     const view = render(<Browser api={api} storage={storage.storage} />);
 
-    expect(await screen.findByText('Synthetic cloud unavailable')).toBeTruthy();
+    expect((await screen.findAllByText(/Sync failed during cloud download/i)).length).toBeGreaterThan(0);
+    expect(screen.queryByText('Synthetic cloud unavailable')).toBeNull();
     expect(api.save).not.toHaveBeenCalled();
     expect(storage.values.get(PREVIEW_STORAGE_KEY)).toBe(importedRaw);
     expect(loadPreviewImportSyncGuard(storage.storage)).toMatchObject({
@@ -2024,7 +2047,8 @@ describe('Preview account sync', () => {
       />
     );
 
-    await screen.findByText(/preview\.prayer-requests\.invalid at data\.prayerRequests/i);
+    expect((await screen.findAllByText(/Account data failed validation and was not applied/i)).length)
+      .toBeGreaterThan(0);
     expect(cleanDevice.values.has(PREVIEW_STORAGE_KEY)).toBe(false);
     expect(cleanDevice.values.has(PREVIEW_CLOUD_RESTORE_RECOVERY_KEY)).toBe(false);
     expect(rpc).not.toHaveBeenCalled();

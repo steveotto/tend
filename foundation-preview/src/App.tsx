@@ -3504,22 +3504,7 @@ function PreviewWorkspace({
     }
     if (written.kind === 'error') {
       setAutoSaveEnabled(false);
-      const recoveryFailure = written.diagnostic?.recoveryFailure;
-      const recoveryFailureLabel = recoveryFailure
-        ? `${recoveryFailure.kind}${'errorName' in recoveryFailure
-          ? `: ${recoveryFailure.errorName}`
-          : ''}`
-        : null;
-      const diagnosticDetails = written.diagnostic
-        ? [
-            `${written.diagnostic.rejectedRule}${written.diagnostic.failurePath
-              ? ` at ${written.diagnostic.failurePath}`
-              : ''}`,
-            recoveryFailureLabel
-          ].filter((detail): detail is string => detail !== null).join('; ')
-        : '';
-      const failureDetail = diagnosticDetails ? ` (${diagnosticDetails})` : '';
-      const message = `${written.message}${failureDetail}`;
+      const message = written.message;
       setPersistenceStatus({
         kind: 'error',
         message,
@@ -5276,16 +5261,9 @@ function PreviewWorkspace({
             enabled={hydrated && autoSaveEnabled && persistenceStatus.kind === 'saved'}
             localSaveConfirmed={persistenceStatus.kind === 'saved'}
             localSaveStatus={persistenceStatus.kind}
-            localSaveError={
-              persistenceStatus.kind === 'unavailable'
-                || persistenceStatus.kind === 'error'
-                || persistenceStatus.kind === 'corrupt'
-                || persistenceStatus.kind === 'unsupported'
-                ? persistenceStatus.message
-                : persistenceStatus.kind === 'conflict'
-                  ? 'This browser’s saved data changed in another tab. Reload it or resolve the conflict before saving.'
-                  : null
-            }
+            localSaveDiagnostic={persistenceStatus.kind === 'error'
+              ? persistenceStatus.diagnostic ?? null
+              : null}
             onAttentionChange={setAccountSyncNeedsAttention}
             onRetryLocalSave={retrySave}
             autoSyncEnabled={!previewDataLoadedForReview}

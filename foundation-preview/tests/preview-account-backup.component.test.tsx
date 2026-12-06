@@ -325,10 +325,13 @@ describe('manual Preview account backup and restore', () => {
     await user.click(screen.getByRole('button', { name: /Save this device’s copy to account/ }));
 
     const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toContain('preview.rhythm-time-block.unconfigured');
-    expect(alert.textContent).toContain('data.savedRhythms[*].timeOfDay');
-    expect(alert.textContent).not.toContain('Synthetic backup validation');
-    expect(alert.textContent).not.toContain('custom-time-block:22222222');
+    expect(alert.textContent).toMatch(/source-data validation/i);
+    fireEvent.click(screen.getByRole('button', { name: 'Copy diagnostic report' }));
+    const report = screen.getByRole('textbox', { name: 'Diagnostic report preview' }) as HTMLTextAreaElement;
+    expect(report.value).toContain('"code": "preview.rhythm-time-block.unconfigured"');
+    expect(report.value).toContain('data.savedRhythms[*].timeOfDay');
+    expect(report.value).not.toContain('Synthetic backup validation');
+    expect(report.value).not.toContain('custom-time-block:22222222');
     expect(api.read).not.toHaveBeenCalled();
     expect(api.save).not.toHaveBeenCalled();
     expect(local.storage.getItem(PREVIEW_STORAGE_KEY)).toBe(local.raw);
@@ -906,11 +909,15 @@ describe('manual Preview account backup and restore', () => {
     await user.click(screen.getByRole('button', { name: /Save this device’s copy to account/ }));
 
     const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toContain('1 linked, 0 unlinked, 1 invalid');
-    expect(alert.textContent).toContain('missing completion 1');
-    expect(alert.textContent).not.toContain('Synthetic visible relationship diagnostic');
-    expect(alert.textContent).not.toContain('synthetic-visible-invalid-workout');
-    expect(alert.textContent).not.toContain('synthetic-visible-missing-completion');
+    expect(alert.textContent).toMatch(/source-data validation/i);
+    fireEvent.click(screen.getByRole('button', { name: 'Copy diagnostic report' }));
+    const report = screen.getByRole('textbox', { name: 'Diagnostic report preview' }) as HTMLTextAreaElement;
+    expect(report.value).toContain('"errors": 1');
+    expect(report.value).toContain('"uniqueRecords": 1');
+    expect(report.value).toContain('data.strength.workouts[1].completionId');
+    expect(report.value).not.toContain('Synthetic visible relationship diagnostic');
+    expect(report.value).not.toContain('synthetic-visible-invalid-workout');
+    expect(report.value).not.toContain('synthetic-visible-missing-completion');
     expect(api.read).not.toHaveBeenCalled();
     expect(api.save).not.toHaveBeenCalled();
     expect(local.storage.getItem(PREVIEW_STORAGE_KEY)).toBe(local.raw);
@@ -1332,7 +1339,7 @@ describe('manual Preview account backup and restore', () => {
     await user.click(screen.getByRole('button', { name: /Replace this device’s data with account copy/ }));
 
     expect((await screen.findByRole('alert')).textContent)
-      .toMatch(/Restore stopped during account read:.*simulated network failure/i);
+      .toMatch(/Restore stopped during account read:.*account copy could not be read/i);
     expect(local.storage.getItem(PREVIEW_STORAGE_KEY)).toBe(local.raw);
     expect(api.save).not.toHaveBeenCalled();
   });
@@ -1355,7 +1362,7 @@ describe('manual Preview account backup and restore', () => {
     const confirmation = await screen.findByRole('dialog', { name: 'Replace account copy?' });
     await user.click(within(confirmation).getByRole('button', { name: 'Replace account copy' }));
 
-    expect((await screen.findByRole('alert')).textContent).toMatch(/simulated interrupted save/i);
+    expect((await screen.findByRole('alert')).textContent).toMatch(/account save result is unknown/i);
     expect(api.save).toHaveBeenCalledTimes(1);
     expect(local.storage.getItem(PREVIEW_STORAGE_KEY)).toBe(local.raw);
     expect(await api.read()).toEqual(previousRecord);
@@ -1459,6 +1466,93 @@ describe('manual Preview account backup and restore', () => {
       p_schema_version: PREVIEW_SCHEMA_VERSION
     });
     expect(JSON.stringify(rpc.mock.calls)).not.toContain(accountA);
+  });
+
+  it('extracts seven missing workout completions from the real account validator without mutating source', () => {
+    const data = fitnessData('Seven missing completion links');
+    const baseWorkout = data.strength.workouts[0];
+    if (!baseWorkout) throw new Error('Synthetic workout is missing.');
+    data.strength.workouts = Array.from({ length: 7 }, (_, index) => {
+      const workout = {
+        ...baseWorkout,
+        id: `missing-completion-workout-${index + 1}`,
+        completionId: `missing-completion-${index + 1}`
+      };
+      if (index < 2) {
+        workout.workoutName = 'Duplicate synthetic workout title';
+        workout.startedAt = '2026-11-04T15:00:00.000Z';
+        workout.finishedAt = '2026-11-04T15:45:00.000Z';
+        workout.timeZone = 'America/New_York';
+      } else if (index === 2) {
+        delete workout.workoutName;
+        delete workout.startedAt;
+        delete workout.finishedAt;
+        delete workout.timeZone;
+      }
+      return workout;
+    });
+    const document = createPreviewEnvelope(data);
+    const sourceBefore = JSON.stringify(document);
+
+    try {
+      validatePreviewAccountBackup(accountBackupRecord(document, 3), currentDate);
+      throw new Error('Synthetic missing-completion source unexpectedly passed validation.');
+    } catch (error) {
+      expect(error).toBeInstanceOf(PreviewAccountBackupError);
+      expect(error).toMatchObject({
+        kind: 'invalid',
+        diagnostic: {
+          code: 'preview.strength.completion-link.invalid',
+          path: 'data.strength.workouts[*].completionId',
+          affectedRecordErrorCount: 7,
+          affectedRecordUniqueCount: 7,
+          affectedRecordsTruncated: false
+        }
+      });
+      if (!(error instanceof PreviewAccountBackupError)) throw error;
+      const records = error.diagnostic?.affectedRecords ?? [];
+      expect(records).toHaveLength(7);
+      expect(records[0]).toMatchObject({
+        alias: 'R1',
+        title: 'Duplicate synthetic workout title',
+        effectiveAt: '2026-11-04T15:00:00.000Z',
+        timeZone: 'America/New_York',
+        fieldPaths: ['data.strength.workouts[0].completionId']
+      });
+      expect(records[1]?.title).toBe(records[0]?.title);
+      expect(records[1]?.alias).not.toBe(records[0]?.alias);
+      expect(records[2]).not.toHaveProperty('title');
+      expect(records[2]?.effectiveAt).toBe(baseWorkout.date);
+      expect(records[2]).not.toHaveProperty('timeZone');
+      expect(JSON.stringify(document)).toBe(sourceBefore);
+    }
+  });
+
+  it('retains only allowlisted status data for authentication, authorization, capacity, and server failures', async () => {
+    const cases = [
+      { error: { code: 'PGRST301', status: 401, message: 'Bearer private-token' }, expected: { category: 'authentication', httpStatus: 401, backendCode: 'PGRST301' } },
+      { error: { status: 403, message: 'private account identifier' }, expected: { category: 'authorization', httpStatus: 403 } },
+      { error: { status: 429, message: 'private capacity response' }, expected: { category: 'capacity', httpStatus: 429 } },
+      { error: { status: 0, message: 'private network response' }, expected: { category: 'network' } },
+      { error: { status: 503, message: 'private server response', code: 'SECRET_DETAIL' }, expected: { category: 'server', httpStatus: 503 } }
+    ] as const;
+
+    for (const { error, expected } of cases) {
+      const api = createPreviewAccountBackupApi({
+        from: vi.fn(() => ({
+          select: vi.fn(() => ({
+            maybeSingle: vi.fn(async () => ({ data: null, error }))
+          }))
+        })),
+        rpc: vi.fn()
+      });
+
+      await expect(api.read()).rejects.toMatchObject({
+        kind: 'request',
+        safeError: expected
+      });
+      await expect(api.read()).rejects.not.toThrow(/private-token|private account|private capacity|private network|private server|SECRET_DETAIL/);
+    }
   });
 
   it('preserves, reads back, and lists immutable account recovery records through authenticated RPCs', async () => {

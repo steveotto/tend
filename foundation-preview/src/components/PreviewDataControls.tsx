@@ -8,6 +8,8 @@ import { MoneyGoalDialog } from './MoneyGoalDialog.tsx';
 import type { PreviewStorageDiagnostic } from '../storage/preview-storage.ts';
 import { PreviewBackupImportControl } from './PreviewBackupImportControl.tsx';
 import { downloadText } from './preview-download.ts';
+import { DiagnosticReportDisclosure } from './DiagnosticReportDisclosure.tsx';
+import { diagnosticForPreviewStorageFailure } from '../storage/preview-storage-diagnostics.ts';
 
 export type PreviewPersistenceStatus =
   | { kind: 'loading' }
@@ -959,12 +961,7 @@ export function PreviewDataControls({
               )}
               {status.diagnostic.recoveryFailure && (
                 <><dt>Recovery failure</dt>
-                  <dd>
-                    {status.diagnostic.recoveryFailure.kind}
-                    {'errorName' in status.diagnostic.recoveryFailure
-                      ? `: ${status.diagnostic.recoveryFailure.errorName}`
-                      : ''}
-                  </dd>
+                  <dd>{status.diagnostic.recoveryFailure.kind}</dd>
                 </>
               )}
               {status.diagnostic.sourceValidationCode && status.diagnostic.sourceValidationPath && (
@@ -976,17 +973,10 @@ export function PreviewDataControls({
               <dt>Migration validation</dt><dd>{status.diagnostic.migrationValidation}</dd>
               <dt>Concurrent change</dt><dd>{status.diagnostic.concurrentModification}</dd>
               <dt>Latest draft</dt><dd>{status.diagnostic.latestDraft}</dd>
-              {status.diagnostic.failureDetail && (
-                <><dt>Technical detail</dt><dd>{status.diagnostic.failureDetail}</dd></>
-              )}
             </dl>
-            <button type="button" className="btn mini ghost" onClick={() => setMessage(downloadText(
-              'tend-preview-save-diagnostic.json',
-              JSON.stringify(status.diagnostic, null, 2),
-              'application/json'
-            ) ?? 'Privacy-safe save diagnostic downloaded.')}>
-              Download privacy-safe diagnostic
-            </button>
+            <DiagnosticReportDisclosure
+              incident={diagnosticForPreviewStorageFailure(status.diagnostic)}
+            />
           </details>
         )}
         {(status.kind === 'corrupt' || status.kind === 'unsupported') && (

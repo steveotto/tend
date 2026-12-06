@@ -114,6 +114,7 @@ import {
   isDefaultFoundationPreferencesCompatible
 } from './category-availability.ts';
 import type { CategoryPreferences, FoundationPreferences } from './category-availability.ts';
+import type { DiagnosticAffectedRecord } from './diagnostics.ts';
 
 export const PREVIEW_BACKUP_FORMAT = 'tend.synthetic-preview';
 export const PREVIEW_SCHEMA_VERSION = 65;
@@ -204,6 +205,10 @@ export type PreviewValidationDiagnostic = {
   path: string;
   strengthCompletionLinks?: StrengthCompletionLinkSummary;
   flexibilityCompletionLinks?: FlexibilityCompletionLinkSummary;
+  affectedRecords?: readonly DiagnosticAffectedRecord[];
+  affectedRecordErrorCount?: number;
+  affectedRecordUniqueCount?: number;
+  affectedRecordsTruncated?: boolean;
 };
 
 export type StrengthCompletionLinkSummary = {

@@ -23,6 +23,9 @@ import {
 import type { PreviewStorage } from '../storage/preview-storage.ts';
 import { MoneyGoalDialog } from './MoneyGoalDialog.tsx';
 import { PreviewBuildLabel } from './PreviewBuildLabel.tsx';
+import type { DiagnosticIncident, DiagnosticStage } from '../domain/diagnostics.ts';
+import { backupFailureMessage, createBackupDiagnosticIncident } from '../storage/preview-backup-diagnostics.ts';
+import { DiagnosticReportDisclosure } from './DiagnosticReportDisclosure.tsx';
 
 type PendingConfirmation =
   | {
@@ -205,8 +208,15 @@ function removeApprovedWorkoutAssociation(data: PreviewData, workoutId: string):
   };
 }
 
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : 'The account backup request failed. No data was changed.';
+function errorMessage(error: unknown, stage: DiagnosticStage = 'unknown'): string {
+  return backupFailureMessage(error, stage);
+}
+
+function restoreDiagnosticStage(phase: string): DiagnosticStage {
+  if (phase.includes('validation')) return 'data-validation';
+  if (phase === 'local replacement') return 'apply-downloaded-data';
+  if (phase === 'recovery preservation' || phase === 'device source check') return 'device-save';
+  return 'cloud-download';
 }
 
 function formatBackupDate(updatedAt: string | null): string {
@@ -334,7 +344,8 @@ export function PreviewAccountBackupControls({
   const [activeOperation, setActiveOperation] =
     useState<'backup' | 'restore' | 'download' | 'repair' | null>(null);
   const [message, setMessage] = useState('');
-  const [error, setError] = useState('');
+  const [error, setErrorState] = useState('');
+  const [errorIncident, setErrorIncident] = useState<DiagnosticIncident | null>(null);
   const [missingCompletionInspection, setMissingCompletionInspection] =
     useState<MissingCompletionInspection | null>(null);
   const [repairSyncOutcome, setRepairSyncOutcome] =
@@ -347,6 +358,7 @@ export function PreviewAccountBackupControls({
         ? { kind: 'checking' }
         : { kind: 'not-checked' }
   );
+  const [backupStatusIncident, setBackupStatusIncident] = useState<DiagnosticIncident | null>(null);
   const operationInProgress = useRef(false);
   const statusRequestId = useRef(0);
   const remoteRecoveryRequestId = useRef(0);
@@ -360,8 +372,20 @@ export function PreviewAccountBackupControls({
   const exclusiveChangeRef = useRef(onExclusiveChange);
   exclusiveChangeRef.current = onExclusiveChange;
 
-  function reportRestoreFailure(message: string) {
-    setError(message);
+  function setError(message: string) {
+    setErrorState(message);
+    setErrorIncident(null);
+    setBackupStatusIncident(null);
+  }
+
+  function setDiagnosticError(message: string, incident: DiagnosticIncident) {
+    setErrorState(message);
+    setErrorIncident(incident);
+  }
+
+  function reportRestoreFailure(message: string, incident: DiagnosticIncident | null = null) {
+    setErrorState(message);
+    setErrorIncident(incident);
     onRestoreFailure?.(message);
   }
 
@@ -462,6 +486,7 @@ export function PreviewAccountBackupControls({
 
   const refreshBackupStatus = useCallback(async () => {
     const requestId = ++statusRequestId.current;
+    setBackupStatusIncident(null);
     if (!api) {
       setBackupStatus({
         kind: 'unavailable',
@@ -485,7 +510,11 @@ export function PreviewAccountBackupControls({
       });
     } catch (requestError) {
       if (requestId !== statusRequestId.current || !identityCurrentRef.current()) return;
-      setBackupStatus({ kind: 'unavailable', message: errorMessage(requestError) });
+      const stage = requestError instanceof PreviewAccountBackupError && requestError.kind === 'invalid'
+        ? 'data-validation'
+        : 'cloud-download';
+      setBackupStatus({ kind: 'unavailable', message: errorMessage(requestError, stage) });
+      setBackupStatusIncident(createBackupDiagnosticIncident(requestError, stage, 'backup-history'));
     }
   }, [api, currentDate]);
 
@@ -528,13 +557,16 @@ export function PreviewAccountBackupControls({
     setActiveOperation('backup');
     setMessage('');
     setError('');
+    setBackupStatusIncident(null);
     let keepLockedForConfirmation = false;
+    let stage: DiagnosticStage = 'data-validation';
     try {
       const document = createValidatedPreviewAccountDocument(data, currentDate);
       if (storage.getItem(PREVIEW_STORAGE_KEY) !== localRaw) {
         setError('This browser’s preview changed since it was saved. Save or reload the current preview before backing up.');
         return;
       }
+      stage = 'cloud-download';
       const cloud = await api.read();
       if (!isIdentityCurrent()) return;
       if (!cloud) {
@@ -543,6 +575,7 @@ export function PreviewAccountBackupControls({
           setError('This browser’s preview changed while the backup was being prepared. No account data was changed; try again.');
           return;
         }
+        stage = 'cloud-upload';
         await api.save(document, 0);
         if (!isIdentityCurrent()) return;
         setMessage('This device’s data was saved to your account.');
@@ -575,9 +608,10 @@ export function PreviewAccountBackupControls({
         setPending(null);
       }
       if (isIdentityCurrent()) {
-        setBackupStatus({ kind: 'unavailable', message: errorMessage(requestError) });
+        setBackupStatus({ kind: 'unavailable', message: errorMessage(requestError, stage) });
       }
-      setError(errorMessage(requestError));
+      const incident = createBackupDiagnosticIncident(requestError, stage, 'backup-capture');
+      setDiagnosticError(backupFailureMessage(requestError, stage), incident);
     } finally {
       operationInProgress.current = false;
       setBusy(false);
@@ -662,9 +696,15 @@ export function PreviewAccountBackupControls({
       keepLockedForConfirmation = true;
     } catch (requestError) {
       if (isIdentityCurrent()) {
-        const message = `Restore stopped during ${restorePhase}: ${errorMessage(requestError)}`;
+        const stage = restoreDiagnosticStage(restorePhase);
+        const message = `Restore stopped during ${restorePhase}: ${errorMessage(requestError, stage)}`;
         setBackupStatus({ kind: 'unavailable', message });
-        reportRestoreFailure(message);
+        const incident = createBackupDiagnosticIncident(
+          requestError,
+          stage,
+          'apply-cloud-data'
+        );
+        reportRestoreFailure(message, incident);
       } else {
         reportRestoreFailure('Restore stopped during account identity check: the signed-in account changed. No local data was replaced.');
       }
@@ -689,6 +729,8 @@ export function PreviewAccountBackupControls({
     setActiveOperation('download');
     setMessage('');
     setError('');
+    setBackupStatusIncident(null);
+    let stage: DiagnosticStage = 'cloud-download';
     try {
       const record = await api.read();
       if (!isIdentityCurrent()) return;
@@ -697,20 +739,23 @@ export function PreviewAccountBackupControls({
         setMessage('No account backup was found. No data was changed.');
         return;
       }
+      stage = 'data-validation';
       const validated = validatePreviewAccountBackup(record, currentDate);
       setBackupStatus({
         kind: 'available',
         revision: record.revision,
         updatedAt: record.updatedAt
       });
+      stage = 'unknown';
       const downloadError = downloadRecovery(JSON.stringify(validated.envelope, null, 2));
       if (downloadError) throw new Error(downloadError);
       setMessage('The account copy was downloaded. No account data was changed.');
     } catch (requestError) {
       if (isIdentityCurrent()) {
-        setBackupStatus({ kind: 'unavailable', message: errorMessage(requestError) });
+        setBackupStatus({ kind: 'unavailable', message: errorMessage(requestError, stage) });
       }
-      setError(errorMessage(requestError));
+      const incident = createBackupDiagnosticIncident(requestError, stage, 'backup-history');
+      setDiagnosticError(backupFailureMessage(requestError, stage), incident);
     } finally {
       operationInProgress.current = false;
       setBusy(false);
@@ -894,12 +939,19 @@ export function PreviewAccountBackupControls({
     } catch (requestError) {
       setPending(null);
       if (isIdentityCurrent()) {
+        const stage = pending.kind === 'restore'
+          ? restoreDiagnosticStage(restorePhase)
+          : pending.kind === 'backup' ? 'cloud-upload' : 'device-save';
+        const operation = pending.kind === 'restore'
+          ? 'apply-cloud-data'
+          : pending.kind === 'backup' ? 'backup-capture' : 'retry-save';
         const message = pending.kind === 'restore'
-          ? `Restore stopped during ${restorePhase}: ${errorMessage(requestError)}`
-          : errorMessage(requestError);
+          ? `Restore stopped during ${restorePhase}: ${errorMessage(requestError, stage)}`
+          : errorMessage(requestError, stage);
         setBackupStatus({ kind: 'unavailable', message });
-        if (pending.kind === 'restore') reportRestoreFailure(message);
-        else setError(message);
+        const incident = createBackupDiagnosticIncident(requestError, stage, operation);
+        if (pending.kind === 'restore') reportRestoreFailure(message, incident);
+        else setDiagnosticError(message, incident);
       } else {
         if (pending.kind === 'restore') {
           reportRestoreFailure('Restore stopped during account identity check: the signed-in account changed. No local data was replaced.');
@@ -1235,7 +1287,12 @@ export function PreviewAccountBackupControls({
                 {repairSyncOutcome === 'conflict' && 'not confirmed; the account and device copies conflict.'}
               </p>
             )}
-            {error && <p className="preview-account-backup__error" role="alert">{error}</p>}
+            {error && (
+              <>
+                <p className="preview-account-backup__error" role="alert">{error}</p>
+                {errorIncident && <DiagnosticReportDisclosure incident={errorIncident} />}
+              </>
+            )}
             {missingCompletionInspection && (
               <p className="preview-account-backup__status" role="status">
                 Workout: {missingCompletionInspection.workoutName}. Date: {missingCompletionInspection.date}.
@@ -1257,6 +1314,9 @@ export function PreviewAccountBackupControls({
                 {backupStatus.kind === 'unavailable' && backupStatus.message}
               </p>
               <p>Account identity: {accountId.slice(-4)}.</p>
+              {backupStatusIncident && (
+                <DiagnosticReportDisclosure incident={backupStatusIncident} />
+              )}
               <PreviewBuildLabel />
             </details>
           </div>

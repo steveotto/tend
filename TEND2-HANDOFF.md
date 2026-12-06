@@ -1,5 +1,25 @@
 # Tend 2 Foundation handoff
 
+## Save & sync diagnostics — local continuation (2026-12-06)
+
+**Maintained checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
+
+**Working branch:** `seasons-impact-review`, with merge-base and verified remote `main` at `fb38a9addde5269d1a392af6c408f8d714d18d4f`. The branch also contains earlier backup-handoff commits. Continue here; do not recreate this work in an older checkout. Diagnostics are retained locally on this branch; no PR, push, or production release has been made.
+
+**Backup release gate:** Backups remain explicitly incomplete. Migrations `202612050003_backup_rpc_authenticated_only.sql` and `202612060001_backup_preview_contract.sql` are approved/merged but are not verified as applied or tracked through an authorized path. Revision 755 still has the unresolved preview/integrity acceptance failure. Do not retry failed login/deployment steps, alter migration history, or change permissions/data. Diagnostics must not be released until the backup gate is satisfied.
+
+**Implementation:** Added a shared structured diagnostic model and bounded report builder, privacy-safe error classification, an affected-record disclosure, and exact selectable report previews with default-off personal-label inclusion. Device-save failures, account sync stages, manual backup/restore, automatic history/capture, and preview validation now preserve safe diagnostic details rather than exposing raw exception text. The device-save failure message distinguishes an unconfirmed device save; it does not claim that the draft was saved. Missing Strength workout-completion links report the surviving workout's known date while leaving missing completion details unknown. Retry remains tied to existing operations; viewing and copying diagnostics do not repair or mutate records.
+
+**Reuse map and architecture notes:** `DiagnosticReportDisclosure` is shared by `PreviewDataControls`, `PreviewAccountSync`, `PreviewAccountBackupControls`, and `AutomaticAccountBackupPanel`; `AffectedRecordViewer` is composed inside that disclosure. Pages continue to compose shared components, with no duplicated affected-record card or report UI. Runtime component tests cover privacy, opt-in labels, clipboard success/fallback, and the missing-link viewer contract. These tests guard the rendered contract but do not statically prevent future duplicate implementations.
+
+**Privacy and bounds:** Default reports use report-local aliases and allowlisted codes/status/version/count/field-path data; titles and dates require explicit opt-in and are shown in the exact preview before copying. Notes, descriptions, account identifiers, emails, credentials, headers, connection strings, and raw service messages are excluded. Report/list bounds mark truncated output. No diagnostic upload, telemetry, or cloud-synced diagnostic history was added.
+
+**Validation:** Semantic typecheck, Pages/scoring production builds, isolated preview build, Pages artifact checks (**11/11**), and `git diff --check` passed. Required suites passed with the repository's 15-second component-test timeout: reader **7/7**, component suite **2,198 passed / 1 skipped**, legacy compatibility **177/177**, browser-CSS contract, and IndexedDB recovery browser contract. The default 5-second `npm test` wrapper separately timed out one existing Calendar settings integration test under concurrent build load; the complete suite passed when rerun alone with the CI timeout. A synthetic browser failure exercised the device-save message without persisting the failed draft; storage inspection found only `tend2:synthetic-preview`. The affected-record component was visually reviewed with seven synthetic issues, duplicate titles, missing metadata, and the missing-completion explanation at 320/375/390/430px across Small/Medium/Large text sizes, plus landscape and desktop. All 12 mobile combinations had no horizontal overflow. No live account was used.
+
+**Remaining limitations:** Record-level extraction currently specializes in missing Strength workout-completion links; other validation failures may report a field/rule without resolving affected record details. This does not identify every root cause, and unknown server/network outcomes remain explicitly unknown. The visual review was a synthetic component harness, not a full end-to-end account session; it does not replace broader real-path coverage for every server, authentication, and validation case. Diagnostics remain unreleased pending the backup gate.
+
+**Preservation:** The unrelated untracked `foundation-preview/tests/history-regression.component.test.tsx` and `supabase/.temp/` remain untouched. No backup, live account, migration, permission, billing, plan, compute, spend-cap, or production state was changed.
+
 ## Strength data-availability incident (2026-12-04)
 
 **Maintained checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
