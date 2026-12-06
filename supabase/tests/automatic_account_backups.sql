@@ -39,7 +39,17 @@ select to_jsonb(membership) as membership
   join pg_catalog.pg_roles worker on worker.oid = membership.roleid
  where worker.rolname = 'tend_backup_worker';
 
+create role tend_backup_migration_login nologin noinherit;
+grant postgres to tend_backup_migration_login;
+set session authorization tend_backup_migration_login;
+set role postgres;
+
 \ir ../migrations/202612050002_backup_worker_auth_schema_usage.sql
+
+reset role;
+reset session authorization;
+revoke postgres from tend_backup_migration_login;
+drop role tend_backup_migration_login;
 
 do $$
 begin
