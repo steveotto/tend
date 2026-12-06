@@ -550,6 +550,7 @@ export function PreviewAccountSync({
     [localSaveDiagnostic]
   );
   const statusRef = useRef(status);
+  const previousAccountId = useRef(accountId);
   const [verifiedAccountStatus, setVerifiedAccountStatus] = useState<{
     accountId: string;
     status: VerifiedAccountStatus;
@@ -604,6 +605,13 @@ export function PreviewAccountSync({
   const previousAuthRefreshSequence = useRef(authRefreshSequence);
   useEffect(() => {
     setRestoreFailure(null);
+    if (previousAccountId.current === accountId) return;
+    previousAccountId.current = accountId;
+    const nextStatus: SyncStatus = { kind: 'device' };
+    statusRef.current = nextStatus;
+    setStatus(nextStatus);
+    setConflictState(null);
+    setSyncMessage('');
   }, [accountId]);
   useEffect(() => {
     statusRef.current = status;

@@ -840,6 +840,45 @@ describe('Preview account sync', () => {
     view.unmount();
   });
 
+  it('clears a previous account sync diagnostic when switching offline', async () => {
+    const data = createSamplePreviewData();
+    const service = backend(cloudRecord(data));
+    const storage = makeStorage(data);
+    const originalRaw = storage.values.get(PREVIEW_STORAGE_KEY);
+    const read = vi.fn(async () => { throw new Error('synthetic network failure'); });
+    const api: PreviewAccountBackupApi = {
+      ...service.api,
+      read
+    };
+    const secondAccountId = 'a0000000-0000-4000-8000-000000000003';
+    const view = render(
+      <Browser api={api} storage={storage.storage} initialData={data} />
+    );
+
+    const syncPanel = within(
+      screen.getByRole('heading', { name: 'Save & sync' }).closest('section')!
+    );
+    expect(await syncPanel.findAllByText(/Sync failed during cloud download/i)).toBeTruthy();
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
+    view.rerender(
+      <Browser
+        api={api}
+        storage={storage.storage}
+        initialData={data}
+        accountId={secondAccountId}
+      />
+    );
+
+    expect(await syncPanel.findByText(
+      'An account copy has not been confirmed for this device yet.'
+    )).toBeTruthy();
+    expect(syncPanel.queryByText(/Sync failed during cloud download/i)).toBeNull();
+    expect(syncPanel.queryByText('Copy diagnostic report')).toBeNull();
+    expect(service.saveCalls).toBe(0);
+    expect(storage.values.get(PREVIEW_STORAGE_KEY)).toBe(originalRaw);
+    view.unmount();
+  });
+
   it('leaves a newer cloud schema and its fields untouched instead of downgrading it', async () => {
     const localData = createSamplePreviewData();
     const localRaw = JSON.stringify(createPreviewEnvelope(localData));
