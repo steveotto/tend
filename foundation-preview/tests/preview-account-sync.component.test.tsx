@@ -207,6 +207,7 @@ function backend(initial?: PreviewAccountBackupRecord) {
 function Browser({
   api,
   storage,
+  accountId: browserAccountId = accountId,
   initialData = createSamplePreviewData(),
   localIsPristine = false,
   autoSyncEnabled = true,
@@ -221,6 +222,7 @@ function Browser({
 }: {
   api: PreviewAccountBackupApi | null;
   storage: PreviewStorage;
+  accountId?: string;
   initialData?: PreviewData;
   localIsPristine?: boolean;
   autoSyncEnabled?: boolean;
@@ -374,7 +376,7 @@ function Browser({
         portalTarget={syncTarget}
         recoveryPortalTarget={recoveryTarget}
         api={api}
-        accountId={accountId}
+        accountId={browserAccountId}
         {...(email ? { email } : {})}
         authRefreshSequence={authRefreshSequence}
         storage={storage}
@@ -761,6 +763,80 @@ describe('Preview account sync', () => {
 
     expect(initialize).toHaveBeenCalledTimes(2);
     expect(list).toHaveBeenCalledTimes(3);
+    view.unmount();
+  });
+
+  it('clears a previous account backup-setup diagnostic when returning to an initialized account', async () => {
+    const data = createSamplePreviewData();
+    const service = backend(cloudRecord(data));
+    const storage = makeStorage(data);
+    const originalRaw = storage.values.get(PREVIEW_STORAGE_KEY);
+    const settings = {
+      timeZone: 'UTC',
+      timeZoneUpdatedAt: '2026-12-05T12:00:00Z',
+      timeZoneSource: 'first-browser' as const
+    };
+    const emptyHistory: AutomaticAccountBackupList = {
+      settings,
+      status: {
+        state: 'waiting',
+        lastAttemptAt: null,
+        lastSuccessAt: null,
+        lastBoundaryAt: null,
+        lastErrorCode: null
+      },
+      labels: []
+    };
+    const initialize = vi.fn()
+      .mockResolvedValueOnce(settings)
+      .mockRejectedValueOnce(new PreviewAccountBackupError(
+        'request',
+        'The backup service denied authorization (42501).',
+        undefined,
+        { category: 'authorization', backendCode: '42501' }
+      ));
+    const automaticBackups: AutomaticAccountBackupApi = {
+      initialize,
+      setTimeZone: async () => settings,
+      list: async () => emptyHistory,
+      preview: async () => { throw new Error('Unexpected synthetic backup preview.'); }
+    };
+    const api: PreviewAccountBackupApi = {
+      ...service.api,
+      automaticBackups
+    };
+    const secondAccountId = 'a0000000-0000-4000-8000-000000000002';
+    const view = render(
+      <Browser api={api} storage={storage.storage} initialData={data} autoSyncEnabled={false} />
+    );
+
+    await waitFor(() => expect(initialize).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: /Backup & recovery/ }));
+    view.rerender(
+      <Browser
+        api={api}
+        storage={storage.storage}
+        initialData={data}
+        autoSyncEnabled={false}
+        accountId={secondAccountId}
+      />
+    );
+    expect(await screen.findByText(/Access to this backup operation was denied/i)).toBeTruthy();
+    view.rerender(
+      <Browser api={api} storage={storage.storage} initialData={data} autoSyncEnabled={false} />
+    );
+
+    const backupPanel = within(
+      screen.getByRole('heading', { name: 'Automatic account backups' }).closest('section')!
+    );
+    await waitFor(() => {
+      expect(backupPanel.queryByText(/access.*denied/i)).toBeNull();
+      expect(backupPanel.queryByText('Copy diagnostic report')).toBeNull();
+    });
+    expect(initialize).toHaveBeenCalledTimes(2);
+    expect(screen.getByText('No completed backup history is available yet.')).toBeTruthy();
+    expect(service.saveCalls).toBe(0);
+    expect(storage.values.get(PREVIEW_STORAGE_KEY)).toBe(originalRaw);
     view.unmount();
   });
 

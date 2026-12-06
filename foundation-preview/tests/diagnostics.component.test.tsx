@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DiagnosticReportDisclosure } from '../src/components/DiagnosticReportDisclosure.tsx';
 import type { DiagnosticIncident } from '../src/domain/diagnostics.ts';
@@ -43,6 +44,17 @@ afterEach(() => {
 });
 
 describe('diagnostic report disclosure', () => {
+  it('reaches the affected-record viewer disclosure with keyboard navigation', async () => {
+    const user = userEvent.setup();
+    render(<DiagnosticReportDisclosure incident={incident} />);
+    const toggle = screen.getByText(/View affected records/);
+
+    await user.tab();
+
+    expect(toggle.tagName).toBe('SUMMARY');
+    expect(document.activeElement).toBe(toggle);
+  });
+
   it('shows the private-label-free preview before copying and requires opt-in for titles and dates', () => {
     render(<DiagnosticReportDisclosure incident={incident} />);
     const preview = screen.getByRole('textbox', { name: 'Diagnostic report preview' }) as HTMLTextAreaElement;

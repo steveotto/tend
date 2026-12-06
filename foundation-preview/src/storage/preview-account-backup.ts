@@ -650,7 +650,7 @@ function parseAutomaticBackupLabel(
     throw new PreviewAccountBackupError(
       'invalid',
       'An automatic backup history entry is invalid.',
-      { code: 'backup.history.label.invalid', path }
+      { code: 'backup.history.label.invalid', path: automaticBackupLabelInvalidPath(value, path) }
     );
   }
   if (value.status === 'ready'
@@ -678,6 +678,27 @@ function parseAutomaticBackupLabel(
     unavailableReason: value.unavailableReason,
     protected: value.protected
   };
+}
+
+function automaticBackupLabelInvalidPath(value: unknown, path: string): string {
+  if (!isRecord(value)) return path;
+  if (!isUuid(value.id)) return `${path}.id`;
+  if (value.kind !== 'daily' && value.kind !== 'block' && value.kind !== 'pre-restore') {
+    return `${path}.kind`;
+  }
+  if (typeof value.localDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value.localDate)) {
+    return `${path}.localDate`;
+  }
+  if (!nullableString(value.blockId)) return `${path}.blockId`;
+  if (typeof value.timeZone !== 'string' || !value.timeZone) return `${path}.timeZone`;
+  if (typeof value.boundaryAt !== 'string') return `${path}.boundaryAt`;
+  if (!nullableNumber(value.sourceRevision)) return `${path}.sourceRevision`;
+  if (!nullableNumber(value.sourceSchemaVersion)) return `${path}.sourceSchemaVersion`;
+  if (!nullableNumber(value.archiveFormatVersion)) return `${path}.archiveFormatVersion`;
+  if (value.status !== 'ready' && value.status !== 'unavailable') return `${path}.status`;
+  if (!nullableString(value.unavailableReason)) return `${path}.unavailableReason`;
+  if (typeof value.protected !== 'boolean') return `${path}.protected`;
+  return path;
 }
 
 function parseAutomaticAccountBackupPreview(value: unknown): AutomaticAccountBackupPreview {

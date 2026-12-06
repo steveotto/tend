@@ -613,12 +613,18 @@ export function PreviewAccountSync({
   }, [onAttentionChange, status.kind]);
   useEffect(() => {
     const automaticBackups = api?.automaticBackups;
-    if (!enabled || !automaticBackups) return;
-    const initializationKey = `${accountId}:${authRefreshSequence}`;
-    if (automaticBackupInitialization.current.has(initializationKey)) return;
-    let active = true;
     setAutomaticBackupSetupError('');
     setAutomaticBackupSetupIncident(null);
+    if (!enabled || !automaticBackups) {
+      setAutomaticBackupSetupBusy(false);
+      return;
+    }
+    const initializationKey = `${accountId}:${authRefreshSequence}`;
+    if (automaticBackupInitialization.current.has(initializationKey)) {
+      setAutomaticBackupSetupBusy(false);
+      return;
+    }
+    let active = true;
     setAutomaticBackupSetupBusy(true);
     const existingRequest = automaticBackupInitializationInFlight.current.get(initializationKey);
     const request = existingRequest ?? (async () => {
