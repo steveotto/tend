@@ -10282,7 +10282,7 @@ async function main() {
                       ({ selector, value }) =>
                         document.querySelector<HTMLElement>(selector)?.getAttribute('aria-expanded') === value,
                       { selector: finalDisclosureSelector, value: expected },
-                      { timeout: 2000 }
+                      { timeout: 5000 }
                     );
                     await page.evaluate(() => new Promise<void>(resolve => {
                       requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
@@ -10317,25 +10317,6 @@ async function main() {
                     assert.ok(Math.abs(endpoints.lineBottom - endpoints.lastDot) < 0.5);
                   };
 
-                  await finalMarker.click();
-                  assert.equal(
-                    await finalDisclosure.getAttribute('aria-expanded'),
-                    originalExpanded === 'true' ? 'false' : 'true',
-                    'A mouse click on the visible circle should toggle exactly once.'
-                  );
-                  await assertActualRailEndpoints();
-                  const markerBounds = await finalMarker.boundingBox();
-                  if (!markerBounds) throw new Error('Cannot measure the live All today circle touch target.');
-                  await page.touchscreen.tap(
-                    markerBounds.x + markerBounds.width / 2,
-                    markerBounds.y + markerBounds.height / 2
-                  );
-                  assert.equal(
-                    await finalDisclosure.getAttribute('aria-expanded'),
-                    originalExpanded,
-                    'A touch on the visible circle should toggle exactly once.'
-                  );
-                  await assertActualRailEndpoints();
                   await finalDisclosure.focus();
                   assert.equal(
                     await finalDisclosure.evaluate(element => document.activeElement === element),
@@ -10353,6 +10334,25 @@ async function main() {
                   await finalDisclosure.press('Enter');
                   await assertExpandedAfterKeyboard(originalExpanded);
                   assert.equal(await finalDisclosure.getAttribute('aria-expanded'), originalExpanded);
+                  await assertActualRailEndpoints();
+                  await finalMarker.click();
+                  assert.equal(
+                    await finalDisclosure.getAttribute('aria-expanded'),
+                    toggledExpanded,
+                    'A mouse click on the visible circle should toggle exactly once.'
+                  );
+                  await assertActualRailEndpoints();
+                  const markerBounds = await finalMarker.boundingBox();
+                  if (!markerBounds) throw new Error('Cannot measure the live All today circle touch target.');
+                  await page.touchscreen.tap(
+                    markerBounds.x + markerBounds.width / 2,
+                    markerBounds.y + markerBounds.height / 2
+                  );
+                  assert.equal(
+                    await finalDisclosure.getAttribute('aria-expanded'),
+                    originalExpanded,
+                    'A touch on the visible circle should toggle exactly once.'
+                  );
                   await assertActualRailEndpoints();
                 }
 

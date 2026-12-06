@@ -8186,13 +8186,18 @@ fixture did not provide the future occurrences those tests assumed. Both tests
 now freeze the clock to a stable weekday. The standalone SQL runner expects a
 local `postgres` role; the authenticated RPC test runner creates and cleans up
 that test-only role, then the actual migration and account-isolation checks
-pass.
+pass. A later PR retry failed the browser CSS keyboard-activation wait at its
+2-second timeout after preceding pointer/touch interactions; the same browser
+check passes locally. The test now exercises keyboard before pointer/touch and
+allows up to five seconds for the state change; its updated local rerun passes,
+and CI on the updated PR head is pending.
 
 **Current:** Merge conflicts with `main` are resolved. PR #267 is open at
-`f98bc92dc1feafa3327b12a2f4405058374660fe`; Cloudflare Pages and the automatic
-backup SQL check passed, while the component check failed on the date-dependent
-tests described above. The test fix and this handoff update are local changes
-and must be committed and pushed before considering the checks current.
+`d225e47dba86c706a2369674fc13d6f24de2675b`; Cloudflare Pages and the automatic
+backup SQL check passed, as did the component tests on the retry. The browser
+CSS check failed on the keyboard timeout described above. The updated browser
+test and this handoff update are local changes; commit and push them, then wait
+for every required check on the new head.
 
 **Pending:** Do not merge or apply `202612050002` until every required check
 passes on the final PR head. The owner explicitly approved applying this exact
