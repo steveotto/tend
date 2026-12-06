@@ -8472,7 +8472,10 @@ confirmed the cloud restore RPC remains absent, and compared scheduler ACLs
 and worker execution before/after. The backup recovery component suite's
 focused test passed, including absence of a Restore action; semantic
 typechecking passed. The full component suite passed (138 files, 2,192 tests).
-PostgreSQL 17 CI has not yet run for this follow-up.
+The first validation run for [PR #272](https://github.com/steveotto/tend/pull/272)
+passed PostgreSQL 14 and PostgreSQL 17 integration, Cloudflare Pages, and the
+preview/production artifact workflow (including the full component, browser,
+build, and artifact checks). The PR remains open; the migration is not applied.
 
 The next eligible capture and scheduler run are not independently verified
 yet. The prior authenticated Supabase CLI is unavailable in the current shell
