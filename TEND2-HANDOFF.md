@@ -8499,3 +8499,57 @@ Continue from checkout
 branch `seasons-impact-review`. Preserve untracked
 `foundation-preview/tests/history-regression.component.test.tsx` and
 `supabase/.temp/`.
+
+## 2026-12-06 backup deployment continuation
+
+The existing Supabase CLI authentication is active; a fresh verification code
+or password was not needed. Supabase CLI 3.5.0 successfully listed projects.
+This checkout has no `supabase/config.toml` or
+`supabase/.temp/project-ref`, so an initial remote query failed with
+`ProjectRefNotLinkedError`, not an authentication error. Selecting the
+existing `Tend` production project and passing its reference explicitly to
+the CLI restored the read-only database query path without writing link
+configuration. Project listing and read-only database access were verified;
+the credential's broader technical scopes were not inspected, and no token
+or password was read. A non-read-only role-inspection query was stopped by
+the CLI's hosted-mutation consent gate before execution; do not bypass it with
+`--yes`.
+
+Production migration history still contains `202612050001` and
+`202612050002`, but not `202612050003`. All four approved user-facing backup
+RPCs remain owned by `tend_backup_worker`; PUBLIC EXECUTE remains, so `anon`
+has effective execution and `authenticated` has effective execution only
+through PUBLIC, with no explicit authenticated grant. The prior application
+attempt failed its anonymous-execution postcondition and made no tracked or
+ACL change. The existing `postgres` membership in `tend_backup_worker` is
+admin-enabled but has INHERIT and SET disabled. Therefore it is not an
+authorized `SET ROLE tend_backup_worker` path. Do not alter membership
+options, elevate privileges, retry the migration, or mark it applied without
+an already-authorized owner-level execution path. The exact role used by the
+failed migration statement was not captured in the current read-only check.
+
+Read-only production checks show the scheduler is active on `*/5`, with its
+latest run succeeding at `2026-12-06 17:40 UTC`. Aggregate backup state shows
+one settings row, one ready label, zero unavailable labels, two payloads,
+two source versions, 14 assets, and enabled capacity safeguards. This confirms
+a ready backend backup exists; it does not independently confirm visibility
+in the user's account UI. The available browser canvas is signed out and has
+no Backup & recovery panel; the user's earlier signed-in view reported no
+completed history. Refresh that signed-in history to reconcile the UI state.
+No restore, canonical account edit, scheduler change, or billing/plan/compute/
+spend-cap change was made.
+
+PR [#272](https://github.com/steveotto/tend/pull/272) is merged as
+`d7bdc23b39cc16a048bcd60247bb43a7b51381d9`; its current required checks,
+including PostgreSQL 14/17 integrations and the Cloudflare Pages check, pass.
+That Pages check is not evidence of a custom-domain production deployment.
+The currently served public app bundle reports build marker `317384e`,
+resolving to `317384eeb9957b87afed64cefa10d13952a10daa`, while current `main`
+is `d7bdc23b39cc16a048bcd60247bb43a7b51381d9`. Treat the served Cloudflare
+app as behind main; the legacy GitHub Pages workflow is not production
+evidence.
+
+Keep `automatic-backup-history` blocked on owner-authorized ACL application
+and signed-in history visibility. Keep `save-sync-diagnostics` pending. Work
+from this checkout and branch; preserve the untracked history-regression test
+and `supabase/.temp/`.
