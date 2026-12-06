@@ -8286,6 +8286,39 @@ unconfirmed.
 `foundation-preview/tests/history-regression.component.test.tsx` and
 `supabase/.temp/`.
 
+## 2026-12-06 migration executor role restoration
+
+After PR [#270](https://github.com/steveotto/tend/pull/270) merged as
+`c0a2a66ad2df56ff9114cb97972bb3411bf54fb4`, the corrected migration passed
+its PostgreSQL 17 CI test and was retried through the authenticated migration
+API. It then failed at `DROP POLICY` with `must be owner of relation
+tend_user_state`; the transaction rolled back. Read-only verification confirms
+only `202612050001` is tracked, the helper is absent, all six worker functions
+still use `auth.uid()`, and the existing policy and worker ACLs are unchanged.
+
+The blocker was role context, not expired authentication or table ownership
+being unavailable. The production table owner is `postgres`. Catalog reads
+show the migration login `cli_login_postgres` can `SET ROLE postgres` but does
+not inherit that role. The migration enters as the owner role, switches to the
+worker, then `RESET ROLE` returns to the session login role; policy DDL then
+runs as `cli_login_postgres`, which is not the table owner. The next revision
+re-enters the captured executor role after `RESET ROLE` and before schema
+cleanup and policy replacement. Its integration test now simulates a distinct
+NOINHERIT login that can set the table-owner role. The actual migration and
+synthetic backup isolation runner passes locally on PostgreSQL 14; the
+PostgreSQL 17 CI job must pass before another production attempt.
+
+No ownership, role membership, policy, account data, scheduler, billing, plan,
+compute, or spend-cap change persisted. The migration remains pending; no
+scheduler execution, valid production backup, or recovery-page history is
+confirmed. Do not retry the production migration until the role-restoration
+revision passes all required checks and merges.
+
+**Working checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
+**Branch:** `seasons-impact-review`. Preserve the untracked
+`foundation-preview/tests/history-regression.component.test.tsx` and
+`supabase/.temp/`.
+
 ## 2026-12-06 PostgreSQL 17 executor-role restoration
 
 PR [#268](https://github.com/steveotto/tend/pull/268) merged as

@@ -205,7 +205,6 @@ end;
 $$;
 
 reset role;
-revoke create on schema private, public from tend_backup_worker;
 do $$
 declare
   v_executor_name name := current_setting(
@@ -217,8 +216,8 @@ declare
     true
   );
 begin
+  execute pg_catalog.format('set local role %I', v_executor_name);
   if v_membership_cleanup in ('revoke', 'restore_options') then
-    execute pg_catalog.format('set local role %I', v_executor_name);
     if v_membership_cleanup = 'revoke' then
       execute pg_catalog.format(
         'revoke tend_backup_worker from %I',
@@ -231,10 +230,10 @@ begin
         current_setting('tend.backup_worker_original_set_option', true)
       );
     end if;
-    execute 'reset role';
   end if;
 end;
 $$;
+revoke create on schema private, public from tend_backup_worker;
 
 drop policy if exists "Backup worker reads own state" on public.tend_user_state;
 create policy "Backup worker reads own state"
