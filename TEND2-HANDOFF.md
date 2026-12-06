@@ -8253,3 +8253,42 @@ snapshot, not a fresh post-retry inspection.
 **Branch:** `seasons-impact-review`. Preserve the untracked
 `foundation-preview/tests/history-regression.component.test.tsx` and
 `supabase/.temp/`; neither is part of this follow-up.
+
+## 2026-12-06 PostgreSQL 17 executor-role restoration
+
+PR [#268](https://github.com/steveotto/tend/pull/268) merged as
+`6acaa2a47dfa199ea2f83c2956958414f0e52ebd`. Its migration revision did not
+grant the executor temporary `SET ROLE` access; the subsequent supported
+`migration up` attempt stopped at `SET LOCAL ROLE tend_backup_worker` with
+`permission denied`. Read-only remote checks still showed `202612050001`
+applied and `202612050002` pending, with no helper installed and all six
+worker functions and their RLS policy unchanged. The direct migration-list
+connection separately failed password authentication for `cli_login_postgres`;
+the hosted read-only query, dry run, and migration API remained authenticated.
+Do not request a database password or reset.
+
+The production server reports PostgreSQL 17.11. Its existing
+`tend_backup_worker` membership for `postgres` is granted by `supabase_admin`
+with ADMIN true, INHERIT false, and SET false. The revised migration snapshots
+the executor's full worker-membership catalog rows, temporarily enables only
+the required SET path (or creates a temporary membership if none exists), and
+restores the original options or revokes only the temporary membership as the
+captured executor. A postcondition aborts unless the membership snapshot is
+identical. This avoids altering the existing `supabase_admin` grant and keeps
+schema CREATE privileges transaction-scoped.
+
+The SQL regression applies the actual migration twice: once with no direct
+executor membership and once with a pre-existing membership whose SET option is
+false on PostgreSQL 16+. It compares membership state before and after each
+application. The local PostgreSQL 14 actual-migration suite and synthetic
+authenticated PostgREST isolation/scheduled-capture runner pass. The PostgreSQL
+17 SET-option branch is documented and still requires the approved production
+migration to execute and verify it; no live schema change has succeeded yet.
+
+**Current release:** PR #268 is merged, but `202612050002` remains pending.
+The new executor-role restoration changes are local and must pass all required
+checks in a follow-up PR before another migration attempt. Scheduler activation
+and a successful run were previously observed; first valid backup capture and
+authenticated recovery-page history are still unconfirmed. The failed
+migration attempts did not restore data, modify canonical account rows, alter
+the scheduler, or change billing, plan, compute, or spend-cap settings.
