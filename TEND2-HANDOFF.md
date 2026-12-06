@@ -8604,19 +8604,19 @@ deployment context did not remove the PUBLIC grant from the worker-owned
 function, so the migration correctly aborted and was not tracked. No second
 push or history-repair command has been run.
 
-The exact remaining action is an existing authorized project database
-administrator applying the two unchanged migration files in order through an
-owner-capable Supabase Dashboard SQL Editor context. The current CLI cannot
-perform the required revoke in its deployment context. The SQL Editor must
-show `current_user` as a superuser, the function owner, or a role with
-effective owner authority for `tend_backup_worker`; do not change memberships
-or function ownership to achieve this. The SQL Editor was opened at
+The SQL Editor preflight was run against the requested project and reported
+`current_user = postgres`, `rolsuper = false`, with no ownership, inherited
+owner privileges, or SET authority for `tend_backup_worker` on any of the four
+RPCs. No migration was run from that SQL Editor context. This independently
+confirms the dashboard role also lacks the authority required for the
+revokes. The SQL Editor was opened at
 `https://supabase.com/dashboard/project/fhujqvudflxdpcvonids/sql/new` and
-redirected to Supabase sign-in in the browser canvas. Once the authorized
-Dashboard session is available, first verify the active project is Tend
-production (`fhujqvudflxdpcvonids`) and verify the SQL Editor role's authority.
-If authority is absent, stop and request an existing owner/admin to perform
-the migrations; do not try a role change.
+redirected to Supabase sign-in in the browser canvas. The only verified
+deployment/query contexts (CLI migration execution and Dashboard SQL Editor)
+cannot perform the required change. Do not change memberships or function
+ownership to compensate. A Supabase support request is needed to identify an
+existing owner-authorized deployment path or confirm the exact minimal
+authority required; no request has been submitted.
 
 After both migration bodies succeed, record exactly versions `202612050003`
 and `202612060001` as applied with the supported CLI command
@@ -8628,7 +8628,9 @@ independently verify history, all four ACLs and owners, scheduler ACL parity,
 anonymous denial, authenticated owner access, and cross-account denial. Only
 then perform the approved preview-only integrity check of revision 755,
 without displaying or restoring its contents. No migration version may be
-recorded before its SQL has succeeded.
+recorded before its SQL has succeeded. A new read-only verification after the
+SQL Editor preflight still shows no migration rows and unchanged ACLs for all
+four RPCs; revision 755 remains untouched.
 
 Continue from checkout
 `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`,
