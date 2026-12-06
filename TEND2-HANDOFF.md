@@ -8254,6 +8254,38 @@ snapshot, not a fresh post-retry inspection.
 `foundation-preview/tests/history-regression.component.test.tsx` and
 `supabase/.temp/`; neither is part of this follow-up.
 
+## 2026-12-06 PostgreSQL 17 grant syntax correction
+
+PR [#269](https://github.com/steveotto/tend/pull/269) merged as
+`86f6264a9200e04125210759eb37b5bdc42a5fcb` after all required checks passed.
+The first production application of `202612050002` failed while parsing a
+dynamic `GRANT` that combined `ADMIN`, `INHERIT`, and `SET` membership options.
+PostgreSQL 17 accepts one membership option per `GRANT`; the syntax error was
+near `inherit`. The transaction rolled back. Fresh read-only checks confirm
+only `202612050001` is tracked, the helper is absent, all six worker functions
+still reference `auth.uid()`, the existing policy is unchanged, and the worker
+still lacks `auth` schema usage. No migration is falsely marked applied and no
+partial schema change remains.
+
+The correction grants a temporary membership with PostgreSQL defaults when
+none exists, uses a single `WITH SET TRUE` change when only SET access is
+needed, and restores only the original SET option (leaving ADMIN and INHERIT
+untouched). Regression comparisons now capture every `pg_auth_members` column.
+The existing PostgreSQL 14 integration job remains, and a PostgreSQL 17 job
+now exercises the production-version branch before another deployment attempt.
+
+**Current:** The migration remains pending. Retry only after this correction
+passes all required checks; preflight history and schema again, then use the
+authenticated tracked migration command. No scheduler setting or account data
+was changed. The previous historical scheduler run is not post-migration
+verification; the first valid backup and recovery-page history remain
+unconfirmed.
+
+**Working checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
+**Branch:** `seasons-impact-review`. Preserve the untracked
+`foundation-preview/tests/history-regression.component.test.tsx` and
+`supabase/.temp/`.
+
 ## 2026-12-06 PostgreSQL 17 executor-role restoration
 
 PR [#268](https://github.com/steveotto/tend/pull/268) merged as

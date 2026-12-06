@@ -63,8 +63,6 @@ declare
   v_worker_oid oid;
   v_can_set_worker_role boolean;
   v_executor_is_grantor boolean;
-  v_original_admin_option boolean;
-  v_original_inherit_option boolean;
   v_original_set_option boolean;
   v_membership_cleanup text := '';
   v_membership_snapshot jsonb;
@@ -111,32 +109,21 @@ begin
      where roleid = v_worker_oid
        and member = v_executor_oid
   ) then
-    if current_setting('server_version_num')::integer >= 160000 then
-      execute pg_catalog.format(
-        'grant tend_backup_worker to %I with admin false inherit false set true',
-        v_executor_name
-      );
-    else
-      execute pg_catalog.format(
-        'grant tend_backup_worker to %I',
-        v_executor_name
-      );
-    end if;
+    execute pg_catalog.format(
+      'grant tend_backup_worker to %I',
+      v_executor_name
+    );
     v_membership_cleanup := 'revoke';
   elsif current_setting('server_version_num')::integer >= 160000 then
     execute
       'select coalesce(bool_or(set_option), false),
               coalesce(bool_or(grantor = $3), false),
-              coalesce(bool_or(admin_option) filter (where grantor = $3), false),
-              coalesce(bool_or(inherit_option) filter (where grantor = $3), false),
               coalesce(bool_or(set_option) filter (where grantor = $3), false)
          from pg_catalog.pg_auth_members
         where roleid = $1
           and member = $2'
       into v_can_set_worker_role,
            v_executor_is_grantor,
-           v_original_admin_option,
-           v_original_inherit_option,
            v_original_set_option
       using v_worker_oid, v_executor_oid, v_executor_oid;
 
@@ -147,16 +134,6 @@ begin
           v_executor_name
         );
         perform pg_catalog.set_config(
-          'tend.backup_worker_original_admin_option',
-          v_original_admin_option::text,
-          true
-        );
-        perform pg_catalog.set_config(
-          'tend.backup_worker_original_inherit_option',
-          v_original_inherit_option::text,
-          true
-        );
-        perform pg_catalog.set_config(
           'tend.backup_worker_original_set_option',
           v_original_set_option::text,
           true
@@ -164,7 +141,7 @@ begin
         v_membership_cleanup := 'restore_options';
       else
         execute pg_catalog.format(
-          'grant tend_backup_worker to %I with admin false inherit false set true',
+          'grant tend_backup_worker to %I with set true',
           v_executor_name
         );
         v_membership_cleanup := 'revoke';
@@ -249,10 +226,8 @@ begin
       );
     else
       execute pg_catalog.format(
-        'grant tend_backup_worker to %I with admin %s inherit %s set %s',
+        'grant tend_backup_worker to %I with set %s',
         v_executor_name,
-        current_setting('tend.backup_worker_original_admin_option', true),
-        current_setting('tend.backup_worker_original_inherit_option', true),
         current_setting('tend.backup_worker_original_set_option', true)
       );
     end if;
