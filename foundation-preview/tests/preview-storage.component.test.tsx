@@ -3408,6 +3408,51 @@ describe('synthetic preview storage adapter and envelope', () => {
     expect(JSON.parse(values.get(PREVIEW_STORAGE_KEY)!).schemaVersion).toBe(PREVIEW_SCHEMA_VERSION);
   });
 
+  it('migrates a complete v65 envelope to v66 without dropping workout history or relationships', () => {
+    const data = createSamplePreviewData();
+    data.strength.savedWorkouts = [{
+      id: 'kettlebell-preserved',
+      name: 'Kettlebell Push',
+      muscleIds: ['chest', 'shoulders', 'triceps'],
+      sharedWith: [],
+      suggestionSourceId: 'strength.kettlebell-push'
+    }];
+    const v65 = { ...createPreviewEnvelope(data), schemaVersion: 65 };
+    const parsed = parsePreviewBackup(JSON.stringify(v65), '2026-12-06');
+    expect(parsed.valid).toBe(true);
+    if (!parsed.valid) return;
+    expect(parsed.sourceSchemaVersion).toBe(65);
+    expect(parsed.envelope.schemaVersion).toBe(66);
+    expect(parsed.envelope.data.strength.savedWorkouts).toMatchObject(data.strength.savedWorkouts);
+  });
+
+  it('blocks stale v65 writes with a refresh-required message and preserves drafts', () => {
+    const data = createSamplePreviewData();
+    const v65Raw = JSON.stringify({ ...createPreviewEnvelope(data), schemaVersion: 65 });
+    const { storage, values } = storageFixture({ [PREVIEW_STORAGE_KEY]: v65Raw });
+    const result = writePreview(storage, data, v65Raw, { currentDate: '2026-12-06' });
+    expect(result.kind).toBe('error');
+    if (result.kind === 'error') {
+      expect(result.message).toBe('Update required—refresh Tend');
+    }
+    expect(values.get(PREVIEW_STORAGE_KEY)).toBe(v65Raw);
+  });
+
+  it('does not let an older v65 tab overwrite v66 state or discard its unsaved draft', () => {
+    const data = createSamplePreviewData();
+    data.showTended = true;
+    const v66Raw = JSON.stringify(createPreviewEnvelope(data));
+    const v65Raw = JSON.stringify({ ...createPreviewEnvelope(createSamplePreviewData()), schemaVersion: 65 });
+    const { storage, values } = storageFixture({ [PREVIEW_STORAGE_KEY]: v66Raw });
+    const staleDraft = { ...createSamplePreviewData(), showTended: false };
+    const result = writePreview(storage, staleDraft, v65Raw, { currentDate: '2026-12-06' });
+    expect(result.kind).toBe('conflict');
+    if (result.kind === 'conflict') {
+      expect(result.actualRaw).toBe(v66Raw);
+    }
+    expect(values.get(PREVIEW_STORAGE_KEY)).toBe(v66Raw);
+  });
+
   it('does not overwrite an unsupported active envelope', () => {
     const unsupportedRaw = JSON.stringify({
       format: 'tend.synthetic-preview',

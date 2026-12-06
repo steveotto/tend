@@ -891,6 +891,20 @@ export function writePreview(
         }
         rawRecoveryExpected = expectedRaw;
       }
+      if (source.valid && source.sourceSchemaVersion === 65 && PREVIEW_SCHEMA_VERSION === 66) {
+        return {
+          kind: 'error',
+          message: 'Update required—refresh Tend',
+          diagnostic: diagnosticForWriteFailure(
+            storage,
+            expectedRaw,
+            options.currentDate,
+            operation,
+            'schema-version-update-required',
+            'not-detected'
+          )
+        };
+      }
       if (sourceVersion !== null && sourceVersion < PREVIEW_SCHEMA_VERSION) {
         const recovery = preserveProposedV4SourceRecovery(storage, expectedRaw);
         if (recovery.kind !== 'preserved') {

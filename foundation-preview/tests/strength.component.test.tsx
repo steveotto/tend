@@ -1783,8 +1783,13 @@ describe('Strength preview presentation', () => {
     for (const [index, suggestion] of strengthWorkoutSuggestions.entries()) {
       if (index > 0) await user.click(screen.getByRole('button', { name: 'Add workout' }));
       const picker = screen.getByRole('dialog', { name: 'Add workout' });
-      const row = within(picker).getByRole('heading', { name: suggestion.name }).closest('article')!;
-      await user.click(within(row).getByRole('button', { name: 'Customize' }));
+      const row = within(picker).getAllByRole('heading', { name: suggestion.name })
+        .map(heading => heading.closest('article')!)
+        .find(article => Array.from(article.querySelectorAll('strong'))
+          .some(strong => strong.textContent === suggestion.exercises[0]?.name))!;
+      const customize = within(row).queryByRole('button', { name: 'Customize' });
+      const edit = within(row).queryByRole('button', { name: 'Edit' });
+      await user.click(customize ?? edit!);
       const editor = screen.getByRole('dialog', { name: 'Create workout' });
       expect(within(editor).getByText(/Estimated duration: \d+ minutes/)).toBeTruthy();
       expect(within(editor).queryByText('Set a load meaning for every exercise before saving this workout.')).toBeNull();
@@ -3380,7 +3385,10 @@ describe('Strength preview presentation', () => {
     expect(within(picker).getByRole('heading', { name: 'Create workout' })).toBeTruthy();
     expect(within(picker).getByText('Choose exercises, sets, and reps.')).toBeTruthy();
     for (const suggestion of strengthWorkoutSuggestions) {
-      const row = within(picker).getByRole('heading', { name: suggestion.name }).closest('article');
+      const row = within(picker).getAllByRole('heading', { name: suggestion.name })
+        .map(heading => heading.closest('article')!)
+      .find(article => Array.from(article.querySelectorAll('strong'))
+        .some(strong => strong.textContent === suggestion.exercises[0]?.name));
       expect(row).toBeTruthy();
       expect(within(row!).getByText(suggestion.muscleIds.map(strengthMuscleName).join(' · '))).toBeTruthy();
       expect(within(row!).getByRole('button', { name: 'Customize' })).toBeTruthy();

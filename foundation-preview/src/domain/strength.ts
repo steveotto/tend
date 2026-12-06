@@ -293,6 +293,82 @@ export const strengthWarmupDurationMilliseconds = defaultStrengthWarmupDurationM
 
 export const strengthWorkoutSuggestions: readonly StrengthWorkoutSuggestion[] = [
   {
+    sourceId: 'strength.kettlebell-push',
+    name: 'Push',
+    muscleIds: ['chest', 'shoulders', 'triceps'],
+    exercises: [
+      suggestedExercise('Dumbbell Bench Press', ['chest', 'triceps', 'shoulders'], 'Dumbbells', [10, 10], undefined, 'per-dumbbell'),
+      suggestedExercise('Single-Arm Kettlebell Overhead Press', ['shoulders', 'triceps'], 'Kettlebell', [8, 8], 'Left then right; one kettlebell.', 'per-side'),
+      suggestedExercise('Lateral Raise', ['shoulders'], 'Dumbbells', [10, 10], undefined, 'per-dumbbell'),
+      suggestedExercise('Lying Dumbbell Triceps Extension', ['triceps'], 'Dumbbells', [10, 10], undefined, 'per-dumbbell')
+    ]
+  },
+  {
+    sourceId: 'strength.kettlebell-pull',
+    name: 'Pull',
+    muscleIds: ['back', 'biceps', 'shoulders'],
+    exercises: [
+      suggestedExercise('Kettlebell Upright Row', ['shoulders', 'back', 'biceps'], 'Kettlebell', [10, 10], 'Use the clearly named upright-row variant; one kettlebell.', 'total'),
+      suggestedExercise('Bench-Supported Single-Arm Dumbbell Row', ['back', 'biceps'], 'Dumbbells', [10, 10], 'Left then right; rest after both sides.', 'per-side'),
+      suggestedExercise('Bent-Over Reverse Fly', ['shoulders', 'back'], 'Dumbbells', [10, 10], undefined, 'per-dumbbell'),
+      suggestedExercise('Dumbbell Curl', ['biceps'], 'Dumbbells', [10, 10], undefined, 'per-dumbbell')
+    ]
+  },
+  {
+    sourceId: 'strength.kettlebell-lower',
+    name: 'Lower Body',
+    muscleIds: ['quads', 'hamstrings', 'back'],
+    exercises: [
+      suggestedExercise('Two-Hand Kettlebell Swing', ['quads', 'hamstrings', 'back'], 'Kettlebell', [15, 15], 'Two hands on one kettlebell.', 'total'),
+      suggestedExercise('Kettlebell Goblet Squat', ['quads', 'hamstrings'], 'Kettlebell', [10, 10], 'One kettlebell.', 'total'),
+      suggestedExercise('Dumbbell Reverse Lunge', ['quads', 'hamstrings'], 'Dumbbells', [10, 10], 'Left then right; 10 reps per side.', 'per-side'),
+      suggestedExercise('Goblet Lateral Lunge', ['quads', 'hamstrings'], 'Kettlebell', [8, 8], 'Left then right; one kettlebell; 8 reps per side.', 'per-side'),
+      suggestedExercise('Weighted Floor Glute Bridge', ['hamstrings', 'back'], 'Dumbbell', [12, 12], 'One dumbbell may be held in place.', 'total')
+    ]
+  },
+  {
+    sourceId: 'strength.kettlebell-core',
+    name: 'Core',
+    muscleIds: ['abs', 'back', 'shoulders'],
+    exercises: [
+      {
+        name: 'Kettlebell Overhead March',
+        muscleIds: ['abs'],
+        equipment: 'Kettlebell',
+        loadMeaning: 'total',
+        notes: 'Hold one kettlebell overhead with both hands. One left knee lift plus one right knee lift is one paired rep.',
+        sets: [
+          { targetReps: 10, label: 'Paired reps' },
+          { targetReps: 10, label: 'Paired reps' }
+        ]
+      },
+      suggestedExercise('Dead Bug', ['abs'], 'Bodyweight', [10, 10], 'Left then right; 10 per side.', 'bodyweight'),
+      suggestedExercise('Kettlebell Wood Chop', ['abs', 'back'], 'Kettlebell', [10, 10], 'Left then right; one kettlebell.', 'per-side'),
+      {
+        name: 'Light Kettlebell Halo',
+        muscleIds: ['shoulders', 'back', 'abs'],
+        equipment: 'Light kettlebell',
+        loadMeaning: 'total',
+        notes: 'Complete both directions.',
+        sets: [
+          { targetDurationSeconds: 30, label: 'Clockwise then counterclockwise' },
+          { targetDurationSeconds: 30, label: 'Clockwise then counterclockwise' }
+        ]
+      },
+      {
+        name: 'Side Plank',
+        muscleIds: ['abs', 'back'],
+        equipment: 'Bodyweight',
+        loadMeaning: 'bodyweight',
+        notes: 'Timed left side, then timed right side; rest after both sides.',
+        sets: [
+          { targetDurationSeconds: 30, label: 'Left then right' },
+          { targetDurationSeconds: 30, label: 'Left then right' }
+        ]
+      }
+    ]
+  },
+  {
     sourceId: 'strength.upper-body',
     name: 'Upper Body',
     muscleIds: ['chest', 'back', 'biceps', 'triceps', 'shoulders'],
