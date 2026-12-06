@@ -23,18 +23,72 @@ language sql
 stable
 as $$
   select coalesce(
-    nullif(current_setting('request.jwt.claim.sub', true), '')::uuid,
-    (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub')::uuid
-  );
+    nullif(current_setting('request.jwt.claim.sub', true), ''),
+    (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub')
+  )::uuid;
 $$;
 grant usage on schema auth to anon, authenticated;
 grant execute on function auth.uid() to anon, authenticated;
 
 \ir ../migrations/202610160001_private_tend_accounts.sql
 \ir ../migrations/202612050001_automatic_account_backups.sql
-revoke usage on schema auth from tend_backup_worker;
-revoke execute on function auth.uid() from tend_backup_worker;
 \ir ../migrations/202612050002_backup_worker_auth_schema_usage.sql
+\ir ../migrations/202612050002_backup_worker_auth_schema_usage.sql
+
+do $$
+declare
+  v_auth_user_id uuid;
+  v_backup_user_id uuid;
+begin
+  perform set_config('request.jwt.claim.sub', 'a0000000-0000-4000-8000-000000000001', true);
+  perform set_config(
+    'request.jwt.claims',
+    '{"sub":"b0000000-0000-4000-8000-000000000002"}',
+    true
+  );
+  select auth.uid(), private.tend_backup_request_user_id()
+    into v_auth_user_id, v_backup_user_id;
+  if v_auth_user_id is distinct from v_backup_user_id
+    or v_backup_user_id <> 'a0000000-0000-4000-8000-000000000001' then
+    raise exception 'Backup request identity did not preserve legacy claim precedence';
+  end if;
+
+  perform set_config('request.jwt.claim.sub', '', true);
+  select auth.uid(), private.tend_backup_request_user_id()
+    into v_auth_user_id, v_backup_user_id;
+  if v_auth_user_id is distinct from v_backup_user_id
+    or v_backup_user_id <> 'b0000000-0000-4000-8000-000000000002' then
+    raise exception 'Backup request identity did not fall back to JSON claims';
+  end if;
+
+  perform set_config('request.jwt.claims', '', true);
+  if private.tend_backup_request_user_id() is not null then
+    raise exception 'Missing JWT claims produced a backup request identity';
+  end if;
+end;
+$$;
+
+select set_config('request.jwt.claim.sub', 'a0000000-0000-4000-8000-000000000001', true);
+set role tend_backup_worker;
+do $$
+declare
+  v_auth_access_denied boolean := false;
+begin
+  if private.tend_backup_request_user_id()
+      <> 'a0000000-0000-4000-8000-000000000001' then
+    raise exception 'Restricted worker could not resolve the authenticated request identity';
+  end if;
+  begin
+    perform auth.uid();
+  exception when insufficient_privilege then
+    v_auth_access_denied := true;
+  end;
+  if not v_auth_access_denied then
+    raise exception 'Restricted worker resolved auth.uid() without auth-schema usage';
+  end if;
+end;
+$$;
+reset role;
 
 do $$
 begin
@@ -71,11 +125,32 @@ begin
     or has_schema_privilege('tend_backup_worker', 'public', 'create') then
     raise exception 'The backup worker retained schema creation privileges';
   end if;
-  if not has_schema_privilege('tend_backup_worker', 'auth', 'usage')
-    or not has_function_privilege('tend_backup_worker', 'auth.uid()', 'execute')
+  if has_schema_privilege('tend_backup_worker', 'auth', 'usage')
     or has_schema_privilege('tend_backup_worker', 'auth', 'create')
     or has_table_privilege('tend_backup_worker', 'auth.users', 'select') then
-    raise exception 'The backup worker auth grants are missing or too broad';
+    raise exception 'The backup worker retains auth-schema access';
+  end if;
+  if pg_catalog.pg_get_userbyid((
+    select proowner
+      from pg_catalog.pg_proc
+     where oid = 'private.tend_backup_request_user_id()'::regprocedure
+  )) <> 'tend_backup_worker'
+    or has_function_privilege(
+      'authenticated',
+      'private.tend_backup_request_user_id()',
+      'execute'
+    ) then
+    raise exception 'The private backup request identity helper is not restricted';
+  end if;
+  if exists (
+    select 1
+      from pg_catalog.pg_proc function
+      join pg_catalog.pg_namespace namespace on namespace.oid = function.pronamespace
+     where namespace.nspname in ('private', 'public')
+       and pg_catalog.pg_get_userbyid(function.proowner) = 'tend_backup_worker'
+       and position('auth.uid()' in function.prosrc) > 0
+  ) then
+    raise exception 'A backup worker function still depends on auth.uid()';
   end if;
   if exists (
     select 1
@@ -283,6 +358,100 @@ $$;
 
 do $$
 declare
+  v_user_id uuid := 'c0000000-0000-4000-8000-000000000003';
+  v_state jsonb;
+  v_revision bigint;
+  v_now timestamptz := clock_timestamp();
+  v_captured integer;
+begin
+  perform set_config('request.jwt.claim.sub', v_user_id::text, true);
+  v_state := jsonb_build_object(
+    'people', jsonb_build_array(),
+    'prayers', jsonb_build_array(),
+    'tend2AuthenticatedEnvelope', jsonb_build_object(
+      'format', 'tend.synthetic-preview',
+      'schemaVersion', 65,
+      'data', jsonb_build_object(
+        'people', jsonb_build_array(),
+        'personDetails', jsonb_build_array(),
+        'savedRhythms', jsonb_build_array(),
+        'datedRhythmCompletions', jsonb_build_array(),
+        'timeBlocks', jsonb_build_object(
+          'blocks', jsonb_build_array(
+            jsonb_build_object('id', 'test-block', 'name', 'Test block', 'start', '00:00')
+          ),
+          'sleepStart', '22:00'
+        ),
+        'strength', jsonb_build_object('workouts', jsonb_build_array())
+      )
+    )
+  );
+  select revision into strict v_revision
+    from public.tend_save_user_state(v_state, 1, 1);
+  if v_revision <> 2 then
+    raise exception 'Synthetic scheduler account state was not saved';
+  end if;
+
+  perform public.tend_initialize_account_backups('UTC');
+  perform set_config(
+    'request.jwt.claim.sub',
+    'b0000000-0000-4000-8000-000000000002',
+    true
+  );
+  update public.tend_user_state
+     set revision = 3,
+         updated_at = v_now
+   where user_id = v_user_id;
+  if exists (
+    select 1
+      from private.tend_backup_source_versions
+     where user_id = v_user_id and revision = 3
+  ) then
+    raise exception 'Mismatched request identity journaled another account save';
+  end if;
+
+  perform set_config('request.jwt.claim.sub', v_user_id::text, true);
+  update public.tend_user_state
+     set revision = 4,
+         updated_at = v_now + interval '1 second'
+   where user_id = v_user_id;
+  if not exists (
+    select 1
+      from private.tend_backup_source_versions
+     where user_id = v_user_id and revision = 4
+  ) then
+    raise exception 'Matching request identity failed to journal the account save';
+  end if;
+
+  update private.tend_backup_settings
+     set time_zone_updated_at = v_now - interval '7 days',
+         time_block_settings = v_state #> '{tend2AuthenticatedEnvelope,data,timeBlocks}',
+         time_blocks_updated_at = v_now - interval '7 days'
+   where user_id = v_user_id;
+  update private.tend_backup_source_versions
+     set saved_at = v_now - interval '2 days'
+   where user_id = v_user_id;
+
+  perform set_config('request.jwt.claim.sub', '', true);
+  perform set_config('request.jwt.claims', '', true);
+  v_captured := private.tend_backup_scheduled_run();
+  if v_captured < 1 then
+    raise exception 'Scheduled capture did not run without JWT claims';
+  end if;
+  if not exists (
+    select 1
+      from private.tend_backup_labels
+     where user_id = v_user_id
+       and kind = 'daily'
+       and status = 'ready'
+  ) then
+    raise exception 'Scheduler did not create a ready backup without JWT claims';
+  end if;
+end;
+$$;
+
+do $$
+declare
   v_now timestamptz := clock_timestamp();
   v_local_date date := (v_now at time zone 'UTC')::date + 10;
   v_boundary timestamptz;
@@ -378,6 +547,69 @@ begin
   end if;
 end;
 $$;
+
+select set_config(
+  'test.backup_label_id',
+  (
+    select id::text
+      from private.tend_backup_labels
+     where user_id = 'a0000000-0000-4000-8000-000000000001'
+       and kind = 'daily'
+       and status = 'ready'
+     order by boundary_at desc
+     limit 1
+  ),
+  false
+);
+select set_config(
+  'request.jwt.claim.sub',
+  'a0000000-0000-4000-8000-000000000001',
+  false
+);
+set role authenticated;
+do $$
+declare
+  v_label_id uuid := current_setting('test.backup_label_id')::uuid;
+  v_result jsonb;
+  v_denied boolean := false;
+begin
+  v_result := public.tend_list_account_backups();
+  if not exists (
+    select 1
+      from jsonb_array_elements(v_result -> 'labels') label
+     where label ->> 'id' = v_label_id::text
+  ) then
+    raise exception 'Authenticated Account A could not list its own backup';
+  end if;
+  v_result := public.tend_preview_account_backup(v_label_id);
+  if v_result ->> 'id' <> v_label_id::text then
+    raise exception 'Authenticated Account A could not preview its own backup';
+  end if;
+
+  perform set_config(
+    'request.jwt.claim.sub',
+    'b0000000-0000-4000-8000-000000000002',
+    true
+  );
+  v_result := public.tend_list_account_backups();
+  if exists (
+    select 1
+      from jsonb_array_elements(v_result -> 'labels') label
+     where label ->> 'id' = v_label_id::text
+  ) then
+    raise exception 'Authenticated Account B listed Account A backup data';
+  end if;
+  begin
+    perform public.tend_preview_account_backup(v_label_id);
+  exception when sqlstate 'P0002' then
+    v_denied := true;
+  end;
+  if not v_denied then
+    raise exception 'Authenticated Account B previewed Account A backup data';
+  end if;
+end;
+$$;
+reset role;
 
 do $$
 declare

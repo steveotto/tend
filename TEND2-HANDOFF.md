@@ -8031,3 +8031,178 @@ branch `seasons-impact-review`. PR #265 is merged as
 `3649812b70762a59f11e4c532ded137d16d0bffc`. The corrective work is based on
 the maintained checkout and must be committed and reviewed separately from the
 preserved untracked history test.
+## 2026-12-06 corrective migration deployment blocker
+
+**PR and merge:** PR [#266](https://github.com/steveotto/tend/pull/266),
+`fix: restore backup recovery RPC access`, passed all required GitHub and
+Cloudflare checks and merged as `317384eeb9957b87afed64cefa10d13952a10daa`.
+The served production bundle will be verified after Cloudflare completes
+deployment.
+
+**Migration state:** Fresh remote migration history remains:
+`202612050001` tracked/applied and `202612050002` pending. A final dry-run
+selected exactly `202612050002_backup_worker_auth_schema_usage.sql`; it did not
+apply the migration.
+
+**Deployment blocker:** The existing CLI and hosted read-only/authenticated
+SQL paths remain usable. The database password is not available, and no password
+reset or password transfer is needed or authorized.
+
+The direct `db push`/`migration list` failure is a separate CLI login-role
+session issue (`cli_login_postgres`, SQLSTATE `28P01`). The hosted
+`db query --read-only` and `migration up --yes` paths work, but the live auth
+schema is owned by `supabase_admin`. Fresh catalog reads show:
+`tend_backup_worker` has `USAGE=false` on `auth`, `EXECUTE=true` on
+`auth.uid()`, `CREATE=false` on `auth`, and `SELECT=false` on `auth.users`.
+Its role attributes remain NOLOGIN/NOINHERIT/NOSUPERUSER/NOBYPASSRLS.
+
+The base migration recorded `GRANT USAGE ON SCHEMA private, auth, extensions`,
+but the live ACL does not contain `tend_backup_worker`; no later tracked revoke
+of that grant was found. Direct hosted SQL grant attempts returned success in
+one narrow grant attempt, but the grant remained absent from the effective ACL;
+an owner-role attempt with `SET ROLE supabase_admin` was rejected as
+`permission denied to set role "supabase_admin"`.
+
+**Smallest concrete participation step:** In the Supabase Dashboard for project
+`fhujqvudflxdpcvonids`, open **SQL Editor**, run exactly:
+
+```sql
+begin;
+grant usage on schema auth to tend_backup_worker;
+grant execute on function auth.uid() to tend_backup_worker;
+notify pgrst, 'reload schema';
+commit;
+```
+
+This does not reset a password, change billing, resize compute, or alter the
+worker beyond the two approved auth privileges. Do not run it from the dashboard
+if the SQL editor is not executing with authority to grant on the auth schema.
+After it succeeds, the remaining CLI step is tracked migration verification:
+run `migration up` so the migration is either reapplied and tracked or reported
+pending; do not mark it applied without catalog confirmation.
+
+**No deployment milestone claimed:** PR merge is confirmed. Migration
+installation/tracking, restricted-permission verification, scheduler execution
+verification, first valid backup capture, and authenticated recovery-page
+verification remain pending. No live restore, canonical overwrite, billing
+change, plan change, compute resize, or payment action occurred.
+
+## 2026-12-06 restricted-worker design investigation
+
+**Sign-in versus database authority:** Supabase Dashboard is already signed in to
+the Tend project, and the Supabase CLI's Management API authentication remains
+valid for project, migration-history, and read-only catalog requests. No
+Dashboard or CLI sign-in is needed; repeating either sign-in will not grant SQL
+privileges. Direct `db push` separately fails PostgreSQL password
+authentication for `cli_login_postgres` (`28P01`). The hosted migration path
+authenticated successfully but its postcondition still found the worker
+without `USAGE` on `auth`. The SQL Editor preflight ran as `postgres`, which
+does not own `auth`, has no grant option, and cannot assume `supabase_admin`.
+This is a confirmed database grant-authority limitation, not an expired
+Dashboard/CLI sign-in. Do not ask for a password or rerun the previous grant
+SQL: the preflight proves that role cannot apply it.
+
+**Disposable synthetic prototype:** In temporary local PostgreSQL databases,
+the worker-owned helper that reads the legacy JWT subject setting first and
+the JSON claims subject second matched the test `auth.uid()` implementation,
+including precedence. With worker `auth` schema usage revoked, direct
+`auth.uid()` resolution was denied while the worker-only helper continued to
+resolve the request identity. Synthetic authenticated RPC checks showed that
+Account A could list/preview its own backup, Account B could neither list nor
+preview A's backup, and the helper was not directly executable by
+`authenticated`. A save carrying B's identity did not journal A's row; a
+matching A identity did. With JWT claims cleared, the scheduler then captured
+two synthetic backup boundaries from the immutable source journal and produced
+a ready daily label. Thus an authless helper design can preserve the tested
+ownership checks and scheduled capture path without granting the worker auth
+schema access.
+
+The prototype rewrote functions and the RLS policy only inside disposable
+databases; it did not edit or apply a production migration. Those databases
+and the temporary local `postgres` test role were cleaned up. No live rows,
+credentials, grants, or billing settings were inspected or changed by this
+prototype. A production code/migration proposal remains subject to review and
+separate approval before application.
+
+**Current release state:** `202612050001` remains tracked/applied and
+`202612050002` remains pending; no migration was marked applied. PR #267 remains
+open at `22833cba56cce7e549e7d6f1434388a08292ca8b`, with merge state `DIRTY`;
+Cloudflare Pages is the only reported successful check. Do not merge this PR
+without refreshing its required checks and resolving its merge state. No
+production migration, scheduler, or backup milestone is claimed from the
+synthetic prototype.
+
+## 2026-12-06 authless worker implementation
+
+**Versioned change:** The pending `202612050002` migration now defines a
+worker-owned `private.tend_backup_request_user_id()` that matches the
+production `auth.uid()` implementation: the legacy JWT subject setting takes
+precedence over the JSON claims subject, with the selected value cast to UUID.
+It replaces the six worker-owned backup functions' `auth.uid()` calls, updates
+the worker RLS policy to the private helper, conditionally revokes any direct
+worker `USAGE`/`EXECUTE` ACL entries on `auth`/`auth.uid()`, and asserts the
+resulting privileges and policy. The migration temporarily grants `CREATE` on
+`private` and `public` and worker membership only inside its transaction to
+replace the worker-owned functions; it removes both before commit. The
+scheduler uses saved immutable source versions and continues to operate with
+both JWT claim settings empty.
+
+**Scope difference—do not apply without separate approval:** The earlier
+proposal was grant-only: add worker `USAGE` on `auth` and `EXECUTE` on
+`auth.uid()`. The revised migration instead removes both worker grants and
+changes the worker-owned functions and RLS policy to use a private JWT-claim
+helper. It does not expose a new client RPC or allow auth-table reads, auth
+schema creation, service-role access, restore, or canonical writes. This is a
+database/RLS implementation change beyond the previously approved grant-only
+migration; it must be presented for explicit approval before production
+application.
+
+**Fresh read-only production preflight:** Supabase CLI 3.5.0 authenticated
+without another sign-in. Migration history reports `202612050001` applied and
+`202612050002` pending. The SQL query ran as `supabase_read_only_user` and
+confirmed the worker remains NOLOGIN/NOINHERIT/NOSUPERUSER/NOBYPASSRLS, has no
+auth schema usage/create or `auth.users` SELECT, still has effective
+`auth.uid()` execute, and has no helper installed; its RLS policy still calls
+`auth.uid()`. The live `auth.uid()` definition was read-only inspected and
+matches the helper's claim precedence and UUID conversion. No live account rows
+or credentials were read, and no production change was made.
+
+**Regression coverage:** The real migration is applied twice in the isolated
+PostgreSQL suite. Tests compare claim parity, assert the worker cannot resolve
+`auth.uid()` after losing auth schema usage, verify authenticated Account A
+list/preview and Account B denial, check mismatched versus matching save
+identity in the trigger, and require a ready synthetic scheduled backup after
+clearing JWT claims. The full SQL suite passed.
+
+**Working checkout:** `/Users/ice/dev/copilot-worktrees/gh11-tend2-foundation/gh56-echoblocks-laughing-invention`
+**Branch:** `seasons-impact-review`
+
+**Validation:** Semantic typecheck, both production builds, Pages artifact
+checks (11/11), full component tests (2,192/2,192), reader tests (7/7), legacy
+tests (177/177), browser CSS, recovery-browser, and authenticated backup RPC
+integration all pass locally. The first PR component check failed two Ahead
+tests because their weekly fixture used the wall-clock date; on Sunday, the
+fixture did not provide the future occurrences those tests assumed. Both tests
+now freeze the clock to a stable weekday. The standalone SQL runner expects a
+local `postgres` role; the authenticated RPC test runner creates and cleans up
+that test-only role, then the actual migration and account-isolation checks
+pass. A later PR retry failed the browser CSS keyboard-activation wait at its
+2-second timeout after preceding pointer/touch interactions; the same browser
+check passes locally. The test now exercises keyboard before pointer/touch and
+allows up to five seconds for the state change; its updated local rerun passes,
+and CI on the updated PR head is pending.
+
+**Current:** Merge conflicts with `main` are resolved. PR #267 is open at
+`d225e47dba86c706a2369674fc13d6f24de2675b`; Cloudflare Pages and the automatic
+backup SQL check passed, as did the component tests on the retry. The browser
+CSS check failed on the keyboard timeout described above. The updated browser
+test and this handoff update are local changes; commit and push them, then wait
+for every required check on the new head.
+
+**Pending:** Do not merge or apply `202612050002` until every required check
+passes on the final PR head. The owner explicitly approved applying this exact
+authless migration after checks pass. Approval covers only this migration and
+its tracking, not billing, account data, restore, or canonical writes.
+
+The scheduler, recovery-page initialization/history, and first valid
+production backup remain unverified for this revised implementation.
