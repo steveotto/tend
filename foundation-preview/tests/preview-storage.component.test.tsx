@@ -3793,9 +3793,8 @@ async function openPreviewSettings(user: ReturnType<typeof userEvent.setup>): Pr
 }
 
 describe('preview backup controls', () => {
-  it('shows and exports only sanitized immutable recovery failure details', async () => {
+  it('shows and copies only sanitized immutable recovery failure details', async () => {
     const user = userEvent.setup();
-    const { createObjectURL } = setDownloadMocks();
     render(
       <PreviewDataControls
         data={sampleWithHistory()}
@@ -3803,6 +3802,14 @@ describe('preview backup controls', () => {
           kind: 'error',
           message: 'Save blocked.',
           diagnostic: {
+            code: 'device-save.immutable-recovery-copy-failed',
+            stage: 'device-save',
+            occurredAt: '2026-12-06T14:00:00.000Z',
+            appBuild: '1.5.6',
+            affectedRecords: [],
+            affectedRecordErrorCount: 0,
+            affectedRecordUniqueCount: 0,
+            affectedRecordsTruncated: false,
             operation: 'save',
             sourceSchemaVersion: 44,
             applicationSchemaVersion: PREVIEW_SCHEMA_VERSION,
@@ -3829,19 +3836,12 @@ describe('preview backup controls', () => {
 
     await user.click(screen.getByText('Technical save diagnostic'));
     const diagnosticDetails = screen.getByText('Technical save diagnostic').closest('details')!;
-    expect(within(diagnosticDetails).getByText('backup-write-exception: QuotaExceededError')).toBeTruthy();
-    expect(within(diagnosticDetails).queryByText(/PRIVATE|https:|account/i)).toBeNull();
-    await user.click(within(diagnosticDetails).getByRole('button', { name: 'Download privacy-safe diagnostic' }));
-    const downloaded = createObjectURL.mock.calls[0]![0] as Blob;
-    const parsed = JSON.parse(await downloaded.text()) as Record<string, unknown>;
-    expect(parsed).toMatchObject({
-      rejectedRule: 'immutable-recovery-copy-failed',
-      recoveryFailure: {
-        kind: 'backup-write-exception',
-        errorName: 'QuotaExceededError'
-      }
-    });
-    expect(JSON.stringify(parsed)).not.toMatch(/PRIVATE|https:|account-id|storage key/i);
+    expect(within(diagnosticDetails).getByText('backup-write-exception')).toBeTruthy();
+    await user.click(within(diagnosticDetails).getByRole('button', { name: 'Copy diagnostic report' }));
+    const report = within(diagnosticDetails).getByRole('textbox', { name: 'Diagnostic report preview' }) as HTMLTextAreaElement;
+    expect(report.value).toContain('"category": "quota"');
+    expect(report.value).toContain('"device": "rejected"');
+    expect(report.value).not.toMatch(/PRIVATE|https:|account-id|storage key|account identifiers/i);
   });
 
   it('shows the v45 migration recovery failure and offers the original v45 archive', async () => {
@@ -3855,6 +3855,14 @@ describe('preview backup controls', () => {
           kind: 'error',
           message: 'Save blocked.',
           diagnostic: {
+            code: 'device-save.immutable-recovery-key-unavailable',
+            stage: 'device-save',
+            occurredAt: '2026-12-06T14:00:00.000Z',
+            appBuild: '1.5.6',
+            affectedRecords: [],
+            affectedRecordErrorCount: 0,
+            affectedRecordUniqueCount: 0,
+            affectedRecordsTruncated: false,
             operation: 'save',
             sourceSchemaVersion: 45,
             applicationSchemaVersion: 46,
@@ -4022,9 +4030,9 @@ describe('preview backup controls', () => {
 
   it('offers export before reset and preserves storage when the replacement is cancelled', async () => {
     const user = userEvent.setup();
+    const { createObjectURL } = setDownloadMocks();
     const original = JSON.stringify(createPreviewEnvelope(sampleWithHistory()));
     window.localStorage.setItem(PREVIEW_STORAGE_KEY, original);
-    const { createObjectURL } = setDownloadMocks();
     render(<App />);
     await screen.findByText('Preview data saved in this browser.');
     await openPreviewSettings(user);
@@ -4038,10 +4046,10 @@ describe('preview backup controls', () => {
 
   it('preserves corrupt storage in an immutable raw recovery copy before explicit reset', async () => {
     const user = userEvent.setup();
+    const { createObjectURL } = setDownloadMocks();
     const corruptRaw = '{"bad":';
     window.localStorage.setItem(PREVIEW_STORAGE_KEY, corruptRaw);
     window.localStorage.setItem('tend-state', '{"live":"keep"}');
-    const { createObjectURL } = setDownloadMocks();
     render(<App />);
 
     expect(await screen.findByText(/original value is preserved/)).toBeTruthy();
@@ -4510,8 +4518,9 @@ describe('preview backup controls', () => {
     cleanup();
     vi.restoreAllMocks();
 
-    vi.spyOn(MemoryStorage.prototype, 'setItem').mockImplementation(() => { throw new Error('Quota exceeded'); });
-    const { createObjectURL } = setDownloadMocks();
+    vi.spyOn(MemoryStorage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Quota exceeded', 'QuotaExceededError');
+    });
     render(<App />);
     expect(await screen.findByRole('alert')).toBeTruthy();
     const beforeUnload = new Event('beforeunload', { cancelable: true });
@@ -4520,19 +4529,11 @@ describe('preview backup controls', () => {
     await openPreviewSettings(user);
     expect(screen.getByText(/Preview data was not saved on this device/)).toBeTruthy();
     await user.click(screen.getByText('Technical save diagnostic'));
-    expect(screen.getByText('Quota exceeded')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Copy diagnostic report' }));
+    const report = screen.getByRole('textbox', { name: 'Diagnostic report preview' }) as HTMLTextAreaElement;
+    expect(report.value).toContain('"category": "quota"');
+    expect(report.value).not.toContain('Quota exceeded');
     expect(screen.queryByText('Preview data saved in this browser.')).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Download privacy-safe diagnostic' }));
-    const diagnosticBlob = createObjectURL.mock.calls[0]![0] as Blob;
-    const diagnostic = JSON.parse(await diagnosticBlob.text()) as Record<string, unknown>;
-    expect(diagnostic).toMatchObject({
-      operation: 'save',
-      applicationSchemaVersion: PREVIEW_SCHEMA_VERSION,
-      rejectedRule: 'storage-operation-failed',
-      latestDraft: 'failed',
-      failureDetail: 'Quota exceeded'
-    });
-    expect(JSON.stringify(diagnostic)).not.toContain('Starter reserve');
     vi.restoreAllMocks();
     await user.click(screen.getByRole('button', { name: 'Retry saving' }));
     expect(await screen.findByText('Preview data saved in this browser.')).toBeTruthy();

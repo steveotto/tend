@@ -31424,6 +31424,103 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
   overflow-wrap: anywhere;
 }
 
+.preview-diagnostic,
+.preview-diagnostic-report {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.preview-diagnostic-report > summary,
+.preview-affected-records > summary,
+.preview-affected-records__group li details > summary {
+  cursor: pointer;
+  min-height: 2.75rem;
+  align-content: center;
+  overflow-wrap: anywhere;
+}
+
+.preview-affected-records__group {
+  min-width: 0;
+  margin-block: 0.75rem;
+}
+
+.preview-affected-records__group h4 {
+  margin: 0.5rem 0;
+  overflow-wrap: anywhere;
+}
+
+.preview-affected-records__group ol {
+  padding-inline-start: 1.5rem;
+}
+
+.preview-affected-records__group li,
+.preview-affected-records__group li details {
+  min-width: 0;
+}
+
+.preview-affected-records__group li {
+  padding-inline-start: 0.25rem;
+  overflow-wrap: anywhere;
+}
+
+.preview-affected-records__group dl {
+  display: grid;
+  grid-template-columns: minmax(7rem, max-content) minmax(0, 1fr);
+  gap: 0.3rem 0.75rem;
+}
+
+.preview-affected-records__group dt {
+  font-weight: 600;
+}
+
+.preview-affected-records__group dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.preview-diagnostic-report__personal {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+}
+
+.preview-diagnostic-report__personal input {
+  flex: 0 0 auto;
+  margin-top: 0.2rem;
+}
+
+.preview-diagnostic-report__privacy,
+.preview-diagnostic-report__truncated {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.preview-diagnostic-report__preview-label {
+  font-weight: 600;
+}
+
+.preview-diagnostic-report__preview {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  resize: vertical;
+  font: 0.82rem/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.preview-diagnostic-report > button {
+  min-height: 2.75rem;
+  justify-self: start;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .automatic-account-backups {
   display: grid;
   gap: 12px;

@@ -1,10 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { DiagnosticIncident, DiagnosticStage } from '../domain/diagnostics.ts';
 import { convertClassicStateToPreviewEnvelope } from '../storage/canonical-account.ts';
+import { backupFailureMessage, createBackupDiagnosticIncident } from '../storage/preview-backup-diagnostics.ts';
 import type {
   AutomaticAccountBackupApi,
   AutomaticAccountBackupList,
   AutomaticAccountBackupLabel
 } from '../storage/preview-account-backup.ts';
+import { DiagnosticReportDisclosure } from './DiagnosticReportDisclosure.tsx';
 
 type AutomaticAccountBackupPanelProps = {
   api: AutomaticAccountBackupApi | null;
@@ -14,6 +17,7 @@ type AutomaticAccountBackupPanelProps = {
   currentDate: string;
   isIdentityCurrent: () => boolean;
   setupError: string;
+  setupIncident?: DiagnosticIncident | null;
   setupBusy: boolean;
   onRetrySetup: () => void;
 };
@@ -41,6 +45,7 @@ export function AutomaticAccountBackupPanel({
   currentDate,
   isIdentityCurrent,
   setupError,
+  setupIncident = null,
   setupBusy,
   onRetrySetup
 }: AutomaticAccountBackupPanelProps) {
@@ -51,6 +56,9 @@ export function AutomaticAccountBackupPanel({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [historyError, setHistoryError] = useState('');
+  const [historyIncident, setHistoryIncident] = useState<DiagnosticIncident | null>(null);
+  const [actionError, setActionError] = useState('');
+  const [actionIncident, setActionIncident] = useState<DiagnosticIncident | null>(null);
   const [preview, setPreview] = useState<BackupPreviewSummary | null>(null);
 
   useEffect(() => {
@@ -60,6 +68,9 @@ export function AutomaticAccountBackupPanel({
     setPreview(null);
     setMessage('');
     setHistoryError('');
+    setHistoryIncident(null);
+    setActionError('');
+    setActionIncident(null);
     setBusy(false);
     if (!api || !identityCurrentRef.current()) return () => { active = false; };
 
@@ -72,9 +83,8 @@ export function AutomaticAccountBackupPanel({
       },
       error => {
         if (!active || !identityCurrentRef.current()) return;
-        setHistoryError(error instanceof Error
-          ? error.message
-          : 'Automatic backup history could not be loaded.');
+        setHistoryError(backupFailureMessage(error, 'backup-history'));
+        setHistoryIncident(createBackupDiagnosticIncident(error, 'backup-history', 'backup-history'));
       }
     ).finally(() => {
       if (active) setBusy(false);
@@ -88,6 +98,7 @@ export function AutomaticAccountBackupPanel({
     setBusy(true);
     setMessage('');
     setHistoryError('');
+    setHistoryIncident(null);
     try {
       const result = await api.list();
       if (!identityCurrentRef.current()) return;
@@ -96,9 +107,8 @@ export function AutomaticAccountBackupPanel({
       setPreview(null);
     } catch (error) {
       if (identityCurrentRef.current()) {
-        setHistoryError(error instanceof Error
-          ? error.message
-          : 'Automatic backup history could not be refreshed.');
+        setHistoryError(backupFailureMessage(error, 'backup-history'));
+        setHistoryIncident(createBackupDiagnosticIncident(error, 'backup-history', 'backup-history'));
       }
     } finally {
       setBusy(false);
@@ -109,6 +119,8 @@ export function AutomaticAccountBackupPanel({
     if (!api || busy || !identityCurrentRef.current() || !backupList?.settings) return;
     setBusy(true);
     setMessage('');
+    setActionError('');
+    setActionIncident(null);
     setPreview(null);
     try {
       await api.setTimeZone(timeZoneDraft.trim());
@@ -119,9 +131,8 @@ export function AutomaticAccountBackupPanel({
       setMessage('Backup time zone updated. Existing backup labels keep their original time zone.');
     } catch (error) {
       if (identityCurrentRef.current()) {
-        setMessage(error instanceof Error
-          ? error.message
-          : 'The backup time zone could not be updated.');
+        setActionError(backupFailureMessage(error, 'backup-history'));
+        setActionIncident(createBackupDiagnosticIncident(error, 'backup-history', 'backup-history'));
       }
     } finally {
       setBusy(false);
@@ -132,10 +143,14 @@ export function AutomaticAccountBackupPanel({
     if (!api || busy || !identityCurrentRef.current() || label.status !== 'ready') return;
     setBusy(true);
     setMessage('');
+    setActionError('');
+    setActionIncident(null);
     setPreview(null);
+    let stage: DiagnosticStage = 'backup-history';
     try {
       const result = await api.preview(label.id);
       if (!identityCurrentRef.current()) return;
+      stage = 'data-validation';
       const document = convertClassicStateToPreviewEnvelope(result.sourceState, currentDate);
       setPreview({
         labelId: result.id,
@@ -146,9 +161,8 @@ export function AutomaticAccountBackupPanel({
       });
     } catch (error) {
       if (identityCurrentRef.current()) {
-        setMessage(error instanceof Error
-          ? `This backup could not be validated for preview. ${error.message}`
-          : 'This backup could not be validated for preview.');
+        setActionError(backupFailureMessage(error, stage));
+        setActionIncident(createBackupDiagnosticIncident(error, stage, 'backup-history'));
       }
     } finally {
       setBusy(false);
@@ -156,6 +170,12 @@ export function AutomaticAccountBackupPanel({
   }
 
   const status = backupList?.status;
+  const captureIncident = useMemo(
+    () => status?.lastErrorCode
+      ? createBackupDiagnosticIncident(null, 'backup-capture', 'backup-capture', status.lastErrorCode)
+      : null,
+    [status?.lastErrorCode]
+  );
   const statusMessage = status
     ? stateMessages[status.state]
     : historyError
@@ -168,6 +188,7 @@ export function AutomaticAccountBackupPanel({
       <h3 id="automatic-account-backups-title">Automatic account backups</h3>
       <p role="status">{statusMessage}</p>
       {setupError && <p className="automatic-account-backups__error" role="alert">{setupError}</p>}
+      {setupIncident && <DiagnosticReportDisclosure incident={setupIncident} />}
       {setupError && (
         <button
           type="button"
@@ -179,11 +200,15 @@ export function AutomaticAccountBackupPanel({
         </button>
       )}
       {historyError && <p className="automatic-account-backups__error" role="alert">{historyError}</p>}
+      {historyIncident && <DiagnosticReportDisclosure incident={historyIncident} />}
       {status?.lastErrorCode && (
         <p className="automatic-account-backups__error" role="alert">
-          Latest backup status: {status.lastErrorCode}.
+          Automatic backup capture reported an error. The exact cause is shown in its diagnostic report.
         </p>
       )}
+      {captureIncident && <DiagnosticReportDisclosure incident={captureIncident} />}
+      {actionError && <p className="automatic-account-backups__error" role="alert">{actionError}</p>}
+      {actionIncident && <DiagnosticReportDisclosure incident={actionIncident} />}
       {!api && <p>Automatic account backup history is unavailable in this session.</p>}
       {backupList?.settings && (
         <div className="automatic-account-backups__timezone">
@@ -231,7 +256,7 @@ export function AutomaticAccountBackupPanel({
                   <span>{label.localDate} · {label.timeZone}</span>
                   <span>{label.status === 'ready'
                     ? `Revision ${label.sourceRevision}`
-                    : `Unavailable: ${label.unavailableReason ?? 'not recorded'}`}</span>
+                    : 'Unavailable backup'}</span>
                   {label.protected && <span>Protected recovery copy</span>}
                 </div>
                 <button

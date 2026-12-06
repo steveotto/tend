@@ -8,6 +8,8 @@ import type {
   PreviewEnvelope,
   PreviewValidationDiagnostic
 } from '../domain/preview-state.ts';
+import type { DiagnosticSafeError } from '../domain/diagnostics.ts';
+import { extractDiagnosticRecords } from '../domain/diagnostics.ts';
 
 export type PreviewAccountBackupRecord = {
   document: unknown;
@@ -167,7 +169,8 @@ export class PreviewAccountBackupError extends Error {
   constructor(
     readonly kind: 'stale' | 'request' | 'invalid' | 'recovery-conflict',
     message: string,
-    readonly diagnostic?: PreviewValidationDiagnostic
+    readonly diagnostic?: PreviewValidationDiagnostic,
+    readonly safeError?: DiagnosticSafeError
   ) {
     super(message);
     this.name = 'PreviewAccountBackupError';
@@ -192,7 +195,9 @@ export function createPreviewAccountBackupApi(
     if (error !== null) {
       throw new PreviewAccountBackupError(
         'request',
-        'The account backup could not be read. Check the connection and that Preview storage is configured.'
+        'The account backup could not be read. Its current status is unknown.',
+        undefined,
+        safeServiceError(error)
       );
     }
     if (data === null) return null;
@@ -245,7 +250,9 @@ export function createPreviewAccountBackupApi(
       'request',
       action === 'preserve'
         ? 'The previous account copy could not be preserved. No account replacement was attempted.'
-        : 'The preserved account copy could not be read. No account replacement was attempted.'
+        : 'The preserved account copy could not be read. No account replacement was attempted.',
+      undefined,
+      safeServiceError(error)
     );
   }
 
@@ -307,7 +314,9 @@ export function createPreviewAccountBackupApi(
         }
         throw new PreviewAccountBackupError(
           'request',
-          'The account backup could not be saved. Check the connection and that Preview storage is configured.'
+          'The account backup could not be saved. Its current status is unknown.',
+          undefined,
+          safeServiceError(error)
         );
       }
       const revision = typeof data === 'number' ? data : Number(data);
@@ -411,9 +420,17 @@ export function validatePreviewAccountBackup(
   }
   const parsed = parsePreviewBackup(JSON.stringify(record.document), currentDate);
   if (!parsed.valid) {
-    const diagnostic = parsed.diagnostic ?? {
+    const baseDiagnostic = parsed.diagnostic ?? {
       code: 'preview.validation.failed',
       path: 'document'
+    };
+    const extracted = extractDiagnosticRecords(record.document, baseDiagnostic);
+    const diagnostic = {
+      ...baseDiagnostic,
+      affectedRecords: extracted.records,
+      affectedRecordErrorCount: extracted.errorCount,
+      affectedRecordUniqueCount: extracted.uniqueRecordCount,
+      affectedRecordsTruncated: extracted.truncated
     };
     throw new PreviewAccountBackupError(
       'invalid',
@@ -437,9 +454,17 @@ export function createValidatedPreviewAccountDocument(
   const envelope = createPreviewEnvelope(data);
   const parsed = parsePreviewBackup(JSON.stringify(envelope), currentDate);
   if (!parsed.valid || parsed.sourceSchemaVersion !== PREVIEW_SCHEMA_VERSION) {
-    const diagnostic = !parsed.valid
+    const baseDiagnostic = !parsed.valid
       ? parsed.diagnostic ?? { code: 'preview.validation.failed', path: 'document' }
       : { code: 'preview.backup.schema-mismatch', path: 'schemaVersion' };
+    const extracted = extractDiagnosticRecords(envelope, baseDiagnostic);
+    const diagnostic = {
+      ...baseDiagnostic,
+      affectedRecords: extracted.records,
+      affectedRecordErrorCount: extracted.errorCount,
+      affectedRecordUniqueCount: extracted.uniqueRecordCount,
+      affectedRecordsTruncated: extracted.truncated
+    };
     throw new PreviewAccountBackupError(
       'invalid',
       `This browser’s preview data could not be validated for backup. Diagnostic: ${formatDiagnostic(diagnostic)}. No account data was changed.`,
@@ -471,6 +496,42 @@ function errorCode(value: unknown): string | null {
   return isRecord(value) && typeof value.code === 'string' ? value.code : null;
 }
 
+function safeServiceError(value: unknown): DiagnosticSafeError {
+  const statusValue = isRecord(value)
+    ? typeof value.status === 'number' ? value.status : value.statusCode
+    : undefined;
+  const httpStatus = typeof statusValue === 'number'
+    && Number.isInteger(statusValue)
+    && statusValue >= 100
+    && statusValue <= 599
+    ? statusValue
+    : undefined;
+  const code = errorCode(value);
+  const category: DiagnosticSafeError['category'] = code === 'PGRST301' || httpStatus === 401
+    ? 'authentication'
+    : code === '42501' || httpStatus === 403
+      ? 'authorization'
+      : httpStatus === 429
+        ? 'capacity'
+        : statusValue === 0
+          ? 'network'
+        : code === '40001'
+          ? 'conflict'
+          : code === 'PGRST202'
+            ? 'invalid-response'
+            : httpStatus !== undefined && httpStatus >= 500
+            ? 'server'
+            : 'unknown';
+  const backendCode = ['42501', 'PGRST202', 'PGRST301', '40001', 'P0001', '23505'].includes(code ?? '')
+    ? code ?? undefined
+    : undefined;
+  return {
+    category,
+    ...(httpStatus === undefined ? {} : { httpStatus }),
+    ...(backendCode ? { backendCode } : {})
+  };
+}
+
 function formatDiagnostic(diagnostic: PreviewValidationDiagnostic): string {
   const counts = diagnostic.strengthCompletionLinks;
   if (!counts) return `${diagnostic.code} at ${diagnostic.path}`;
@@ -490,15 +551,17 @@ async function automaticBackupRpc(
   if (error !== null) {
     const code = errorCode(error);
     const message = code === '42501'
-      ? `Could not ${action}: the backup service rejected its permission check (42501). Retry after the service update; if it persists, contact support with this code.`
+      ? `Could not ${action}: the backup service denied authorization (42501).`
       : code === 'PGRST202'
-        ? `Could not ${action}: the backup API does not recognize this function yet (PGRST202). Wait briefly, then retry.`
+        ? `Could not ${action}: the backup API response was not recognized (PGRST202).`
         : code === 'PGRST301'
-          ? `Could not ${action}: your sign-in could not be verified (PGRST301). Sign in again, then retry.`
-          : `Could not ${action}${code ? ` (${code})` : ''}. Check the connection and that automatic account backups are available.`;
+          ? `Could not ${action}: authentication could not be verified (PGRST301).`
+          : `Could not ${action}: the cause is unknown.`;
     throw new PreviewAccountBackupError(
       'request',
-      message
+      message,
+      undefined,
+      safeServiceError(error)
     );
   }
   return data;
@@ -506,14 +569,18 @@ async function automaticBackupRpc(
 
 function parseAutomaticAccountBackupList(value: unknown): AutomaticAccountBackupList {
   if (!isRecord(value) || !Array.isArray(value.labels)) {
-    throw new PreviewAccountBackupError('invalid', 'The automatic backup history response is incomplete.');
+    throw new PreviewAccountBackupError(
+      'invalid',
+      'The automatic backup history response is incomplete.',
+      { code: 'backup.history.response.invalid', path: 'labels' }
+    );
   }
   const settings = value.settings === null ? null : parseAutomaticBackupSettings(value.settings);
   const status = parseAutomaticBackupStatus(value.status);
   return {
     settings,
     status,
-    labels: value.labels.map(parseAutomaticBackupLabel)
+    labels: value.labels.map((label, index) => parseAutomaticBackupLabel(label, `labels[${index}]`))
   };
 }
 
@@ -523,7 +590,11 @@ function parseAutomaticBackupSettings(value: unknown): AutomaticAccountBackupSet
     || !value.timeZone
     || typeof value.timeZoneUpdatedAt !== 'string'
     || (value.timeZoneSource !== 'first-browser' && value.timeZoneSource !== 'user-selected')) {
-    throw new PreviewAccountBackupError('invalid', 'The automatic backup time-zone settings are invalid.');
+    throw new PreviewAccountBackupError(
+      'invalid',
+      'The automatic backup time-zone settings are invalid.',
+      { code: 'backup.history.time-zone.invalid', path: 'settings.timeZone' }
+    );
   }
   return {
     timeZone: value.timeZone,
@@ -542,7 +613,11 @@ function parseAutomaticBackupStatus(value: unknown): AutomaticAccountBackupStatu
     || !nullableString(value.lastSuccessAt)
     || !nullableString(value.lastBoundaryAt)
     || !nullableString(value.lastErrorCode)) {
-    throw new PreviewAccountBackupError('invalid', 'The automatic backup status is invalid.');
+    throw new PreviewAccountBackupError(
+      'invalid',
+      'The automatic backup status is invalid.',
+      { code: 'backup.history.status.invalid', path: 'status' }
+    );
   }
   return {
     state: value.state,
@@ -553,7 +628,10 @@ function parseAutomaticBackupStatus(value: unknown): AutomaticAccountBackupStatu
   };
 }
 
-function parseAutomaticBackupLabel(value: unknown): AutomaticAccountBackupLabel {
+function parseAutomaticBackupLabel(
+  value: unknown,
+  path = 'label'
+): AutomaticAccountBackupLabel {
   if (!isRecord(value)
     || !isUuid(value.id)
     || (value.kind !== 'daily' && value.kind !== 'block' && value.kind !== 'pre-restore')
@@ -569,14 +647,22 @@ function parseAutomaticBackupLabel(value: unknown): AutomaticAccountBackupLabel 
     || (value.status !== 'ready' && value.status !== 'unavailable')
     || !nullableString(value.unavailableReason)
     || typeof value.protected !== 'boolean') {
-    throw new PreviewAccountBackupError('invalid', 'An automatic backup history entry is invalid.');
+    throw new PreviewAccountBackupError(
+      'invalid',
+      'An automatic backup history entry is invalid.',
+      { code: 'backup.history.label.invalid', path: automaticBackupLabelInvalidPath(value, path) }
+    );
   }
   if (value.status === 'ready'
     && (value.sourceRevision === null
       || value.sourceSchemaVersion === null
       || value.archiveFormatVersion === null
       || value.unavailableReason !== null)) {
-    throw new PreviewAccountBackupError('invalid', 'A ready automatic backup entry is incomplete.');
+    throw new PreviewAccountBackupError(
+      'invalid',
+      'A ready automatic backup entry is incomplete.',
+      { code: 'backup.history.label.incomplete', path }
+    );
   }
   return {
     id: value.id,
@@ -594,12 +680,37 @@ function parseAutomaticBackupLabel(value: unknown): AutomaticAccountBackupLabel 
   };
 }
 
+function automaticBackupLabelInvalidPath(value: unknown, path: string): string {
+  if (!isRecord(value)) return path;
+  if (!isUuid(value.id)) return `${path}.id`;
+  if (value.kind !== 'daily' && value.kind !== 'block' && value.kind !== 'pre-restore') {
+    return `${path}.kind`;
+  }
+  if (typeof value.localDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value.localDate)) {
+    return `${path}.localDate`;
+  }
+  if (!nullableString(value.blockId)) return `${path}.blockId`;
+  if (typeof value.timeZone !== 'string' || !value.timeZone) return `${path}.timeZone`;
+  if (typeof value.boundaryAt !== 'string') return `${path}.boundaryAt`;
+  if (!nullableNumber(value.sourceRevision)) return `${path}.sourceRevision`;
+  if (!nullableNumber(value.sourceSchemaVersion)) return `${path}.sourceSchemaVersion`;
+  if (!nullableNumber(value.archiveFormatVersion)) return `${path}.archiveFormatVersion`;
+  if (value.status !== 'ready' && value.status !== 'unavailable') return `${path}.status`;
+  if (!nullableString(value.unavailableReason)) return `${path}.unavailableReason`;
+  if (typeof value.protected !== 'boolean') return `${path}.protected`;
+  return path;
+}
+
 function parseAutomaticAccountBackupPreview(value: unknown): AutomaticAccountBackupPreview {
   if (!isRecord(value) || !('sourceState' in value)) {
-    throw new PreviewAccountBackupError('invalid', 'The selected backup preview is incomplete.');
+    throw new PreviewAccountBackupError(
+      'invalid',
+      'The selected backup preview is incomplete.',
+      { code: 'backup.preview.response.invalid', path: 'sourceState' }
+    );
   }
   return {
-    ...parseAutomaticBackupLabel(value),
+    ...parseAutomaticBackupLabel(value, 'preview.label'),
     sourceState: value.sourceState
   };
 }

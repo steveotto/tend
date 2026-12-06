@@ -1,5 +1,8 @@
 import { createPreviewEnvelope, parsePreviewBackup, PREVIEW_SCHEMA_VERSION } from '../domain/preview-state.ts';
 import type { PreviewData, PreviewValidationDiagnostic } from '../domain/preview-state.ts';
+import type { DiagnosticAffectedRecord, DiagnosticSafeError } from '../domain/diagnostics.ts';
+import { extractDiagnosticRecords } from '../domain/diagnostics.ts';
+import { APP_DISPLAY_VERSION } from '../domain/app-version.ts';
 import { migratePreviewToProposedV4 } from '../domain/preview-v4-migration.ts';
 import {
   DEVELOPMENT_PREVIEW_IDENTITY,
@@ -212,6 +215,10 @@ export type PreviewWriteOptions = {
 };
 
 export type PreviewStorageDiagnostic = {
+  code: string;
+  stage: 'device-save' | 'data-validation';
+  occurredAt: string;
+  appBuild: string;
   operation: NonNullable<PreviewWriteOptions['operation']>;
   sourceSchemaVersion: number | null;
   applicationSchemaVersion: number;
@@ -223,8 +230,13 @@ export type PreviewStorageDiagnostic = {
   failurePath?: string;
   sourceValidationCode?: string;
   sourceValidationPath?: string;
+  affectedRecords: readonly DiagnosticAffectedRecord[];
+  affectedRecordErrorCount: number;
+  affectedRecordUniqueCount: number;
+  affectedRecordsTruncated: boolean;
   failureDetail?: string;
   recoveryFailure?: PreviewRecoveryFailure;
+  safeError?: DiagnosticSafeError;
 };
 
 export type PreviewRecoveryErrorName =
@@ -427,7 +439,8 @@ function diagnosticForWriteFailure(
   rejectedRule: string,
   concurrentModification: PreviewStorageDiagnostic['concurrentModification'],
   failureDetail?: string,
-  recoveryFailure?: PreviewRecoveryFailure
+  recoveryFailure?: PreviewRecoveryFailure,
+  failureErrorName?: PreviewRecoveryErrorName
 ): PreviewStorageDiagnostic {
   let sourceSchemaVersion: number | null = null;
   if (sourceRaw !== null) {
@@ -445,6 +458,9 @@ function diagnosticForWriteFailure(
     ? parsePreviewBackup(sourceRaw, currentDate)
     : null;
   const sourceValidation = validation && !validation.valid ? validation.diagnostic : undefined;
+  const affected = sourceRaw !== null && sourceValidation
+    ? extractDiagnosticRecords(sourceRaw, sourceValidation)
+    : { records: [], errorCount: 0, uniqueRecordCount: 0, truncated: false };
   const mappedRecoveryKey = sourceRaw === null ? null : proposedV4RecoveryKeyForRaw(sourceRaw);
   const recoveryKey = operation === 'repair'
     ? PREVIEW_STRENGTH_REPAIR_RECOVERY_KEY
@@ -452,6 +468,12 @@ function diagnosticForWriteFailure(
       ?? (sourceRaw === null
         ? null
         : validation?.valid ? null : PREVIEW_RAW_RECOVERY_KEY);
+  const stage = sourceValidation ? 'data-validation' : 'device-save';
+  const safeError: DiagnosticSafeError | undefined = failureErrorName === 'QuotaExceededError'
+    ? { category: 'quota' }
+    : failureErrorName === 'SecurityError'
+      ? { category: 'storage-denied' }
+      : failureErrorName ? { category: 'unknown' } : undefined;
   let recoveryKeyLookup: PreviewStorageDiagnostic['recoveryKeyLookup'] = 'not-required';
   if (recoveryKey !== null && sourceRaw !== null) {
     try {
@@ -468,6 +490,10 @@ function diagnosticForWriteFailure(
     recoveryKeyLookup = 'no-supported-key';
   }
   return {
+    code: sourceValidation?.code ?? `device-save.${rejectedRule}`,
+    stage,
+    occurredAt: new Date().toISOString(),
+    appBuild: APP_DISPLAY_VERSION,
     operation,
     sourceSchemaVersion,
     applicationSchemaVersion: PREVIEW_SCHEMA_VERSION,
@@ -487,8 +513,13 @@ function diagnosticForWriteFailure(
           sourceValidationPath: sourceValidation.path
         }
       : {}),
+    affectedRecords: affected.records,
+    affectedRecordErrorCount: affected.errorCount,
+    affectedRecordUniqueCount: affected.uniqueRecordCount,
+    affectedRecordsTruncated: affected.truncated,
     ...(failureDetail ? { failureDetail } : {}),
-    ...(recoveryFailure ? { recoveryFailure } : {})
+    ...(recoveryFailure ? { recoveryFailure } : {}),
+    ...(safeError ? { safeError } : {})
   };
 }
 
@@ -1133,7 +1164,9 @@ export function writePreview(
             operation,
             'storage-operation-failed',
             activeSourceCompared ? 'not-detected' : 'not-checked',
-            errorMessage(error)
+            errorMessage(error),
+            undefined,
+            previewRecoveryErrorName(error)
           )
         };
       } catch {
@@ -1147,7 +1180,9 @@ export function writePreview(
             operation,
             'storage-operation-failed',
             activeSourceCompared ? 'not-detected' : 'not-checked',
-            errorMessage(error)
+            errorMessage(error),
+            undefined,
+            previewRecoveryErrorName(error)
           )
         };
       }
@@ -1162,7 +1197,9 @@ export function writePreview(
         operation,
         'storage-operation-failed',
         activeSourceCompared ? 'not-detected' : 'not-checked',
-        errorMessage(error)
+        errorMessage(error),
+        undefined,
+        previewRecoveryErrorName(error)
       )
     };
   }

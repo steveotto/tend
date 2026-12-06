@@ -121,8 +121,11 @@ describe('automatic account backup recovery page', () => {
 
     const error = await api.list().catch(value => value);
     expect(error).toBeInstanceOf(PreviewAccountBackupError);
-    expect((error as Error).message).toContain('permission check (42501)');
+    expect((error as Error).message).toContain('denied authorization (42501)');
     expect((error as Error).message).not.toContain('permission denied for schema auth');
+    expect(error).toMatchObject({
+      safeError: { category: 'authorization', backendCode: '42501' }
+    });
   });
 
   it('shows a history error and retries the history request without an initialization call', async () => {
@@ -131,7 +134,12 @@ describe('automatic account backup recovery page', () => {
     const list = vi.fn(async () => {
       if (!failed) {
         failed = true;
-        throw new PreviewAccountBackupError('request', 'Could not read backup history (42501).');
+        throw new PreviewAccountBackupError(
+          'request',
+          'Could not read backup history.',
+          undefined,
+          { category: 'authorization', backendCode: '42501' }
+        );
       }
       return baseApi.list();
     });
@@ -154,7 +162,10 @@ describe('automatic account backup recovery page', () => {
 
     expect(await screen.findByText('Automatic backup status could not be loaded.')).toBeTruthy();
     expect(screen.queryByText('Checking automatic backup status…')).toBeNull();
-    expect(screen.getByRole('alert').textContent).toContain('42501');
+    expect(screen.getByRole('alert').textContent).toMatch(/access.*denied/i);
+    fireEvent.click(screen.getAllByText('Copy diagnostic report')[0]!);
+    const report = screen.getByRole('textbox', { name: 'Diagnostic report preview' }) as HTMLTextAreaElement;
+    expect(report.value).toContain('"backendCode": "42501"');
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByText('Daily history')).toBeTruthy();
     expect(list).toHaveBeenCalledTimes(2);
@@ -203,5 +214,160 @@ describe('automatic account backup recovery page', () => {
       'tend_set_backup_time_zone',
       'tend_list_account_backups'
     ]);
+  });
+
+  it('reports an invalid preview response through the actual history-to-preview API path', async () => {
+    const rpc = vi.fn(async (name: string) => ({
+      data: name === 'tend_list_account_backups'
+        ? {
+            settings: null,
+            status: {
+              state: 'ready',
+              lastAttemptAt: null,
+              lastSuccessAt: null,
+              lastBoundaryAt: null,
+              lastErrorCode: null
+            },
+            labels: [{
+              id: backupId,
+              kind: 'daily',
+              localDate: '2026-12-04',
+              blockId: null,
+              timeZone: 'UTC',
+              boundaryAt: '2026-12-05T08:00:00Z',
+              sourceRevision: 7,
+              sourceSchemaVersion: 1,
+              archiveFormatVersion: 1,
+              status: 'ready',
+              unavailableReason: null,
+              protected: false
+            }]
+          }
+        : {
+            id: backupId,
+            kind: 'daily',
+            localDate: '2026-12-04',
+            blockId: null,
+            timeZone: 'UTC',
+            boundaryAt: '2026-12-05T08:00:00Z',
+            sourceRevision: 7,
+            sourceSchemaVersion: 1,
+            archiveFormatVersion: 1,
+            status: 'ready',
+            unavailableReason: null,
+            protected: false,
+            leakedPayload: 'PRIVATE BACKUP CONTENT'
+          },
+      error: null
+    }));
+    const api = createAutomaticAccountBackupApi({
+      rpc
+    } satisfies AutomaticAccountBackupSupabaseClient);
+
+    render(
+      <AutomaticAccountBackupPanel
+        api={api}
+        accountId={accountId}
+        authRefreshSequence={0}
+        refreshSequence={0}
+        currentDate="2026-12-05"
+        isIdentityCurrent={() => true}
+        setupError=""
+        setupBusy={false}
+        onRetrySetup={() => {}}
+      />
+    );
+
+    expect(await screen.findByText('Daily history')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    expect(await screen.findByRole('alert').then(node => node.textContent)).toMatch(/response failed validation/i);
+    expect(screen.queryByText('PRIVATE BACKUP CONTENT')).toBeNull();
+    fireEvent.click(screen.getAllByText('Copy diagnostic report')[0]!);
+    const report = screen.getByRole('textbox', { name: 'Diagnostic report preview' }) as HTMLTextAreaElement;
+    expect(report.value).toContain('"stage": "backup-history"');
+    expect(report.value).toContain('"code": "backup.preview.response.invalid"');
+    expect(report.value).toContain('"sourceState"');
+    expect(report.value).not.toContain('PRIVATE BACKUP CONTENT');
+    expect(rpc.mock.calls.map(([name]) => name)).toEqual([
+      'tend_list_account_backups',
+      'tend_preview_account_backup'
+    ]);
+  });
+
+  it('identifies the missing status field in the currently deployed preview response', async () => {
+    const calls: string[] = [];
+    const rpc = vi.fn(async (name: string) => {
+      calls.push(name);
+      return {
+        data: name === 'tend_list_account_backups'
+          ? {
+              settings: null,
+              status: {
+                state: 'ready',
+                lastAttemptAt: null,
+                lastSuccessAt: null,
+                lastBoundaryAt: null,
+                lastErrorCode: null
+              },
+              labels: [{
+                id: backupId,
+                kind: 'daily',
+                localDate: '2026-12-04',
+                blockId: null,
+                timeZone: 'UTC',
+                boundaryAt: '2026-12-05T08:00:00Z',
+                sourceRevision: 7,
+                sourceSchemaVersion: 1,
+                archiveFormatVersion: 1,
+                status: 'ready',
+                unavailableReason: null,
+                protected: false
+              }]
+            }
+          : {
+              id: backupId,
+              kind: 'daily',
+              localDate: '2026-12-04',
+              blockId: null,
+              timeZone: 'UTC',
+              boundaryAt: '2026-12-05T08:00:00Z',
+              sourceRevision: 7,
+              sourceSchemaVersion: 1,
+              archiveFormatVersion: 1,
+              sourceState: { private: 'synthetic-only' }
+            },
+        error: null
+      };
+    });
+    const api = createAutomaticAccountBackupApi({
+      rpc
+    } satisfies AutomaticAccountBackupSupabaseClient);
+
+    render(
+      <AutomaticAccountBackupPanel
+        api={api}
+        accountId={accountId}
+        authRefreshSequence={0}
+        refreshSequence={0}
+        currentDate="2026-12-05"
+        isIdentityCurrent={() => true}
+        setupError=""
+        setupBusy={false}
+        onRetrySetup={() => {}}
+      />
+    );
+
+    expect(await screen.findByText('Daily history')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    expect(await screen.findByRole('alert').then(node => node.textContent)).toMatch(
+      /response failed validation/i
+    );
+    expect(screen.getByText('Daily history')).toBeTruthy();
+    fireEvent.click(screen.getAllByText('Copy diagnostic report')[0]!);
+    const report = screen.getByRole('textbox', { name: 'Diagnostic report preview' }) as HTMLTextAreaElement;
+    expect(report.value).toContain('"code": "backup.history.label.invalid"');
+    expect(report.value).toContain('"preview.label.status"');
+    expect(report.value).not.toContain('synthetic-only');
+    expect(calls).toEqual(['tend_list_account_backups', 'tend_preview_account_backup']);
   });
 });
