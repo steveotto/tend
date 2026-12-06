@@ -34,10 +34,7 @@ grant execute on function auth.uid() to anon, authenticated;
 \ir ../migrations/202612050001_automatic_account_backups.sql
 
 create temporary table backup_worker_memberships_before as
-select membership.roleid,
-       membership.member,
-       membership.grantor,
-       membership.admin_option
+select to_jsonb(membership) as membership
   from pg_catalog.pg_auth_members membership
   join pg_catalog.pg_roles worker on worker.oid = membership.roleid
  where worker.rolname = 'tend_backup_worker';
@@ -47,24 +44,16 @@ select membership.roleid,
 do $$
 begin
   if exists (
-    select membership.roleid,
-           membership.member,
-           membership.grantor,
-           membership.admin_option
+    select to_jsonb(membership)
       from pg_catalog.pg_auth_members membership
       join pg_catalog.pg_roles worker on worker.oid = membership.roleid
      where worker.rolname = 'tend_backup_worker'
     except
-    select roleid, member, grantor, admin_option
-      from pg_temp.backup_worker_memberships_before
+    select membership from pg_temp.backup_worker_memberships_before
   ) or exists (
-    select roleid, member, grantor, admin_option
-      from pg_temp.backup_worker_memberships_before
+    select membership from pg_temp.backup_worker_memberships_before
     except
-    select membership.roleid,
-           membership.member,
-           membership.grantor,
-           membership.admin_option
+    select to_jsonb(membership)
       from pg_catalog.pg_auth_members membership
       join pg_catalog.pg_roles worker on worker.oid = membership.roleid
      where worker.rolname = 'tend_backup_worker'
@@ -85,10 +74,7 @@ end;
 $$;
 truncate pg_temp.backup_worker_memberships_before;
 insert into pg_temp.backup_worker_memberships_before
-select membership.roleid,
-       membership.member,
-       membership.grantor,
-       membership.admin_option
+select to_jsonb(membership)
   from pg_catalog.pg_auth_members membership
   join pg_catalog.pg_roles worker on worker.oid = membership.roleid
  where worker.rolname = 'tend_backup_worker';
@@ -213,24 +199,16 @@ begin
     raise exception 'A backup worker function still depends on auth.uid()';
   end if;
   if exists (
-    select membership.roleid,
-           membership.member,
-           membership.grantor,
-           membership.admin_option
+    select to_jsonb(membership)
       from pg_catalog.pg_auth_members membership
       join pg_catalog.pg_roles worker on worker.oid = membership.roleid
      where worker.rolname = 'tend_backup_worker'
     except
-    select roleid, member, grantor, admin_option
-      from pg_temp.backup_worker_memberships_before
+    select membership from pg_temp.backup_worker_memberships_before
   ) or exists (
-    select roleid, member, grantor, admin_option
-      from pg_temp.backup_worker_memberships_before
+    select membership from pg_temp.backup_worker_memberships_before
     except
-    select membership.roleid,
-           membership.member,
-           membership.grantor,
-           membership.admin_option
+    select to_jsonb(membership)
       from pg_catalog.pg_auth_members membership
       join pg_catalog.pg_roles worker on worker.oid = membership.roleid
      where worker.rolname = 'tend_backup_worker'
