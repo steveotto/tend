@@ -24,7 +24,7 @@ The previously reported migration SHA-256 `b7d06a654fd0a561fe52b59a421c4705f5603
 |---|---|
 | `supabase/migrations/202612070002_backup_boundary_retention_proposal.sql` | `58bf0fe8d9f3538a5777fe328ed4c1bc5dd5364ae9020b503589c853ca3b95f7` |
 | `supabase/ops/backup-boundary-retention-preflight.sql` (read-only; not run) | `bc6b0b401edec236ccca738c329b00ba3c210bd90e27aef806dcf5acb9bcde5f` |
-| `supabase/tests/automatic_account_backups.sql` | `cf32b6af67a34ccabd0207500a3c6c4d2ff1887987f0992155849746372349cb` |
+| `supabase/tests/automatic_account_backups.sql` | `2307b724eca5e2f7103fecfd7d4a852a12d54e21f6a9c83ad6a1a0dc159d3e3c` |
 | `supabase/tests/automatic_account_backup_retention_proposal.sql` | `8ced7b787393ea919f13fa2bf9833a4b3011c4d4f8737a723747bf746f2ddfbc` |
 | `supabase/tests/automatic_account_backup_retention_capacity_setup.sql` | `ca7d00cb8b9070a2bff9560fda17d4d20fc68fbf9550234aa4465dc1e1a23006` |
 | `supabase/tests/automatic_account_backup_retention_capacity.sql` | `d2c3acef858d3e374069397ffa7dc2b6ccd1eb1408edb78fb002bd87032f1654` |

@@ -1277,13 +1277,15 @@ $$;
 
 select 'automatic account backup SQL integration assertions passed' as result;
 revoke tend_backup_worker from :"migration_executor";
-select not pg_catalog.pg_has_role(
-  :'migration_executor',
-  'tend_backup_worker',
-  'member'
-) as worker_membership_removed \gset
-\if :worker_membership_removed
-\else
-\echo 'The migration executor retained temporary backup-worker membership'
-\quit 1
-\endif
+do $$
+begin
+  if exists (
+    select 1
+      from pg_catalog.pg_auth_members membership
+     where membership.roleid = 'tend_backup_worker'::regrole
+       and membership.member = current_user::regrole
+  ) then
+    raise exception 'The migration executor retained temporary backup-worker membership';
+  end if;
+end;
+$$;
