@@ -4,6 +4,7 @@ import {
   estimateStrengthWorkoutDurationMinutes,
   defaultStrengthWarmupDurationMinutes,
   strengthMuscleName,
+  strengthPerSideSetLabel,
   strengthWorkoutSuggestions
 } from '../domain/strength.ts';
 import type { StrengthSavedWorkout, StrengthSettings, StrengthWorkoutSuggestion } from '../domain/strength.ts';
@@ -94,6 +95,9 @@ export function StrengthWorkoutSuggestionsDialog({
                         <li key={exercise.name}>
                           <strong>{exercise.name}</strong>
                           <span>{exercise.equipment} · {exercise.sets.map(formatSuggestionSet).join(' / ')}</span>
+                          {exercise.notes && (
+                            <small className="strength-workout-suggestion__note">{exercise.notes}</small>
+                          )}
                         </li>
                       ))}
                     </ol>
@@ -156,11 +160,19 @@ export function StrengthWorkoutSuggestionsDialog({
 }
 
 function formatSuggestionSet(set: StrengthWorkoutSuggestion['exercises'][number]['sets'][number]): string {
-  const label = set.label ? `${set.label} · ` : '';
   if ('targetDurationSeconds' in set) {
-    const minutes = Math.floor(set.targetDurationSeconds / 60);
-    const seconds = set.targetDurationSeconds % 60;
-    return `${label}${minutes}:${String(seconds).padStart(2, '0')}`;
+    const total = formatSuggestionDuration(set.targetDurationSeconds);
+    if (set.label === strengthPerSideSetLabel) {
+      return `${formatSuggestionDuration(Math.floor(set.targetDurationSeconds / 2))} per side · ${total} total`;
+    }
+    return `${set.label ? `${set.label} · ` : ''}${total}`;
   }
-  return `${label}${set.targetReps} reps`;
+  if (set.label === strengthPerSideSetLabel) return `${set.targetReps} reps per side`;
+  return `${set.label ? `${set.label} · ` : ''}${set.targetReps} reps`;
+}
+
+function formatSuggestionDuration(seconds: number): string {
+  const minutes = Math.floor(seconds / 60);
+  const remainingSeconds = seconds % 60;
+  return `${minutes}:${String(remainingSeconds).padStart(2, '0')}`;
 }

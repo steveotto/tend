@@ -16870,6 +16870,14 @@ button.strength-guided__performance:focus-visible {
   overflow-wrap: anywhere;
 }
 
+.strength-guided__exercise-note {
+  margin: 6px 0 0;
+  color: var(--tend-ink);
+  font-size: calc(.9rem * var(--app-text-scale, 1));
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
 .strength-guided__previous,
 .strength-guided__notice,
 .strength-guided__up-next {
@@ -20057,6 +20065,11 @@ button.strength-guided__performance:focus-visible {
 
 .strength-workout-suggestion__preview li strong {
   color: var(--tend-ink);
+}
+
+.strength-workout-suggestion__note {
+  display: block;
+  margin-top: 3px;
 }
 
 .strength-workout-suggestion__added {
