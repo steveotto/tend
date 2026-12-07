@@ -13533,7 +13533,7 @@ describe('Tend Today preview', () => {
     const app = render(<App identity={identityA} />);
     await user.click(await screen.findByRole('button', { name: 'Survey' }));
     await user.click(screen.getByRole('tab', { name: 'Ahead' }));
-    await user.click((await screen.findAllByRole('button', { name: 'Prioritize Review sample' }))[0]!);
+    await user.click(screen.getByRole('button', { name: 'Prioritize Review sample' }));
 
     const confirmation = screen.getByRole('dialog', { name: 'Prioritize Review sample' });
     expect(document.activeElement).toBe(within(confirmation).getByRole('button', { name: 'Prioritize' }));
