@@ -54,6 +54,10 @@ export type StrengthWorkoutSuggestion = {
   supersetExerciseIndexes?: readonly [number, number];
 };
 
+export const strengthPerSideSetLabel = 'Per side';
+export const strengthBothSidesCompletionInstruction =
+  'Complete the target on the left and right before marking this set complete.';
+
 export type StrengthSettings = {
   muscleIntervals: Partial<Record<StrengthMuscleId, number>>;
   preferredRestDays: Partial<Record<StrengthMuscleId, number>>;
@@ -196,6 +200,27 @@ function suggestedSets(count: number, reps: number): number[] {
   return Array.from({ length: count }, () => reps);
 }
 
+function suggestedPerSideExercise(
+  name: string,
+  muscleIds: readonly StrengthMuscleId[],
+  equipment: string,
+  repsPerSide: number,
+  loadMeaning: StrengthLoadMeaning,
+  notes = ''
+): StrengthWorkoutSuggestionExercise {
+  return {
+    name,
+    muscleIds,
+    equipment,
+    loadMeaning,
+    notes: [strengthBothSidesCompletionInstruction, notes].filter(Boolean).join(' '),
+    sets: [
+      { targetReps: repsPerSide, label: strengthPerSideSetLabel },
+      { targetReps: repsPerSide, label: strengthPerSideSetLabel }
+    ]
+  };
+}
+
 export const defaultStrengthBetweenSetRestSeconds: Readonly<Record<StrengthMuscleId, number>> = {
   chest: 180,
   back: 180,
@@ -284,14 +309,153 @@ export function estimateStrengthWorkoutDurationMinutes(
       ?? plan.restDurationSeconds
       ?? resolveStrengthBetweenSetRestSeconds(exercise.muscleIds, settings);
     if (!isNonNegativeInteger(restDurationSeconds, 3600)) return null;
-    totalSeconds += exercise.sets.length * (60 + restDurationSeconds);
+    totalSeconds += exercise.sets.reduce((seconds, set) =>
+      seconds + strengthSetEstimateSeconds(set), 0)
+      + exercise.sets.length * restDurationSeconds;
   }
   return Math.round(totalSeconds / 60);
+}
+
+function strengthSetEstimateSeconds(set: unknown): number {
+  if (!isRecord(set)) return 60;
+  if (isPositiveInteger(set.targetDurationSeconds, 86_400)) return set.targetDurationSeconds;
+  if (isRecord(set.measurement)
+    && isPositiveInteger(set.measurement.targetDurationSeconds, 86_400)) {
+    return set.measurement.targetDurationSeconds;
+  }
+  return set.label === strengthPerSideSetLabel ? 120 : 60;
 }
 
 export const strengthWarmupDurationMilliseconds = defaultStrengthWarmupDurationMinutes * 60 * 1000;
 
 export const strengthWorkoutSuggestions: readonly StrengthWorkoutSuggestion[] = [
+  {
+    sourceId: 'strength.kettlebell-push',
+    name: 'Push',
+    muscleIds: ['chest', 'shoulders', 'triceps'],
+    exercises: [
+      suggestedExercise('Dumbbell Bench Press', ['chest', 'triceps', 'shoulders'], 'Dumbbells', [10, 10], undefined, 'per-dumbbell'),
+      suggestedPerSideExercise(
+        'Single-Arm Kettlebell Overhead Press',
+        ['shoulders', 'triceps'],
+        'One kettlebell',
+        8,
+        'per-side'
+      ),
+      suggestedExercise('Lateral Raise', ['shoulders'], 'Dumbbells', [10, 10], undefined, 'per-dumbbell'),
+      suggestedExercise('Lying Dumbbell Triceps Extension', ['triceps'], 'Dumbbells', [10, 10], undefined, 'per-dumbbell')
+    ]
+  },
+  {
+    sourceId: 'strength.kettlebell-pull',
+    name: 'Pull',
+    muscleIds: ['back', 'biceps', 'shoulders'],
+    exercises: [
+      suggestedExercise(
+        'Kettlebell Upright Row',
+        ['shoulders', 'back', 'biceps'],
+        'One kettlebell',
+        [10, 10],
+        'Use a controlled upright row, not a hip-driven high pull.',
+        'total'
+      ),
+      suggestedPerSideExercise(
+        'Bench-Supported Single-Arm Dumbbell Row',
+        ['back', 'biceps'],
+        'One dumbbell and a bench',
+        10,
+        'per-side'
+      ),
+      suggestedExercise('Bent-Over Reverse Fly', ['shoulders', 'back'], 'Dumbbells', [10, 10], undefined, 'per-dumbbell'),
+      suggestedExercise('Dumbbell Curl', ['biceps'], 'Dumbbells', [10, 10], undefined, 'per-dumbbell')
+    ]
+  },
+  {
+    sourceId: 'strength.kettlebell-lower',
+    name: 'Kettlebell Lower Body',
+    muscleIds: ['quads', 'hamstrings', 'back'],
+    exercises: [
+      suggestedExercise(
+        'Two-Hand Kettlebell Swing',
+        ['quads', 'hamstrings', 'back'],
+        'One kettlebell',
+        [15, 15],
+        'Use both hands on one kettlebell.',
+        'total'
+      ),
+      suggestedExercise('Kettlebell Goblet Squat', ['quads', 'hamstrings'], 'One kettlebell', [10, 10], undefined, 'total'),
+      suggestedPerSideExercise(
+        'Dumbbell Reverse Lunge',
+        ['quads', 'hamstrings'],
+        'One or two dumbbells',
+        10,
+        'per-dumbbell'
+      ),
+      suggestedPerSideExercise(
+        'Goblet Lateral Lunge',
+        ['quads', 'hamstrings'],
+        'One kettlebell',
+        8,
+        'total'
+      ),
+      suggestedExercise(
+        'Weighted Floor Glute Bridge',
+        ['hamstrings', 'back'],
+        'One dumbbell',
+        [12, 12],
+        'Place the dumbbell over your hips.',
+        'total'
+      )
+    ]
+  },
+  {
+    sourceId: 'strength.kettlebell-core',
+    name: 'Core',
+    muscleIds: ['abs', 'back', 'shoulders'],
+    exercises: [
+      {
+        name: 'Kettlebell Overhead March',
+        muscleIds: ['abs'],
+        equipment: 'One kettlebell, held with both hands',
+        loadMeaning: 'total',
+        notes: 'One left knee lift plus one right knee lift counts as one paired rep.',
+        sets: [
+          { targetReps: 10, label: 'Paired reps' },
+          { targetReps: 10, label: 'Paired reps' }
+        ]
+      },
+      suggestedPerSideExercise('Dead Bug', ['abs'], 'Bodyweight', 10, 'bodyweight'),
+      suggestedPerSideExercise(
+        'Kettlebell Wood Chop',
+        ['abs', 'back'],
+        'One kettlebell',
+        10,
+        'per-side'
+      ),
+      {
+        name: 'Light Kettlebell Halo',
+        muscleIds: ['shoulders', 'back', 'abs'],
+        equipment: 'One light kettlebell',
+        loadMeaning: 'total',
+        notes: 'Complete both directions during each timed set.',
+        sets: [
+          { targetDurationSeconds: 30, label: 'Both directions' },
+          { targetDurationSeconds: 30, label: 'Both directions' }
+        ]
+      },
+      {
+        name: 'Side Plank',
+        muscleIds: ['abs', 'back'],
+        equipment: 'Bodyweight',
+        loadMeaning: 'bodyweight',
+        notes: `${strengthBothSidesCompletionInstruction} Hold for 30 seconds per side; the timer tracks 1:00 total, not the side change.`,
+        sets: [
+          { targetDurationSeconds: 60, label: strengthPerSideSetLabel },
+          { targetDurationSeconds: 60, label: strengthPerSideSetLabel }
+        ]
+      }
+    ]
+  },
   {
     sourceId: 'strength.upper-body',
     name: 'Upper Body',

@@ -1705,7 +1705,7 @@ describe('Strength preview presentation', () => {
     expect(saved).toMatchObject({ includeWarmup: true, warmupDurationMinutes: 11 });
     const card = within(screen.getByRole('region', { name: 'My workouts' }))
       .getByRole('heading', { name: 'Plank' }).closest('article')!;
-    expect(within(card).getByLabelText('Estimated duration: 14 minutes').textContent).toBe('14 min');
+    expect(within(card).getByLabelText('Estimated duration: 16 minutes').textContent).toBe('16 min');
 
     await user.click(card.querySelector('.strength-template__menu > summary')!);
     await user.click(within(card).getByRole('button', { name: 'Edit workout' }));
@@ -3408,6 +3408,113 @@ describe('Strength preview presentation', () => {
     expect(changes).toHaveLength(0);
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByRole('heading', { name: 'Shoulders & Squats' })).toBeTruthy();
+  });
+
+  it('shows paired-side targets, requires explicit save, and guides the saved kettlebell Core plan', async () => {
+    const user = userEvent.setup();
+    const initialData = createStrengthData();
+    const existingWorkout: StrengthSavedWorkout = {
+      id: 'existing-kettlebell-test-workout',
+      name: 'Existing workout',
+      muscleIds: ['chest'],
+      sharedWith: []
+    };
+    const existingLog: StrengthWorkoutLog = {
+      id: 'existing-kettlebell-test-log',
+      date: '2026-10-20',
+      muscleIds: ['chest'],
+      savedWorkoutId: existingWorkout.id,
+      workoutName: existingWorkout.name
+    };
+    initialData.savedWorkouts = [existingWorkout];
+    initialData.workouts = [existingLog];
+    const { changes } = renderStatefulStrength(initialData);
+
+    await user.click(screen.getByRole('button', { name: 'Add workout' }));
+    const picker = screen.getByRole('dialog', { name: 'Add workout' });
+    const coreRow = within(picker).getByRole('heading', { name: 'Core' }).closest('article')!;
+    await user.click(within(coreRow).getByText('Preview routine'));
+    expect(within(coreRow).getAllByText(/10 reps per side/)).toHaveLength(2);
+    expect(within(coreRow).getByText(/0:30 per side · 1:00 total/)).toBeTruthy();
+    const deadBugPreview = within(coreRow).getByText('Dead Bug', { selector: 'strong' }).closest('li')!;
+    expect(within(deadBugPreview).getByText(
+      'Complete the target on the left and right before marking this set complete.'
+    )).toBeTruthy();
+    expect(changes).toHaveLength(0);
+    expect(initialData.savedWorkouts).toEqual([existingWorkout]);
+    expect(initialData.workouts).toEqual([existingLog]);
+
+    await user.click(within(coreRow).getByRole('button', { name: 'Customize' }));
+    let editor = screen.getByRole('dialog', { name: 'Create workout' });
+    expect(changes).toHaveLength(0);
+    await user.click(within(editor).getByRole('button', { name: 'Edit Dead Bug' }));
+    let exerciseEditor = screen.getByRole('dialog', { name: 'Edit exercise' });
+    expect(within(exerciseEditor).getByRole('spinbutton', { name: 'Set 1 reps' })).toHaveProperty('value', '10');
+    expect(within(exerciseEditor).getByRole('textbox', { name: 'Set 1 label' })).toHaveProperty('value', 'Per side');
+    await user.click(within(exerciseEditor).getByRole('button', { name: 'Done' }));
+    editor = screen.getByRole('dialog', { name: 'Create workout' });
+    await user.click(within(editor).getByRole('button', { name: 'Save workout' }));
+
+    expect(changes).toHaveLength(1);
+    const created = changes[0]!.savedWorkouts.find(workout =>
+      workout.suggestionSourceId === 'strength.kettlebell-core'
+    )!;
+    expect(created.exercises).toHaveLength(5);
+    expect(created.exercises?.every(exercise => exercise.sets.length === 2)).toBe(true);
+    expect(created.exercises?.flatMap(exercise => exercise.sets)
+      .every(set => set.targetLoad?.kind !== 'external')).toBe(true);
+    expect(created.exercises?.find(exercise => exercise.name === 'Side Plank')?.sets.map(set => [
+      set.label,
+      set.measurement
+    ])).toEqual([
+      ['Per side', { kind: 'duration', targetDurationSeconds: 60 }],
+      ['Per side', { kind: 'duration', targetDurationSeconds: 60 }]
+    ]);
+
+    await user.click(screen.getByRole('button', { name: 'Add workout' }));
+    const savedCoreRow = within(screen.getByRole('dialog', { name: 'Add workout' }))
+      .getByRole('heading', { name: 'Core' }).closest('article')!;
+    await user.click(within(savedCoreRow).getByRole('button', { name: 'Edit' }));
+    editor = screen.getByRole('dialog', { name: 'Edit saved workout' });
+    await user.click(within(editor).getByRole('button', { name: 'Edit Dead Bug' }));
+    exerciseEditor = screen.getByRole('dialog', { name: 'Edit exercise' });
+    await user.clear(within(exerciseEditor).getByRole('spinbutton', { name: 'Set 1 reps' }));
+    await user.type(within(exerciseEditor).getByRole('spinbutton', { name: 'Set 1 reps' }), '12');
+    await user.click(within(exerciseEditor).getByRole('button', { name: 'Done' }));
+    editor = screen.getByRole('dialog', { name: 'Edit saved workout' });
+    await user.click(within(editor).getByRole('button', { name: 'Save workout' }));
+
+    expect(changes).toHaveLength(2);
+    expect(changes[1]!.savedWorkouts.find(workout => workout.id === existingWorkout.id)).toEqual(existingWorkout);
+    expect(changes[1]!.workouts).toEqual([existingLog]);
+    const edited = changes[1]!.savedWorkouts.find(workout => workout.id === created.id)!;
+    expect(edited.exercises?.find(exercise => exercise.name === 'Dead Bug')?.sets).toMatchObject([
+      { label: 'Per side', targetReps: 12 },
+      { label: 'Per side', targetReps: 10 }
+    ]);
+
+    const savedCard = within(screen.getByRole('region', { name: 'My workouts' }))
+      .getByRole('heading', { name: 'Core' }).closest('article')!;
+    startGuidedWorkoutFromChoice(within(savedCard).getByRole('button', { name: 'Workout' }));
+    let session = screen.getByRole('dialog', { name: 'Core' });
+    expect(within(session).getByRole('heading', { name: 'Kettlebell Overhead March' })).toBeTruthy();
+    expect(within(session).getByText('Paired reps')).toBeTruthy();
+    expect(within(session).getByText(
+      'One left knee lift plus one right knee lift counts as one paired rep.'
+    )).toBeTruthy();
+
+    const workoutNavigation = within(session).getByRole('button', { name: /\d+ of \d+/ });
+    await user.click(workoutNavigation);
+    await user.click(within(session).getByRole('menuitem', { name: 'Dead Bug' }));
+    expect(within(session).getByText(
+      'Complete the target on the left and right before marking this set complete.'
+    )).toBeTruthy();
+    expect(within(session).getByRole('spinbutton', { name: 'Reps per side' })).toHaveProperty('value', '12');
+
+    await user.click(within(session).getByRole('button', { name: /\d+ of \d+/ }));
+    await user.click(within(session).getByRole('menuitem', { name: 'Side Plank' }));
+    expect(within(session).getByText('Target · 00:30 per side · 01:00 total')).toBeTruthy();
+    expect(within(session).getByText(/the timer tracks 1:00 total, not the side change/)).toBeTruthy();
   });
 
   it('uses the exact Start time label in Finish & review without exposing the timezone', async () => {

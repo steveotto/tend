@@ -67,7 +67,8 @@ import {
 import {
   createPreviewEnvelope,
   createSamplePreviewData,
-  parsePreviewBackup
+  parsePreviewBackup,
+  PREVIEW_SCHEMA_VERSION
 } from '../src/domain/preview-state.ts';
 import type {
   StrengthData,
@@ -244,6 +245,45 @@ describe('Strength workout duration estimate and warmup', () => {
         sets: [{ id: 'missing-target-set' }]
       }]
     }, settings)).toBeNull();
+  });
+
+  it('includes full timed targets in estimates, including both sides of paired holds', () => {
+    expect(estimateStrengthWorkoutDurationMinutes({
+      exercises: [{
+        id: 'paired-reps',
+        muscleIds: ['abs'],
+        restDurationSeconds: 0,
+        sets: [{ id: 'paired-reps-set', label: 'Per side', targetReps: 10 }]
+      }],
+      includeWarmup: false
+    }, settings)).toBe(2);
+
+    expect(estimateStrengthWorkoutDurationMinutes({
+      exercises: [{
+        id: 'two-minute-hold',
+        muscleIds: ['abs'],
+        restDurationSeconds: 60,
+        sets: [{ id: 'two-minute-set', measurement: { kind: 'duration', targetDurationSeconds: 120 } }]
+      }],
+      includeWarmup: false
+    }, settings)).toBe(3);
+
+    const sidePlank = strengthWorkoutSuggestions.find(item => item.sourceId === 'strength.kettlebell-core')!
+      .exercises.find(exercise => exercise.name === 'Side Plank')!;
+    let id = 0;
+    const exercise = createStrengthWorkoutSuggestionExercises(
+      { sourceId: 'side-plank-estimate', name: 'Side Plank', muscleIds: ['abs'], exercises: [sidePlank] },
+      () => `side-plank-${++id}`,
+      settings
+    );
+    expect(exercise[0]?.sets.map(set => set.measurement)).toEqual([
+      { kind: 'duration', targetDurationSeconds: 60 },
+      { kind: 'duration', targetDurationSeconds: 60 }
+    ]);
+    expect(estimateStrengthWorkoutDurationMinutes({
+      exercises: exercise,
+      includeWarmup: false
+    }, settings)).toBe(8);
   });
 
   it('recomputes after planned sets, exercises, and rest values change', () => {
@@ -1566,12 +1606,16 @@ describe('Strength selector and command behavior', () => {
     expect(selectStrengthScore(scores)).toBeNull();
   });
 
-  it('defines all eleven approved source-linked templates with authoritative muscle IDs', () => {
+  it('defines all fifteen approved source-linked templates with authoritative muscle IDs', () => {
     expect(strengthWorkoutSuggestions.map(({ sourceId, name, muscleIds }) => ({
       sourceId,
       name,
       muscleIds
     }))).toEqual([
+      { sourceId: 'strength.kettlebell-push', name: 'Push', muscleIds: ['chest', 'shoulders', 'triceps'] },
+      { sourceId: 'strength.kettlebell-pull', name: 'Pull', muscleIds: ['back', 'biceps', 'shoulders'] },
+      { sourceId: 'strength.kettlebell-lower', name: 'Kettlebell Lower Body', muscleIds: ['quads', 'hamstrings', 'back'] },
+      { sourceId: 'strength.kettlebell-core', name: 'Core', muscleIds: ['abs', 'back', 'shoulders'] },
       { sourceId: 'strength.upper-body', name: 'Upper Body', muscleIds: ['chest', 'back', 'biceps', 'triceps', 'shoulders'] },
       { sourceId: 'strength.lower-body', name: 'Lower Body', muscleIds: ['quads', 'hamstrings', 'calves', 'back'] },
       { sourceId: 'strength.arms', name: 'Arms', muscleIds: ['biceps', 'triceps'] },
@@ -1584,7 +1628,7 @@ describe('Strength selector and command behavior', () => {
       { sourceId: 'strength.p90x-ab-ripper', name: 'P90X Ab Ripper', muscleIds: ['abs'] },
       { sourceId: 'strength.plank', name: 'Plank', muscleIds: ['abs'] }
     ]);
-    expect(new Set(strengthWorkoutSuggestions.map(item => item.sourceId)).size).toBe(11);
+    expect(new Set(strengthWorkoutSuggestions.map(item => item.sourceId)).size).toBe(15);
     expect(strengthWorkoutSuggestions.every(item =>
       item.muscleIds.every(id => strengthMuscles.some(muscle => muscle.id === id))
         && new Set(item.muscleIds).size === item.muscleIds.length
@@ -1604,6 +1648,54 @@ describe('Strength selector and command behavior', () => {
         sets: exercise.sets.map(set => ({ ...set }))
       }));
     };
+
+    expect(plan('strength.kettlebell-push').map(exercise => exercise.name)).toEqual([
+      'Dumbbell Bench Press',
+      'Single-Arm Kettlebell Overhead Press',
+      'Lateral Raise',
+      'Lying Dumbbell Triceps Extension'
+    ]);
+    expect(plan('strength.kettlebell-pull').map(exercise => exercise.name)).toEqual([
+      'Kettlebell Upright Row',
+      'Bench-Supported Single-Arm Dumbbell Row',
+      'Bent-Over Reverse Fly',
+      'Dumbbell Curl'
+    ]);
+    expect(plan('strength.kettlebell-lower').map(exercise => exercise.name)).toEqual([
+      'Two-Hand Kettlebell Swing',
+      'Kettlebell Goblet Squat',
+      'Dumbbell Reverse Lunge',
+      'Goblet Lateral Lunge',
+      'Weighted Floor Glute Bridge'
+    ]);
+    expect(plan('strength.kettlebell-core').map(exercise => exercise.name)).toEqual([
+      'Kettlebell Overhead March',
+      'Dead Bug',
+      'Kettlebell Wood Chop',
+      'Light Kettlebell Halo',
+      'Side Plank'
+    ]);
+    const core = strengthWorkoutSuggestions.find(item => item.sourceId === 'strength.kettlebell-core')!;
+    expect(core.exercises.every(exercise => exercise.sets.length === 2)).toBe(true);
+    expect(core.exercises.find(exercise => exercise.name === 'Kettlebell Overhead March')).toMatchObject({
+      notes: 'One left knee lift plus one right knee lift counts as one paired rep.',
+      sets: [{ targetReps: 10, label: 'Paired reps' }, { targetReps: 10, label: 'Paired reps' }]
+    });
+    const sidePlank = core.exercises.find(exercise => exercise.name === 'Side Plank')!;
+    expect(sidePlank.notes).toContain('Complete the target on the left and right before marking this set complete.');
+    expect(sidePlank.sets).toEqual([
+      { targetDurationSeconds: 60, label: 'Per side' },
+      { targetDurationSeconds: 60, label: 'Per side' }
+    ]);
+    const unilateralExercises = strengthWorkoutSuggestions
+      .filter(suggestion => suggestion.sourceId.startsWith('strength.kettlebell-'))
+      .flatMap(suggestion => suggestion.exercises)
+      .filter(exercise => exercise.sets.some(set => set.label === 'Per side'));
+    expect(unilateralExercises.every(exercise =>
+      exercise.notes?.includes('Complete the target on the left and right before marking this set complete.')
+        && exercise.sets.length === 2
+        && exercise.sets.every(set => set.label === 'Per side')
+    )).toBe(true);
 
     expect(plan('strength.upper-body')).toEqual([
       { name: 'Bench Press', muscleIds: ['chest', 'triceps', 'shoulders'], equipment: 'Barbell', notes: undefined, sets: [{ targetReps: 12 }, { targetReps: 10 }, { targetReps: 8 }] },
@@ -1759,7 +1851,7 @@ describe('Strength selector and command behavior', () => {
       JSON.stringify(createPreviewEnvelope(previewData)),
       '2026-10-22'
     );
-    expect(imported.valid).toBe(true);
+    expect(imported, imported.valid ? '' : imported.message).toMatchObject({ valid: true });
     if (!imported.valid) return;
     expect(imported.envelope.data.strength.savedWorkouts[0]?.exercises?.find(exercise => exercise.name === 'Bicycles')
       ?.sets.map(set => set.label)).toEqual(['Changed', 'Reverse']);
@@ -1769,8 +1861,198 @@ describe('Strength selector and command behavior', () => {
       ?.sets.map(set => set.label)).toEqual(['Forward', 'Reverse']);
   });
 
+  it('round-trips an edited kettlebell workout and completion links in the v65 envelope', () => {
+    const rhythmId = 'user-rhythm-00000000-0000-4000-8000-000000000099';
+    const completion = (id: string, date: string) => ({
+      id,
+      rhythmId,
+      effectiveDate: date,
+      localTime: '12:00',
+      timeZone: 'UTC',
+      completedAt: `${date}T12:00:00.000Z`,
+      recordedAt: `${date}T12:00:00.000Z`
+    });
+    const existingCompletion = completion('existing-strength-completion', '2026-10-20');
+    const newCompletion = completion('new-strength-completion', '2026-10-22');
+    const existingWorkout: StrengthSavedWorkout = {
+      id: 'existing-strength-template',
+      name: 'Existing workout',
+      muscleIds: ['chest'],
+      sharedWith: []
+    };
+    const existingLog: StrengthWorkoutLog = {
+      id: 'existing-linked-strength-log',
+      date: '2026-10-20',
+      muscleIds: ['chest'],
+      savedWorkoutId: existingWorkout.id,
+      workoutName: existingWorkout.name,
+      rhythmId,
+      rhythmOccurrence: '2026-10-20',
+      completionId: existingCompletion.id
+    };
+    const originalStrength = {
+      ...createStrengthData(),
+      savedWorkouts: [existingWorkout],
+      workouts: [existingLog]
+    };
+    const previewData = createSamplePreviewData();
+    previewData.savedRhythms = [{
+      id: rhythmId,
+      title: 'Strength training',
+      cadence: 'Daily',
+      timeLabel: 'Afternoon',
+      timeOfDay: 'afternoon',
+      personIds: [],
+      categoryIds: ['health'],
+      primaryFoundationId: 'health-strength',
+      secondaryFoundationIds: [],
+      healthLogCapability: 'workout',
+      schedule: { frequency: 'daily' }
+    }];
+    previewData.datedRhythmCompletions = [existingCompletion, newCompletion];
+    previewData.completedRhythmIds = [rhythmId];
+    previewData.activeRhythmCompletions = [{ rhythmId, completionId: newCompletion.id }];
+    previewData.rhythmHistoryIds = [rhythmId];
+
+    const suggestion = strengthWorkoutSuggestions.find(item => item.sourceId === 'strength.kettlebell-core')!;
+    let id = 0;
+    const exercises = createStrengthWorkoutSuggestionExercises(suggestion, () => `round-trip-${++id}`);
+    const created = createStrengthWorkout(originalStrength.savedWorkouts, {
+      id: 'suggested-core-template',
+      name: suggestion.name,
+      muscleIds: [...suggestion.muscleIds],
+      sharedWith: [],
+      suggestionSourceId: suggestion.sourceId,
+      includeWarmup: false,
+      exercises
+    });
+    expect(created.valid).toBe(true);
+    if (!created.valid) return;
+    const template = created.workouts[1]!;
+    const edited = editStrengthWorkout(created.workouts, {
+      ...template,
+      name: 'My Core Workout',
+      exercises: template.exercises!.map(exercise => exercise.name !== 'Dead Bug'
+        ? exercise
+        : {
+            ...exercise,
+            sets: exercise.sets.map(set => ({ ...set, targetReps: 12 }))
+          })
+    });
+    expect(edited.valid).toBe(true);
+    if (!edited.valid) return;
+    expect(originalStrength.savedWorkouts).toEqual([existingWorkout]);
+    expect(originalStrength.workouts).toEqual([existingLog]);
+
+    const started = createStrengthGuidedSession(edited.workouts[1]!, {
+      id: 'suggested-core-session',
+      date: '2026-10-22',
+      startedAt: '2026-10-22T11:00:00.000Z',
+      timeZone: 'UTC',
+      rhythmId,
+      completionId: newCompletion.id
+    });
+    expect(started.valid).toBe(true);
+    if (!started.valid) return;
+    const overheadMarch = started.session.exercises.find(exercise =>
+      exercise.name === 'Kettlebell Overhead March'
+    )!;
+    const performed = confirmStrengthSessionSet(
+      started.session,
+      overheadMarch.id,
+      overheadMarch.sets[0]!.id,
+      10,
+      '2026-10-22T11:10:00.000Z'
+    );
+    expect(performed.valid).toBe(true);
+    if (!performed.valid) return;
+    const finished = finishStrengthGuidedSession(
+      performed.session,
+      'suggested-core-log',
+      '2026-10-22T11:30:00.000Z'
+    );
+    expect(finished.valid).toBe(true);
+    if (!finished.valid) return;
+    expect(finished.log).toMatchObject({
+      savedWorkoutId: template.id,
+      rhythmId,
+      rhythmOccurrence: '2026-10-22',
+      completionId: newCompletion.id
+    });
+    const logs = saveStrengthWorkoutLog(originalStrength.workouts, finished.log);
+    expect(logs.valid).toBe(true);
+    if (!logs.valid) return;
+    previewData.strength = {
+      ...originalStrength,
+      savedWorkouts: edited.workouts,
+      workouts: logs.workouts
+    };
+
+    const envelope = createPreviewEnvelope(previewData);
+    expect(envelope.schemaVersion).toBe(PREVIEW_SCHEMA_VERSION);
+    expect(envelope.schemaVersion).toBe(65);
+    const imported = parsePreviewBackup(JSON.stringify(envelope), '2026-10-22');
+    expect(imported, imported.valid ? '' : imported.message).toMatchObject({ valid: true });
+    if (!imported.valid) return;
+    const reloadedStrength = imported.envelope.data.strength;
+    expect(reloadedStrength.savedWorkouts.find(item => item.id === existingWorkout.id))
+      .toMatchObject(existingWorkout);
+    expect(reloadedStrength.savedWorkouts.find(item => item.id === template.id)).toMatchObject({
+      name: 'My Core Workout',
+      suggestionSourceId: suggestion.sourceId,
+      exercises: expect.arrayContaining([
+        expect.objectContaining({
+          name: 'Dead Bug',
+          sets: [
+            expect.objectContaining({ label: 'Per side', targetReps: 12 }),
+            expect.objectContaining({ label: 'Per side', targetReps: 12 })
+          ]
+        }),
+        expect.objectContaining({
+          name: 'Side Plank',
+          sets: [
+            expect.objectContaining({ label: 'Per side', measurement: { kind: 'duration', targetDurationSeconds: 60 } }),
+            expect.objectContaining({ label: 'Per side', measurement: { kind: 'duration', targetDurationSeconds: 60 } })
+          ]
+        })
+      ])
+    });
+    expect(reloadedStrength.workouts).toHaveLength(2);
+    expect(reloadedStrength.workouts.find(item => item.id === existingLog.id)).toMatchObject({
+      rhythmId,
+      rhythmOccurrence: existingLog.rhythmOccurrence,
+      completionId: existingCompletion.id
+    });
+    expect(reloadedStrength.workouts.find(item => item.id === finished.log.id)).toMatchObject({
+      savedWorkoutId: template.id,
+      rhythmId,
+      rhythmOccurrence: '2026-10-22',
+      completionId: newCompletion.id
+    });
+    expect(imported.envelope.data.datedRhythmCompletions).toEqual([
+      existingCompletion,
+      newCompletion
+    ]);
+  });
+
   it('creates valid suggestion templates with explicit load meanings and only declared supersets', () => {
     const expectedMeanings: Record<string, string> = {
+      'Dumbbell Bench Press': 'per-dumbbell',
+      'Single-Arm Kettlebell Overhead Press': 'per-side',
+      'Lying Dumbbell Triceps Extension': 'per-dumbbell',
+      'Kettlebell Upright Row': 'total',
+      'Bench-Supported Single-Arm Dumbbell Row': 'per-side',
+      'Dumbbell Curl': 'per-dumbbell',
+      'Two-Hand Kettlebell Swing': 'total',
+      'Kettlebell Goblet Squat': 'total',
+      'Dumbbell Reverse Lunge': 'per-dumbbell',
+      'Goblet Lateral Lunge': 'total',
+      'Weighted Floor Glute Bridge': 'total',
+      'Kettlebell Overhead March': 'total',
+      'Dead Bug': 'bodyweight',
+      'Kettlebell Wood Chop': 'per-side',
+      'Light Kettlebell Halo': 'total',
+      'Side Plank': 'bodyweight',
       'Bench Press': 'total',
       'Pull-Up': 'bodyweight',
       'Overhead Press': 'total',

@@ -38,6 +38,7 @@ import {
   skipStrengthWarmupTimer,
   skipStrengthSessionSet,
   defaultStrengthWarmupDurationMinutes,
+  strengthPerSideSetLabel,
   startStrengthWarmupTimer,
   startStrengthSessionRestTimer,
   startStrengthExerciseTimer,
@@ -147,6 +148,7 @@ export function StrengthGuidedSessionDialog({
   const setIndex = exercise.sets.findIndex(set => set.id === session.currentSetId);
   const set = exercise.sets[setIndex]!;
   const isTimedSet = set.measurement?.kind === 'duration';
+  const isPerSideSet = set.label === strengthPerSideSetLabel;
   const targetDurationSeconds = set.measurement?.kind === 'duration' ? set.measurement.targetDurationSeconds : 0;
   const exerciseTimer = session.exerciseTimer ?? { status: 'idle' as const, elapsedMilliseconds: 0 };
   const timerExerciseId = exerciseTimer.status === 'idle' ? undefined : exerciseTimer.exerciseId;
@@ -1125,6 +1127,9 @@ export function StrengthGuidedSessionDialog({
                     : `${exercise.equipment}${exercise.loadMeaning
                       ? ` · ${loadMeaningName(exercise.loadMeaning)} · ${exerciseExternalLoad?.unit ?? preferredWeightUnit}`
                       : ' · Load meaning not set'}`}</p>
+                {!isWarmup && exercise.notes && (
+                  <p className="strength-guided__exercise-note">{exercise.notes}</p>
+                )}
               </div>
               <nav className="strength-guided__exercise-nav" aria-label="Workout items">
                 <button
@@ -1444,7 +1449,9 @@ export function StrengthGuidedSessionDialog({
             {set.status !== 'skipped' && (
               isTimedSet ? (
                 <section className="strength-guided__exercise-timer" aria-label="Timed exercise">
-                  <p>Target · {formatDuration(targetDurationSeconds)}</p>
+                  <p>Target · {isPerSideSet
+                    ? `${formatDuration(Math.floor(targetDurationSeconds / 2))} per side · ${formatDuration(targetDurationSeconds)} total`
+                    : formatDuration(targetDurationSeconds)}</p>
                   <strong role="timer" aria-label="Exercise elapsed time">{formatDuration(exerciseElapsedSeconds)}</strong>
                   <p>{!timerMatchesCurrentSet
                     ? `Timer continues for ${timerExercise?.name ?? 'another exercise'}${timerSetIndex >= 0 ? ` · Set ${timerSetIndex + 1}` : ''}.`
@@ -1512,7 +1519,7 @@ export function StrengthGuidedSessionDialog({
                     )}
                     <NumericControl
                       id="strength-guided-reps"
-                      label="Reps"
+                      label={isPerSideSet ? 'Reps per side' : 'Reps'}
                       value={input.reps}
                       min={1}
                       max={1000}
@@ -1523,7 +1530,7 @@ export function StrengthGuidedSessionDialog({
                       stepperClassName="strength-guided__steppers"
                       decreaseLabel="Decrease reps by 1"
                       increaseLabel="Increase reps by 1"
-                      groupLabel="Repetitions"
+                      groupLabel={isPerSideSet ? 'Repetitions per side' : 'Repetitions'}
                       onChange={reps => updateInput({ reps })}
                       onStep={direction => adjustInput('reps', direction)}
                     />
