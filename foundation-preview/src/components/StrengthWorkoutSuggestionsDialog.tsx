@@ -57,14 +57,15 @@ export function StrengthWorkoutSuggestionsDialog({
             );
             const timedSetCount = suggestion.exercises.reduce((count, exercise) =>
               count + exercise.sets.filter(set => 'targetDurationSeconds' in set).length, 0);
+            const totalSetCount = suggestion.exercises.reduce((count, exercise) =>
+              count + exercise.sets.length, 0);
             const estimatedDuration = estimateStrengthWorkoutDurationMinutes({
               ...suggestion,
               includeWarmup: true,
               warmupDurationMinutes: defaultStrengthWarmupDurationMinutes
             }, settings);
             const planMarkers = [
-              ...(suggestion.supersetExerciseIndexes ? ['Superset'] : []),
-              ...(timedSetCount ? [`${timedSetCount} timed ${timedSetCount === 1 ? 'set' : 'sets'}`] : [])
+              ...(suggestion.supersetExerciseIndexes ? ['Superset'] : [])
             ];
             const expanded = expandedSourceId === suggestion.sourceId && linkedWorkouts.length > 1;
             const sourceControlId = `strength-workout-suggestion-action-${suggestion.sourceId}`;
@@ -83,8 +84,11 @@ export function StrengthWorkoutSuggestionsDialog({
                   <p>{suggestion.muscleIds.map(strengthMuscleName).join(' · ')}</p>
                   <p className="strength-workout-suggestion__metadata">
                     <span>
-                      {suggestion.exercises.length} exercises · {suggestion.exercises.reduce((total, exercise) =>
-                        total + exercise.sets.length, 0)} sets{planMarkers.length ? ` · ${planMarkers.join(' · ')}` : ''}
+                      {suggestion.exercises.length} exercises · {totalSetCount} total sets
+                      {timedSetCount
+                        ? `, including ${timedSetCount} timed ${timedSetCount === 1 ? 'set' : 'sets'}`
+                        : ''}
+                      {planMarkers.length ? ` · ${planMarkers.join(' · ')}` : ''}
                     </span>
                     {estimatedDuration === null ? null : <StrengthWorkoutDurationBadge minutes={estimatedDuration} />}
                   </p>

@@ -311,7 +311,7 @@ export function estimateStrengthWorkoutDurationMinutes(
     if (!isNonNegativeInteger(restDurationSeconds, 3600)) return null;
     totalSeconds += exercise.sets.reduce((seconds, set) =>
       seconds + strengthSetEstimateSeconds(set), 0)
-      + exercise.sets.length * restDurationSeconds;
+      + Math.max(0, exercise.sets.length - 1) * restDurationSeconds;
   }
   return Math.round(totalSeconds / 60);
 }
@@ -331,7 +331,7 @@ export const strengthWarmupDurationMilliseconds = defaultStrengthWarmupDurationM
 export const strengthWorkoutSuggestions: readonly StrengthWorkoutSuggestion[] = [
   {
     sourceId: 'strength.kettlebell-push',
-    name: 'Push',
+    name: 'Upper Body · Push — Kettlebell & Dumbbell',
     muscleIds: ['chest', 'shoulders', 'triceps'],
     exercises: [
       suggestedExercise('Dumbbell Bench Press', ['chest', 'triceps', 'shoulders'], 'Dumbbells', [10, 10], undefined, 'per-dumbbell'),
@@ -348,7 +348,7 @@ export const strengthWorkoutSuggestions: readonly StrengthWorkoutSuggestion[] = 
   },
   {
     sourceId: 'strength.kettlebell-pull',
-    name: 'Pull',
+    name: 'Upper Body · Pull — Kettlebell & Dumbbell',
     muscleIds: ['back', 'biceps', 'shoulders'],
     exercises: [
       suggestedExercise(
@@ -372,7 +372,7 @@ export const strengthWorkoutSuggestions: readonly StrengthWorkoutSuggestion[] = 
   },
   {
     sourceId: 'strength.kettlebell-lower',
-    name: 'Kettlebell Lower Body',
+    name: 'Lower Body — Kettlebell & Dumbbell',
     muscleIds: ['quads', 'hamstrings', 'back'],
     exercises: [
       suggestedExercise(
@@ -410,7 +410,7 @@ export const strengthWorkoutSuggestions: readonly StrengthWorkoutSuggestion[] = 
   },
   {
     sourceId: 'strength.kettlebell-core',
-    name: 'Core',
+    name: 'Core & Stability — Kettlebell',
     muscleIds: ['abs', 'back', 'shoulders'],
     exercises: [
       {

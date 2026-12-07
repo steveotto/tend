@@ -10,6 +10,7 @@ import {
   createStrengthData,
   createStrengthGuidedSession,
   confirmStrengthSessionSet,
+  createStrengthWorkoutSuggestionExercises,
   moveStrengthSessionToSet,
   saveStrengthScoringSetup,
   selectStrengthMuscleScores,
@@ -1606,7 +1607,7 @@ describe('Strength preview presentation', () => {
     expect(within(longCard).getByText(strengthMuscleName('chest') + ' · Back · Biceps · Triceps · Shoulders · Abs · Quads · Hamstrings · Calves'))
       .toBeTruthy();
     expect(within(longCard).getByText('1 exercise · 3 sets')).toBeTruthy();
-    expect(within(longCard).getByLabelText('Estimated duration: 22 minutes').textContent).toBe('22 min');
+    expect(within(longCard).getByLabelText('Estimated duration: 19 minutes').textContent).toBe('19 min');
     expect(within(longCard).getAllByRole('button', { name: 'Workout' })).toHaveLength(1);
     expect(within(longCard).queryByRole('button', { name: /Start workout|Log workout/ })).toBeNull();
     expect(longCard.querySelector<HTMLDetailsElement>('.strength-template__menu')?.open).toBe(false);
@@ -1664,14 +1665,14 @@ describe('Strength preview presentation', () => {
     const card = within(screen.getByRole('region', { name: 'My workouts' }))
       .getByRole('heading', { name: 'Duration card workout' }).closest('article')!;
     expect(within(card).getByText('1 exercise · 3 sets')).toBeTruthy();
-    expect(within(card).getByLabelText('Estimated duration: 22 minutes').textContent).toBe('22 min');
+    expect(within(card).getByLabelText('Estimated duration: 19 minutes').textContent).toBe('19 min');
 
     await user.click(within(card).getByRole('button', { name: 'Workout' }));
     const choice = screen.getByRole('dialog', { name: 'Duration card workout' });
-    expect(within(choice).getByText('Estimated duration: 22 minutes')).toBeTruthy();
+    expect(within(choice).getByText('Estimated duration: 19 minutes')).toBeTruthy();
     await user.click(within(choice).getByRole('button', { name: /Full workout/ }));
     const guided = screen.getByRole('dialog', { name: 'Duration card workout' });
-    expect(within(guided).getByText('Estimated duration: 22 minutes')).toBeTruthy();
+    expect(within(guided).getByText('Estimated duration: 19 minutes')).toBeTruthy();
     expect(within(guided).getByRole('region', { name: 'Warmup timer' })).toBeTruthy();
     expect(within(guided).queryByRole('button', { name: 'Log set 1' })).toBeNull();
   });
@@ -1705,7 +1706,7 @@ describe('Strength preview presentation', () => {
     expect(saved).toMatchObject({ includeWarmup: true, warmupDurationMinutes: 11 });
     const card = within(screen.getByRole('region', { name: 'My workouts' }))
       .getByRole('heading', { name: 'Plank' }).closest('article')!;
-    expect(within(card).getByLabelText('Estimated duration: 16 minutes').textContent).toBe('16 min');
+    expect(within(card).getByLabelText('Estimated duration: 14 minutes').textContent).toBe('14 min');
 
     await user.click(card.querySelector('.strength-template__menu > summary')!);
     await user.click(within(card).getByRole('button', { name: 'Edit workout' }));
@@ -2456,7 +2457,7 @@ describe('Strength preview presentation', () => {
       card.querySelector('h3')?.textContent === 'Back plan'
     )!;
     expect(within(backRecommendation).getByText(/1 exercise · 1 set/)).toBeTruthy();
-    expect(within(backRecommendation).getByText('12 min')).toBeTruthy();
+    expect(within(backRecommendation).getByText('11 min')).toBeTruthy();
     expect(backRecommendation.querySelectorAll('p')).toHaveLength(2);
     expect(within(backRecommendation).getByRole('button', { name: 'Choose workout' })).toBeTruthy();
     await user.click(within(backRecommendation).getByRole('button', { name: 'Choose workout' }));
@@ -3410,6 +3411,73 @@ describe('Strength preview presentation', () => {
     expect(screen.getByRole('heading', { name: 'Shoulders & Squats' })).toBeTruthy();
   });
 
+  it('uses the full equipment names as defaults without saving suggestions automatically', async () => {
+    const user = userEvent.setup();
+    const { changes } = renderStatefulStrength();
+    const suggestions = strengthWorkoutSuggestions.filter(item =>
+      item.sourceId.startsWith('strength.kettlebell-')
+    );
+
+    for (const suggestion of suggestions) {
+      await user.click(screen.getByRole('button', { name: 'Add workout' }));
+      const picker = screen.getByRole('dialog', { name: 'Add workout' });
+      const row = within(picker).getByRole('heading', { name: suggestion.name }).closest('article')!;
+      await user.click(within(row).getByRole('button', { name: 'Customize' }));
+      const editor = screen.getByRole('dialog', { name: 'Create workout' });
+      expect(within(editor).getByRole('textbox', { name: 'Workout name' }))
+        .toHaveProperty('value', suggestion.name);
+      await user.click(within(editor).getByRole('button', { name: 'Cancel' }));
+      expect(changes).toHaveLength(0);
+    }
+  });
+
+  it('preserves customized suggestion names and historical workout-name snapshots', async () => {
+    const user = userEvent.setup();
+    const data = createStrengthData();
+    const suggestion = strengthWorkoutSuggestions.find(item =>
+      item.sourceId === 'strength.kettlebell-push'
+    )!;
+    let exerciseId = 0;
+    const savedWorkout: StrengthSavedWorkout = {
+      id: 'custom-saved-kettlebell-push',
+      name: 'My customized push day',
+      muscleIds: [...suggestion.muscleIds],
+      sharedWith: [],
+      suggestionSourceId: suggestion.sourceId,
+      exercises: createStrengthWorkoutSuggestionExercises(
+        suggestion,
+        () => `custom-push-${++exerciseId}`,
+        data.settings
+      )
+    };
+    const historicalLog: StrengthWorkoutLog = {
+      id: 'custom-push-history',
+      date: '2026-10-20',
+      muscleIds: [...suggestion.muscleIds],
+      savedWorkoutId: savedWorkout.id,
+      workoutName: 'Push as originally logged'
+    };
+    data.savedWorkouts = [savedWorkout];
+    data.workouts = [historicalLog];
+    const { changes } = renderStatefulStrength(data);
+
+    await user.click(screen.getByRole('button', { name: 'Add workout' }));
+    const row = within(screen.getByRole('dialog', { name: 'Add workout' }))
+      .getByRole('heading', { name: suggestion.name }).closest('article')!;
+    await user.click(within(row).getByRole('button', { name: 'Edit' }));
+    const editor = screen.getByRole('dialog', { name: 'Edit saved workout' });
+    const workoutName = within(editor).getByRole('textbox', { name: 'Workout name' });
+    expect(workoutName).toHaveProperty('value', 'My customized push day');
+    await user.clear(workoutName);
+    await user.type(workoutName, 'My renamed push day');
+    await user.click(within(editor).getByRole('button', { name: 'Save workout' }));
+
+    expect(changes).toHaveLength(1);
+    expect(changes[0]!.savedWorkouts.find(workout => workout.id === savedWorkout.id)?.name)
+      .toBe('My renamed push day');
+    expect(changes[0]!.workouts).toEqual([historicalLog]);
+  });
+
   it('shows paired-side targets, requires explicit save, and guides the saved kettlebell Core plan', async () => {
     const user = userEvent.setup();
     const initialData = createStrengthData();
@@ -3432,7 +3500,11 @@ describe('Strength preview presentation', () => {
 
     await user.click(screen.getByRole('button', { name: 'Add workout' }));
     const picker = screen.getByRole('dialog', { name: 'Add workout' });
-    const coreRow = within(picker).getByRole('heading', { name: 'Core' }).closest('article')!;
+    const coreSuggestion = strengthWorkoutSuggestions.find(item =>
+      item.sourceId === 'strength.kettlebell-core'
+    )!;
+    const coreRow = within(picker).getByRole('heading', { name: coreSuggestion.name }).closest('article')!;
+    expect(within(coreRow).getByText('5 exercises · 10 total sets, including 4 timed sets')).toBeTruthy();
     await user.click(within(coreRow).getByText('Preview routine'));
     expect(within(coreRow).getAllByText(/10 reps per side/)).toHaveLength(2);
     expect(within(coreRow).getByText(/0:30 per side · 1:00 total/)).toBeTruthy();
@@ -3446,6 +3518,8 @@ describe('Strength preview presentation', () => {
 
     await user.click(within(coreRow).getByRole('button', { name: 'Customize' }));
     let editor = screen.getByRole('dialog', { name: 'Create workout' });
+    expect(within(editor).getByRole('textbox', { name: 'Workout name' }))
+      .toHaveProperty('value', coreSuggestion.name);
     expect(changes).toHaveLength(0);
     await user.click(within(editor).getByRole('button', { name: 'Edit Dead Bug' }));
     let exerciseEditor = screen.getByRole('dialog', { name: 'Edit exercise' });
@@ -3473,7 +3547,7 @@ describe('Strength preview presentation', () => {
 
     await user.click(screen.getByRole('button', { name: 'Add workout' }));
     const savedCoreRow = within(screen.getByRole('dialog', { name: 'Add workout' }))
-      .getByRole('heading', { name: 'Core' }).closest('article')!;
+      .getByRole('heading', { name: coreSuggestion.name }).closest('article')!;
     await user.click(within(savedCoreRow).getByRole('button', { name: 'Edit' }));
     editor = screen.getByRole('dialog', { name: 'Edit saved workout' });
     await user.click(within(editor).getByRole('button', { name: 'Edit Dead Bug' }));
@@ -3494,9 +3568,9 @@ describe('Strength preview presentation', () => {
     ]);
 
     const savedCard = within(screen.getByRole('region', { name: 'My workouts' }))
-      .getByRole('heading', { name: 'Core' }).closest('article')!;
+      .getByRole('heading', { name: coreSuggestion.name }).closest('article')!;
     startGuidedWorkoutFromChoice(within(savedCard).getByRole('button', { name: 'Workout' }));
-    let session = screen.getByRole('dialog', { name: 'Core' });
+    let session = screen.getByRole('dialog', { name: coreSuggestion.name });
     expect(within(session).getByRole('heading', { name: 'Kettlebell Overhead March' })).toBeTruthy();
     expect(within(session).getByText('Paired reps')).toBeTruthy();
     expect(within(session).getByText(
@@ -3753,7 +3827,7 @@ describe('Strength preview presentation', () => {
 
     const picker = screen.getByRole('dialog', { name: 'Add workout' });
     const upperRow = within(picker).getByRole('heading', { name: 'Upper Body' }).closest('article')!;
-    expect(within(upperRow).getByText('5 exercises · 15 sets')).toBeTruthy();
+    expect(within(upperRow).getByText('5 exercises · 15 total sets')).toBeTruthy();
     expect(within(upperRow).getByLabelText(/Estimated duration: \d+ minutes/)).toBeTruthy();
     await user.click(within(upperRow).getByRole('button', { name: 'Customize' }));
 
