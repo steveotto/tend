@@ -1503,6 +1503,44 @@ describe('Strength selector and command behavior', () => {
     expect(validateStrengthSettings(data.settings)).toEqual({});
   });
 
+  it('provides the four additive kettlebell workout suggestions with exact movement scopes', () => {
+    const push = strengthWorkoutSuggestions.find(item => item.sourceId === 'strength.kettlebell-push');
+    const pull = strengthWorkoutSuggestions.find(item => item.sourceId === 'strength.kettlebell-pull');
+    const lower = strengthWorkoutSuggestions.find(item => item.sourceId === 'strength.kettlebell-lower');
+    const core = strengthWorkoutSuggestions.find(item => item.sourceId === 'strength.kettlebell-core');
+
+    expect(push?.exercises.map(exercise => exercise.name)).toEqual([
+      'Dumbbell Bench Press',
+      'Single-Arm Kettlebell Overhead Press',
+      'Lateral Raise',
+      'Lying Dumbbell Triceps Extension'
+    ]);
+    expect(pull?.exercises.map(exercise => exercise.name)).toEqual([
+      'Kettlebell Upright Row',
+      'Bench-Supported Single-Arm Dumbbell Row',
+      'Bent-Over Reverse Fly',
+      'Dumbbell Curl'
+    ]);
+    expect(lower?.exercises.map(exercise => exercise.name)).toEqual([
+      'Two-Hand Kettlebell Swing',
+      'Kettlebell Goblet Squat',
+      'Dumbbell Reverse Lunge',
+      'Goblet Lateral Lunge',
+      'Weighted Floor Glute Bridge'
+    ]);
+    expect(core?.exercises.map(exercise => exercise.name)).toEqual([
+      'Kettlebell Overhead March',
+      'Dead Bug',
+      'Kettlebell Wood Chop',
+      'Light Kettlebell Halo',
+      'Side Plank'
+    ]);
+    expect(push?.exercises.every(exercise => exercise.sets.length === 2)).toBe(true);
+    expect(pull?.exercises.every(exercise => exercise.sets.length === 2)).toBe(true);
+    expect(lower?.exercises.every(exercise => exercise.sets.length === 2)).toBe(true);
+    expect(core?.exercises.every(exercise => exercise.sets.length === 2)).toBe(true);
+  });
+
   it('uses current preferences for fresh suggestion drafts without rewriting saved exercise or timed targets', () => {
     const data = createStrengthData();
     const existingWorkout: StrengthSavedWorkout = {
@@ -1572,6 +1610,10 @@ describe('Strength selector and command behavior', () => {
       name,
       muscleIds
     }))).toEqual([
+      { sourceId: 'strength.kettlebell-push', name: 'Push', muscleIds: ['chest', 'shoulders', 'triceps'] },
+      { sourceId: 'strength.kettlebell-pull', name: 'Pull', muscleIds: ['back', 'biceps', 'shoulders'] },
+      { sourceId: 'strength.kettlebell-lower', name: 'Lower Body', muscleIds: ['quads', 'hamstrings', 'back'] },
+      { sourceId: 'strength.kettlebell-core', name: 'Core', muscleIds: ['abs', 'back', 'shoulders'] },
       { sourceId: 'strength.upper-body', name: 'Upper Body', muscleIds: ['chest', 'back', 'biceps', 'triceps', 'shoulders'] },
       { sourceId: 'strength.lower-body', name: 'Lower Body', muscleIds: ['quads', 'hamstrings', 'calves', 'back'] },
       { sourceId: 'strength.arms', name: 'Arms', muscleIds: ['biceps', 'triceps'] },
@@ -1584,7 +1626,7 @@ describe('Strength selector and command behavior', () => {
       { sourceId: 'strength.p90x-ab-ripper', name: 'P90X Ab Ripper', muscleIds: ['abs'] },
       { sourceId: 'strength.plank', name: 'Plank', muscleIds: ['abs'] }
     ]);
-    expect(new Set(strengthWorkoutSuggestions.map(item => item.sourceId)).size).toBe(11);
+    expect(new Set(strengthWorkoutSuggestions.map(item => item.sourceId)).size).toBe(15);
     expect(strengthWorkoutSuggestions.every(item =>
       item.muscleIds.every(id => strengthMuscles.some(muscle => muscle.id === id))
         && new Set(item.muscleIds).size === item.muscleIds.length
@@ -1771,6 +1813,22 @@ describe('Strength selector and command behavior', () => {
 
   it('creates valid suggestion templates with explicit load meanings and only declared supersets', () => {
     const expectedMeanings: Record<string, string> = {
+      'Dumbbell Bench Press': 'per-dumbbell',
+      'Single-Arm Kettlebell Overhead Press': 'per-side',
+      'Lying Dumbbell Triceps Extension': 'per-dumbbell',
+      'Kettlebell Upright Row': 'total',
+      'Bench-Supported Single-Arm Dumbbell Row': 'per-side',
+      'Dumbbell Curl': 'per-dumbbell',
+      'Two-Hand Kettlebell Swing': 'total',
+      'Kettlebell Goblet Squat': 'total',
+      'Dumbbell Reverse Lunge': 'per-side',
+      'Goblet Lateral Lunge': 'per-side',
+      'Weighted Floor Glute Bridge': 'total',
+      'Kettlebell Overhead March': 'total',
+      'Dead Bug': 'bodyweight',
+      'Kettlebell Wood Chop': 'per-side',
+      'Light Kettlebell Halo': 'total',
+      'Side Plank': 'bodyweight',
       'Bench Press': 'total',
       'Pull-Up': 'bodyweight',
       'Overhead Press': 'total',

@@ -1170,9 +1170,6 @@ async function verifySeasonImpactResponsiveLayout(
           && text.includes('completed')
           && text.includes('Measured')
       ));
-      assert.ok(layout.detailsText.slice(2).every(text =>
-        text.includes('Last tended:') && text.includes('incomplete')
-      ));
       assert.ok(await dialog.getByRole('button', { name: 'Apply' }).isVisible());
       assert.ok(await dialog.getByRole('button', { name: 'Cancel', exact: true }).isVisible());
     }

@@ -117,7 +117,7 @@ import type { CategoryPreferences, FoundationPreferences } from './category-avai
 import type { DiagnosticAffectedRecord } from './diagnostics.ts';
 
 export const PREVIEW_BACKUP_FORMAT = 'tend.synthetic-preview';
-export const PREVIEW_SCHEMA_VERSION = 65;
+export const PREVIEW_SCHEMA_VERSION = 66;
 export type SurveyTabPreference = 'review' | 'ahead';
 export type PreviewTextSize = 'small' | 'medium' | 'large';
 
@@ -164,7 +164,7 @@ export type PreviewEnvelope = {
 };
 
 export type PreviewEnvelopeV4 = PreviewEnvelope;
-export type PreviewSchemaVersion = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 39 | 40 | 41 | 42 | 43 | 44 | 45 | 46 | 47 | 48 | 49 | 50 | 51 | 52 | 53 | 54 | 55 | 56 | 57 | 58 | 59 | 60 | 61 | 62 | 63 | 64 | 65;
+export type PreviewSchemaVersion = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 39 | 40 | 41 | 42 | 43 | 44 | 45 | 46 | 47 | 48 | 49 | 50 | 51 | 52 | 53 | 54 | 55 | 56 | 57 | 58 | 59 | 60 | 61 | 62 | 63 | 64 | 65 | 66;
 
 type PreviewEnvelopeV1 = {
   format: typeof PREVIEW_BACKUP_FORMAT;
@@ -454,6 +454,7 @@ const dataKeysV62 = dataKeysV61;
 const dataKeysV63 = [...dataKeysV62, 'surveyAheadPinnedItems'];
 const dataKeysV64 = [...dataKeysV63, 'showScoringFeedback'];
 const dataKeysV65 = [...dataKeysV64];
+const dataKeysV66 = [...dataKeysV65];
 const envelopeKeys = ['format', 'schemaVersion', 'data'];
 const supportedRhythmIds = new Set(todayRhythms.map(rhythm => rhythm.id));
 const builtInRhythmIds = new Set(todayRhythms.map(rhythm => rhythm.id));
@@ -959,6 +960,7 @@ function validatePreviewEnvelopeInternal(
       && value.schemaVersion !== 62
       && value.schemaVersion !== 63
       && value.schemaVersion !== 64
+      && value.schemaVersion !== 65
       && value.schemaVersion !== PREVIEW_SCHEMA_VERSION)) {
     return { valid: false, kind: 'unsupported', message: 'This preview backup format or schema version is not supported.' };
   }
@@ -993,7 +995,8 @@ function validatePreviewEnvelopeInternal(
   const isV29 = value.schemaVersion === 29;
   const isV30 = value.schemaVersion === 30;
   const isV31 = value.schemaVersion === 31;
-  const isV65 = value.schemaVersion === PREVIEW_SCHEMA_VERSION;
+  const isV66 = value.schemaVersion === PREVIEW_SCHEMA_VERSION;
+  const isV65 = value.schemaVersion === 65 || isV66;
   const isV64 = value.schemaVersion === 64 || isV65;
   const isV63 = value.schemaVersion === 63 || isV64;
   const isV62 = value.schemaVersion === 62 || isV63;
@@ -1044,7 +1047,7 @@ function validatePreviewEnvelopeInternal(
   const hasCardio = isV18 || hasCurrentFriendshipsData;
   const allowedDataKeys = isV1 ? dataKeysV1 : isV2 ? dataKeysV2
     : isV3 || isV4 ? dataKeysV3
-      : isV65 ? dataKeysV65 : isV64 ? dataKeysV64 : isV63 ? dataKeysV63 : isV62 ? dataKeysV62 : isV61 ? dataKeysV61 : isV51 ? dataKeysV51 : isV48 ? dataKeysV48 : isV47 && value.schemaVersion === 47 ? dataKeysV47 : isV46 && value.schemaVersion === 46 ? dataKeysV46 : isV45 && value.schemaVersion === 45 ? dataKeysV45 : value.schemaVersion === 44 ? dataKeysV44 : isV43 && value.schemaVersion === 43 ? dataKeysV43 : isV42 && value.schemaVersion === 42 ? dataKeysV42 : isV41 && value.schemaVersion === 41 ? dataKeysV41 : isV40 ? dataKeysV40 : value.schemaVersion === 39 ? dataKeysV39 : isV38 ? dataKeysV38 : isV37 && value.schemaVersion === 37 ? dataKeysV37 : isV36 ? dataKeysV36 : value.schemaVersion === 35 ? dataKeysV35 : isV34 && value.schemaVersion === 34 ? dataKeysV34 : isV33 ? dataKeysV33 : isV32 ? dataKeysV32 : isV31 ? dataKeysV31 : isV30 ? dataKeysV30 : isV29 ? dataKeysV29 : isV28 ? dataKeysV28 : isV27 ? dataKeysV27 : isV26 ? dataKeysV26 : isV25 ? dataKeysV25 : isV24 ? dataKeysV24 : isV23 ? dataKeysV23 : isV22 ? dataKeysV22 : isV21 ? dataKeysV21 : isV20 ? dataKeysV20 : isV19 ? dataKeysV19 : isV18 ? dataKeysV18 : isV17 ? dataKeysV17 : isV16 ? dataKeysV16 : isV15 ? dataKeysV15 : isV14 ? dataKeysV14 : isV13 ? dataKeysV13
+      : isV66 ? dataKeysV66 : isV65 ? dataKeysV65 : isV64 ? dataKeysV64 : isV63 ? dataKeysV63 : isV62 ? dataKeysV62 : isV61 ? dataKeysV61 : isV51 ? dataKeysV51 : isV48 ? dataKeysV48 : isV47 && value.schemaVersion === 47 ? dataKeysV47 : isV46 && value.schemaVersion === 46 ? dataKeysV46 : isV45 && value.schemaVersion === 45 ? dataKeysV45 : value.schemaVersion === 44 ? dataKeysV44 : isV43 && value.schemaVersion === 43 ? dataKeysV43 : isV42 && value.schemaVersion === 42 ? dataKeysV42 : isV41 && value.schemaVersion === 41 ? dataKeysV41 : isV40 ? dataKeysV40 : value.schemaVersion === 39 ? dataKeysV39 : isV38 ? dataKeysV38 : isV37 && value.schemaVersion === 37 ? dataKeysV37 : isV36 ? dataKeysV36 : value.schemaVersion === 35 ? dataKeysV35 : isV34 && value.schemaVersion === 34 ? dataKeysV34 : isV33 ? dataKeysV33 : isV32 ? dataKeysV32 : isV31 ? dataKeysV31 : isV30 ? dataKeysV30 : isV29 ? dataKeysV29 : isV28 ? dataKeysV28 : isV27 ? dataKeysV27 : isV26 ? dataKeysV26 : isV25 ? dataKeysV25 : isV24 ? dataKeysV24 : isV23 ? dataKeysV23 : isV22 ? dataKeysV22 : isV21 ? dataKeysV21 : isV20 ? dataKeysV20 : isV19 ? dataKeysV19 : isV18 ? dataKeysV18 : isV17 ? dataKeysV17 : isV16 ? dataKeysV16 : isV15 ? dataKeysV15 : isV14 ? dataKeysV14 : isV13 ? dataKeysV13
         : isV11 || isV12 ? dataKeysV12 : isV10 ? dataKeysV10
       : isV8 || isV9 ? dataKeysV8 : isV7 ? dataKeysV7 : isV6 ? dataKeysV6 : dataKeysV5;
   const allowedDataKeysWithOptionalPreferences = [

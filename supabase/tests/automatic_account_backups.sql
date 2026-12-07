@@ -158,6 +158,7 @@ select function.oid, function.proacl, function.proowner
 
 \ir ../migrations/202612060001_backup_preview_contract.sql
 \ir ../migrations/202612060001_backup_preview_contract.sql
+\ir ../migrations/202612070001_backup_source_v65_v66_compatibility.sql
 
 do $$
 begin
@@ -1080,6 +1081,146 @@ begin
     or v_spring_block <> timestamptz '2026-03-08 07:00:00+00'
     or v_fall_ambiguous <> timestamptz '2026-11-01 06:30:00+00' then
     raise exception 'IANA boundary conversion failed across daylight-saving changes';
+  end if;
+end;
+$$;
+
+do $$
+declare
+  v_user_id uuid := 'd0000000-0000-4000-8000-000000000006';
+  v_now timestamptz := clock_timestamp();
+  v_photo text := 'data:image/jpeg;base64,/9j/2Q==';
+  v_state jsonb;
+  v_payload_hash text;
+  v_label_id uuid;
+  v_preview jsonb;
+  v_rejected boolean := false;
+begin
+  update private.tend_backup_capacity
+     set maximum_account_bytes = 8388608,
+         maximum_total_bytes = 134217728,
+         maximum_database_bytes = 405692000,
+         maximum_response_bytes_per_month = 268435456
+   where singleton;
+  insert into auth.users(id, email) values (v_user_id, 'backup-v66@example.test') on conflict do nothing;
+  perform set_config('request.jwt.claim.sub', v_user_id::text, true);
+
+  v_state := jsonb_build_object(
+    'people', jsonb_build_array(jsonb_build_object('id', 'synthetic-person', 'name', 'Synthetic Person')),
+    'prayers', jsonb_build_array(),
+    'syntheticUnknownTopLevel', jsonb_build_object('preserved', true),
+    'tend2AuthenticatedEnvelope', jsonb_build_object(
+      'format', 'tend.synthetic-preview',
+      'schemaVersion', 65,
+      'data', jsonb_build_object(
+        'people', jsonb_build_array(jsonb_build_object('id', 'synthetic-person', 'name', 'Synthetic Person')),
+        'personDetails', jsonb_build_array(
+          jsonb_build_object('personId', 'synthetic-person', 'photoDataUrl', v_photo)
+        ),
+        'savedRhythms', jsonb_build_array(),
+        'datedRhythmCompletions', jsonb_build_array(
+          jsonb_build_object('id', 'completion-preserved', 'rhythmId', 'rhythm-preserved')
+        ),
+        'timeBlocks', jsonb_build_object(
+          'blocks', jsonb_build_array(
+            jsonb_build_object('id', 'test-block', 'name', 'Test block', 'start', '09:00')
+          ),
+          'sleepStart', '22:00'
+        ),
+        'strength', jsonb_build_object(
+          'workouts', jsonb_build_array(
+            jsonb_build_object(
+              'id', 'workout-preserved',
+              'name', 'Kettlebell Push',
+              'muscleIds', jsonb_build_array('chest', 'shoulders', 'triceps'),
+              'syntheticUnknownWorkoutField', jsonb_build_object('preserved', true)
+            )
+          )
+        ),
+        'syntheticUnknownDataField', jsonb_build_object('preserved', true)
+      )
+    )
+  );
+
+  if not private.tend_backup_capture_source(v_user_id, 65, 1, v_now, 'UTC', v_state) then
+    raise exception 'Synthetic v65 capture failed';
+  end if;
+
+  v_state := jsonb_set(v_state, '{tend2AuthenticatedEnvelope,schemaVersion}', '66'::jsonb, true);
+  v_state := jsonb_set(
+    v_state,
+    '{tend2AuthenticatedEnvelope,data,syntheticV66Field}',
+    jsonb_build_object('preserved', true),
+    true
+  );
+  if not private.tend_backup_capture_source(v_user_id, 66, 1, v_now + interval '1 second', 'UTC', v_state) then
+    raise exception 'Synthetic v66 capture failed';
+  end if;
+
+  select payload_hash into strict v_payload_hash
+    from private.tend_backup_source_versions
+   where user_id = v_user_id and revision = 66;
+  if (select source_schema_version
+        from private.tend_backup_payloads
+       where user_id = v_user_id and payload_hash = v_payload_hash) <> 66
+    or (select count(*) from private.tend_backup_payload_assets
+        where user_id = v_user_id and payload_hash = v_payload_hash) <> 1 then
+    raise exception 'V66 payload version or photo asset preservation failed';
+  end if;
+
+  v_label_id := gen_random_uuid();
+  insert into private.tend_backup_labels (
+    id, user_id, kind, local_date, block_id, time_zone, boundary_at,
+    source_revision, payload_hash, status, unavailable_reason, protected
+  )
+  values (
+    v_label_id, v_user_id, 'daily', (v_now at time zone 'UTC')::date, null, 'UTC',
+    v_now + interval '1 second', 66, v_payload_hash, 'ready', null, false
+  );
+
+  v_preview := public.tend_preview_account_backup(v_label_id);
+  if v_preview -> 'sourceState' -> 'tend2AuthenticatedEnvelope' -> 'data' -> 'syntheticV66Field'
+      is distinct from jsonb_build_object('preserved', true)
+    or v_preview -> 'sourceState' -> 'tend2AuthenticatedEnvelope' -> 'data'
+       -> 'syntheticUnknownDataField' is distinct from jsonb_build_object('preserved', true)
+    or v_preview -> 'sourceState' -> 'tend2AuthenticatedEnvelope' -> 'data'
+       -> 'personDetails' -> 0 ->> 'photoDataUrl' is distinct from v_photo
+    or v_preview -> 'sourceState' -> 'syntheticUnknownTopLevel' is distinct from jsonb_build_object('preserved', true)
+    or v_preview -> 'sourceState' -> 'tend2AuthenticatedEnvelope' -> 'schemaVersion' <> '66'::jsonb then
+    raise exception 'V66 backup preview lost complete document, unknown fields, or photo data';
+  end if;
+
+  begin
+    perform private.tend_backup_capture_source(
+      v_user_id,
+      67,
+      1,
+      v_now + interval '2 seconds',
+      'UTC',
+      jsonb_set(v_state, '{tend2AuthenticatedEnvelope,schemaVersion}', '64'::jsonb, true)
+    );
+  exception when sqlstate '22023' then
+    v_rejected := true;
+  end;
+  if not v_rejected then
+    raise exception 'Unsupported backup envelope version 64 was accepted';
+  end if;
+
+  v_rejected := false;
+  begin
+    perform private.tend_backup_capture_source(
+      v_user_id,
+      68,
+      1,
+      v_now + interval '3 seconds',
+      'UTC',
+      jsonb_set(v_state, '{tend2AuthenticatedEnvelope,schemaVersion}', '67'::jsonb, true)
+    );
+  exception when sqlstate '22023' then
+    v_rejected := true;
+  end;
+  if not v_rejected then
+    raise exception 'Unsupported backup envelope version 67 was accepted';
   end if;
 end;
 $$;
