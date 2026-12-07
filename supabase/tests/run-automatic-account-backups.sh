@@ -7,6 +7,16 @@ if [ "$#" -gt 1 ]; then
 fi
 
 database_created=0
+test_database_created=0
+capacity_database_created=0
+wrapper_database_created=0
+worker_role_existed_before="$(psql --tuples-only --no-align --dbname postgres \
+  --command="select exists (select 1 from pg_catalog.pg_roles where rolname = 'tend_backup_worker')")"
+capacity_database_name="tend_backup_retention_capacity_$$"
+wrapper_database_name="tend_backup_retention_wrapper_$$"
+wrapper_executor_name="backup_retention_executor_$$"
+reapply_log="/tmp/tend-backup-migration-reapply-$$.log"
+wrapper_log="/tmp/tend-backup-wrapper-$$.log"
 if [ "$#" -eq 1 ]; then
   database_name="$1"
   case "$database_name" in
@@ -19,11 +29,58 @@ else
   database_name="tend_backup_test_$(date +%s)_$$"
   createdb "$database_name"
   database_created=1
+  test_database_created=1
 fi
 
 cleanup() {
+  rm -f "$reapply_log" "$wrapper_log"
+  if [ "$wrapper_database_created" -eq 1 ]; then
+    dropdb --if-exists "$wrapper_database_name"
+    psql --set ON_ERROR_STOP=1 \
+      --set "backup_migration_executor=$wrapper_executor_name" \
+      --dbname postgres \
+      --file /dev/stdin <<'SQL'
+      select pg_catalog.set_config(
+        'tend.test.backup_migration_executor',
+        :'backup_migration_executor',
+        false
+      );
+do $$
+begin
+  if to_regrole('tend_backup_worker') is not null then
+    execute pg_catalog.format(
+      'revoke tend_backup_worker from %I granted by %I',
+      current_setting('tend.test.backup_migration_executor'),
+      current_setting('tend.test.backup_migration_executor')
+    );
+    execute pg_catalog.format(
+      'revoke tend_backup_worker from %I',
+      current_setting('tend.test.backup_migration_executor')
+    );
+  end if;
+end;
+$$;
+drop role if exists :"backup_migration_executor";
+SQL
+  fi
+  if [ "$capacity_database_created" -eq 1 ]; then
+    dropdb --if-exists "$capacity_database_name"
+  fi
   if [ "$database_created" -eq 1 ]; then
     dropdb --if-exists "$database_name"
+  fi
+  if [ "$test_database_created" -eq 1 ] \
+    && [ "$worker_role_existed_before" = "f" ]; then
+    psql --set ON_ERROR_STOP=1 --dbname postgres <<'SQL'
+do $$
+begin
+  if to_regrole('tend_backup_worker') is not null then
+    execute 'revoke tend_backup_worker from postgres';
+    execute 'drop role tend_backup_worker';
+  end if;
+end;
+$$;
+SQL
   fi
 }
 trap cleanup EXIT
@@ -41,3 +98,114 @@ psql --set ON_ERROR_STOP=1 --dbname "$database_name" \
   --file "$(dirname "$0")/automatic_account_backup_owner_transfer.sql"
 psql --set ON_ERROR_STOP=1 --set "backup_preview_envelope=$preview_envelope" --dbname "$database_name" \
   --file "$(dirname "$0")/automatic_account_backups.sql"
+bash "$(dirname "$0")/automatic_account_backup_retention_concurrency.sh" "$database_name"
+
+psql --set ON_ERROR_STOP=1 --dbname "$database_name" <<'SQL'
+update private.tend_backup_capacity
+   set maximum_account_bytes = 8388608
+ where singleton;
+SQL
+
+createdb "$capacity_database_name"
+capacity_database_created=1
+psql --set ON_ERROR_STOP=1 --dbname "$capacity_database_name" \
+  --file "$(dirname "$0")/automatic_account_backup_retention_capacity_setup.sql"
+psql --set ON_ERROR_STOP=1 --dbname "$capacity_database_name" \
+  --file "$(dirname "$0")/automatic_account_backup_retention_capacity.sql"
+
+if psql --set ON_ERROR_STOP=1 --dbname "$database_name" \
+  --file "$(dirname "$0")/../migrations/202612070002_backup_boundary_retention_proposal.sql" \
+  >"$reapply_log" 2>&1; then
+  echo "The already-applied retention migration unexpectedly ran a second time" >&2
+  exit 1
+fi
+if ! grep -Fq 'tend_backup_capture_gaps' "$reapply_log" \
+  || ! grep -Fq 'already exists' "$reapply_log"; then
+  cat "$reapply_log" >&2
+  echo "The second migration attempt did not fail safely at the existing migration objects" >&2
+  exit 1
+fi
+
+psql --set ON_ERROR_STOP=1 --dbname "$database_name" <<'SQL'
+do $$
+begin
+  if (select maximum_account_bytes
+        from private.tend_backup_capacity where singleton) <> 8388608
+    or (select maximum_total_bytes
+          from private.tend_backup_capacity where singleton) <> 134217728
+    or to_regclass('private.tend_backup_capture_gaps') is null
+    or to_regclass('private.tend_backup_compacted_source_versions') is null then
+    raise exception 'A repeated migration changed committed configuration or object state';
+  end if;
+end;
+$$;
+update private.tend_backup_capacity
+   set maximum_account_bytes = 33554432
+ where singleton;
+SQL
+
+if [ "$test_database_created" -eq 1 ]; then
+  dropdb "$database_name"
+  database_created=0
+  psql --set ON_ERROR_STOP=1 --dbname postgres \
+    --command="revoke tend_backup_worker from postgres"
+
+  createdb "$wrapper_database_name"
+  wrapper_database_created=1
+  psql --set ON_ERROR_STOP=1 \
+    --set "backup_preview_envelope=$preview_envelope" \
+    --set backup_stop_before_retention=1 \
+    --dbname "$wrapper_database_name" \
+    --file "$(dirname "$0")/automatic_account_backups.sql"
+  psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" \
+    --set "backup_migration_executor=$wrapper_executor_name" \
+    --file "$(dirname "$0")/automatic_account_backup_retention_wrapper_setup.sql"
+
+  if psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" \
+    --set "backup_migration_executor=$wrapper_executor_name" \
+    --file "$(dirname "$0")/automatic_account_backup_retention_wrapper_execute.sql" \
+    >"$wrapper_log" 2>&1; then
+    echo "The injected wrapper failure unexpectedly allowed migration application" >&2
+    exit 1
+  fi
+  if ! grep -Fq 'injected-retention-wrapper-failure' "$wrapper_log"; then
+    cat "$wrapper_log" >&2
+    echo "The migration wrapper did not reach the injected transactional failure" >&2
+    exit 1
+  fi
+
+  psql --set ON_ERROR_STOP=1 \
+    --set "backup_migration_executor=$wrapper_executor_name" \
+    --dbname "$wrapper_database_name" \
+    --file "$(dirname "$0")/automatic_account_backup_retention_rollback_assertions.sql"
+  psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" <<'SQL'
+drop event trigger tend_test_reject_retention_metadata;
+drop function public.tend_test_reject_retention_metadata();
+SQL
+
+  psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" \
+    --set "backup_migration_executor=$wrapper_executor_name" \
+    --file "$(dirname "$0")/automatic_account_backup_retention_wrapper_execute.sql"
+  psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" \
+    --set "backup_migration_executor=$wrapper_executor_name" \
+    --file "$(dirname "$0")/automatic_account_backup_retention_wrapper_assertions.sql"
+
+  if psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" \
+    --set "backup_migration_executor=$wrapper_executor_name" \
+    --file "$(dirname "$0")/automatic_account_backup_retention_wrapper_execute.sql" \
+    >"$wrapper_log" 2>&1; then
+    echo "The already-applied wrapped migration unexpectedly ran a second time" >&2
+    exit 1
+  fi
+  if ! grep -Fq 'tend_backup_capture_gaps' "$wrapper_log" \
+    || ! grep -Fq 'already exists' "$wrapper_log"; then
+    cat "$wrapper_log" >&2
+    echo "The repeated wrapped migration did not fail safely at existing objects" >&2
+    exit 1
+  fi
+  psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" \
+    --set "backup_migration_executor=$wrapper_executor_name" \
+    --file "$(dirname "$0")/automatic_account_backup_retention_wrapper_assertions.sql"
+else
+  echo "Skipping separate-database wrapper checks for a caller-supplied database."
+fi

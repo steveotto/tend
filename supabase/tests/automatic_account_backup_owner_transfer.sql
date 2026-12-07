@@ -8,10 +8,12 @@ select pg_catalog.pg_backend_pid() as probe_id \gset
 begin;
 create role :"executor_role" nologin createrole;
 create schema :"probe_schema" authorization :"executor_role";
+create role :"worker_role" nologin noinherit nosuperuser nobypassrls;
+grant :"worker_role" to :"executor_role"
+  with admin true, inherit false, set false;
 
 set role :"executor_role";
-create role :"worker_role" nologin noinherit nosuperuser nobypassrls;
-grant :"worker_role" to current_user;
+grant :"worker_role" to current_user with inherit true, set true;
 grant create on schema :"probe_schema" to :"worker_role";
 
 create function :"probe_schema".owner_transfer_probe()
@@ -21,10 +23,26 @@ as 'select 1';
 
 alter function :"probe_schema".owner_transfer_probe() owner to :"worker_role";
 revoke create on schema :"probe_schema" from :"worker_role";
-revoke :"worker_role" from current_user;
+revoke :"worker_role" from current_user granted by current_user;
 
 select pg_catalog.pg_get_userbyid(function.proowner) = :'worker_role' as owner_changed,
-       not pg_catalog.pg_has_role(:'executor_role', :'worker_role', 'member') as membership_removed,
+       not exists (
+         select 1
+           from pg_catalog.pg_auth_members membership
+          where membership.roleid = :'worker_role'::regrole
+            and membership.member = :'executor_role'::regrole
+            and membership.grantor = :'executor_role'::regrole
+       ) as temporary_membership_removed,
+       exists (
+         select 1
+           from pg_catalog.pg_auth_members membership
+          where membership.roleid = :'worker_role'::regrole
+            and membership.member = :'executor_role'::regrole
+            and membership.grantor = 'postgres'::regrole
+            and membership.admin_option
+            and not membership.inherit_option
+            and not membership.set_option
+       ) as original_membership_preserved,
        not pg_catalog.has_schema_privilege(:'worker_role', :'probe_schema', 'create')
          as schema_create_removed
   from pg_catalog.pg_proc function
@@ -36,17 +54,22 @@ select pg_catalog.pg_get_userbyid(function.proowner) = :'worker_role' as owner_c
 \if :owner_changed
 \else
 \echo 'A restricted migration executor could not transfer function ownership'
-\quit 1
+select 1 / 0;
 \endif
-\if :membership_removed
+\if :temporary_membership_removed
 \else
-\echo 'The migration executor retained worker-role membership'
-\quit 1
+\echo 'The migration executor retained its temporary worker-role membership'
+select 1 / 0;
+\endif
+\if :original_membership_preserved
+\else
+\echo 'The migration executor original worker membership changed'
+select 1 / 0;
 \endif
 \if :schema_create_removed
 \else
 \echo 'The backup worker retained schema creation privileges'
-\quit 1
+select 1 / 0;
 \endif
 
 rollback;

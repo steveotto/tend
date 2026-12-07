@@ -80,7 +80,8 @@ end;
 $$;
 
 select current_user as migration_executor \gset
-grant tend_backup_worker to :"migration_executor";
+grant tend_backup_worker to :"migration_executor"
+  with admin true, inherit false, set false;
 do $$
 begin
   if current_setting('server_version_num')::integer >= 160000 then
@@ -156,8 +157,14 @@ select function.oid, function.proacl, function.proowner
   from pg_catalog.pg_proc function
  where function.oid = 'public.tend_preview_account_backup(uuid)'::regprocedure;
 
+\if :{?backup_stop_before_retention}
+\echo 'Backup prerequisites are ready; stopping before the retention migration.'
+\quit
+\endif
+
 \ir ../migrations/202612060001_backup_preview_contract.sql
 \ir ../migrations/202612060001_backup_preview_contract.sql
+\ir ../migrations/202612070002_backup_boundary_retention_proposal.sql
 
 do $$
 begin
@@ -170,6 +177,188 @@ begin
           or function.proowner is distinct from before_acl.proowner
     ) then
     raise exception 'The preview contract migration changed RPC grants or ownership';
+  end if;
+end;
+$$;
+
+do $$
+begin
+  if (select maximum_total_bytes from private.tend_backup_capacity where singleton)
+       <> 134217728
+    or (select maximum_account_bytes from private.tend_backup_capacity where singleton)
+       <> 33554432
+    or (select maximum_database_bytes from private.tend_backup_capacity where singleton)
+       <> 405692000
+    or (select maximum_response_bytes_per_month from private.tend_backup_capacity where singleton)
+       <> 268435456
+    or (select enabled from private.tend_backup_capacity where singleton) then
+    raise exception 'The proposal changed a capacity field outside the 32 MiB account cap';
+  end if;
+
+  if (
+    select count(*)
+      from pg_catalog.pg_proc function
+     where function.oid in (
+       'private.tend_backup_compact_source_versions(uuid,timestamptz)'::regprocedure,
+       'private.tend_backup_restore_compacted_source_versions(timestamptz)'::regprocedure,
+       'private.tend_backup_resolve_capture_gaps()'::regprocedure
+     )
+       and pg_catalog.pg_get_userbyid(function.proowner) = 'tend_backup_worker'
+       and function.prosecdef
+  ) <> 3 then
+    raise exception 'A new retention helper is not restricted and worker-owned';
+  end if;
+  if has_function_privilege(
+       'authenticated',
+       'private.tend_backup_compact_source_versions(uuid,timestamptz)',
+       'execute'
+     )
+    or has_function_privilege(
+       'authenticated',
+       'private.tend_backup_restore_compacted_source_versions(timestamptz)',
+       'execute'
+     )
+    or has_function_privilege(
+       'authenticated',
+       'private.tend_backup_resolve_capture_gaps()',
+       'execute'
+     )
+    or has_function_privilege(
+       'authenticated',
+       'private.tend_backup_dispatch(timestamptz)',
+       'execute'
+     )
+    or not has_function_privilege(
+       'tend_backup_worker',
+       'private.tend_backup_dispatch(timestamptz)',
+       'execute'
+     )
+    or not has_function_privilege(
+       'postgres',
+       'private.tend_backup_dispatch(timestamptz)',
+       'execute'
+     ) then
+    raise exception 'Retention helper or scheduler execution access is incorrect';
+  end if;
+  if not has_table_privilege(
+       'tend_backup_worker',
+       'private.tend_backup_capture_gaps',
+       'select'
+     )
+    or not has_table_privilege(
+       'tend_backup_worker',
+       'private.tend_backup_capture_gaps',
+       'update'
+     )
+    or not has_table_privilege(
+       'tend_backup_worker',
+       'private.tend_backup_compacted_source_versions',
+       'insert'
+     )
+    or not has_table_privilege(
+       'tend_backup_worker',
+       'private.tend_backup_compacted_source_versions',
+       'delete'
+     )
+    or has_table_privilege(
+       'authenticated',
+       'private.tend_backup_capture_gaps',
+       'select'
+     )
+    or has_table_privilege(
+       'authenticated',
+       'private.tend_backup_compacted_source_versions',
+       'select'
+     ) then
+    raise exception 'Retention tables have an incorrect worker or application grant';
+  end if;
+  if not exists (
+    select 1
+      from pg_catalog.pg_trigger trigger
+      join pg_catalog.pg_class relation on relation.oid = trigger.tgrelid
+      join pg_catalog.pg_namespace namespace on namespace.oid = relation.relnamespace
+     where trigger.tgname = 'tend_backup_resolve_capture_gaps_after_source_insert'
+       and namespace.nspname = 'private'
+       and relation.relname = 'tend_backup_source_versions'
+       and not trigger.tgisinternal
+  ) then
+    raise exception 'The successful-source gap-resolution trigger is missing';
+  end if;
+end;
+$$;
+
+do $$
+declare
+  v_actual bigint;
+  v_expected bigint;
+  v_retention_indexes integer;
+begin
+  if (
+    select count(*)
+      from pg_catalog.pg_class relation
+      join pg_catalog.pg_namespace namespace on namespace.oid = relation.relnamespace
+     where namespace.nspname = 'private'
+       and relation.relname in (
+         'tend_backup_capture_gaps',
+         'tend_backup_compacted_source_versions'
+       )
+       and relation.relkind = 'r'
+  ) <> 2 then
+    raise exception 'Both retention metadata tables must exist';
+  end if;
+
+  select count(*)
+    into v_retention_indexes
+    from pg_catalog.pg_index index
+    join pg_catalog.pg_class relation on relation.oid = index.indrelid
+    join pg_catalog.pg_namespace namespace on namespace.oid = relation.relnamespace
+   where namespace.nspname = 'private'
+     and relation.relname in (
+       'tend_backup_capture_gaps',
+       'tend_backup_compacted_source_versions'
+     );
+  if v_retention_indexes <> 5 then
+    raise exception 'Expected all five indexes on the two retention metadata tables';
+  end if;
+
+  select sum(pg_catalog.pg_total_relation_size(
+    pg_catalog.to_regclass(pg_catalog.format('private.%I', relation_name))
+  ))
+    into v_expected
+    from (values
+      ('tend_backup_assets'),
+      ('tend_backup_payloads'),
+      ('tend_backup_payload_assets'),
+      ('tend_backup_source_versions'),
+      ('tend_backup_labels'),
+      ('tend_backup_settings'),
+      ('tend_backup_status'),
+      ('tend_backup_response_usage'),
+      ('tend_backup_capture_gaps'),
+      ('tend_backup_compacted_source_versions')
+    ) as relations(relation_name);
+
+  select private.tend_backup_relation_bytes() into v_actual;
+  if v_actual is distinct from v_expected then
+    raise exception 'The physical guard does not include the complete backup relation set';
+  end if;
+
+  if exists (
+    select to_jsonb(membership)
+      from pg_catalog.pg_auth_members membership
+      join pg_catalog.pg_roles worker on worker.oid = membership.roleid
+     where worker.rolname = 'tend_backup_worker'
+    except
+    select membership from pg_temp.backup_worker_memberships_before
+  ) or exists (
+    select membership from pg_temp.backup_worker_memberships_before
+    except
+    select to_jsonb(membership)
+      from pg_catalog.pg_auth_members membership
+      join pg_catalog.pg_roles worker on worker.oid = membership.roleid
+     where worker.rolname = 'tend_backup_worker'
+  ) then
+    raise exception 'The deployment wrapper did not restore worker membership options';
   end if;
 end;
 $$;
@@ -379,7 +568,7 @@ begin
     raise exception 'Authenticated backup RPCs are not owned by the restricted worker';
   end if;
   if (select maximum_total_bytes from private.tend_backup_capacity where singleton) <> 134217728
-    or (select maximum_account_bytes from private.tend_backup_capacity where singleton) <> 8388608
+    or (select maximum_account_bytes from private.tend_backup_capacity where singleton) <> 33554432
     or (select maximum_response_bytes_per_month from private.tend_backup_capacity where singleton) <> 268435456
     or (select enabled from private.tend_backup_capacity where singleton) then
     raise exception 'Fixed backup caps or disabled-by-default activation state are incorrect';
@@ -1084,5 +1273,17 @@ begin
 end;
 $$;
 
+\ir automatic_account_backup_retention_proposal.sql
+
 select 'automatic account backup SQL integration assertions passed' as result;
 revoke tend_backup_worker from :"migration_executor";
+select not pg_catalog.pg_has_role(
+  :'migration_executor',
+  'tend_backup_worker',
+  'member'
+) as worker_membership_removed \gset
+\if :worker_membership_removed
+\else
+\echo 'The migration executor retained temporary backup-worker membership'
+\quit 1
+\endif
