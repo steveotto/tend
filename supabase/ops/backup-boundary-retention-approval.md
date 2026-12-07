@@ -16,7 +16,7 @@ The package temporarily enables the exact executor's membership options for `ten
 
 The complete executable SQL is in `supabase/migrations/202612070002_backup_boundary_retention_proposal.sql`; it contains no placeholders. The version is `202612070002` because PR #276 uses the conflicting `202612070001` version for v66 backup compatibility. It depends on the existing backup migrations through `202612060001_backup_preview_contract.sql`, which must already be applied. This package does not apply or record those prerequisite migrations.
 
-The isolated review branch `backup-boundary-retention-pr` was created directly from current `origin/main`, commit `c0658eee1d645e7d6245acf6b78bfc8532aeff15`. The existing backup source migrations have no diff from that base. The migration and app-resilience changes are the changes in this review package. The implementation source commit is `3f79e9a8c8d44fe6c536bacddbad030474b390b7`.
+The isolated review branch `backup-boundary-retention-pr` was created directly from current `origin/main`, commit `c0658eee1d645e7d6245acf6b78bfc8532aeff15`. The existing backup source migrations have no diff from that base. The migration and app-resilience changes are the changes in this review package. The implementation source commit is `245cd6788cc28f51110486f451c4c860d00f2606`.
 
 The previously reported migration SHA-256 `b7d06a654fd0a561fe52b59a421c4705f56039d00924248b5dd3a0709d430d71` is superseded: the migration was extended with the tested temporary-authority wrapper, worker schema-`CREATE` grant/revoke, and exact membership restoration. The exact final package tested on PostgreSQL 17.11 and the separately prepared, unexecuted read-only preflight query have these SHA-256 values:
 
