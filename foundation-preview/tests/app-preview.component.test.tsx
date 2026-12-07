@@ -13558,7 +13558,7 @@ describe('Tend Today preview', () => {
     await screen.findByRole('button', { name: 'Survey' });
     await user.click(screen.getByRole('button', { name: 'Survey' }));
     await user.click(screen.getByRole('tab', { name: 'Ahead' }));
-    expect((await screen.findAllByRole('button', { name: 'Prioritize Review sample' }))[0]
+    expect(screen.getByRole('button', { name: 'Prioritize Review sample' })
       .getAttribute('aria-pressed')).toBe('false');
 
     app.rerender(<App identity={identityA} />);
@@ -13618,7 +13618,7 @@ describe('Tend Today preview', () => {
     render(<App />);
     await user.click(await screen.findByRole('button', { name: 'Survey' }));
     await user.click(screen.getByRole('tab', { name: 'Ahead' }));
-    await user.click((await screen.findAllByRole('button', { name: 'Prioritize Review sample' }))[0]!);
+    await user.click(screen.getByRole('button', { name: 'Prioritize Review sample' }));
 
     const confirmation = screen.getByRole('dialog', { name: 'Prioritize Review sample' });
     const endDateInput = within(confirmation).getByLabelText('Highlight through') as HTMLInputElement;
