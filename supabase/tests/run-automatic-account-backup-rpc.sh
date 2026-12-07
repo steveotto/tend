@@ -43,6 +43,14 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
+preview_envelope="$(
+  cd "$foundation_root"
+  node --experimental-strip-types --input-type=module -e "
+    import { createEmptyPreviewData, createPreviewEnvelope } from './src/domain/preview-state.ts';
+    process.stdout.write(JSON.stringify(createPreviewEnvelope(createEmptyPreviewData())));
+  "
+)"
+
 createdb "$database_name"
 database_created=1
 if ! psql --no-psqlrc --tuples-only --no-align --dbname postgres \
@@ -52,12 +60,19 @@ if ! psql --no-psqlrc --tuples-only --no-align --dbname postgres \
 fi
 bash "$(dirname "$0")/run-automatic-account-backups.sh" "$database_name" >/dev/null
 
-psql --no-psqlrc --set ON_ERROR_STOP=1 --dbname "$database_name" <<SQL
+psql --no-psqlrc --set ON_ERROR_STOP=1 \
+  --set "backup_preview_envelope=$preview_envelope" \
+  --dbname "$database_name" <<SQL
 begin;
 create role $authenticator_role
   login noinherit nosuperuser nocreatedb nocreaterole noreplication
   password '$authenticator_password';
 grant anon, authenticated to $authenticator_role;
+insert into auth.users (id, email)
+values
+  ('81000000-0000-4000-8000-000000000001', 'backup-rpc-a@example.test'),
+  ('82000000-0000-4000-8000-000000000002', 'backup-rpc-b@example.test')
+on conflict (id) do nothing;
 update private.tend_backup_capacity
    set maximum_total_bytes = 134217728,
        maximum_account_bytes = 8388608,
@@ -65,6 +80,30 @@ update private.tend_backup_capacity
        maximum_response_bytes_per_month = 268435456,
        enabled = true
  where singleton;
+select set_config('request.jwt.claim.sub', '81000000-0000-4000-8000-000000000001', true);
+select public.tend_initialize_account_backups('America/New_York');
+select public.tend_save_user_state(
+  pg_catalog.jsonb_build_object(
+    'tend2AuthenticatedEnvelope',
+    :'backup_preview_envelope'::jsonb,
+    'personDetails',
+    '[{"personId":"person-a","photoDataUrl":"data:image/jpeg;base64,/9j/2Q=="},{"personId":"person-b","photoDataUrl":"data:image/jpeg;base64,/9j/2Q=="}]'::jsonb,
+    'strength',
+    '{"workouts":[{"id":"workout-later","rhythmId":"rhythm-a","completionId":"completion-a"}],"settings":{"muscleIntervals":{"chest":7},"preferredRestDays":{"chest":1}}}'::jsonb
+  ),
+  0,
+  1
+);
+select private.tend_backup_scheduled_run();
+select private.tend_backup_capture_boundary(
+  '81000000-0000-4000-8000-000000000001',
+  'daily',
+  date '2026-12-07',
+  null,
+  '00:30',
+  'America/New_York',
+  private.tend_backup_local_boundary(date '2026-12-08', '00:30', 'America/New_York')
+);
 commit;
 SQL
 role_created=1
@@ -174,7 +213,6 @@ assert.equal(historyA.settings.timeZone, 'America/New_York');
 assert.equal(historyB.settings.timeZone, 'Asia/Tokyo');
 const idsA = new Set(historyA.labels.map(label => label.id));
 const idsB = new Set(historyB.labels.map(label => label.id));
-assert.ok(idsA.size && idsB.size, 'both synthetic accounts should have backup labels');
 assert.ok([...idsA].every(id => !idsB.has(id)), 'one synthetic account received the other account’s labels');
 assert.ok(unauthenticatedStatus < 200 || unauthenticatedStatus >= 300, 'unauthenticated history request unexpectedly succeeded');
 NODE

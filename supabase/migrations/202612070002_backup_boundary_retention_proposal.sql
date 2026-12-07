@@ -79,7 +79,12 @@ begin
       and pg_catalog.pg_has_role(v_executor, 'tend_backup_worker', 'set')
     ) then
     execute pg_catalog.format(
-      'grant tend_backup_worker to %I with inherit true, set true granted by %I',
+      'grant tend_backup_worker to %I with inherit true granted by %I',
+      v_executor,
+      v_executor
+    );
+    execute pg_catalog.format(
+      'grant tend_backup_worker to %I with set true granted by %I',
       v_executor,
       v_executor
     );
@@ -1345,9 +1350,14 @@ begin
   if v_membership_changed then
     if v_self_grant_exists then
       execute pg_catalog.format(
-        'grant tend_backup_worker to %I with inherit %s, set %s granted by %I',
+        'grant tend_backup_worker to %I with inherit %s granted by %I',
         v_executor,
         case when v_self_inherit_before then 'true' else 'false' end,
+        v_executor
+      );
+      execute pg_catalog.format(
+        'grant tend_backup_worker to %I with set %s granted by %I',
+        v_executor,
         case when v_self_set_before then 'true' else 'false' end,
         v_executor
       );

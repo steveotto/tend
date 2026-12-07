@@ -81,7 +81,11 @@ $$;
 
 select current_user as migration_executor \gset
 grant tend_backup_worker to :"migration_executor"
-  with admin true, inherit false, set false;
+  with admin true;
+grant tend_backup_worker to :"migration_executor"
+  with inherit false;
+grant tend_backup_worker to :"migration_executor"
+  with set false;
 do $$
 begin
   if current_setting('server_version_num')::integer >= 160000 then

@@ -10,10 +10,15 @@ create role :"executor_role" nologin createrole;
 create schema :"probe_schema" authorization :"executor_role";
 create role :"worker_role" nologin noinherit nosuperuser nobypassrls;
 grant :"worker_role" to :"executor_role"
-  with admin option, inherit false, set false;
+  with admin true;
+grant :"worker_role" to :"executor_role"
+  with inherit false;
+grant :"worker_role" to :"executor_role"
+  with set false;
 
 set role :"executor_role";
-grant :"worker_role" to current_user with inherit true, set true;
+grant :"worker_role" to current_user with inherit true;
+grant :"worker_role" to current_user with set true;
 grant create on schema :"probe_schema" to :"worker_role";
 
 create function :"probe_schema".owner_transfer_probe()

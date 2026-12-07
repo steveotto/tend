@@ -3,9 +3,14 @@
 create role :"backup_migration_executor"
   nologin noinherit nosuperuser nobypassrls;
 grant tend_backup_worker to :"backup_migration_executor"
-  with admin true, inherit false, set false;
+  with admin true;
+grant tend_backup_worker to :"backup_migration_executor"
+  with inherit false;
+grant tend_backup_worker to :"backup_migration_executor"
+  with set false;
 set session authorization :"backup_migration_executor";
-grant tend_backup_worker to current_user with inherit false, set false;
+grant tend_backup_worker to current_user with inherit false;
+grant tend_backup_worker to current_user with set false;
 reset session authorization;
 
 alter schema private owner to :"backup_migration_executor";
