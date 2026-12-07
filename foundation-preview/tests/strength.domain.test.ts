@@ -170,13 +170,13 @@ describe('Strength workout duration estimate and warmup', () => {
     return result.session;
   }
 
-  it('estimates one or multiple exercises from sets, per-set rests, warmup, and transitions', () => {
+  it('estimates one or multiple exercises from sets, between-set rests, warmup, and transitions', () => {
     const single = {
       exercises: [durationExercise('one', 3, 180)],
       includeWarmup: true,
       warmupDurationMinutes: 10
     };
-    expect(estimateStrengthWorkoutDurationMinutes(single, settings)).toBe(22);
+    expect(estimateStrengthWorkoutDurationMinutes(single, settings)).toBe(19);
     expect(estimateStrengthWorkoutDurationMinutes({
       exercises: [
         durationExercise('first', 3, 180),
@@ -184,7 +184,7 @@ describe('Strength workout duration estimate and warmup', () => {
       ],
       includeWarmup: true,
       warmupDurationMinutes: 10
-    }, settings)).toBe(36);
+    }, settings)).toBe(30);
     expect(estimateStrengthWorkoutDurationMinutes({
       exercises: [
         durationExercise('short-rest', 1, 60),
@@ -192,17 +192,17 @@ describe('Strength workout duration estimate and warmup', () => {
       ],
       includeWarmup: true,
       warmupDurationMinutes: 10
-    }, settings)).toBe(18);
+    }, settings)).toBe(14);
     expect(estimateStrengthWorkoutDurationMinutes({
       exercises: [durationExercise('custom-warmup', 3, 180)],
       includeWarmup: true,
       warmupDurationMinutes: 5
-    }, settings)).toBe(17);
+    }, settings)).toBe(14);
     expect(estimateStrengthWorkoutDurationMinutes({
       exercises: [durationExercise('disabled-warmup', 3, 180)],
       includeWarmup: false,
       warmupDurationMinutes: 5
-    }, settings)).toBe(12);
+    }, settings)).toBe(9);
   });
 
   it('uses configured defaults, rounds to the nearest minute, and returns no estimate for incomplete plans', () => {
@@ -213,23 +213,23 @@ describe('Strength workout duration estimate and warmup', () => {
     expect(estimateStrengthWorkoutDurationMinutes({
       exercises: [durationExercise('configured-rest', 1)],
       includeWarmup: false
-    }, configured)).toBe(2);
+    }, configured)).toBe(1);
     expect(estimateStrengthWorkoutDurationMinutes({
       exercises: [durationExercise('round-up', 1, 30)],
       includeWarmup: false
-    }, settings)).toBe(2);
+    }, settings)).toBe(1);
     expect(estimateStrengthWorkoutDurationMinutes({
       exercises: [durationExercise('round-up-with-warmup', 1, 30)],
       includeWarmup: true,
       warmupDurationMinutes: 10
-    }, settings)).toBe(12);
+    }, settings)).toBe(11);
     expect(estimateStrengthWorkoutDurationMinutes({
       exercises: [durationExercise('legacy-template', 1, 60)]
-    }, settings)).toBe(12);
+    }, settings)).toBe(11);
     expect(estimateStrengthWorkoutDurationMinutes({
       exercises: [durationExercise('legacy-custom-template', 1, 60)],
       warmupDurationMinutes: 7
-    }, settings)).toBe(9);
+    }, settings)).toBe(8);
     expect(estimateStrengthWorkoutDurationMinutes({ exercises: [] }, settings)).toBeNull();
     expect(estimateStrengthWorkoutDurationMinutes({
       exercises: [durationExercise('empty', 0, 60)]
@@ -247,6 +247,20 @@ describe('Strength workout duration estimate and warmup', () => {
     }, settings)).toBeNull();
   });
 
+  it('estimates all four v65 suggestions with configured work, inter-set rest, warmup, and transitions', () => {
+    const suggestions = strengthWorkoutSuggestions
+      .filter(suggestion => suggestion.sourceId.startsWith('strength.kettlebell-'));
+    expect(suggestions.map(suggestion => [
+      suggestion.name,
+      estimateStrengthWorkoutDurationMinutes(suggestion, settings)
+    ])).toEqual([
+      ['Upper Body · Push — Kettlebell & Dumbbell', 35],
+      ['Upper Body · Pull — Kettlebell & Dumbbell', 37],
+      ['Lower Body — Kettlebell & Dumbbell', 47],
+      ['Core & Stability — Kettlebell', 44]
+    ]);
+  });
+
   it('includes full timed targets in estimates, including both sides of paired holds', () => {
     expect(estimateStrengthWorkoutDurationMinutes({
       exercises: [{
@@ -260,13 +274,26 @@ describe('Strength workout duration estimate and warmup', () => {
 
     expect(estimateStrengthWorkoutDurationMinutes({
       exercises: [{
+        id: 'paired-reps-with-rest',
+        muscleIds: ['abs'],
+        restDurationSeconds: 180,
+        sets: [
+          { id: 'paired-reps-set-1', label: 'Per side', targetReps: 10 },
+          { id: 'paired-reps-set-2', label: 'Per side', targetReps: 10 }
+        ]
+      }],
+      includeWarmup: false
+    }, settings)).toBe(7);
+
+    expect(estimateStrengthWorkoutDurationMinutes({
+      exercises: [{
         id: 'two-minute-hold',
         muscleIds: ['abs'],
         restDurationSeconds: 60,
         sets: [{ id: 'two-minute-set', measurement: { kind: 'duration', targetDurationSeconds: 120 } }]
       }],
       includeWarmup: false
-    }, settings)).toBe(3);
+    }, settings)).toBe(2);
 
     const sidePlank = strengthWorkoutSuggestions.find(item => item.sourceId === 'strength.kettlebell-core')!
       .exercises.find(exercise => exercise.name === 'Side Plank')!;
@@ -283,7 +310,7 @@ describe('Strength workout duration estimate and warmup', () => {
     expect(estimateStrengthWorkoutDurationMinutes({
       exercises: exercise,
       includeWarmup: false
-    }, settings)).toBe(8);
+    }, settings)).toBe(5);
   });
 
   it('recomputes after planned sets, exercises, and rest values change', () => {
@@ -304,10 +331,10 @@ describe('Strength workout duration estimate and warmup', () => {
       ...afterExerciseEdit,
       exercises: [durationExercise('edited', 4, 60), durationExercise('added', 2, 60)]
     };
-    expect(estimateStrengthWorkoutDurationMinutes(original, settings)).toBe(22);
-    expect(estimateStrengthWorkoutDurationMinutes(afterSetEdit, settings)).toBe(26);
-    expect(estimateStrengthWorkoutDurationMinutes(afterExerciseEdit, settings)).toBe(32);
-    expect(estimateStrengthWorkoutDurationMinutes(afterRestEdit, settings)).toBe(24);
+    expect(estimateStrengthWorkoutDurationMinutes(original, settings)).toBe(19);
+    expect(estimateStrengthWorkoutDurationMinutes(afterSetEdit, settings)).toBe(23);
+    expect(estimateStrengthWorkoutDurationMinutes(afterExerciseEdit, settings)).toBe(28);
+    expect(estimateStrengthWorkoutDurationMinutes(afterRestEdit, settings)).toBe(22);
   });
 
   it('keeps warmup idle until started and derives running time from its deadline after backgrounding', () => {
@@ -486,7 +513,7 @@ describe('Strength workout duration estimate and warmup', () => {
         sets: [{ id: 'custom-warmup-set', targetReps: 8 }]
       }]
     };
-    expect(estimateStrengthWorkoutDurationMinutes(template, settings)).toBe(9);
+    expect(estimateStrengthWorkoutDurationMinutes(template, settings)).toBe(8);
     const created = createStrengthGuidedSession(template, {
       id: 'custom-warmup-session',
       date: '2026-10-22',
@@ -1612,10 +1639,10 @@ describe('Strength selector and command behavior', () => {
       name,
       muscleIds
     }))).toEqual([
-      { sourceId: 'strength.kettlebell-push', name: 'Push', muscleIds: ['chest', 'shoulders', 'triceps'] },
-      { sourceId: 'strength.kettlebell-pull', name: 'Pull', muscleIds: ['back', 'biceps', 'shoulders'] },
-      { sourceId: 'strength.kettlebell-lower', name: 'Kettlebell Lower Body', muscleIds: ['quads', 'hamstrings', 'back'] },
-      { sourceId: 'strength.kettlebell-core', name: 'Core', muscleIds: ['abs', 'back', 'shoulders'] },
+      { sourceId: 'strength.kettlebell-push', name: 'Upper Body · Push — Kettlebell & Dumbbell', muscleIds: ['chest', 'shoulders', 'triceps'] },
+      { sourceId: 'strength.kettlebell-pull', name: 'Upper Body · Pull — Kettlebell & Dumbbell', muscleIds: ['back', 'biceps', 'shoulders'] },
+      { sourceId: 'strength.kettlebell-lower', name: 'Lower Body — Kettlebell & Dumbbell', muscleIds: ['quads', 'hamstrings', 'back'] },
+      { sourceId: 'strength.kettlebell-core', name: 'Core & Stability — Kettlebell', muscleIds: ['abs', 'back', 'shoulders'] },
       { sourceId: 'strength.upper-body', name: 'Upper Body', muscleIds: ['chest', 'back', 'biceps', 'triceps', 'shoulders'] },
       { sourceId: 'strength.lower-body', name: 'Lower Body', muscleIds: ['quads', 'hamstrings', 'calves', 'back'] },
       { sourceId: 'strength.arms', name: 'Arms', muscleIds: ['biceps', 'triceps'] },

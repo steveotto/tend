@@ -1364,6 +1364,107 @@ async function verifyRecommendedWorkoutChooserLayout(browser: Browser): Promise<
   }
 }
 
+async function verifyStrengthSuggestionCardsResponsiveLayout(browser: Browser): Promise<void> {
+  const [tokens, styles] = await Promise.all([
+    readFile(path.resolve(previewDirectory, 'public/brand/tend-tokens.css'), 'utf8'),
+    readFile(path.resolve(previewDirectory, 'src/styles.css'), 'utf8')
+  ]);
+  const page = await browser.newPage({ viewport: { width: 375, height: 812 } });
+  const suggestions = [
+    ['Upper Body · Push — Kettlebell & Dumbbell', '4 exercises · 8 total sets'],
+    ['Upper Body · Pull — Kettlebell & Dumbbell', '4 exercises · 8 total sets'],
+    ['Lower Body — Kettlebell & Dumbbell', '5 exercises · 10 total sets'],
+    ['Core & Stability — Kettlebell', '5 exercises · 10 total sets, including 4 timed sets']
+  ];
+  try {
+    await page.setContent(`
+      <!doctype html>
+      <html lang="en">
+        <head><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+        <body>
+          <main class="strength-workout-suggestions__list" style="width:100%;padding:16px;box-sizing:border-box">
+            <h3>Browse suggested workouts</h3>
+            ${suggestions.map(([title, metadata], index) => `
+              <article class="strength-workout-suggestion">
+                <div class="strength-workout-suggestion__content">
+                  <div class="strength-workout-suggestion__heading"><h3>${title}</h3></div>
+                  <p>Chest · Back · Shoulders · Triceps</p>
+                  <p class="strength-workout-suggestion__metadata">
+                    <span>${metadata}</span>
+                    <span class="strength-workout-duration-badge">${35 + index * 3} min</span>
+                  </p>
+                </div>
+                <button type="button" class="btn mini">Customize</button>
+              </article>
+            `).join('')}
+          </main>
+        </body>
+      </html>
+    `);
+    await page.addStyleTag({ content: tokens });
+    await page.addStyleTag({ content: styles });
+
+    for (const width of [320, 375, 390, 430]) {
+      await page.setViewportSize({ width, height: 812 });
+      for (const [textSize, scale] of [['small', 1], ['medium', 1.125], ['large', 1.25]] as const) {
+        await page.evaluate(value => {
+          document.documentElement.style.setProperty('--app-text-scale', String(value));
+        }, scale);
+        const layout = await page.evaluate(() => {
+          const measure = (element: HTMLElement) => {
+            const bounds = element.getBoundingClientRect();
+            return {
+              left: bounds.left,
+              right: bounds.right,
+              scrollWidth: element.scrollWidth,
+              clientWidth: element.clientWidth,
+              scrollHeight: element.scrollHeight,
+              clientHeight: element.clientHeight
+            };
+          };
+          return {
+            viewportWidth: window.innerWidth,
+            documentWidth: document.documentElement.scrollWidth,
+            cards: [...document.querySelectorAll<HTMLElement>('.strength-workout-suggestion')].map(card => ({
+              bounds: measure(card),
+              title: measure(card.querySelector<HTMLElement>('h3')!),
+              titleLineCount: (() => {
+                const title = card.querySelector<HTMLElement>('h3')!;
+                const lineHeight = Number.parseFloat(getComputedStyle(title).lineHeight);
+                return Math.round(title.getBoundingClientRect().height / lineHeight);
+              })(),
+              metadata: measure(card.querySelector<HTMLElement>('.strength-workout-suggestion__metadata')!)
+            }))
+          };
+        });
+        assert.equal(layout.viewportWidth, width);
+        assert.equal(layout.documentWidth, width,
+          `Suggestion cards must not overflow horizontally at ${width}px / ${textSize}.`);
+        for (const [index, card] of layout.cards.entries()) {
+          const context = `${width}px / ${textSize}, suggestion ${index + 1}`;
+          assert.ok(card.bounds.left >= -1 && card.bounds.right <= width + 1, `${context}: card fits`);
+          assert.ok(card.title.left >= card.bounds.left && card.title.right <= card.bounds.right + 1,
+            `${context}: title wraps within card`);
+          assert.ok(card.title.scrollWidth <= card.title.clientWidth + 1,
+            `${context}: title has no clipped horizontal text`);
+          assert.ok(card.title.scrollHeight <= card.title.clientHeight + 1,
+            `${context}: title has no clipped vertical text`);
+          assert.ok(card.metadata.scrollWidth <= card.metadata.clientWidth + 1,
+            `${context}: metadata wraps within its row`);
+          assert.ok(card.metadata.scrollHeight <= card.metadata.clientHeight + 1,
+            `${context}: metadata has no clipped vertical text`);
+        }
+        if (width === 320) {
+          assert.ok(layout.cards[0]!.titleLineCount > 1,
+            `320px / ${textSize}: the longest suggestion title wraps naturally`);
+        }
+      }
+    }
+  } finally {
+    await page.close();
+  }
+}
+
 type PreviewTextSize = 'small' | 'medium' | 'large';
 
 async function measureHeroHeader(page: Page, selector: string) {
@@ -17127,6 +17228,7 @@ async function main() {
     await verifyRhythmConnectionCheckboxPalette(browser);
     await verifyRhythmLogDialogResponsiveLayout(browser);
     await verifyRecommendedWorkoutChooserLayout(browser);
+    await verifyStrengthSuggestionCardsResponsiveLayout(browser);
     await verifyCalendarSettingsResponsiveLayout(browser);
     console.log('Browser CSS contract passed: sign-in and dashboard layouts render without tend.css.');
   } finally {
