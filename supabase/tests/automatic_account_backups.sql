@@ -81,7 +81,7 @@ $$;
 
 select current_user as migration_executor \gset
 grant tend_backup_worker to :"migration_executor"
-  with admin true;
+  with admin option;
 grant tend_backup_worker to :"migration_executor"
   with inherit false;
 grant tend_backup_worker to :"migration_executor"

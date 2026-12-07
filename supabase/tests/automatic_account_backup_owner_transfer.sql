@@ -10,7 +10,7 @@ create role :"executor_role" nologin createrole;
 create schema :"probe_schema" authorization :"executor_role";
 create role :"worker_role" nologin noinherit nosuperuser nobypassrls;
 grant :"worker_role" to :"executor_role"
-  with admin true;
+  with admin option;
 grant :"worker_role" to :"executor_role"
   with inherit false;
 grant :"worker_role" to :"executor_role"

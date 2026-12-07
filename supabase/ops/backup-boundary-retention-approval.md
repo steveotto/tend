@@ -24,13 +24,13 @@ The previously reported migration SHA-256 `b7d06a654fd0a561fe52b59a421c4705f5603
 |---|---|
 | `supabase/migrations/202612070002_backup_boundary_retention_proposal.sql` | `21241b2383117bf2533c910566f8a2fb3da1597ecbab506dcf1ba11493bfbff5` |
 | `supabase/ops/backup-boundary-retention-preflight.sql` (read-only; not run) | `bc6b0b401edec236ccca738c329b00ba3c210bd90e27aef806dcf5acb9bcde5f` |
-| `supabase/tests/automatic_account_backups.sql` | `b1f30636ff8b4ff7a9b6d486c58fc240abf0295da25db1daa4fd74dcd24b5fe2` |
+| `supabase/tests/automatic_account_backups.sql` | `f2c85a623e03f69eb77f64bb9f89fe823d52cdf895f3524d2ef601c2a3907501` |
 | `supabase/tests/automatic_account_backup_retention_proposal.sql` | `8ced7b787393ea919f13fa2bf9833a4b3011c4d4f8737a723747bf746f2ddfbc` |
 | `supabase/tests/automatic_account_backup_retention_capacity_setup.sql` | `ca7d00cb8b9070a2bff9560fda17d4d20fc68fbf9550234aa4465dc1e1a23006` |
 | `supabase/tests/automatic_account_backup_retention_capacity.sql` | `d2c3acef858d3e374069397ffa7dc2b6ccd1eb1408edb78fb002bd87032f1654` |
 | `supabase/tests/automatic_account_backup_retention_concurrency.sh` | `5688840695227acc28fd10a070012b93df81f08ecb85ca8fe44a18708f1cc33c` |
-| `supabase/tests/automatic_account_backup_owner_transfer.sql` | `33461f32c53d65f25c1b3d26a9a60182d7b6aed48e461e9cc54e70a459f90be1` |
-| `supabase/tests/automatic_account_backup_retention_wrapper_setup.sql` | `30b160fa617e19893cd4701a3691bd277bf3a5fae35f8e90f9cb045aaa68c8cd` |
+| `supabase/tests/automatic_account_backup_owner_transfer.sql` | `d5c334b11b3bd1cfea63dddc3412356cfa69842ab1d275513d987a7cc7fa2fba` |
+| `supabase/tests/automatic_account_backup_retention_wrapper_setup.sql` | `ed414889dcc7c660a964bef729ea33c7a7c3ddd443dc7e1a9b24a1749b719084` |
 | `supabase/tests/run-automatic-account-backups.sh` | `49fb3bdcbbf5b8ea678e5f44e63010281a572f74422a8c6d7990f3ba381e7514` |
 | `supabase/tests/run-automatic-account-backup-rpc.sh` | `df53cac2f86a9a9c3f6f3b6c52fd9f9fbc619706fd53bba4608fff2ff94ec91c` |
 | `supabase/tests/automatic_account_backup_retention_rollback_assertions.sql` | `39d295193cc7ab2ae9fbb4c142f069a7a582c1a0eb3f4122882206ee6c9997b8` |

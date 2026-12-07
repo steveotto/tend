@@ -3,7 +3,7 @@
 create role :"backup_migration_executor"
   nologin noinherit nosuperuser nobypassrls;
 grant tend_backup_worker to :"backup_migration_executor"
-  with admin true;
+  with admin option;
 grant tend_backup_worker to :"backup_migration_executor"
   with inherit false;
 grant tend_backup_worker to :"backup_migration_executor"
