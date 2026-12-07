@@ -22,15 +22,18 @@ The previously reported migration SHA-256 `b7d06a654fd0a561fe52b59a421c4705f5603
 
 | File | SHA-256 |
 |---|---|
-| `supabase/migrations/202612070002_backup_boundary_retention_proposal.sql` | `21241b2383117bf2533c910566f8a2fb3da1597ecbab506dcf1ba11493bfbff5` |
+| `supabase/migrations/202612070002_backup_boundary_retention_proposal.sql` | `27572a0e3cf3e1a38839d6363073400d0cd976bf3bf03cf18ac45a06d9c92944` |
 | `supabase/ops/backup-boundary-retention-preflight.sql` (read-only; not run) | `bc6b0b401edec236ccca738c329b00ba3c210bd90e27aef806dcf5acb9bcde5f` |
-| `supabase/tests/automatic_account_backups.sql` | `f2c85a623e03f69eb77f64bb9f89fe823d52cdf895f3524d2ef601c2a3907501` |
+| `supabase/tests/automatic_account_backups.sql` | `fb1b6546875318def9d36d64282e6d1dcb9612776568a1dca98f4b569945989d` |
 | `supabase/tests/automatic_account_backup_retention_proposal.sql` | `8ced7b787393ea919f13fa2bf9833a4b3011c4d4f8737a723747bf746f2ddfbc` |
 | `supabase/tests/automatic_account_backup_retention_capacity_setup.sql` | `ca7d00cb8b9070a2bff9560fda17d4d20fc68fbf9550234aa4465dc1e1a23006` |
 | `supabase/tests/automatic_account_backup_retention_capacity.sql` | `d2c3acef858d3e374069397ffa7dc2b6ccd1eb1408edb78fb002bd87032f1654` |
 | `supabase/tests/automatic_account_backup_retention_concurrency.sh` | `5688840695227acc28fd10a070012b93df81f08ecb85ca8fe44a18708f1cc33c` |
-| `supabase/tests/automatic_account_backup_owner_transfer.sql` | `d5c334b11b3bd1cfea63dddc3412356cfa69842ab1d275513d987a7cc7fa2fba` |
-| `supabase/tests/automatic_account_backup_retention_wrapper_setup.sql` | `ed414889dcc7c660a964bef729ea33c7a7c3ddd443dc7e1a9b24a1749b719084` |
+| `supabase/tests/automatic_account_backup_owner_transfer.sql` | `c3beccbdca1107276aff8411851786a435ff763a9c93ab048d2d3205925bba1d` |
+| `supabase/tests/automatic_account_backup_retention_wrapper_setup.sql` | `79d443993975328ceabe8ae30f4051acc3c8ab4a9a349400be70c730c83cfdf0` |
+| `supabase/tests/automatic_account_backup_retention_wrapper_assertions.sql` | `ac560df4520aef5cf243a8c5e4ff33c85ea9fce19a69cbb70e52f96c1b3a002e` |
+| `supabase/tests/automatic_account_backup_retention_rollback_assertions.sql` | `35cfc87a894324ff104f28181ea2edcf75d4a08ca50689bde3cf79559efab696` |
+| `supabase/tests/run-automatic-account-backups.sh` | `3b2eb804c903cfb7b82c60ea2e975d13bbb04e70b28b3e9d2e41947204f2eef8` |
 | `supabase/tests/run-automatic-account-backups.sh` | `49fb3bdcbbf5b8ea678e5f44e63010281a572f74422a8c6d7990f3ba381e7514` |
 | `supabase/tests/run-automatic-account-backup-rpc.sh` | `df53cac2f86a9a9c3f6f3b6c52fd9f9fbc619706fd53bba4608fff2ff94ec91c` |
 | `supabase/tests/automatic_account_backup_retention_rollback_assertions.sql` | `39d295193cc7ab2ae9fbb4c142f069a7a582c1a0eb3f4122882206ee6c9997b8` |

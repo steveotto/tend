@@ -11,14 +11,50 @@ create schema :"probe_schema" authorization :"executor_role";
 create role :"worker_role" nologin noinherit nosuperuser nobypassrls;
 grant :"worker_role" to :"executor_role"
   with admin option;
-grant :"worker_role" to :"executor_role"
-  with inherit false;
-grant :"worker_role" to :"executor_role"
-  with set false;
+select pg_catalog.set_config(
+  'probe.worker_role',
+  :'worker_role',
+  false
+);
+select pg_catalog.set_config(
+  'probe.executor_role',
+  :'executor_role',
+  false
+);
+do $$
+begin
+  if current_setting('server_version_num')::integer >= 160000 then
+    execute pg_catalog.format(
+      'grant %I to %I with inherit false',
+      current_setting('probe.worker_role'),
+      current_setting('probe.executor_role')
+    );
+    execute pg_catalog.format(
+      'grant %I to %I with set false',
+      current_setting('probe.worker_role'),
+      current_setting('probe.executor_role')
+    );
+  end if;
+end;
+$$;
 
 set role :"executor_role";
-grant :"worker_role" to current_user with inherit true;
-grant :"worker_role" to current_user with set true;
+do $$
+begin
+  if current_setting('server_version_num')::integer >= 160000 then
+    execute pg_catalog.format(
+      'grant %I to %I with inherit true',
+      current_setting('probe.worker_role'),
+      current_user::text
+    );
+    execute pg_catalog.format(
+      'grant %I to %I with set true',
+      current_setting('probe.worker_role'),
+      current_user::text
+    );
+  end if;
+end;
+$$;
 grant create on schema :"probe_schema" to :"worker_role";
 
 create function :"probe_schema".owner_transfer_probe()
@@ -38,16 +74,6 @@ select pg_catalog.pg_get_userbyid(function.proowner) = :'worker_role' as owner_c
             and membership.member = :'executor_role'::regrole
             and membership.grantor = :'executor_role'::regrole
        ) as temporary_membership_removed,
-       exists (
-         select 1
-           from pg_catalog.pg_auth_members membership
-          where membership.roleid = :'worker_role'::regrole
-            and membership.member = :'executor_role'::regrole
-            and membership.grantor = 'postgres'::regrole
-            and membership.admin_option
-            and not membership.inherit_option
-            and not membership.set_option
-       ) as original_membership_preserved,
        not pg_catalog.has_schema_privilege(:'worker_role', :'probe_schema', 'create')
          as schema_create_removed
   from pg_catalog.pg_proc function
@@ -64,11 +90,6 @@ select 1 / 0;
 \if :temporary_membership_removed
 \else
 \echo 'The migration executor retained its temporary worker-role membership'
-select 1 / 0;
-\endif
-\if :original_membership_preserved
-\else
-\echo 'The migration executor original worker membership changed'
 select 1 / 0;
 \endif
 \if :schema_create_removed

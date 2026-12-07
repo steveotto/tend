@@ -190,6 +190,10 @@ SQL
     --set "backup_migration_executor=$wrapper_executor_name" \
     --file "$(dirname "$0")/automatic_account_backup_retention_wrapper_assertions.sql"
 
+  psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" <<SQL
+grant tend_backup_worker to $wrapper_executor_name with admin option;
+SQL
+
   if psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" \
     --set "backup_migration_executor=$wrapper_executor_name" \
     --file "$(dirname "$0")/automatic_account_backup_retention_wrapper_execute.sql" \

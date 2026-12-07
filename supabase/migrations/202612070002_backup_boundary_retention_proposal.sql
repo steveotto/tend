@@ -30,13 +30,17 @@ begin
     raise exception 'The executor needs existing admin authority for the backup worker role';
   end if;
 
-  select membership.inherit_option, membership.set_option
-    into v_self_inherit_before, v_self_set_before
-    from pg_catalog.pg_auth_members membership
-   where membership.roleid = 'tend_backup_worker'::regrole
-     and membership.member = v_executor::regrole
-     and membership.grantor = v_executor::regrole;
-  v_self_grant_exists := found;
+  if pg_catalog.current_setting('server_version_num')::integer >= 160000 then
+    select membership.inherit_option, membership.set_option
+      into v_self_inherit_before, v_self_set_before
+      from pg_catalog.pg_auth_members membership
+     where membership.roleid = 'tend_backup_worker'::regrole
+       and membership.member = v_executor::regrole
+       and membership.grantor = v_executor::regrole;
+    v_self_grant_exists := found;
+  else
+    v_self_grant_exists := false;
+  end if;
   if not v_self_grant_exists then
     v_self_inherit_before := false;
     v_self_set_before := false;
@@ -78,16 +82,24 @@ begin
       pg_catalog.pg_has_role(v_executor, 'tend_backup_worker', 'usage')
       and pg_catalog.pg_has_role(v_executor, 'tend_backup_worker', 'set')
     ) then
-    execute pg_catalog.format(
-      'grant tend_backup_worker to %I with inherit true granted by %I',
-      v_executor,
-      v_executor
-    );
-    execute pg_catalog.format(
-      'grant tend_backup_worker to %I with set true granted by %I',
-      v_executor,
-      v_executor
-    );
+    if pg_catalog.current_setting('server_version_num')::integer >= 160000 then
+      execute pg_catalog.format(
+        'grant tend_backup_worker to %I with inherit true granted by %I',
+        v_executor,
+        v_executor
+      );
+      execute pg_catalog.format(
+        'grant tend_backup_worker to %I with set true granted by %I',
+        v_executor,
+        v_executor
+      );
+    else
+      execute pg_catalog.format(
+        'grant tend_backup_worker to %I granted by %I',
+        v_executor,
+        v_executor
+      );
+    end if;
     v_membership_changed := true;
   end if;
 
@@ -1286,25 +1298,6 @@ begin
 end;
 $$;
 
-alter function private.tend_backup_compact_source_versions(uuid, timestamptz)
-  owner to tend_backup_worker;
-alter function private.tend_backup_restore_compacted_source_versions(timestamptz)
-  owner to tend_backup_worker;
-alter function private.tend_backup_relation_bytes()
-  owner to tend_backup_worker;
-alter function private.tend_backup_capture_source(uuid, bigint, integer, timestamptz, text, jsonb)
-  owner to tend_backup_worker;
-alter function private.tend_backup_record_failure(uuid, text, timestamptz)
-  owner to tend_backup_worker;
-alter function private.tend_backup_after_account_save()
-  owner to tend_backup_worker;
-alter function private.tend_backup_capture_boundary(uuid, text, date, text, text, text, timestamptz)
-  owner to tend_backup_worker;
-alter function private.tend_backup_dispatch(timestamptz)
-  owner to tend_backup_worker;
-alter function public.tend_initialize_account_backups(text)
-  owner to tend_backup_worker;
-
 comment on column private.tend_backup_status.last_success_at is
   'Time of the latest successful source snapshot capture; scheduler no-ops do not advance it.';
 
@@ -1330,6 +1323,25 @@ revoke all on function public.tend_initialize_account_backups(text)
 grant execute on function public.tend_initialize_account_backups(text)
   to authenticated;
 
+alter function private.tend_backup_compact_source_versions(uuid, timestamptz)
+  owner to tend_backup_worker;
+alter function private.tend_backup_restore_compacted_source_versions(timestamptz)
+  owner to tend_backup_worker;
+alter function private.tend_backup_relation_bytes()
+  owner to tend_backup_worker;
+alter function private.tend_backup_capture_source(uuid, bigint, integer, timestamptz, text, jsonb)
+  owner to tend_backup_worker;
+alter function private.tend_backup_record_failure(uuid, text, timestamptz)
+  owner to tend_backup_worker;
+alter function private.tend_backup_after_account_save()
+  owner to tend_backup_worker;
+alter function private.tend_backup_capture_boundary(uuid, text, date, text, text, text, timestamptz)
+  owner to tend_backup_worker;
+alter function private.tend_backup_dispatch(timestamptz)
+  owner to tend_backup_worker;
+alter function public.tend_initialize_account_backups(text)
+  owner to tend_backup_worker;
+
 revoke create on schema private, public from tend_backup_worker;
 
 do $$
@@ -1349,18 +1361,20 @@ declare
 begin
   if v_membership_changed then
     if v_self_grant_exists then
-      execute pg_catalog.format(
-        'grant tend_backup_worker to %I with inherit %s granted by %I',
-        v_executor,
-        case when v_self_inherit_before then 'true' else 'false' end,
-        v_executor
-      );
-      execute pg_catalog.format(
-        'grant tend_backup_worker to %I with set %s granted by %I',
-        v_executor,
-        case when v_self_set_before then 'true' else 'false' end,
-        v_executor
-      );
+      if pg_catalog.current_setting('server_version_num')::integer >= 160000 then
+        execute pg_catalog.format(
+          'grant tend_backup_worker to %I with inherit %s granted by %I',
+          v_executor,
+          case when v_self_inherit_before then 'true' else 'false' end,
+          v_executor
+        );
+        execute pg_catalog.format(
+          'grant tend_backup_worker to %I with set %s granted by %I',
+          v_executor,
+          case when v_self_set_before then 'true' else 'false' end,
+          v_executor
+        );
+      end if;
     else
       execute pg_catalog.format(
         'revoke tend_backup_worker from %I granted by %I',
@@ -1378,7 +1392,8 @@ begin
    where membership.roleid = 'tend_backup_worker'::regrole
      and membership.member = v_executor::regrole;
 
-  if v_membership_after is distinct from v_membership_before then
+  if pg_catalog.current_setting('server_version_num')::integer >= 160000
+    and v_membership_after is distinct from v_membership_before then
     raise exception 'Temporary backup-worker membership options were not restored';
   end if;
 end;

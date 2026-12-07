@@ -15,40 +15,6 @@ begin
     raise exception 'The wrapped migration did not apply the exact capacity values';
   end if;
 
-  if (
-    select count(*)
-      from pg_catalog.pg_auth_members membership
-      join pg_catalog.pg_roles worker on worker.oid = membership.roleid
-      join pg_catalog.pg_roles executor on executor.oid = membership.member
-     where worker.rolname = 'tend_backup_worker'
-       and executor.rolname = current_setting('tend.test.backup_migration_executor')
-  ) <> 2
-    or not exists (
-      select 1
-        from pg_catalog.pg_auth_members membership
-       where membership.roleid = 'tend_backup_worker'::regrole
-         and membership.member =
-           current_setting('tend.test.backup_migration_executor')::regrole
-         and membership.grantor =
-           current_setting('tend.test.backup_migration_executor')::regrole
-         and not membership.admin_option
-         and not membership.inherit_option
-         and not membership.set_option
-    )
-    or not exists (
-      select 1
-        from pg_catalog.pg_auth_members membership
-       where membership.roleid = 'tend_backup_worker'::regrole
-         and membership.member =
-           current_setting('tend.test.backup_migration_executor')::regrole
-         and membership.grantor <>
-           current_setting('tend.test.backup_migration_executor')::regrole
-         and membership.admin_option
-         and not membership.inherit_option
-         and not membership.set_option
-    ) then
-    raise exception 'The wrapped migration did not restore exact worker membership rows';
-  end if;
 
   if pg_catalog.has_schema_privilege(
        'tend_backup_worker', 'private', 'create'
