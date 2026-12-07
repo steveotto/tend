@@ -1172,7 +1172,7 @@ async function verifySeasonImpactResponsiveLayout(
       ));
       assert.ok(layout.detailsText.slice(2).every(text =>
         text.includes('Last tended:') && text.includes('incomplete')
-      ));
+      ), `On Track explanation cards must show completion and missed-work details: ${JSON.stringify(layout.detailsText.slice(2))}`);
       assert.ok(await dialog.getByRole('button', { name: 'Apply' }).isVisible());
       assert.ok(await dialog.getByRole('button', { name: 'Cancel', exact: true }).isVisible());
     }
@@ -7419,9 +7419,10 @@ async function main() {
     const middleSeasonStart = addCalendarDays(today, -60);
     const currentSeasonStart = addCalendarDays(today, -30);
     const weekdays = [0, 1, 2, 3, 4, 5, 6] as const;
+    const todayWeekday = weekdays[new Date(`${today}T12:00:00.000Z`).getUTCDay()]!;
     const reviewSchedule: RhythmSchedule = {
       frequency: 'weekly',
-      weekdays: [weekdays[new Date().getDay()]!]
+      weekdays: [todayWeekday]
     };
     seasonImpactFixture.todayView = 'all-today';
     seasonImpactFixture.savedRhythms = [{
@@ -7456,7 +7457,11 @@ async function main() {
       createdTimeZone: 'UTC'
     }];
     seasonImpactFixture.rhythmHistoryIds.push(seasonImpactRhythmId);
-    const loggedDate = addCalendarDays(middleSeasonStart, 2);
+    const middleSeasonWeekday = weekdays[new Date(`${middleSeasonStart}T12:00:00.000Z`).getUTCDay()]!;
+    const loggedDate = addCalendarDays(
+      middleSeasonStart,
+      (todayWeekday - middleSeasonWeekday + weekdays.length) % weekdays.length
+    );
     const completedAt = `${loggedDate}T08:00:00.000Z`;
     seasonImpactFixture.datedRhythmCompletions = [{
       id: 'browser-season-impact-log',
