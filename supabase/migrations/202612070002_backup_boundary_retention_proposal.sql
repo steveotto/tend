@@ -638,21 +638,25 @@ begin
     end if;
   end if;
 
-  insert into private.tend_backup_status (
-    user_id, state, last_attempt_at, last_error_code, updated_at
-  )
-  values (
-    p_user_id,
-    'unavailable',
-    p_attempted_at,
-    coalesce(nullif(p_code, ''), 'backup-capture-failed'),
-    clock_timestamp()
-  )
-  on conflict (user_id) do update
-    set state = 'unavailable',
-        last_attempt_at = excluded.last_attempt_at,
-        last_error_code = excluded.last_error_code,
-        updated_at = excluded.updated_at;
+  begin
+    insert into private.tend_backup_status (
+      user_id, state, last_attempt_at, last_error_code, updated_at
+    )
+    values (
+      p_user_id,
+      'unavailable',
+      p_attempted_at,
+      coalesce(nullif(p_code, ''), 'backup-capture-failed'),
+      clock_timestamp()
+    )
+    on conflict (user_id) do update
+      set state = 'unavailable',
+          last_attempt_at = excluded.last_attempt_at,
+          last_error_code = excluded.last_error_code,
+          updated_at = excluded.updated_at;
+  exception when others then
+    null;
+  end;
 end;
 $$;
 
@@ -667,42 +671,42 @@ declare
   v_error_code text;
   v_enabled boolean;
 begin
-  select enabled
-    into v_enabled
-    from private.tend_backup_capacity
-   where singleton
-   for update;
-  if not coalesce(v_enabled, false) then
-    return new;
-  end if;
-
-  if private.tend_backup_request_user_id() is null
-    or private.tend_backup_request_user_id() is distinct from new.user_id then
-    insert into private.tend_backup_capture_gaps (
-      user_id, revision, failed_at, error_code
-    )
-    values (
-      new.user_id, new.revision, new.updated_at, 'source-identity-unverified'
-    )
-    on conflict do nothing;
-    perform private.tend_backup_record_failure(
-      new.user_id, 'source-identity-unverified', new.updated_at
-    );
-    return new;
-  end if;
-
-  select time_zone
-    into v_time_zone
-    from private.tend_backup_settings
-   where user_id = new.user_id;
-  if v_time_zone is null then
-    perform private.tend_backup_record_failure(
-      new.user_id, 'time-zone-not-initialized', new.updated_at
-    );
-    return new;
-  end if;
-
   begin
+    select enabled
+      into v_enabled
+      from private.tend_backup_capacity
+     where singleton
+     for update;
+    if not coalesce(v_enabled, false) then
+      return new;
+    end if;
+
+    if private.tend_backup_request_user_id() is null
+      or private.tend_backup_request_user_id() is distinct from new.user_id then
+      insert into private.tend_backup_capture_gaps (
+        user_id, revision, failed_at, error_code
+      )
+      values (
+        new.user_id, new.revision, new.updated_at, 'source-identity-unverified'
+      )
+      on conflict do nothing;
+      perform private.tend_backup_record_failure(
+        new.user_id, 'source-identity-unverified', new.updated_at
+      );
+      return new;
+    end if;
+
+    select time_zone
+      into v_time_zone
+      from private.tend_backup_settings
+     where user_id = new.user_id;
+    if v_time_zone is null then
+      perform private.tend_backup_record_failure(
+        new.user_id, 'time-zone-not-initialized', new.updated_at
+      );
+      return new;
+    end if;
+
     perform private.tend_backup_capture_source(
       new.user_id,
       new.revision,
@@ -714,15 +718,143 @@ begin
   exception when others then
     v_error_code := case sqlstate
       when '54000' then 'capacity-reached'
+      when '42501' then 'backup-permission-failed'
       when '22000' then 'source-integrity-failed'
       when '22023' then 'source-validation-failed'
       else 'backup-capture-failed'
     end;
-    perform private.tend_backup_record_failure(
-      new.user_id, v_error_code, new.updated_at
-    );
+    begin
+      perform private.tend_backup_record_failure(
+        new.user_id, v_error_code, new.updated_at
+      );
+    exception when others then
+      null;
+    end;
   end;
   return new;
+end;
+$$;
+
+create or replace function public.tend_list_account_backups()
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_user_id uuid := private.tend_backup_request_user_id();
+  v_result jsonb;
+begin
+  if v_user_id is null then
+    raise exception 'Authentication required' using errcode = '42501';
+  end if;
+
+  select pg_catalog.jsonb_build_object(
+    'settings',
+    coalesce((
+      select pg_catalog.jsonb_build_object(
+        'timeZone', settings.time_zone,
+        'timeZoneUpdatedAt', settings.time_zone_updated_at,
+        'timeZoneSource', settings.time_zone_source
+      )
+        from private.tend_backup_settings settings
+       where settings.user_id = v_user_id
+    ), 'null'::jsonb),
+    'labels',
+    coalesce((
+      select pg_catalog.jsonb_agg(
+        pg_catalog.jsonb_build_object(
+          'id', label.id,
+          'kind', label.kind,
+          'localDate', label.local_date,
+          'blockId', label.block_id,
+          'timeZone', label.time_zone,
+          'boundaryAt', label.boundary_at,
+          'sourceRevision', label.source_revision,
+          'sourceSchemaVersion', payload.source_schema_version,
+          'archiveFormatVersion', payload.archive_format_version,
+          'status', label.status,
+          'unavailableReason', label.unavailable_reason,
+          'protected', label.protected
+        )
+        order by label.boundary_at desc, label.kind
+      )
+        from private.tend_backup_labels label
+        left join private.tend_backup_payloads payload
+          on payload.user_id = label.user_id
+         and payload.payload_hash = label.payload_hash
+       where label.user_id = v_user_id
+    ), '[]'::jsonb),
+    'status',
+    coalesce((
+      select pg_catalog.jsonb_build_object(
+        'state', status.state,
+        'lastAttemptAt', status.last_attempt_at,
+        'lastSuccessAt', status.last_success_at,
+        'lastBoundaryAt', status.last_boundary_at,
+        'lastErrorCode', status.last_error_code,
+        'latestAccountRevision', (
+          select account_state.revision
+            from public.tend_user_state account_state
+           where account_state.user_id = v_user_id
+        ),
+        'latestSourceRevision', (
+          select max(source.revision)
+            from private.tend_backup_source_versions source
+           where source.user_id = v_user_id
+        ),
+        'latestCaptureGapErrorCode', (
+          select gap.error_code
+            from private.tend_backup_capture_gaps gap
+           where gap.user_id = v_user_id
+             and gap.resolved_at is null
+           order by gap.failed_at desc, gap.revision desc
+           limit 1
+        ),
+        'hasUnresolvedCaptureGap', exists (
+          select 1
+            from private.tend_backup_capture_gaps gap
+           where gap.user_id = v_user_id
+             and gap.resolved_at is null
+        )
+      )
+        from private.tend_backup_status status
+       where status.user_id = v_user_id
+    ), pg_catalog.jsonb_build_object(
+      'state', 'waiting',
+      'lastAttemptAt', null,
+      'lastSuccessAt', null,
+      'lastBoundaryAt', null,
+      'lastErrorCode', null,
+      'latestAccountRevision', (
+        select account_state.revision
+          from public.tend_user_state account_state
+         where account_state.user_id = v_user_id
+      ),
+      'latestSourceRevision', (
+        select max(source.revision)
+          from private.tend_backup_source_versions source
+         where source.user_id = v_user_id
+      ),
+      'latestCaptureGapErrorCode', (
+        select gap.error_code
+          from private.tend_backup_capture_gaps gap
+         where gap.user_id = v_user_id
+           and gap.resolved_at is null
+         order by gap.failed_at desc, gap.revision desc
+         limit 1
+      ),
+      'hasUnresolvedCaptureGap', exists (
+        select 1
+          from private.tend_backup_capture_gaps gap
+         where gap.user_id = v_user_id
+           and gap.resolved_at is null
+      )
+    ))
+  )
+    into v_result;
+  perform private.tend_backup_charge_response(v_result);
+  return v_result;
 end;
 $$;
 

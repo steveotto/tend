@@ -187,6 +187,7 @@ export function AutomaticAccountBackupPanel({
     <section className="automatic-account-backups" aria-labelledby="automatic-account-backups-title">
       <h3 id="automatic-account-backups-title">Automatic account backups</h3>
       <p role="status">{statusMessage}</p>
+      {status && <p role="status">{backupCoverageMessage(status)}</p>}
       {setupError && <p className="automatic-account-backups__error" role="alert">{setupError}</p>}
       {setupIncident && <DiagnosticReportDisclosure incident={setupIncident} />}
       {setupError && (
@@ -287,4 +288,17 @@ function backupLabelTitle(label: AutomaticAccountBackupLabel): string {
   if (label.kind === 'daily') return 'Daily history';
   if (label.kind === 'pre-restore') return 'Pre-restore safety copy';
   return label.blockId ? `Time-block checkpoint · ${label.blockId}` : 'Time-block checkpoint';
+}
+
+function backupCoverageMessage(status: NonNullable<AutomaticAccountBackupList['status']>): string {
+  const accountRevision = status.latestAccountRevision;
+  if (accountRevision === null) {
+    return 'The current account revision could not be verified; recent changes may not be protected.';
+  }
+  if (!status.hasUnresolvedCaptureGap
+    && status.latestSourceRevision !== null
+    && status.latestSourceRevision >= accountRevision) {
+    return `Current account revision ${accountRevision} has automatic backup protection.`;
+  }
+  return `Recent account changes (revision ${accountRevision}) are not protected by an automatic backup.`;
 }

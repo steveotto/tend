@@ -66,6 +66,10 @@ export type AutomaticAccountBackupStatus = {
   lastSuccessAt: string | null;
   lastBoundaryAt: string | null;
   lastErrorCode: string | null;
+  latestAccountRevision: number | null;
+  latestSourceRevision: number | null;
+  latestCaptureGapErrorCode: string | null;
+  hasUnresolvedCaptureGap: boolean;
 };
 
 export type AutomaticAccountBackupLabel = {
@@ -612,7 +616,11 @@ function parseAutomaticBackupStatus(value: unknown): AutomaticAccountBackupStatu
     || !nullableString(value.lastAttemptAt)
     || !nullableString(value.lastSuccessAt)
     || !nullableString(value.lastBoundaryAt)
-    || !nullableString(value.lastErrorCode)) {
+    || !nullableString(value.lastErrorCode)
+    || !nullableNumber(value.latestAccountRevision)
+    || !nullableNumber(value.latestSourceRevision)
+    || !nullableString(value.latestCaptureGapErrorCode)
+    || typeof value.hasUnresolvedCaptureGap !== 'boolean') {
     throw new PreviewAccountBackupError(
       'invalid',
       'The automatic backup status is invalid.',
@@ -624,7 +632,11 @@ function parseAutomaticBackupStatus(value: unknown): AutomaticAccountBackupStatu
     lastAttemptAt: value.lastAttemptAt,
     lastSuccessAt: value.lastSuccessAt,
     lastBoundaryAt: value.lastBoundaryAt,
-    lastErrorCode: value.lastErrorCode
+    lastErrorCode: value.lastErrorCode,
+    latestAccountRevision: value.latestAccountRevision,
+    latestSourceRevision: value.latestSourceRevision,
+    latestCaptureGapErrorCode: value.latestCaptureGapErrorCode,
+    hasUnresolvedCaptureGap: value.hasUnresolvedCaptureGap
   };
 }
 

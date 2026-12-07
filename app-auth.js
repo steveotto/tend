@@ -223,13 +223,72 @@
       '<button type="button" class="btn mini ghost" data-account-use-cloud>Use cloud version</button>' +
       '<button type="button" class="btn mini danger" data-account-use-draft>Replace cloud with device draft</button></div></div>';
   }
+  function backupReason(code) {
+    var labels = {
+      "capacity-reached": "The backup capacity limit was reached.",
+      "backup-permission-failed": "Backup access was denied.",
+      "42501": "Backup status access was denied.",
+      "backup-capture-failed": "The backup capture failed.",
+      "backup-revision-not-captured": "The latest account revision was not captured.",
+      "source-integrity-failed": "Backup integrity validation failed.",
+      "source-validation-failed": "Backup data validation failed.",
+      "source-identity-unverified": "The backup could not verify the account identity.",
+      "time-zone-not-initialized": "Backup settings are not initialized.",
+      "backup-status-response-invalid": "The backup status response was invalid.",
+      "backup-status-unavailable": "The backup service status could not be read."
+    };
+    return labels[code] || (code ? "Backup reason code: " + code : "The exact backup cause is unavailable.");
+  }
+  function backupDiagnosticReport(protection) {
+    return JSON.stringify({
+      stage: "backup-capture",
+      accountSave: cloud.getAccountSaveOutcome(),
+      deviceSave: cloud.getDeviceSaveOutcome(),
+      backupProtection: protection.state,
+      reasonCode: protection.reasonCode,
+      latestAccountRevision: protection.latestAccountRevision,
+      latestSourceRevision: protection.latestSourceRevision,
+      hasUnresolvedCaptureGap: protection.hasUnresolvedCaptureGap
+    }, null, 2);
+  }
+  function accountBackupStatusHTML() {
+    var protection = cloud.getBackupProtection();
+    var saveOutcome = cloud.getAccountSaveOutcome();
+    var deviceOutcome = cloud.getDeviceSaveOutcome();
+    if (saveOutcome === "unknown") {
+      return '<p>The account save could not be confirmed; automatic backup protection for recent changes could not be confirmed.</p>';
+    }
+    if (saveOutcome === "rejected") {
+      return '<p>Account sync failed. Recent changes are not protected by an automatic backup.</p>';
+    }
+    if (cloud.hasPendingChanges()) {
+      return deviceOutcome === "saved"
+        ? '<p>Recent device changes are saved on this device and are pending account sync; they are not yet protected by an automatic backup.</p>'
+        : '<p>Account sync is pending. Local device persistence could not be confirmed, and these changes are not protected by an automatic backup.</p>';
+    }
+    if (protection.state === "protected") {
+      return '<p>Recent account changes have automatic backup protection.</p>';
+    }
+    if (protection.state === "unprotected" && cloud.getAccountSaveOutcome() === "saved") {
+      return '<p>Saved to your account. Automatic backup couldn’t be completed.</p>' +
+        '<small>' + html(backupReason(protection.reasonCode)) + ' Recent changes may not be protected.</small>';
+    }
+    if (protection.state === "unprotected") {
+      return '<p>Recent account changes are not protected by an automatic backup.</p>' +
+        '<small>' + html(backupReason(protection.reasonCode)) + '</small>';
+    }
+    return '<p>Automatic backup status could not be confirmed; recent changes may not be protected.</p>' +
+      '<small>' + html(backupReason(protection.reasonCode)) + '</small>';
+  }
   window.tendAccountSettingsHTML = function () {
     if (!user) return '<div class="card settings-card"><p>Sign in to manage your account.</p></div>';
     var email = user.email || "";
     var status = cloud.getStatus();
     return '<div class="settings-row-static"><span><strong>Account</strong><small>' + html(email) + '</small></span></div>' +
-      '<div class="settings-row-static"><span><strong>Account sync</strong><small class="tend-cloud-status" id="cloudAccountStatus" role="status">Status: ' + html(status) + '</small></span>' +
+      '<div class="settings-row-static"><span><strong>Account sync</strong><small class="tend-cloud-status" id="cloudAccountStatus" role="status">' + html(cloud.getAccountSyncMessage()) + '</small></span>' +
       (status === "Needs attention" && cloud.hasPendingChanges() && !cloud.isConflicted() ? '<button type="button" class="btn mini ghost" data-account-retry-save>Retry save</button>' : '') + '</div>' +
+      '<div class="settings-row-static"><span><strong>Automatic backup</strong><div id="cloudBackupStatus" role="status">' + accountBackupStatusHTML() + '</div>' +
+      '<details><summary>Diagnostic report</summary><pre id="cloudBackupDiagnosticReport">' + html(backupDiagnosticReport(cloud.getBackupProtection())) + '</pre><button type="button" class="btn mini ghost" data-backup-diagnostic-copy>Copy diagnostic report</button></details></span></div>' +
       '<div class="settings-row-static settings-signout-row"><span><strong>Sign out</strong></span><button type="button" class="btn mini ghost" data-account-sign-out>Sign out</button></div>';
   };
   window.tendAccountDataSettingsHTML = function (mode) {
@@ -575,7 +634,29 @@
   window.addEventListener("tend-cloud-status", function (event) {
     if (typeof updateSyncDot === "function") updateSyncDot();
     var status = document.getElementById("cloudAccountStatus");
-    if (status) status.textContent = "Status: " + event.detail.status;
+    if (status) status.textContent = cloud.getAccountSyncMessage();
+  });
+  window.addEventListener("tend-cloud-backup-status", function () {
+    var status = document.getElementById("cloudBackupStatus");
+    var report = document.getElementById("cloudBackupDiagnosticReport");
+    var protection = cloud.getBackupProtection();
+    if (status) status.innerHTML = accountBackupStatusHTML();
+    if (report) report.textContent = backupDiagnosticReport(protection);
+  });
+  document.addEventListener("click", function (event) {
+    var button = event.target && event.target.closest && event.target.closest("[data-backup-diagnostic-copy]");
+    if (!button) return;
+    var report = document.getElementById("cloudBackupDiagnosticReport");
+    if (!report) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(report.textContent || "").then(function () {
+        if (typeof flash === "function") flash("Diagnostic report copied");
+      }).catch(function () {
+        if (typeof flash === "function") flash("Select and copy the diagnostic report");
+      });
+    } else if (typeof flash === "function") {
+      flash("Select and copy the diagnostic report");
+    }
   });
   window.addEventListener("tend-cloud-conflict", function (event) {
     conflictCloudState = event.detail.cloud && event.detail.cloud.state ? prepareState(event.detail.cloud.state) : null;

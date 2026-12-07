@@ -69,13 +69,14 @@ commit;
 SQL
 role_created=1
 
-rpc_port="$(python3 - <<'PY'
-import socket
-
-with socket.socket() as sock:
-    sock.bind(("127.0.0.1", 0))
-    print(sock.getsockname()[1])
-PY
+rpc_port="$(node - <<'NODE'
+const net = require('node:net');
+const server = net.createServer();
+server.listen(0, '127.0.0.1', () => {
+  process.stdout.write(String(server.address().port));
+  server.close();
+});
+NODE
 )"
 cat >"$config_path" <<CONFIG
 db-uri = "postgresql://$authenticator_role:$authenticator_password@127.0.0.1:${PGPORT:-5432}/$database_name"
@@ -145,8 +146,8 @@ rpc_post() {
   esac
 }
 
-token_a="$(token_for 'a0000000-0000-4000-8000-000000000001')"
-token_b="$(token_for 'b0000000-0000-4000-8000-000000000002')"
+token_a="$(token_for '81000000-0000-4000-8000-000000000001')"
+token_b="$(token_for '82000000-0000-4000-8000-000000000002')"
 
 initialize_a="$(rpc_post tend_initialize_account_backups "$token_a" '{"p_initial_time_zone":"America/New_York"}')"
 initialize_b="$(rpc_post tend_initialize_account_backups "$token_b" '{"p_initial_time_zone":"Asia/Tokyo"}')"
@@ -159,26 +160,24 @@ unauthenticated_status="$(curl --silent --output /dev/null --write-out '%{http_c
 
 INITIALIZE_A="$initialize_a" INITIALIZE_B="$initialize_b" \
 HISTORY_A="$history_a" HISTORY_B="$history_b" \
-UNAUTHENTICATED_STATUS="$unauthenticated_status" python3 - <<'PY'
-import json
-import os
+UNAUTHENTICATED_STATUS="$unauthenticated_status" node - <<'NODE'
+const assert = require('node:assert/strict');
+const initializeA = JSON.parse(process.env.INITIALIZE_A);
+const initializeB = JSON.parse(process.env.INITIALIZE_B);
+const historyA = JSON.parse(process.env.HISTORY_A);
+const historyB = JSON.parse(process.env.HISTORY_B);
+const unauthenticatedStatus = Number(process.env.UNAUTHENTICATED_STATUS);
 
-initialize_a = json.loads(os.environ["INITIALIZE_A"])
-initialize_b = json.loads(os.environ["INITIALIZE_B"])
-history_a = json.loads(os.environ["HISTORY_A"])
-history_b = json.loads(os.environ["HISTORY_B"])
-unauthenticated_status = int(os.environ["UNAUTHENTICATED_STATUS"])
-
-assert initialize_a["timeZone"] == "Europe/Paris", f"unexpected Account A settings: {initialize_a!r}"
-assert initialize_b["timeZone"] == "Europe/Paris", f"unexpected Account B settings: {initialize_b!r}"
-assert history_a["settings"]["timeZone"] == "Europe/Paris"
-assert history_b["settings"]["timeZone"] == "Europe/Paris"
-ids_a = {label["id"] for label in history_a["labels"]}
-ids_b = {label["id"] for label in history_b["labels"]}
-assert ids_a and ids_b, "both synthetic accounts should have backup labels"
-assert ids_a.isdisjoint(ids_b), "one synthetic account received the other account's labels"
-assert not 200 <= unauthenticated_status < 300, "unauthenticated history request unexpectedly succeeded"
-PY
+assert.equal(initializeA.timeZone, 'America/New_York', 'unexpected Account A settings');
+assert.equal(initializeB.timeZone, 'Asia/Tokyo', 'unexpected Account B settings');
+assert.equal(historyA.settings.timeZone, 'America/New_York');
+assert.equal(historyB.settings.timeZone, 'Asia/Tokyo');
+const idsA = new Set(historyA.labels.map(label => label.id));
+const idsB = new Set(historyB.labels.map(label => label.id));
+assert.ok(idsA.size && idsB.size, 'both synthetic accounts should have backup labels');
+assert.ok([...idsA].every(id => !idsB.has(id)), 'one synthetic account received the other account’s labels');
+assert.ok(unauthenticatedStatus < 200 || unauthenticatedStatus >= 300, 'unauthenticated history request unexpectedly succeeded');
+NODE
 
 echo "Authenticated PostgREST backup RPC isolation checks passed."
 
