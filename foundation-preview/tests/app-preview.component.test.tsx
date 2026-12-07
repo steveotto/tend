@@ -13558,7 +13558,7 @@ describe('Tend Today preview', () => {
     await screen.findByRole('button', { name: 'Survey' });
     await user.click(screen.getByRole('button', { name: 'Survey' }));
     await user.click(screen.getByRole('tab', { name: 'Ahead' }));
-    expect((await screen.findAllByRole('button', { name: 'Prioritize Review sample' }))[0]
+    expect((await screen.findAllByRole('button', { name: 'Prioritize Review sample' }))[0]!
       .getAttribute('aria-pressed')).toBe('false');
 
     app.rerender(<App identity={identityA} />);
