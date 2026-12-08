@@ -8728,7 +8728,7 @@ async function main() {
                 backWidth: backRect.width,
                 statusWidth: statusRect.width,
                 appSettingsSections: document.querySelectorAll('.settings-page__directory, .settings-page__more-options').length,
-                accountRows: document.querySelectorAll('.preview-account-sync__account').length
+                accountRows: document.querySelectorAll('.preview-account-sync__email').length
               };
             });
             assert.equal(moreLayout.documentWidth, viewportWidth,
@@ -8841,13 +8841,17 @@ async function main() {
             return window.scrollY;
           });
           assert.ok(backgroundScrollY > 0, 'The recovery fixture should have a scrollable background to restore.');
-          await page.getByText('Advanced recovery').click();
-          await page.getByRole('button', { name: /Account recovery/ }).click();
-          const recoveryDialog = page.getByRole('dialog', { name: 'Account recovery' });
+          await page.evaluate(() => {
+            const trigger = document.querySelector<HTMLButtonElement>('.preview-account-backup__entry');
+            if (!trigger) throw new Error('Troubleshooting trigger is missing.');
+            trigger.focus({ preventScroll: true });
+            trigger.click();
+          });
+          const recoveryDialog = page.getByRole('dialog', { name: 'Troubleshooting' });
           await recoveryDialog.waitFor();
           await page.evaluate(() => {
             const region = document.querySelector<HTMLElement>('.preview-account-backup-dialog .money-goal-dialog__scroll-region');
-            if (!region) throw new Error('Account recovery is missing its scrollable content region.');
+            if (!region) throw new Error('Troubleshooting is missing its scrollable content region.');
             const diagnostic = document.createElement('p');
             diagnostic.className = 'preview-account-backup__error';
             diagnostic.setAttribute('role', 'alert');
@@ -8971,7 +8975,7 @@ async function main() {
           assert.equal(landscapeModal.dialogHeight, 375);
           assert.ok(landscapeModal.closeBottom <= 375);
           assert.ok(landscapeModal.regionBottom <= 375);
-          await page.getByRole('button', { name: 'Close Account recovery' }).click();
+          await page.getByRole('button', { name: 'Close Troubleshooting' }).click();
           assert.equal(await page.evaluate(() =>
             document.activeElement?.classList.contains('preview-account-backup__entry') ?? false
           ), true, 'Closing Account recovery should restore focus to its opener.');

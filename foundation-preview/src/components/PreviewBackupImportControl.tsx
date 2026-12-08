@@ -211,7 +211,7 @@ export function PreviewBackupImportControl({
             <label className="preview-backup-import__row preview-backup-import__file-row">
               <span className="preview-backup-import__row-copy">
                 <span className="preview-backup-import__row-title">Import backup</span>
-                <span className="preview-backup-import__row-description">Restore data from a file you saved.</span>
+                <span className="preview-backup-import__row-description">Replace this browser’s data after validation and confirmation.</span>
               </span>
               <span className="preview-backup-import__row-action" aria-hidden="true">↑</span>
               <input
@@ -238,8 +238,9 @@ export function PreviewBackupImportControl({
       </div>
       {!advancedRecoveryInParent && (currentRaw !== null || recoverySourceRaw !== null || recoveryRaw !== null
         || recoveryArchiveRaw !== null || recoveryError !== null) && (
-        <details className="preview-account-backup__technical">
-          <summary>Advanced recovery</summary>
+        <section className="preview-account-backup__recovery-files">
+          <h3>Recovery files</h3>
+          <p>Download preserved sources and safety copies. Downloads do not change account or device data.</p>
           <div className={compactRecovery ? 'preview-backup-import__rows' : 'preview-data-controls__actions'}>
             {currentRaw !== null && (
               compactRecovery
@@ -307,7 +308,7 @@ export function PreviewBackupImportControl({
             )}
           </div>
           {recoveryError && <p className="preview-data-controls__error" role="alert">{recoveryError}</p>}
-        </details>
+        </section>
       )}
       {message && (
         <p className={message.error ? 'preview-data-controls__error' : 'preview-data-controls__message'}

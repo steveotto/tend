@@ -224,9 +224,7 @@ describe('Strength completion recovery', () => {
     expect(accountBackupApi.read).not.toHaveBeenCalled();
     expect(accountBackupApi.save).not.toHaveBeenCalled();
 
-    const advancedRecovery = screen.getByText('Advanced recovery');
-    if (!advancedRecovery.closest('details')?.open) await user.click(advancedRecovery);
-    await user.click(await screen.findByRole('button', { name: /Account recovery/ }));
+    await user.click(await screen.findByRole('button', { name: /Troubleshooting/ }));
     await user.click(await screen.findByRole('button', { name: /Download exact saved source/ }));
     const downloadedSource = createObjectURL.mock.calls[0]?.[0];
     if (!downloadedSource) throw new Error('The exact local source was not offered for download.');

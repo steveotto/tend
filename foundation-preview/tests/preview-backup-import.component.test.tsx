@@ -58,7 +58,6 @@ describe('Preview backup recovery controls', () => {
       />
     );
 
-    await user.click(screen.getByText('Advanced recovery'));
     await user.click(screen.getByRole('button', { name: /Download exact saved source/ }));
     await user.click(screen.getByRole('button', { name: /Export backup/ }));
 

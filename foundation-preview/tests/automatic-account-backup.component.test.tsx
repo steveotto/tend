@@ -159,6 +159,16 @@ function automaticBackupApi() {
   return { api: createAutomaticAccountBackupApi(client), rpc };
 }
 
+async function openSavedVersion(label = 'Yesterday · Daily') {
+  const labelNode = await screen.findByText(label);
+  const row = labelNode.closest('li');
+  if (!row) throw new Error('Saved version row was not rendered.');
+  fireEvent.click(within(row).getByRole('button', { name: 'View backup' }));
+  const detail = await screen.findByRole('dialog', { name: 'Backup details' });
+  await within(detail).findByText(/Validated read-only/);
+  return within(detail);
+}
+
 describe('automatic account backup recovery page', () => {
   it('initializes settings without coupling initialization to history reads', async () => {
     const { api, rpc } = automaticBackupApi();
@@ -227,7 +237,7 @@ describe('automatic account backup recovery page', () => {
     const report = screen.getByRole('textbox', { name: 'Diagnostic report preview' }) as HTMLTextAreaElement;
     expect(report.value).toContain('"backendCode": "42501"');
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-    expect(await screen.findByText('Daily history')).toBeTruthy();
+    expect(await screen.findByText('Yesterday · Daily')).toBeTruthy();
     expect(list).toHaveBeenCalledTimes(2);
     expect(onRetrySetup).not.toHaveBeenCalled();
   });
@@ -248,26 +258,25 @@ describe('automatic account backup recovery page', () => {
       />
     );
 
-    expect(await screen.findByText('Daily history')).toBeTruthy();
+    expect(await screen.findByText('Yesterday · Daily')).toBeTruthy();
     expect(screen.getByText('Automatic account backups are active.')).toBeTruthy();
-    expect(screen.getByLabelText('Backup time zone')).toHaveProperty('value', 'America/Los_Angeles');
-    expect((screen.getByRole('button', { name: 'Restore' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole('heading', { name: 'Saved versions' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Restore this version' })).toBeNull();
+    const detail = await openSavedVersion();
+    expect(detail.getByText(/0 People, 0 Prayer requests, 0 Prayer history logs/)).toBeTruthy();
+    expect(detail.queryByRole('button', { name: 'Restore this version' })).toBeNull();
+    fireEvent.click(detail.getByRole('button', { name: 'Close' }));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
-    expect(await screen.findByText(
-      'Validated read-only preview for revision 7: 0 Rhythms, 0 completion records, and 0 workouts.'
-    )).toBeTruthy();
-
-    fireEvent.change(screen.getByLabelText('Backup time zone'), {
+    fireEvent.click(screen.getByRole('button', { name: 'Change' }));
+    const timeZoneDialog = await screen.findByRole('dialog', { name: 'Change backup time zone' });
+    fireEvent.change(within(timeZoneDialog).getByLabelText('Search time zones'), {
       target: { value: 'Europe/Paris' }
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save time zone' }));
-    await waitFor(() => {
-      expect(screen.getByLabelText('Backup time zone')).toHaveProperty('value', 'Europe/Paris');
-    });
+    fireEvent.click(within(timeZoneDialog).getByRole('button', { name: 'Save time zone' }));
+    await screen.findByText(/Backup time zone saved/);
     expect(screen.getByText(
-      'Backup time zone updated. Existing backup labels keep their original time zone.'
+      'Backup time zone saved. Existing saved versions keep their original time zone.'
     )).toBeTruthy();
     expect(rpc.mock.calls.map(([name]) => name)).toEqual([
       'tend_list_account_backups',
@@ -298,8 +307,9 @@ describe('automatic account backup recovery page', () => {
       />
     );
 
-    expect(await screen.findByText('Daily history')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Restore' }));
+    expect(await screen.findByText('Yesterday · Daily')).toBeTruthy();
+    await openSavedVersion();
+    fireEvent.click(screen.getByRole('button', { name: 'Restore this version' }));
     expect(await screen.findByRole('heading', { name: 'Restore this historical checkpoint?' })).toBeTruthy();
     expect(screen.getByText(/This replaces your account data with this backup/)).toBeTruthy();
     expect(rpc.mock.calls.some(([name]) => name === 'tend_restore_account_backup')).toBe(false);
@@ -308,23 +318,23 @@ describe('automatic account backup recovery page', () => {
     expect(await screen.findByText('Restore cancelled. No account data was changed.')).toBeTruthy();
     expect(rpc.mock.calls.some(([name]) => name === 'tend_restore_account_backup')).toBe(false);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Restore' }));
+    await openSavedVersion();
+    fireEvent.click(screen.getByRole('button', { name: 'Restore this version' }));
     await screen.findByRole('heading', { name: 'Restore this historical checkpoint?' });
     fireEvent.click(screen.getByRole('button', { name: 'Confirm restore' }));
     expect(await screen.findByText(/Account data was restored from revision 7 as revision 8/)).toBeTruthy();
-    expect(await screen.findByText('Pre-restore safety copy')).toBeTruthy();
+    expect(await screen.findByText('Today · Pre-restore')).toBeTruthy();
     expect(screen.getByText(/Created before restoring checkpoint revision 7; account revision 8 followed/)).toBeTruthy();
-    const safetyRow = screen.getByText('Pre-restore safety copy').closest('li');
+    const safetyRow = screen.getByText('Today · Pre-restore').closest('li');
     expect(safetyRow).toBeTruthy();
     expect(within(safetyRow!).getByText(
       /Created before restoring checkpoint revision 7; account revision 8 followed/
     )).toBeTruthy();
-    expect((within(safetyRow!).getByRole('button', { name: 'Restore' }) as HTMLButtonElement).disabled).toBe(false);
-    fireEvent.click(within(safetyRow!).getByRole('button', { name: 'Preview' }));
-    expect(await screen.findByText(
-      'Validated read-only preview for revision 7: 0 Rhythms, 0 completion records, and 0 workouts.'
-    )).toBeTruthy();
-    fireEvent.click(within(safetyRow!).getByRole('button', { name: 'Restore' }));
+    fireEvent.click(within(safetyRow!).getByRole('button', { name: 'View backup' }));
+    const safetyDetail = await screen.findByRole('dialog', { name: 'Backup details' });
+    expect(await within(safetyDetail).findByText(/Validated read-only/)).toBeTruthy();
+    expect(within(safetyDetail).getByRole('button', { name: 'Restore this version' })).toBeTruthy();
+    fireEvent.click(within(safetyDetail).getByRole('button', { name: 'Restore this version' }));
     expect(await screen.findByText(
       /This safety copy was saved before restoring checkpoint revision 7; that restore advanced the account to revision 8/
     )).toBeTruthy();
@@ -341,14 +351,18 @@ describe('automatic account backup recovery page', () => {
       });
     const oldestSafetyRow = screen.getByText(/account revision 8 followed/).closest('li');
     expect(oldestSafetyRow).toBeTruthy();
-    fireEvent.click(within(oldestSafetyRow!).getByRole('button', { name: 'Restore' }));
+      fireEvent.click(within(oldestSafetyRow!).getByRole('button', { name: 'View backup' }));
+      const oldestSafetyDetail = await screen.findByRole('dialog', { name: 'Backup details' });
+      await within(oldestSafetyDetail).findByText(/Validated read-only/);
+      fireEvent.click(within(oldestSafetyDetail).getByRole('button', { name: 'Restore this version' }));
     await screen.findByRole('heading', { name: 'Restore this historical checkpoint?' });
     fireEvent.click(screen.getByRole('button', { name: 'Confirm restore' }));
     expect(await screen.findByText(/Account data was restored from revision 7 as revision 10/)).toBeTruthy();
     const rotatedSafetyRow = screen.getByText(/account revision 8 followed/).closest('li');
     expect(rotatedSafetyRow).toBeTruthy();
     expect(within(rotatedSafetyRow!).getByText('Unavailable backup')).toBeTruthy();
-    expect((within(rotatedSafetyRow!).getByRole('button', { name: 'Restore' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(within(rotatedSafetyRow!).getByRole('button', { name: 'View backup' }));
+    expect(await screen.findByText(/unavailable and cannot be validated or restored/i)).toBeTruthy();
     const restoreCalls = rpc.mock.calls.filter(([name]) => name === 'tend_restore_account_backup');
     expect(restoreCalls).toHaveLength(3);
     expect(restoreCalls[0]?.[1])
@@ -386,10 +400,15 @@ describe('automatic account backup recovery page', () => {
       />
     );
 
-    expect(await screen.findByText('Daily history')).toBeTruthy();
-    const trigger = screen.getByRole('button', { name: 'Restore' });
-    trigger.focus();
+    expect(await screen.findByText('Yesterday · Daily')).toBeTruthy();
+    const row = screen.getByText('Yesterday · Daily').closest('li')!;
+    const trigger = within(row).getByRole('button', { name: 'View backup' });
     fireEvent.click(trigger);
+    const detail = await screen.findByRole('dialog', { name: 'Backup details' });
+    await within(detail).findByText(/Validated read-only/);
+    const restoreTrigger = within(detail).getByRole('button', { name: 'Restore this version' });
+    restoreTrigger.focus();
+    fireEvent.click(restoreTrigger);
     const heading = await screen.findByRole('heading', {
       name: 'Restore this historical checkpoint?'
     });
@@ -454,14 +473,15 @@ describe('automatic account backup recovery page', () => {
       />
     );
 
-    expect(await screen.findByText('Daily history')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Restore' }));
+    expect(await screen.findByText('Yesterday · Daily')).toBeTruthy();
+    await openSavedVersion();
+    fireEvent.click(screen.getByRole('button', { name: 'Restore this version' }));
     await screen.findByRole('heading', { name: 'Restore this historical checkpoint?' });
     fireEvent.click(screen.getByRole('button', { name: 'Confirm restore' }));
 
     expect(await screen.findByText(/Account data was restored from revision 7 as revision 8/)).toBeTruthy();
     expect(restore).toHaveBeenCalledTimes(1);
-    expect(screen.getByText('Pre-restore safety copy')).toBeTruthy();
+    expect(screen.getByText('Today · Pre-restore')).toBeTruthy();
   });
 
   it('blocks restore when local state is unsaved and rechecks it before confirmation', async () => {
@@ -483,11 +503,12 @@ describe('automatic account backup recovery page', () => {
       />
     );
 
-    expect(await screen.findByText('Daily history')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Restore' }));
+    expect(await screen.findByText('Yesterday · Daily')).toBeTruthy();
+    await openSavedVersion();
+    fireEvent.click(screen.getByRole('button', { name: 'Restore this version' }));
     expect((await screen.findByRole('alert')).textContent).toMatch(/Save this device and resolve any sync conflict/);
     expect(screen.queryByRole('heading', { name: 'Restore this historical checkpoint?' })).toBeNull();
-    expect(rpc.mock.calls.some(([name]) => name === 'tend_preview_account_backup')).toBe(false);
+    expect(rpc.mock.calls.filter(([name]) => name === 'tend_preview_account_backup')).toHaveLength(1);
     expect(rpc.mock.calls.some(([name]) => name === 'tend_restore_account_backup')).toBe(false);
     firstView.unmount();
 
@@ -510,8 +531,9 @@ describe('automatic account backup recovery page', () => {
         restoreGuard={() => ++guardChecks < 3}
       />
     );
-    expect(await screen.findByText('Daily history')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Restore' }));
+    expect(await screen.findByText('Yesterday · Daily')).toBeTruthy();
+    await openSavedVersion();
+    fireEvent.click(screen.getByRole('button', { name: 'Restore this version' }));
     await screen.findByRole('heading', { name: 'Restore this historical checkpoint?' });
     fireEvent.click(screen.getByRole('button', { name: 'Confirm restore' }));
     expect((await screen.findByRole('alert')).textContent).toMatch(/device changed after review/i);
@@ -586,9 +608,9 @@ describe('automatic account backup recovery page', () => {
       />
     );
 
-    expect(await screen.findByText('Daily history')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
-    expect(await screen.findByRole('alert').then(node => node.textContent)).toMatch(/response failed validation/i);
+    expect(await screen.findByText('Yesterday · Daily')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'View backup' }));
+    expect(await screen.findByRole('alert').then(node => node.textContent)).toMatch(/preview is incomplete/i);
     expect(screen.queryByText('PRIVATE BACKUP CONTENT')).toBeNull();
     fireEvent.click(screen.getAllByText('Copy diagnostic report')[0]!);
     const report = screen.getByRole('textbox', { name: 'Diagnostic report preview' }) as HTMLTextAreaElement;
@@ -670,12 +692,10 @@ describe('automatic account backup recovery page', () => {
       />
     );
 
-    expect(await screen.findByText('Daily history')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
-    expect(await screen.findByRole('alert').then(node => node.textContent)).toMatch(
-      /response failed validation/i
-    );
-    expect(screen.getByText('Daily history')).toBeTruthy();
+    expect(await screen.findByText('Yesterday · Daily')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'View backup' }));
+    expect(await screen.findByRole('alert').then(node => node.textContent)).toMatch(/history entry is invalid/i);
+    expect(screen.getAllByText('Yesterday · Daily').length).toBeGreaterThan(1);
     fireEvent.click(screen.getAllByText('Copy diagnostic report')[0]!);
     const report = screen.getByRole('textbox', { name: 'Diagnostic report preview' }) as HTMLTextAreaElement;
     expect(report.value).toContain('"code": "backup.history.label.invalid"');
