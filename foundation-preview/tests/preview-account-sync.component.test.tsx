@@ -748,7 +748,8 @@ describe('Preview account sync', () => {
       initialize,
       setTimeZone: async () => settings,
       list,
-      preview: async () => { throw new Error('Unexpected synthetic backup preview.'); }
+      preview: async () => { throw new Error('Unexpected synthetic backup preview.'); },
+      restore: async () => { throw new Error('Unexpected synthetic backup restore.'); }
     };
     const api: PreviewAccountBackupApi = {
       ...service.api,
@@ -807,7 +808,8 @@ describe('Preview account sync', () => {
       initialize,
       setTimeZone: async () => settings,
       list: async () => emptyHistory,
-      preview: async () => { throw new Error('Unexpected synthetic backup preview.'); }
+      preview: async () => { throw new Error('Unexpected synthetic backup preview.'); },
+      restore: async () => { throw new Error('Unexpected synthetic backup restore.'); }
     };
     const api: PreviewAccountBackupApi = {
       ...service.api,

@@ -5,9 +5,12 @@ import { backupFailureMessage, createBackupDiagnosticIncident } from '../storage
 import type {
   AutomaticAccountBackupApi,
   AutomaticAccountBackupList,
-  AutomaticAccountBackupLabel
+  AutomaticAccountBackupLabel,
+  AutomaticAccountBackupRestoreResult
 } from '../storage/preview-account-backup.ts';
+import { PreviewAccountBackupError } from '../storage/preview-account-backup.ts';
 import { DiagnosticReportDisclosure } from './DiagnosticReportDisclosure.tsx';
+import { MoneyGoalDialog } from './MoneyGoalDialog.tsx';
 
 type AutomaticAccountBackupPanelProps = {
   api: AutomaticAccountBackupApi | null;
@@ -20,14 +23,27 @@ type AutomaticAccountBackupPanelProps = {
   setupIncident?: DiagnosticIncident | null;
   setupBusy: boolean;
   onRetrySetup: () => void;
+  restoreReady?: boolean;
+  localRaw?: string | null;
+  restoreGuard?: (expectedLocalRaw: string | null) => boolean;
+  onRestoreLockChange?: (locked: boolean) => void;
 };
 
 type BackupPreviewSummary = {
   labelId: string;
   sourceRevision: number;
+  sourcePayloadHash: string;
   savedRhythms: number;
   completions: number;
   workouts: number;
+};
+
+type RestoreReview = {
+  label: AutomaticAccountBackupLabel;
+  expectedRevision: number;
+  requestId: string;
+  localRaw: string | null;
+  summary: BackupPreviewSummary;
 };
 
 const stateMessages = {
@@ -47,7 +63,11 @@ export function AutomaticAccountBackupPanel({
   setupError,
   setupIncident = null,
   setupBusy,
-  onRetrySetup
+  onRetrySetup,
+  restoreReady = false,
+  localRaw = null,
+  restoreGuard = () => false,
+  onRestoreLockChange
 }: AutomaticAccountBackupPanelProps) {
   const identityCurrentRef = useRef(isIdentityCurrent);
   identityCurrentRef.current = isIdentityCurrent;
@@ -60,6 +80,23 @@ export function AutomaticAccountBackupPanel({
   const [actionError, setActionError] = useState('');
   const [actionIncident, setActionIncident] = useState<DiagnosticIncident | null>(null);
   const [preview, setPreview] = useState<BackupPreviewSummary | null>(null);
+  const [restoreReview, setRestoreReview] = useState<RestoreReview | null>(null);
+  const [restoreInProgress, setRestoreInProgress] = useState(false);
+  const restoreLockHeld = useRef(false);
+  const restoreLockChangeRef = useRef(onRestoreLockChange);
+  restoreLockChangeRef.current = onRestoreLockChange;
+
+  function setRestoreLock(locked: boolean) {
+    if (restoreLockHeld.current === locked) return;
+    restoreLockHeld.current = locked;
+    restoreLockChangeRef.current?.(locked);
+  }
+
+  useEffect(() => () => {
+    if (!restoreLockHeld.current) return;
+    restoreLockHeld.current = false;
+    restoreLockChangeRef.current?.(false);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -155,6 +192,7 @@ export function AutomaticAccountBackupPanel({
       setPreview({
         labelId: result.id,
         sourceRevision: result.sourceRevision ?? 0,
+        sourcePayloadHash: result.sourcePayloadHash,
         savedRhythms: document.data.savedRhythms.length,
         completions: document.data.datedRhythmCompletions.length,
         workouts: document.data.strength.workouts.length
@@ -167,6 +205,263 @@ export function AutomaticAccountBackupPanel({
     } finally {
       setBusy(false);
     }
+  }
+
+  async function beginRestoreReview(label: AutomaticAccountBackupLabel) {
+    if (!api || busy || !identityCurrentRef.current() || label.status !== 'ready') return;
+    if (!restoreReady || !restoreGuard(localRaw)) {
+      setActionError('Save this device and resolve any sync conflict before restoring an account checkpoint. No account data was changed.');
+      return;
+    }
+    let requestId: string;
+    try {
+      requestId = crypto.randomUUID();
+    } catch {
+      setActionError('A secure restore request could not be created. No account data was changed.');
+      return;
+    }
+    setBusy(true);
+    setMessage('');
+    setActionError('');
+    setActionIncident(null);
+    setPreview(null);
+    setRestoreReview(null);
+    const expectedLocalRaw = localRaw;
+    setRestoreLock(true);
+    let stage: DiagnosticStage = 'backup-history';
+    let keepLockedForConfirmation = false;
+    try {
+      const [latest, result] = await Promise.all([
+        api.list(),
+        api.preview(label.id)
+      ]);
+      if (!identityCurrentRef.current()) return;
+      const currentLabel = latest.labels.find(item => item.id === label.id);
+      if (!currentLabel || currentLabel.status !== 'ready'
+        || result.id !== currentLabel.id
+        || result.sourceRevision !== currentLabel.sourceRevision
+        || result.kind !== currentLabel.kind
+        || result.localDate !== currentLabel.localDate
+        || result.timeZone !== currentLabel.timeZone) {
+        throw new PreviewAccountBackupError(
+          'stale',
+          'The selected checkpoint changed or is no longer available. Refresh history and preview it again.'
+        );
+      }
+      stage = 'data-validation';
+      const document = convertClassicStateToPreviewEnvelope(result.sourceState, currentDate);
+      const sourceRevision = result.sourceRevision;
+      if (sourceRevision === null
+        || !Number.isSafeInteger(sourceRevision)
+        || sourceRevision < 1) {
+        throw new PreviewAccountBackupError(
+          'invalid',
+          'The checkpoint source revision could not be verified. No account data was changed.'
+        );
+      }
+      if (!restoreGuard(expectedLocalRaw)) {
+        throw new PreviewAccountBackupError(
+          'stale',
+          'This device changed while the checkpoint was being validated. Save or resolve the local changes before restoring.'
+        );
+      }
+      const expectedRevision = latest.status.latestAccountRevision;
+      if (expectedRevision === null || expectedRevision < 1) {
+        throw new PreviewAccountBackupError(
+          'invalid',
+          'The current account revision could not be verified. No account data was changed.'
+        );
+      }
+      const summary = {
+        labelId: result.id,
+        sourceRevision,
+        sourcePayloadHash: result.sourcePayloadHash,
+        savedRhythms: document.data.savedRhythms.length,
+        completions: document.data.datedRhythmCompletions.length,
+        workouts: document.data.strength.workouts.length
+      };
+      setPreview(summary);
+      setRestoreReview({
+        label: currentLabel,
+        expectedRevision,
+        requestId,
+        localRaw: expectedLocalRaw,
+        summary
+      });
+      keepLockedForConfirmation = true;
+    } catch (error) {
+      if (identityCurrentRef.current()) {
+        setActionError(error instanceof PreviewAccountBackupError
+          ? error.message
+          : backupFailureMessage(error, stage));
+        setActionIncident(createBackupDiagnosticIncident(error, stage, 'backup-restore'));
+      }
+    } finally {
+      setBusy(false);
+      if (!keepLockedForConfirmation) setRestoreLock(false);
+    }
+  }
+
+  function resultFromHistory(
+    list: AutomaticAccountBackupList,
+    review: RestoreReview
+  ): AutomaticAccountBackupRestoreResult | null {
+    const safety = list.labels.find(label =>
+      label.kind === 'pre-restore'
+      && label.protected
+      && label.restoreRequestId === review.requestId
+      && label.restoreSourceLabelId === review.label.id
+    );
+    if (!safety || safety.restoreSourceRevision !== review.summary.sourceRevision
+      || safety.restoredRevision === null || safety.restoredRevision === undefined) {
+      return null;
+    }
+    return {
+      requestId: review.requestId,
+      sourceRevision: safety.restoreSourceRevision,
+      sourcePayloadHash: review.summary.sourcePayloadHash,
+      restoredRevision: safety.restoredRevision,
+      safetyLabelId: safety.id
+    };
+  }
+
+  async function restoreWithReconciliation(
+    review: RestoreReview
+  ): Promise<AutomaticAccountBackupRestoreResult> {
+    if (!api) throw new Error('The backup service is unavailable.');
+    try {
+      return await api.restore(
+        review.label.id,
+        review.expectedRevision,
+        review.summary.sourceRevision,
+        review.summary.sourcePayloadHash,
+        review.requestId
+      );
+    } catch (initialError) {
+      let latest: AutomaticAccountBackupList;
+      try {
+        latest = await api.list();
+      } catch {
+        throw new PreviewAccountBackupError(
+          'request',
+          'Restore may have completed, but its result could not be verified. Refresh backup history before trying again.'
+        );
+      }
+      const completed = resultFromHistory(latest, review);
+      if (completed) return completed;
+      if (latest.status.latestAccountRevision !== review.expectedRevision) {
+        throw new PreviewAccountBackupError(
+          'stale',
+          'The account changed during Restore and no matching restore result was found. Refresh history and resolve the account conflict before trying again.'
+        );
+      }
+      const safeError = initialError instanceof PreviewAccountBackupError
+        ? initialError.safeError
+        : undefined;
+      if (safeError?.category !== 'network'
+        && safeError?.category !== 'server'
+        && safeError?.category !== 'unknown') {
+        throw initialError;
+      }
+      try {
+        return await api.restore(
+          review.label.id,
+          review.expectedRevision,
+          review.summary.sourceRevision,
+          review.summary.sourcePayloadHash,
+          review.requestId
+        );
+      } catch (retryError) {
+        let afterRetry: AutomaticAccountBackupList;
+        try {
+          afterRetry = await api.list();
+        } catch {
+          throw new PreviewAccountBackupError(
+            'request',
+            'Restore may have completed, but its result could not be verified. Refresh backup history before trying again.'
+          );
+        }
+        const retryCompleted = resultFromHistory(afterRetry, review);
+        if (retryCompleted) return retryCompleted;
+        if (afterRetry.status.latestAccountRevision !== review.expectedRevision) {
+          throw new PreviewAccountBackupError(
+            'stale',
+            'The account changed during Restore and no matching restore result was found. Refresh history and resolve the account conflict before trying again.'
+          );
+        }
+        throw retryError;
+      }
+    }
+  }
+
+  async function confirmRestore() {
+    if (!api || !restoreReview || busy || restoreInProgress) return;
+    if (!identityCurrentRef.current()) {
+      setActionError('The signed-in account could not be verified. No restore was started.');
+      return;
+    }
+    if (!restoreGuard(restoreReview.localRaw)) {
+      setActionError('This device changed after review. Save or resolve its sync state before restoring. No account data was changed.');
+      setActionIncident(createBackupDiagnosticIncident(
+        new PreviewAccountBackupError('stale', 'Local data changed after confirmation.'),
+        'backup-history',
+        'backup-restore'
+      ));
+      setRestoreReview(null);
+      setRestoreLock(false);
+      return;
+    }
+    setBusy(true);
+    setRestoreInProgress(true);
+    setMessage('Restoring the selected account checkpoint…');
+    setActionError('');
+    setActionIncident(null);
+    try {
+      const result = await restoreWithReconciliation(restoreReview);
+      if (!identityCurrentRef.current()) {
+        throw new PreviewAccountBackupError(
+          'request',
+          'The signed-in account changed during Restore. Its outcome is unknown; do not retry until you verify backup history for the original account.'
+        );
+      }
+      setRestoreReview(null);
+      setMessage(
+        `Account data was restored from revision ${result.sourceRevision} as revision ${result.restoredRevision}. `
+        + 'A protected pre-restore safety copy is available in backup history.'
+      );
+      try {
+        const latest = await api.list();
+        if (identityCurrentRef.current()) setBackupList(latest);
+      } catch (error) {
+        if (identityCurrentRef.current()) {
+          setHistoryError('Restore succeeded, but backup history could not be refreshed. Use Refresh to verify the protected safety copy.');
+          setHistoryIncident(createBackupDiagnosticIncident(error, 'backup-history', 'backup-history'));
+        }
+      }
+    } catch (error) {
+      if (identityCurrentRef.current()) {
+        setMessage('');
+        setActionError(error instanceof PreviewAccountBackupError
+          ? error.message
+          : backupFailureMessage(error, 'backup-history'));
+        setActionIncident(createBackupDiagnosticIncident(error, 'backup-history', 'backup-restore'));
+      } else {
+        setMessage('');
+        setActionError('Restore outcome is unknown because the signed-in account changed. Verify history for the original account before retrying.');
+      }
+    } finally {
+      setBusy(false);
+      setRestoreInProgress(false);
+      setRestoreReview(null);
+      setRestoreLock(false);
+    }
+  }
+
+  function cancelRestoreReview() {
+    if (busy || restoreInProgress) return;
+    setRestoreReview(null);
+    setMessage('Restore cancelled. No account data was changed.');
+    setRestoreLock(false);
   }
 
   const status = backupList?.status;
@@ -254,23 +549,55 @@ export function AutomaticAccountBackupPanel({
               <li key={label.id}>
                 <div>
                   <strong>{backupLabelTitle(label)}</strong>
-                  <span>{label.localDate} · {label.timeZone}</span>
+                  <span>{formatBackupDateTime(label)}</span>
                   <span>{label.status === 'ready'
                     ? `Revision ${label.sourceRevision}`
                     : 'Unavailable backup'}</span>
                   {label.protected && <span>Protected recovery copy</span>}
+                  {label.kind === 'pre-restore'
+                    && label.restoreSourceRevision !== null
+                    && label.restoreSourceRevision !== undefined
+                    && label.restoredRevision !== null
+                    && label.restoredRevision !== undefined && (
+                      <span>
+                        Created before restoring checkpoint revision {label.restoreSourceRevision}; account revision {label.restoredRevision} followed.
+                      </span>
+                    )}
                 </div>
-                <button
-                  type="button"
-                  className="btn mini ghost"
-                  disabled={busy || label.status !== 'ready'}
-                  onClick={() => void previewBackup(label)}
-                >
-                  Preview
-                </button>
+                <div className="automatic-account-backups__history-actions">
+                  <button
+                    type="button"
+                    className="btn mini ghost"
+                    disabled={busy || label.status !== 'ready'}
+                    onClick={() => void previewBackup(label)}
+                  >
+                    Preview
+                  </button>
+                  <button
+                    type="button"
+                    className="btn mini ghost"
+                    disabled={busy || label.status !== 'ready' || !restoreReady || label.kind === 'pre-restore'}
+                    aria-describedby={label.kind === 'pre-restore'
+                      ? 'automatic-backup-restore-pre-restore-restriction'
+                      : !restoreReady ? 'automatic-backup-restore-readiness' : undefined}
+                    onClick={() => void beginRestoreReview(label)}
+                  >
+                    Restore
+                  </button>
+                </div>
               </li>
             ))}
           </ul>
+        )}
+        {backupList?.labels.some(label => label.kind === 'pre-restore' && label.protected) && (
+          <p id="automatic-backup-restore-pre-restore-restriction">
+            Restoring this protected copy is unavailable while it occupies the retained safety-copy slot. Changing that policy requires separate approval.
+          </p>
+        )}
+        {backupList?.labels.some(label => label.status === 'ready') && !restoreReady && (
+          <p id="automatic-backup-restore-readiness">
+            Restore is available when this device has saved data and no unsaved changes or sync conflict.
+          </p>
         )}
       </div>
       {preview && (
@@ -280,6 +607,62 @@ export function AutomaticAccountBackupPanel({
         </p>
       )}
       {message && <p role="status">{message}</p>}
+      {restoreReview && (
+        <MoneyGoalDialog
+          title="Restore this historical checkpoint?"
+          intro="Review the selected backup before making any account changes."
+          closeLabel="Cancel restore"
+          closeOnEscape={!restoreInProgress}
+          trapFocus
+          phoneFullScreen
+          scrollableBody
+          dialogClassName="automatic-account-backups__restore-dialog"
+          bodyClassName="automatic-account-backups__restore-body"
+          footer={(
+            <div className="automatic-account-backups__restore-actions">
+              <button
+                type="button"
+                className="btn mini ghost"
+                disabled={restoreInProgress}
+                onClick={cancelRestoreReview}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn mini"
+                disabled={restoreInProgress}
+                onClick={() => void confirmRestore()}
+              >
+                {restoreInProgress ? 'Restoring…' : 'Confirm restore'}
+              </button>
+            </div>
+          )}
+          onClose={cancelRestoreReview}
+        >
+          <dl className="automatic-account-backups__restore-details">
+            <div><dt>Checkpoint date and time</dt><dd>{formatBackupDateTime(restoreReview.label)}</dd></div>
+            <div><dt>Checkpoint type</dt><dd>{backupLabelTitle(restoreReview.label)}</dd></div>
+            <div><dt>Source revision</dt><dd>{restoreReview.summary.sourceRevision}</dd></div>
+            <div>
+              <dt>Included</dt>
+              <dd>
+                {restoreReview.summary.savedRhythms} Rhythms, {restoreReview.summary.completions} completion records,{' '}
+                {restoreReview.summary.workouts} workouts
+              </dd>
+            </div>
+          </dl>
+          <div className="automatic-account-backups__restore-warning">
+            <p>This replaces your account data with this backup. Other devices will receive the restored data when they sync.</p>
+            <p>Changes made after the checkpoint will be replaced. A protected copy of the current account state will be created first.</p>
+          </div>
+          {restoreInProgress && (
+            <p role="status" aria-live="polite">
+              Restore is in progress. Keep this page open while the account and safety copy are updated together.
+            </p>
+          )}
+        </MoneyGoalDialog>
+      )}
     </section>
   );
 }
@@ -288,6 +671,20 @@ function backupLabelTitle(label: AutomaticAccountBackupLabel): string {
   if (label.kind === 'daily') return 'Daily history';
   if (label.kind === 'pre-restore') return 'Pre-restore safety copy';
   return label.blockId ? `Time-block checkpoint · ${label.blockId}` : 'Time-block checkpoint';
+}
+
+function formatBackupDateTime(label: AutomaticAccountBackupLabel): string {
+  const timestamp = Date.parse(label.boundaryAt);
+  if (!Number.isFinite(timestamp)) return `${label.localDate} · ${label.timeZone}`;
+  try {
+    return new Intl.DateTimeFormat(undefined, {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+      timeZone: label.timeZone
+    }).format(timestamp) + ` · ${label.timeZone}`;
+  } catch {
+    return `${label.localDate} · ${label.timeZone}`;
+  }
 }
 
 function backupCoverageMessage(status: NonNullable<AutomaticAccountBackupList['status']>): string {

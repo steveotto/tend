@@ -98,6 +98,8 @@ psql --set ON_ERROR_STOP=1 --dbname "$database_name" \
   --file "$(dirname "$0")/automatic_account_backup_owner_transfer.sql"
 psql --set ON_ERROR_STOP=1 --set "backup_preview_envelope=$preview_envelope" --dbname "$database_name" \
   --file "$(dirname "$0")/automatic_account_backups.sql"
+bash "$(dirname "$0")/historical_backup_restore_concurrency.sh" \
+  "$database_name" "$preview_envelope"
 bash "$(dirname "$0")/automatic_account_backup_retention_concurrency.sh" "$database_name"
 
 psql --set ON_ERROR_STOP=1 --dbname "$database_name" <<'SQL'
@@ -210,6 +212,77 @@ SQL
   psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" \
     --set "backup_migration_executor=$wrapper_executor_name" \
     --file "$(dirname "$0")/automatic_account_backup_retention_wrapper_assertions.sql"
+
+  psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" <<'SQL'
+create schema supabase_migrations;
+create table supabase_migrations.schema_migrations (version text primary key);
+insert into supabase_migrations.schema_migrations (version) values ('202612070002');
+SQL
+  psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" \
+    --file "$(dirname "$0")/../ops/historical-backup-restore-readonly-checks.sql"
+
+  psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" \
+    --set "backup_migration_executor=$wrapper_executor_name" \
+    --file "$(dirname "$0")/historical_backup_restore_wrapper_setup.sql"
+
+  if psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" \
+    --set "backup_migration_executor=$wrapper_executor_name" \
+    --file "$(dirname "$0")/historical_backup_restore_wrapper_execute.sql" \
+    >"$wrapper_log" 2>&1; then
+    echo "The injected restore wrapper failure unexpectedly allowed migration application" >&2
+    exit 1
+  fi
+  if ! grep -Fq 'injected-restore-wrapper-failure' "$wrapper_log"; then
+    cat "$wrapper_log" >&2
+    echo "The restore migration wrapper did not reach the injected transactional failure" >&2
+    exit 1
+  fi
+
+  psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" \
+    --file "$(dirname "$0")/historical_backup_restore_wrapper_rollback_assertions.sql"
+  psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" <<'SQL'
+drop event trigger tend_test_reject_restore_context;
+drop function public.tend_test_reject_restore_context();
+SQL
+
+  psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" \
+    --set "backup_migration_executor=$wrapper_executor_name" \
+    --file "$(dirname "$0")/historical_backup_restore_wrapper_execute.sql"
+  psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" \
+    --set "backup_migration_executor=$wrapper_executor_name" \
+    --file "$(dirname "$0")/historical_backup_restore_wrapper_assertions.sql"
+  psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" <<'SQL'
+insert into supabase_migrations.schema_migrations (version) values ('202612080001');
+do $$
+begin
+  if (select count(*) from supabase_migrations.schema_migrations
+       where version = '202612070002') <> 1
+    or (select count(*) from supabase_migrations.schema_migrations
+         where version = '202612080001') <> 1 then
+    raise exception 'Synthetic migration history did not record each applied migration exactly once';
+  end if;
+end;
+$$;
+SQL
+  psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" \
+    --file "$(dirname "$0")/../ops/historical-backup-restore-readonly-checks.sql"
+
+  if psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" \
+    --set "backup_migration_executor=$wrapper_executor_name" \
+    --file "$(dirname "$0")/historical_backup_restore_wrapper_execute.sql" \
+    >"$wrapper_log" 2>&1; then
+    echo "The already-applied wrapped restore migration unexpectedly ran a second time" >&2
+    exit 1
+  fi
+  if ! grep -Fq 'restore_request_id' "$wrapper_log" \
+    || ! grep -Fq 'already exists' "$wrapper_log"; then
+    cat "$wrapper_log" >&2
+    echo "The repeated wrapped restore migration did not fail safely at existing objects" >&2
+    exit 1
+  fi
+  psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" \
+    --set "backup_migration_executor=$wrapper_executor_name" \
+    --file "$(dirname "$0")/historical_backup_restore_wrapper_assertions.sql"
 else
   echo "Skipping separate-database wrapper checks for a caller-supplied database."
 fi

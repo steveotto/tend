@@ -85,6 +85,10 @@ export type AutomaticAccountBackupLabel = {
   status: 'ready' | 'unavailable';
   unavailableReason: string | null;
   protected: boolean;
+  restoreRequestId?: string | null;
+  restoreSourceLabelId?: string | null;
+  restoreSourceRevision?: number | null;
+  restoredRevision?: number | null;
 };
 
 export type AutomaticAccountBackupList = {
@@ -95,6 +99,15 @@ export type AutomaticAccountBackupList = {
 
 export type AutomaticAccountBackupPreview = AutomaticAccountBackupLabel & {
   sourceState: unknown;
+  sourcePayloadHash: string;
+};
+
+export type AutomaticAccountBackupRestoreResult = {
+  requestId: string;
+  sourceRevision: number;
+  sourcePayloadHash: string;
+  restoredRevision: number;
+  safetyLabelId: string;
 };
 
 export type AutomaticAccountBackupApi = {
@@ -102,6 +115,13 @@ export type AutomaticAccountBackupApi = {
   setTimeZone: (timeZone: string) => Promise<AutomaticAccountBackupSettings>;
   list: () => Promise<AutomaticAccountBackupList>;
   preview: (labelId: string) => Promise<AutomaticAccountBackupPreview>;
+  restore: (
+    labelId: string,
+    expectedRevision: number,
+    expectedSourceRevision: number,
+    expectedPayloadHash: string,
+    requestId: string
+  ) => Promise<AutomaticAccountBackupRestoreResult>;
 };
 
 export type PreviewAccountBackupApi = {
@@ -165,6 +185,16 @@ export type AutomaticAccountBackupSupabaseClient = {
     (
       functionName: 'tend_preview_account_backup',
       parameters: { p_label_id: string }
+    ): PromiseLike<SupabaseResult>;
+    (
+      functionName: 'tend_restore_account_backup',
+      parameters: {
+        p_label_id: string;
+        p_expected_revision: number;
+        p_expected_source_revision: number;
+        p_expected_payload_hash: string;
+        p_request_id: string;
+      }
     ): PromiseLike<SupabaseResult>;
   };
 };
@@ -399,6 +429,109 @@ export function createAutomaticAccountBackupApi(
         'preview this backup',
         () => client.rpc('tend_preview_account_backup', { p_label_id: labelId })
       ));
+    },
+    restore: async (labelId, expectedRevision, expectedSourceRevision, expectedPayloadHash, requestId) => {
+      if (!isUuid(labelId) || !isUuid(requestId)
+        || !Number.isSafeInteger(expectedRevision) || expectedRevision < 1
+        || !Number.isSafeInteger(expectedSourceRevision) || expectedSourceRevision < 1
+        || !isSha256Hex(expectedPayloadHash)) {
+        throw new PreviewAccountBackupError(
+          'invalid',
+          'The selected backup restore request is invalid. No account data was changed.'
+        );
+      }
+      let response: SupabaseResult;
+      try {
+        response = await client.rpc('tend_restore_account_backup', {
+          p_label_id: labelId,
+          p_expected_revision: expectedRevision,
+          p_expected_source_revision: expectedSourceRevision,
+          p_expected_payload_hash: expectedPayloadHash,
+          p_request_id: requestId
+        });
+      } catch (error) {
+        throw new PreviewAccountBackupError(
+          'request',
+          'The restore request could not be confirmed. Its outcome is unknown; refresh backup history before trying again.',
+          undefined,
+          safeServiceError(error)
+        );
+      }
+      if (response.error !== null) {
+        const code = errorCode(response.error);
+        const serverMessage = isRecord(response.error) && typeof response.error.message === 'string'
+          ? response.error.message
+          : '';
+        if (code === '40001' || serverMessage === 'Stale account revision') {
+          throw new PreviewAccountBackupError(
+            'stale',
+            'The account changed after review. No restore was applied; refresh history and resolve sync before trying again.',
+            undefined,
+            { category: 'conflict', backendCode: code ?? '40001' }
+          );
+        }
+        if (code === 'P0001' && serverMessage === 'Protected pre-restore copy already exists') {
+          throw new PreviewAccountBackupError(
+            'request',
+            'A protected pre-restore safety copy already exists. This restore cannot proceed without changing the existing retention policy.',
+            undefined,
+            { category: 'capacity', backendCode: code }
+          );
+        }
+        if (code === 'P0002') {
+          throw new PreviewAccountBackupError(
+            'request',
+            'The selected checkpoint is no longer available or ready. Refresh backup history and preview it again.',
+            undefined,
+            safeServiceError(response.error)
+          );
+        }
+        if (code === '54000' || code === '53100') {
+          throw new PreviewAccountBackupError(
+            'request',
+            'The protected safety copy or restore could not fit within the existing backup capacity. No account data was changed.',
+            undefined,
+            safeServiceError(response.error)
+          );
+        }
+        if (code === '0A000' || code === '22000' || code === '22023') {
+          throw new PreviewAccountBackupError(
+            'invalid',
+            'The selected checkpoint failed format, schema, or integrity validation. No account data was changed.',
+            undefined,
+            safeServiceError(response.error)
+          );
+        }
+        throw new PreviewAccountBackupError(
+          'request',
+          code === '42501'
+            ? 'Restore access was denied. No account data was changed.'
+            : 'The restore request failed. Its outcome could not be confirmed; refresh backup history before trying again.',
+          undefined,
+          safeServiceError(response.error)
+        );
+      }
+      const result = response.data;
+      if (!isRecord(result)
+        || result.requestId !== requestId
+        || !Number.isSafeInteger(result.sourceRevision)
+        || result.sourceRevision !== expectedSourceRevision
+        || result.sourcePayloadHash !== expectedPayloadHash
+        || !Number.isSafeInteger(result.restoredRevision)
+        || (result.restoredRevision as number) <= expectedRevision
+        || !isUuid(result.safetyLabelId)) {
+        throw new PreviewAccountBackupError(
+          'invalid',
+          'The restore service returned an incomplete result. Check backup history before retrying.'
+        );
+      }
+      return {
+        requestId,
+        sourceRevision: result.sourceRevision as number,
+        sourcePayloadHash: result.sourcePayloadHash as string,
+        restoredRevision: result.restoredRevision as number,
+        safetyLabelId: result.safetyLabelId
+      };
     }
   };
   return api;
@@ -529,10 +662,12 @@ function safeServiceError(value: unknown): DiagnosticSafeError {
   const backendCode = ['42501', 'PGRST202', 'PGRST301', '40001', 'P0001', '23505'].includes(code ?? '')
     ? code ?? undefined
     : undefined;
+  const capacityFailure = code === '54000' || code === '53100';
+  const resolvedBackendCode = backendCode ?? (capacityFailure ? code : undefined);
   return {
-    category,
+    category: capacityFailure ? 'capacity' : category,
     ...(httpStatus === undefined ? {} : { httpStatus }),
-    ...(backendCode ? { backendCode } : {})
+    ...(resolvedBackendCode ? { backendCode: resolvedBackendCode } : {})
   };
 }
 
@@ -658,7 +793,15 @@ function parseAutomaticBackupLabel(
     || !nullableNumber(value.archiveFormatVersion)
     || (value.status !== 'ready' && value.status !== 'unavailable')
     || !nullableString(value.unavailableReason)
-    || typeof value.protected !== 'boolean') {
+    || typeof value.protected !== 'boolean'
+    || !(value.restoreRequestId === undefined
+      || value.restoreRequestId === null
+      || isUuid(value.restoreRequestId))
+    || !(value.restoreSourceLabelId === undefined
+      || value.restoreSourceLabelId === null
+      || isUuid(value.restoreSourceLabelId))
+    || !(value.restoreSourceRevision === undefined || nullableNumber(value.restoreSourceRevision))
+    || !(value.restoredRevision === undefined || nullableNumber(value.restoredRevision))) {
     throw new PreviewAccountBackupError(
       'invalid',
       'An automatic backup history entry is invalid.',
@@ -676,6 +819,24 @@ function parseAutomaticBackupLabel(
       { code: 'backup.history.label.incomplete', path }
     );
   }
+  const hasRestoreMetadata = value.restoreRequestId != null
+    || value.restoreSourceLabelId != null
+    || value.restoreSourceRevision != null
+    || value.restoredRevision != null;
+  if (hasRestoreMetadata
+    && (value.kind !== 'pre-restore'
+      || !value.protected
+      || value.status !== 'ready'
+      || !isUuid(value.restoreRequestId)
+      || !isUuid(value.restoreSourceLabelId)
+      || !nullableNumber(value.restoreSourceRevision)
+      || !nullableNumber(value.restoredRevision))) {
+    throw new PreviewAccountBackupError(
+      'invalid',
+      'A pre-restore safety copy has incomplete restore metadata.',
+      { code: 'backup.history.restore-metadata.invalid', path }
+    );
+  }
   return {
     id: value.id,
     kind: value.kind,
@@ -688,7 +849,11 @@ function parseAutomaticBackupLabel(
     archiveFormatVersion: value.archiveFormatVersion,
     status: value.status,
     unavailableReason: value.unavailableReason,
-    protected: value.protected
+    protected: value.protected,
+    restoreRequestId: value.restoreRequestId ?? null,
+    restoreSourceLabelId: value.restoreSourceLabelId ?? null,
+    restoreSourceRevision: value.restoreSourceRevision ?? null,
+    restoredRevision: value.restoredRevision ?? null
   };
 }
 
@@ -710,6 +875,18 @@ function automaticBackupLabelInvalidPath(value: unknown, path: string): string {
   if (value.status !== 'ready' && value.status !== 'unavailable') return `${path}.status`;
   if (!nullableString(value.unavailableReason)) return `${path}.unavailableReason`;
   if (typeof value.protected !== 'boolean') return `${path}.protected`;
+  if (!(value.restoreRequestId === undefined
+    || value.restoreRequestId === null
+    || isUuid(value.restoreRequestId))) return `${path}.restoreRequestId`;
+  if (!(value.restoreSourceLabelId === undefined
+    || value.restoreSourceLabelId === null
+    || isUuid(value.restoreSourceLabelId))) return `${path}.restoreSourceLabelId`;
+  if (!(value.restoreSourceRevision === undefined || nullableNumber(value.restoreSourceRevision))) {
+    return `${path}.restoreSourceRevision`;
+  }
+  if (!(value.restoredRevision === undefined || nullableNumber(value.restoredRevision))) {
+    return `${path}.restoredRevision`;
+  }
   return path;
 }
 
@@ -721,9 +898,17 @@ function parseAutomaticAccountBackupPreview(value: unknown): AutomaticAccountBac
       { code: 'backup.preview.response.invalid', path: 'sourceState' }
     );
   }
+  if (!isSha256Hex(value.sourcePayloadHash)) {
+    throw new PreviewAccountBackupError(
+      'invalid',
+      'The selected backup preview is incomplete.',
+      { code: 'backup.preview.response.invalid', path: 'sourcePayloadHash' }
+    );
+  }
   return {
     ...parseAutomaticBackupLabel(value, 'preview.label'),
-    sourceState: value.sourceState
+    sourceState: value.sourceState,
+    sourcePayloadHash: value.sourcePayloadHash
   };
 }
 
@@ -738,4 +923,8 @@ function nullableNumber(value: unknown): value is number | null {
 function isUuid(value: unknown): value is string {
   return typeof value === 'string'
     && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
+
+function isSha256Hex(value: unknown): value is string {
+  return typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);
 }
