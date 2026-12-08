@@ -144,6 +144,40 @@ describe('Survey Ahead selector', () => {
     expect(selection.laterThisYear.filter(item => item.rhythm?.id === 'daily')).toHaveLength(1);
   });
 
+  it('orders active priorities and removes their matching occurrences from ordinary groups', () => {
+    const first = rhythm('first-priority', { frequency: 'daily' }, '2026-03-02');
+    first.priority = { startDate: '2026-03-02', endDateExclusive: '2026-03-06' };
+    const second = rhythm('second-priority', { frequency: 'daily' }, '2026-03-02');
+    second.priority = { startDate: '2026-03-03', endDateExclusive: '2026-03-06' };
+    const selection = selectSurveyAhead({
+      rhythms: [second, first],
+      prayerRequests: [],
+      people: [],
+      calendarEvents: [],
+      currentDate: '2026-03-02',
+      localTimeZone: 'UTC'
+    });
+
+    expect(selection.priorities.map(item => [item.rhythm?.id, item.date])).toEqual([
+      ['first-priority', '2026-03-02'],
+      ['second-priority', '2026-03-03']
+    ]);
+    expect(selection.thisWeek
+      .filter(item => item.rhythm?.priority
+        && item.rhythm.priority.startDate <= item.date
+        && item.rhythm.priority.endDateExclusive > item.date))
+      .toEqual([]);
+    expect(selection.thisWeek.filter(item => item.rhythm?.id === 'first-priority')
+      .map(item => item.date)).toEqual(['2026-03-06', '2026-03-07', '2026-03-08']);
+    const allIds = [
+      ...selection.priorities,
+      ...selection.thisWeek,
+      ...selection.timeToPlan,
+      ...selection.laterThisYear
+    ].map(item => item.id);
+    expect(new Set(allIds).size).toBe(allIds.length);
+  });
+
   it('does not invent dates for unresolved schedule history', () => {
     const unresolved = rhythm('unresolved', { frequency: 'daily' }, '2026-12-01');
     unresolved.scoring!.scheduleHistory = [

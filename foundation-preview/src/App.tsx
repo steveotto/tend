@@ -195,6 +195,7 @@ import {
   selectSurveyMonthRange,
   selectSurveyPeriodRhythms,
   selectSurveyPreviousEvaluationDate,
+  selectSurveyReviewTrend,
   selectSurveyScheduledOccurrenceCounts
 } from './domain/survey-review.ts';
 import type { SurveyReviewScope } from './domain/survey-review.ts';
@@ -786,7 +787,7 @@ function PreviewWorkspace({
   );
   const [weeklyReviewScope, setWeeklyReviewScope] = useState<SurveyReviewScope>('week');
   const [weeklyReviewOccurrenceTab, setWeeklyReviewOccurrenceTab] =
-    useState<'tended' | 'open' | 'missed'>('missed');
+    useState<'tended' | 'missed'>('missed');
   const [weeklyReviewReturnRequest, setWeeklyReviewReturnRequest] = useState(0);
   const [peopleSelectedGroups, setPeopleSelectedGroups] = useState<readonly PersonPickerGroupId[]>(['marriage']);
   const [moreSettingsOpen, setMoreSettingsOpen] = useState(false);
@@ -1648,6 +1649,18 @@ function PreviewWorkspace({
   const reviewPeriodLabel = weeklyReviewScope === 'week'
     ? surveyWeekLabel(reviewFirstDate, reviewLastDate)
     : reviewMonthRange.label;
+  const reviewTrend = selectSurveyReviewTrend({
+    rhythms: editableTodayRhythms,
+    people: peopleWithPhotos,
+    archivedRhythmIds: new Set(previewData.archivedRhythmIds),
+    recordsAvailableRhythmIds: reviewHistoryAvailableIds,
+    scope: weeklyReviewScope,
+    firstDate: reviewFirstDate,
+    currentDate,
+    evaluationInstant: scoringInstant,
+    localTimeZone: localTimeZone || 'UTC',
+    timeBlockSettings: previewData.timeBlocks
+  });
   const aheadSelection = selectSurveyAhead({
     rhythms: editableTodayRhythms,
     prayerRequests: previewData.prayerRequests,
@@ -5712,8 +5725,8 @@ function PreviewWorkspace({
                         categoryScores={reviewCategoryScores}
                         categoryIds={availableCategories.map(area => area.id)}
                         periodRhythms={periodRhythms}
-                        scheduledOccurrenceCount={[...reviewScheduledOccurrenceCounts.values()]
-                          .reduce((total, count) => total + count, 0)}
+                        trend={reviewTrend}
+                        comparisonDate={previousReviewEvaluationDate}
                         periodLabel={reviewPeriodLabel}
                         scope={weeklyReviewScope}
                         monthAnchorDate={weeklyReviewMonthAnchorDate}

@@ -7,6 +7,7 @@ import { aheadPeriodLabel, planningStartDate } from './ahead.ts';
 import { rhythmSeasonForDate } from './rhythm-seasons.ts';
 import { rhythmScheduleForDate } from './rhythm-schedule.ts';
 import type { RhythmSchedule } from './rhythm-schedule.ts';
+import { isRhythmPriorityActiveOnDate } from './rhythm-priority.ts';
 
 export type SurveyAheadGroupId = 'this-week' | 'plan' | 'later';
 export type SurveyAheadItemKind = 'rhythm' | 'prayer' | 'information';
@@ -29,6 +30,7 @@ export type SurveyAheadItem = {
 
 export type SurveyAheadSelection = {
   currentDate: string;
+  priorities: readonly SurveyAheadItem[];
   thisWeek: readonly SurveyAheadItem[];
   timeToPlan: readonly SurveyAheadItem[];
   laterThisYear: readonly SurveyAheadItem[];
@@ -235,8 +237,25 @@ export function selectSurveyAhead(input: {
 
   groups.later = [...laterByRhythmId.values()];
   for (const items of Object.values(groups)) items.sort(itemSort);
+  const priorityItems = new Map<string, SurveyAheadItem>();
+  for (const item of [...groups['this-week'], ...groups.plan, ...groups.later]) {
+    const rhythm = item.rhythm;
+    if (!rhythm || !isRhythmPriorityActiveOnDate(rhythm.priority, item.date)) continue;
+    const existing = priorityItems.get(rhythm.id);
+    if (!existing || itemSort(item, existing) < 0) priorityItems.set(rhythm.id, item);
+  }
+  const prioritizedRhythmIds = new Set(priorityItems.keys());
+  for (const group of Object.keys(groups) as SurveyAheadGroupId[]) {
+    groups[group] = groups[group].filter(item =>
+      !item.rhythm
+      || !prioritizedRhythmIds.has(item.rhythm.id)
+      || !isRhythmPriorityActiveOnDate(item.rhythm.priority, item.date)
+    );
+  }
+  const priorities = [...priorityItems.values()].sort(itemSort);
   return {
     currentDate: input.currentDate,
+    priorities,
     thisWeek: groups['this-week'],
     timeToPlan: groups.plan,
     laterThisYear: groups.later,
