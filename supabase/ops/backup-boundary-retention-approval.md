@@ -16,30 +16,26 @@ The package temporarily enables the exact executor's membership options for `ten
 
 The complete executable SQL is in `supabase/migrations/202612070002_backup_boundary_retention_proposal.sql`; it contains no placeholders. The version is `202612070002` because PR #276 uses the conflicting `202612070001` version for v66 backup compatibility. It depends on the existing backup migrations through `202612060001_backup_preview_contract.sql`, which must already be applied. This package does not apply or record those prerequisite migrations.
 
-The isolated review branch `backup-boundary-retention-pr` was created directly from current `origin/main`, commit `c0658eee1d645e7d6245acf6b78bfc8532aeff15`. The existing backup source migrations have no diff from that base. The migration and app-resilience changes are the changes in this review package. The implementation source commit is `245cd6788cc28f51110486f451c4c860d00f2606`.
+The isolated review branch `backup-boundary-retention-pr` was created directly from current `origin/main`, commit `c0658eee1d645e7d6245acf6b78bfc8532aeff15`. The existing backup source migrations have no diff from that base. The migration and app-resilience changes are the changes in this review package.
 
-The previously reported migration SHA-256 `b7d06a654fd0a561fe52b59a421c4705f56039d00924248b5dd3a0709d430d71` is superseded: the migration was extended with the tested temporary-authority wrapper, worker schema-`CREATE` grant/revoke, and exact membership restoration. The exact final package tested on PostgreSQL 17.11 and the separately prepared, unexecuted read-only preflight query have these SHA-256 values:
+The executable package was tested from source commit `245cd6788cc28f51110486f451c4c860d00f2606`. The authoritative SHA-256 manifest below identifies every executable migration, preflight query, test SQL file, and test runner in that package. This PR change is documentation-only and does not change any executable package file. The final PR head SHA is intentionally not embedded here because it cannot be recorded in the same commit; report it externally after committing this documentation update.
 
 | File | SHA-256 |
 |---|---|
 | `supabase/migrations/202612070002_backup_boundary_retention_proposal.sql` | `27572a0e3cf3e1a38839d6363073400d0cd976bf3bf03cf18ac45a06d9c92944` |
 | `supabase/ops/backup-boundary-retention-preflight.sql` (read-only; not run) | `bc6b0b401edec236ccca738c329b00ba3c210bd90e27aef806dcf5acb9bcde5f` |
-| `supabase/tests/automatic_account_backups.sql` | `fb1b6546875318def9d36d64282e6d1dcb9612776568a1dca98f4b569945989d` |
-| `supabase/tests/automatic_account_backup_retention_proposal.sql` | `8ced7b787393ea919f13fa2bf9833a4b3011c4d4f8737a723747bf746f2ddfbc` |
-| `supabase/tests/automatic_account_backup_retention_capacity_setup.sql` | `ca7d00cb8b9070a2bff9560fda17d4d20fc68fbf9550234aa4465dc1e1a23006` |
-| `supabase/tests/automatic_account_backup_retention_capacity.sql` | `d2c3acef858d3e374069397ffa7dc2b6ccd1eb1408edb78fb002bd87032f1654` |
-| `supabase/tests/automatic_account_backup_retention_concurrency.sh` | `5688840695227acc28fd10a070012b93df81f08ecb85ca8fe44a18708f1cc33c` |
 | `supabase/tests/automatic_account_backup_owner_transfer.sql` | `c3beccbdca1107276aff8411851786a435ff763a9c93ab048d2d3205925bba1d` |
-| `supabase/tests/automatic_account_backup_retention_wrapper_setup.sql` | `79d443993975328ceabe8ae30f4051acc3c8ab4a9a349400be70c730c83cfdf0` |
-| `supabase/tests/automatic_account_backup_retention_wrapper_assertions.sql` | `ac560df4520aef5cf243a8c5e4ff33c85ea9fce19a69cbb70e52f96c1b3a002e` |
+| `supabase/tests/automatic_account_backup_retention_capacity.sql` | `d2c3acef858d3e374069397ffa7dc2b6ccd1eb1408edb78fb002bd87032f1654` |
+| `supabase/tests/automatic_account_backup_retention_capacity_setup.sql` | `ca7d00cb8b9070a2bff9560fda17d4d20fc68fbf9550234aa4465dc1e1a23006` |
+| `supabase/tests/automatic_account_backup_retention_concurrency.sh` | `5688840695227acc28fd10a070012b93df81f08ecb85ca8fe44a18708f1cc33c` |
+| `supabase/tests/automatic_account_backup_retention_proposal.sql` | `8ced7b787393ea919f13fa2bf9833a4b3011c4d4f8737a723747bf746f2ddfbc` |
 | `supabase/tests/automatic_account_backup_retention_rollback_assertions.sql` | `35cfc87a894324ff104f28181ea2edcf75d4a08ca50689bde3cf79559efab696` |
-| `supabase/tests/run-automatic-account-backups.sh` | `3b2eb804c903cfb7b82c60ea2e975d13bbb04e70b28b3e9d2e41947204f2eef8` |
-| `supabase/tests/run-automatic-account-backups.sh` | `49fb3bdcbbf5b8ea678e5f44e63010281a572f74422a8c6d7990f3ba381e7514` |
-| `supabase/tests/run-automatic-account-backup-rpc.sh` | `df53cac2f86a9a9c3f6f3b6c52fd9f9fbc619706fd53bba4608fff2ff94ec91c` |
-| `supabase/tests/automatic_account_backup_retention_rollback_assertions.sql` | `39d295193cc7ab2ae9fbb4c142f069a7a582c1a0eb3f4122882206ee6c9997b8` |
-| `supabase/tests/automatic_account_backup_retention_wrapper_assertions.sql` | `ffbd8b3104cb2497d1f4eec59c804cfe06ed9d6a900ae28be387a110acc9d34d` |
+| `supabase/tests/automatic_account_backup_retention_wrapper_assertions.sql` | `ac560df4520aef5cf243a8c5e4ff33c85ea9fce19a69cbb70e52f96c1b3a002e` |
 | `supabase/tests/automatic_account_backup_retention_wrapper_execute.sql` | `4e76e8f3b0e4ae652e14278bb2be917a230cef5baf4b2b116ff3637a6efcde0b` |
-| `supabase/tests/automatic_account_backup_retention_wrapper_setup.sql` | `e70b438d8f165d27357f82335924e8a52472286c5e38d1aed7da715b5f43fcfd` |
+| `supabase/tests/automatic_account_backup_retention_wrapper_setup.sql` | `79d443993975328ceabe8ae30f4051acc3c8ab4a9a349400be70c730c83cfdf0` |
+| `supabase/tests/automatic_account_backups.sql` | `fb1b6546875318def9d36d64282e6d1dcb9612776568a1dca98f4b569945989d` |
+| `supabase/tests/run-automatic-account-backup-rpc.sh` | `df53cac2f86a9a9c3f6f3b6c52fd9f9fbc619706fd53bba4608fff2ff94ec91c` |
+| `supabase/tests/run-automatic-account-backups.sh` | `3b2eb804c903cfb7b82c60ea2e975d13bbb04e70b28b3e9d2e41947204f2eef8` |
 
 ## PostgreSQL 17.11 validation
 
