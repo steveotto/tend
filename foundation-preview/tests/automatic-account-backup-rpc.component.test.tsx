@@ -87,8 +87,8 @@ authenticatedRpcTest('authenticated protected restore integration', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Confirm restore' }));
     expect(await screen.findByText(/^Account data was restored from revision \d+ as revision \d+/)).toBeTruthy();
 
-    const firstSafetyRow = (await screen.findAllByRole('listitem'))
-      .find(row => row.textContent?.includes('· Pre-restore'));
+    const firstSafetyLabelInRow = await screen.findByText(/· Pre-restore/, { selector: 'strong' });
+    const firstSafetyRow = firstSafetyLabelInRow.closest('li');
     if (!firstSafetyRow) throw new Error('The first protected safety copy was not rendered in history.');
     const firstSafetyLabel = (await api.list()).labels.find(label =>
       label.kind === 'pre-restore' && label.protected && label.status === 'ready'
