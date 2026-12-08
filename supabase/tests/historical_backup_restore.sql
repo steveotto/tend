@@ -35,15 +35,23 @@ declare
   v_other_user_id constant uuid := 'a0000000-0000-4000-8000-000000000011';
   v_request_id constant uuid := 'd0000000-0000-4000-8000-000000000004';
   v_other_request_id constant uuid := 'd0000000-0000-4000-8000-000000000005';
+  v_second_request_id constant uuid := 'd0000000-0000-4000-8000-000000000006';
+  v_third_request_id constant uuid := 'd0000000-0000-4000-8000-000000000007';
+  v_rotation_failure_request_id constant uuid := 'd0000000-0000-4000-8000-000000000008';
   v_historical_state jsonb;
   v_current_state jsonb;
   v_current_account_state jsonb;
   v_current_revision bigint;
   v_historical_label_id uuid;
   v_safety_label_id uuid;
+  v_second_safety_label_id uuid;
+  v_third_safety_label_id uuid;
+  v_safety_payload_hash text;
   v_payload_hash text;
   v_current_payload_hash text;
   v_result jsonb;
+  v_second_result jsonb;
+  v_third_result jsonb;
   v_retry_result jsonb;
   v_error_code text;
   v_error_message text;
@@ -426,32 +434,126 @@ begin
     raise exception 'An idempotent retry created another restore or safety copy';
   end if;
 
+  select payload_hash
+    into strict v_safety_payload_hash
+    from private.tend_backup_labels
+   where id = v_safety_label_id and user_id = v_user_id;
+  v_second_result := pg_temp.tend_test_restore_account_backup(
+    v_safety_label_id, 3, v_second_request_id
+  );
+  if v_second_result ->> 'sourceRevision' <> '2'
+    or v_second_result ->> 'restoredRevision' <> '4'
+    or (select count(*) from private.tend_backup_labels
+         where user_id = v_user_id and kind = 'pre-restore' and protected) <> 2 then
+    raise exception 'Restore from a protected safety copy did not create a second retained copy';
+  end if;
+
+  select id
+    into strict v_second_safety_label_id
+    from private.tend_backup_labels
+   where user_id = v_user_id
+     and kind = 'pre-restore'
+     and protected
+     and restore_request_id = v_second_request_id;
+
+  v_third_result := pg_temp.tend_test_restore_account_backup(
+    v_safety_label_id, 4, v_third_request_id
+  );
+  if v_third_result ->> 'sourceRevision' <> '2'
+    or v_third_result ->> 'restoredRevision' <> '5'
+    or (select count(*) from private.tend_backup_labels
+         where user_id = v_user_id and kind = 'pre-restore' and protected) <> 2
+    or (select status from private.tend_backup_labels where id = v_safety_label_id) <> 'unavailable'
+    or (select protected from private.tend_backup_labels where id = v_safety_label_id)
+    or (select unavailable_reason from private.tend_backup_labels where id = v_safety_label_id)
+       <> 'retention-rotation' then
+    raise exception 'The oldest selected safety copy was not rotated after successful replacement';
+  end if;
+
+  select id
+    into strict v_third_safety_label_id
+    from private.tend_backup_labels
+   where user_id = v_user_id
+     and kind = 'pre-restore'
+     and protected
+     and restore_request_id = v_third_request_id;
+  if (select restore_source_label_id
+        from private.tend_backup_labels where id = v_third_safety_label_id)
+       <> v_safety_label_id
+    or (select restore_source_revision
+          from private.tend_backup_labels where id = v_third_safety_label_id) <> 2
+    or (select protected from private.tend_backup_labels
+         where id = v_second_safety_label_id) is not true then
+    raise exception 'Safety-copy rotation lost source lineage or rotated a newer eligible copy';
+  end if;
+
+  v_retry_result := pg_temp.tend_test_restore_account_backup(
+    v_historical_label_id, 2, v_request_id
+  );
+  if v_retry_result is distinct from v_result
+    or (select revision from public.tend_user_state where user_id = v_user_id) <> 5 then
+    raise exception 'A repeated restore retry changed state after its safety label was rotated';
+  end if;
+
+  create function public.tend_test_reject_safety_rotation()
+  returns trigger
+  language plpgsql
+  set search_path = ''
+  as $test$
+  begin
+    if old.user_id = 'a0000000-0000-4000-8000-000000000010'
+      and old.protected
+      and new.unavailable_reason = 'retention-rotation' then
+      raise exception 'synthetic safety-copy rotation failure' using errcode = 'P0002';
+    end if;
+    return new;
+  end;
+  $test$;
+  create trigger tend_test_reject_safety_rotation
+    before update of source_revision, payload_hash, status, unavailable_reason, protected
+    on private.tend_backup_labels
+    for each row execute function public.tend_test_reject_safety_rotation();
+
   v_error_code := null;
   begin
     perform pg_temp.tend_test_restore_account_backup(
-      v_safety_label_id, 3, v_other_request_id
+      v_second_safety_label_id, 5, v_rotation_failure_request_id
     );
     v_error_code := 'unexpected-success';
-  exception when sqlstate 'P0001' then
-    v_error_code := 'protected-copy-exists';
+  exception when sqlstate 'P0002' then
     get stacked diagnostics v_error_message = message_text;
+    if v_error_message = 'synthetic safety-copy rotation failure' then
+      v_error_code := 'injected-rotation-failure';
+    else
+      v_error_code := 'unexpected-p0002';
+    end if;
   end;
-  if v_error_code <> 'protected-copy-exists'
-    or v_error_message <> 'Protected pre-restore copy already exists'
-    or (select revision from public.tend_user_state where user_id = v_user_id) <> 3 then
-    raise exception 'The existing protected-copy retention policy was not enforced';
+  drop trigger tend_test_reject_safety_rotation on private.tend_backup_labels;
+  drop function public.tend_test_reject_safety_rotation();
+  if v_error_code <> 'injected-rotation-failure'
+    or (select revision from public.tend_user_state where user_id = v_user_id) <> 5
+    or (select count(*) from private.tend_backup_labels
+         where user_id = v_user_id and kind = 'pre-restore' and protected) <> 2
+    or (select status from private.tend_backup_labels where id = v_second_safety_label_id) <> 'ready'
+    or (select status from private.tend_backup_labels where id = v_third_safety_label_id) <> 'ready'
+    or exists (
+      select 1 from private.tend_backup_labels
+       where user_id = v_user_id
+         and restore_request_id = v_rotation_failure_request_id
+    ) then
+    raise exception 'A failure during rotation did not roll back canonical state and protected copies';
   end if;
 
   v_error_code := null;
   begin
-    perform public.tend_save_user_state(v_current_state, 2, 1);
+    perform public.tend_save_user_state(v_current_state, 4, 1);
     v_error_code := 'unexpected-success';
   exception when sqlstate '40001' then
     v_error_code := 'stale-device-write';
   end;
   if v_error_code <> 'stale-device-write'
-    or (select revision from public.tend_user_state where user_id = v_user_id) <> 3
-    or (select state from public.tend_user_state where user_id = v_user_id) <> v_historical_state then
+    or (select revision from public.tend_user_state where user_id = v_user_id) <> 5
+    or (select state from public.tend_user_state where user_id = v_user_id) <> v_current_state then
     raise exception 'A stale device write overwrote restored account state';
   end if;
 
@@ -471,13 +573,21 @@ begin
   if not exists (
     select 1
       from pg_catalog.jsonb_array_elements(v_result -> 'labels') label
-     where label ->> 'id' = v_safety_label_id::text
+     where label ->> 'id' = v_third_safety_label_id::text
        and label ->> 'kind' = 'pre-restore'
        and label ->> 'protected' = 'true'
-       and label ->> 'restoreRequestId' = v_request_id::text
-       and label ->> 'restoreSourceLabelId' = v_historical_label_id::text
+       and label ->> 'restoreRequestId' = v_third_request_id::text
+       and label ->> 'restoreSourceLabelId' = v_safety_label_id::text
+  ) or not exists (
+    select 1
+      from pg_catalog.jsonb_array_elements(v_result -> 'labels') label
+     where label ->> 'id' = v_safety_label_id::text
+       and label ->> 'kind' = 'pre-restore'
+       and label ->> 'protected' = 'false'
+       and label ->> 'status' = 'unavailable'
+       and label ->> 'unavailableReason' = 'retention-rotation'
   ) then
-    raise exception 'Backup history omitted the protected pre-restore result';
+    raise exception 'Backup history omitted the rotated safety-copy lineage';
   end if;
 end;
 $$;

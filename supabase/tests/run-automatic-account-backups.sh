@@ -283,6 +283,65 @@ SQL
   psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" \
     --set "backup_migration_executor=$wrapper_executor_name" \
     --file "$(dirname "$0")/historical_backup_restore_wrapper_assertions.sql"
+
+  psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" \
+    --set "backup_migration_executor=$wrapper_executor_name" \
+    --file "$(dirname "$0")/protected_restore_rotation_wrapper_setup.sql"
+
+  if psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" \
+    --set "backup_migration_executor=$wrapper_executor_name" \
+    --file "$(dirname "$0")/protected_restore_rotation_wrapper_execute.sql" \
+    >"$wrapper_log" 2>&1; then
+    echo "The injected protected-rotation wrapper failure unexpectedly allowed migration application" >&2
+    exit 1
+  fi
+  if ! grep -Fq 'injected-protected-rotation-wrapper-failure' "$wrapper_log"; then
+    cat "$wrapper_log" >&2
+    echo "The protected-rotation migration wrapper did not reach its injected transactional failure" >&2
+    exit 1
+  fi
+
+  psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" \
+    --file "$(dirname "$0")/protected_restore_rotation_wrapper_rollback_assertions.sql"
+  psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" <<'SQL'
+drop event trigger tend_test_reject_protected_rotation_index;
+drop function public.tend_test_reject_protected_rotation_index();
+SQL
+
+  psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" \
+    --set "backup_migration_executor=$wrapper_executor_name" \
+    --file "$(dirname "$0")/protected_restore_rotation_wrapper_execute.sql"
+  psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" \
+    --set "backup_migration_executor=$wrapper_executor_name" \
+    --file "$(dirname "$0")/protected_restore_rotation_wrapper_assertions.sql"
+  psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" <<'SQL'
+insert into supabase_migrations.schema_migrations (version) values ('202612080002');
+do $$
+begin
+  if (select count(*) from supabase_migrations.schema_migrations
+       where version = '202612080002') <> 1 then
+    raise exception 'Synthetic migration history did not record protected-rotation exactly once';
+  end if;
+end;
+$$;
+SQL
+
+  if psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" \
+    --set "backup_migration_executor=$wrapper_executor_name" \
+    --file "$(dirname "$0")/protected_restore_rotation_wrapper_execute.sql" \
+    >"$wrapper_log" 2>&1; then
+    echo "The already-applied protected-rotation migration unexpectedly ran a second time" >&2
+    exit 1
+  fi
+  if ! grep -Fq 'tend_backup_labels_pre_restore_unique' "$wrapper_log" \
+    || ! grep -Fq 'does not exist' "$wrapper_log"; then
+    cat "$wrapper_log" >&2
+    echo "The repeated protected-rotation migration did not fail safely at the replaced index" >&2
+    exit 1
+  fi
+  psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" \
+    --set "backup_migration_executor=$wrapper_executor_name" \
+    --file "$(dirname "$0")/protected_restore_rotation_wrapper_assertions.sql"
 else
   echo "Skipping separate-database wrapper checks for a caller-supplied database."
 fi

@@ -308,7 +308,6 @@ export function AutomaticAccountBackupPanel({
   ): AutomaticAccountBackupRestoreResult | null {
     const safety = list.labels.find(label =>
       label.kind === 'pre-restore'
-      && label.protected
       && label.restoreRequestId === review.requestId
       && label.restoreSourceLabelId === review.label.id
     );
@@ -576,10 +575,8 @@ export function AutomaticAccountBackupPanel({
                   <button
                     type="button"
                     className="btn mini ghost"
-                    disabled={busy || label.status !== 'ready' || !restoreReady || label.kind === 'pre-restore'}
-                    aria-describedby={label.kind === 'pre-restore'
-                      ? 'automatic-backup-restore-pre-restore-restriction'
-                      : !restoreReady ? 'automatic-backup-restore-readiness' : undefined}
+                    disabled={busy || label.status !== 'ready' || !restoreReady}
+                    aria-describedby={!restoreReady ? 'automatic-backup-restore-readiness' : undefined}
                     onClick={() => void beginRestoreReview(label)}
                   >
                     Restore
@@ -590,8 +587,8 @@ export function AutomaticAccountBackupPanel({
           </ul>
         )}
         {backupList?.labels.some(label => label.kind === 'pre-restore' && label.protected) && (
-          <p id="automatic-backup-restore-pre-restore-restriction">
-            Restoring this protected copy is unavailable while it occupies the retained safety-copy slot. Changing that policy requires separate approval.
+          <p id="automatic-backup-restore-capacity">
+            Up to two protected recovery copies are retained. Any ready checkpoint, including a protected copy, can be previewed and restored. Restore may be refused if staging the current account snapshot would exceed the existing 32 MiB per-account or 128 MiB aggregate backup caps, or the database storage ceiling; then the account and existing copies remain unchanged.
           </p>
         )}
         {backupList?.labels.some(label => label.status === 'ready') && !restoreReady && (
@@ -644,6 +641,18 @@ export function AutomaticAccountBackupPanel({
             <div><dt>Checkpoint date and time</dt><dd>{formatBackupDateTime(restoreReview.label)}</dd></div>
             <div><dt>Checkpoint type</dt><dd>{backupLabelTitle(restoreReview.label)}</dd></div>
             <div><dt>Source revision</dt><dd>{restoreReview.summary.sourceRevision}</dd></div>
+            {restoreReview.label.kind === 'pre-restore'
+              && restoreReview.label.restoreSourceRevision !== null
+              && restoreReview.label.restoreSourceRevision !== undefined
+              && restoreReview.label.restoredRevision !== null
+              && restoreReview.label.restoredRevision !== undefined && (
+                <div>
+                  <dt>Prior restore lineage</dt>
+                  <dd>
+                    This safety copy was saved before restoring checkpoint revision {restoreReview.label.restoreSourceRevision}; that restore advanced the account to revision {restoreReview.label.restoredRevision}.
+                  </dd>
+                </div>
+              )}
             <div>
               <dt>Included</dt>
               <dd>
@@ -654,7 +663,8 @@ export function AutomaticAccountBackupPanel({
           </dl>
           <div className="automatic-account-backups__restore-warning">
             <p>This replaces your account data with this backup. Other devices will receive the restored data when they sync.</p>
-            <p>Changes made after the checkpoint will be replaced. A protected copy of the current account state will be created first.</p>
+            <p>Changes made after the checkpoint will be replaced. A validated protected copy of the current account state is staged first. After replacement succeeds, only the oldest eligible protected copy is rotated; the selected checkpoint is not rotated until its contents have been validated and consumed.</p>
+            <p>If the current archive, documents, and photos cannot fit within the existing account, aggregate, or database capacity limits while staging, Restore is refused without changing the account or existing copies.</p>
           </div>
           {restoreInProgress && (
             <p role="status" aria-live="polite">

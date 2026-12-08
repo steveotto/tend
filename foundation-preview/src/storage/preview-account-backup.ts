@@ -470,14 +470,6 @@ export function createAutomaticAccountBackupApi(
             { category: 'conflict', backendCode: code ?? '40001' }
           );
         }
-        if (code === 'P0001' && serverMessage === 'Protected pre-restore copy already exists') {
-          throw new PreviewAccountBackupError(
-            'request',
-            'A protected pre-restore safety copy already exists. This restore cannot proceed without changing the existing retention policy.',
-            undefined,
-            { category: 'capacity', backendCode: code }
-          );
-        }
         if (code === 'P0002') {
           throw new PreviewAccountBackupError(
             'request',
@@ -825,8 +817,14 @@ function parseAutomaticBackupLabel(
     || value.restoredRevision != null;
   if (hasRestoreMetadata
     && (value.kind !== 'pre-restore'
-      || !value.protected
-      || value.status !== 'ready'
+      || !(
+        (value.status === 'ready' && value.protected)
+        || (
+          value.status === 'unavailable'
+          && !value.protected
+          && value.unavailableReason === 'retention-rotation'
+        )
+      )
       || !isUuid(value.restoreRequestId)
       || !isUuid(value.restoreSourceLabelId)
       || !nullableNumber(value.restoreSourceRevision)

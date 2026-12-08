@@ -77,7 +77,7 @@ values
 on conflict (id) do nothing;
 update private.tend_backup_capacity
    set maximum_total_bytes = 134217728,
-       maximum_account_bytes = 8388608,
+       maximum_account_bytes = 33554432,
        maximum_database_bytes = 405692000,
        maximum_response_bytes_per_month = 268435456,
        enabled = true
