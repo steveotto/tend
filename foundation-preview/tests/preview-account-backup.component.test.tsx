@@ -1135,7 +1135,7 @@ describe('manual Preview account backup and restore', () => {
     renderControls(api, local.storage, localData, local.raw, undefined, () => true, accountA, false);
     await user.click(screen.getByRole('button', { name: /Troubleshooting/ }));
     const download = await screen.findByRole('button', {
-      name: 'Download preserved account copy'
+      name: /Download preserved account copy/
     });
     await user.click(download);
 
