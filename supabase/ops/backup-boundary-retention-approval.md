@@ -18,7 +18,7 @@ The complete executable SQL is in `supabase/migrations/202612070002_backup_bound
 
 The isolated review branch `backup-boundary-retention-pr` was created directly from current `origin/main`, commit `c0658eee1d645e7d6245acf6b78bfc8532aeff15`. The existing backup source migrations have no diff from that base. The migration and app-resilience changes are the changes in this review package.
 
-The executable package was tested from source commit `245cd6788cc28f51110486f451c4c860d00f2606`. The authoritative SHA-256 manifest below identifies every executable migration, preflight query, test SQL file, and test runner in that package. This PR change is documentation-only and does not change any executable package file. The final PR head SHA is intentionally not embedded here because it cannot be recorded in the same commit; report it externally after committing this documentation update.
+The reviewed migration and SQL package was tested from source commit `245cd6788cc28f51110486f451c4c860d00f2606`. The RPC integration fixture was subsequently corrected to derive its synthetic label date from the current `America/New_York` date and place the boundary at 00:30 the following local day; the RPC integration and PostgreSQL backup checks passed with this fixture update. The authoritative SHA-256 manifest below identifies the exact current executable migration, preflight query, test SQL, and runner files. The fixture change does not alter migration or preflight SQL, production behavior, or the approval scope. The final PR head SHA is intentionally not embedded here because it cannot be recorded in the same commit; report it externally after committing this update.
 
 | File | SHA-256 |
 |---|---|
@@ -34,7 +34,7 @@ The executable package was tested from source commit `245cd6788cc28f51110486f451
 | `supabase/tests/automatic_account_backup_retention_wrapper_execute.sql` | `4e76e8f3b0e4ae652e14278bb2be917a230cef5baf4b2b116ff3637a6efcde0b` |
 | `supabase/tests/automatic_account_backup_retention_wrapper_setup.sql` | `79d443993975328ceabe8ae30f4051acc3c8ab4a9a349400be70c730c83cfdf0` |
 | `supabase/tests/automatic_account_backups.sql` | `fb1b6546875318def9d36d64282e6d1dcb9612776568a1dca98f4b569945989d` |
-| `supabase/tests/run-automatic-account-backup-rpc.sh` | `df53cac2f86a9a9c3f6f3b6c52fd9f9fbc619706fd53bba4608fff2ff94ec91c` |
+| `supabase/tests/run-automatic-account-backup-rpc.sh` | `1a1dd032cdefc9a18924cfe8dbec1745801f34f75a78c3971b6dfccc66cd8858` |
 | `supabase/tests/run-automatic-account-backups.sh` | `3b2eb804c903cfb7b82c60ea2e975d13bbb04e70b28b3e9d2e41947204f2eef8` |
 
 ## PostgreSQL 17.11 validation

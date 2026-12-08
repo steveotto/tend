@@ -19,6 +19,7 @@ foundation_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../foundation-preview" 
 config_path="$runtime_dir/postgrest.conf"
 log_path="$runtime_dir/postgrest.log"
 response_path="$runtime_dir/response.json"
+backup_label_date="$(TZ=America/New_York date +%F)"
 
 cleanup() {
   if [ -n "$server_pid" ]; then
@@ -62,6 +63,7 @@ bash "$(dirname "$0")/run-automatic-account-backups.sh" "$database_name" >/dev/n
 
 psql --no-psqlrc --set ON_ERROR_STOP=1 \
   --set "backup_preview_envelope=$preview_envelope" \
+  --set "backup_label_date=$backup_label_date" \
   --dbname "$database_name" <<SQL
 begin;
 create role $authenticator_role
@@ -98,11 +100,11 @@ select private.tend_backup_scheduled_run();
 select private.tend_backup_capture_boundary(
   '81000000-0000-4000-8000-000000000001',
   'daily',
-  date '2026-12-07',
+  :'backup_label_date'::date,
   null,
   '00:30',
   'America/New_York',
-  private.tend_backup_local_boundary(date '2026-12-08', '00:30', 'America/New_York')
+  private.tend_backup_local_boundary(:'backup_label_date'::date + 1, '00:30', 'America/New_York')
 );
 commit;
 SQL
@@ -221,5 +223,6 @@ echo "Authenticated PostgREST backup RPC isolation checks passed."
 
 TEND_BACKUP_RPC_URL="http://127.0.0.1:$rpc_port" \
 TEND_BACKUP_RPC_TOKEN="$token_a" \
+TEND_BACKUP_RPC_CURRENT_DATE="$backup_label_date" \
   npm --prefix "$foundation_root" run test:components -- \
     --testTimeout=15000 tests/automatic-account-backup-rpc.component.test.tsx

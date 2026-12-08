@@ -9,6 +9,20 @@ import {
 
 const rpcUrl = process.env.TEND_BACKUP_RPC_URL;
 const authToken = process.env.TEND_BACKUP_RPC_TOKEN;
+const currentDate = process.env.TEND_BACKUP_RPC_CURRENT_DATE ?? (() => {
+  const dateParts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/New_York',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).formatToParts(new Date());
+  const part = (type: string) => dateParts.find(datePart => datePart.type === type)?.value;
+  const year = part('year');
+  const month = part('month');
+  const day = part('day');
+  if (!year || !month || !day) throw new Error('Could not determine the current New York date.');
+  return `${year}-${month}-${day}`;
+})();
 const authenticatedRpcTest = rpcUrl && authToken ? describe : describe.skip;
 
 afterEach(cleanup);
@@ -49,7 +63,7 @@ authenticatedRpcTest('authenticated backup history to preview integration', () =
         accountId="a0000000-0000-4000-8000-000000000001"
         authRefreshSequence={0}
         refreshSequence={0}
-        currentDate="2026-12-06"
+        currentDate={currentDate}
         isIdentityCurrent={() => true}
         setupError=""
         setupBusy={false}
@@ -80,7 +94,7 @@ authenticatedRpcTest('authenticated backup history to preview integration', () =
       : null;
     const data = envelope && isRecord(envelope.data) ? envelope.data : null;
     expect(data).not.toBeNull();
-    const preview = convertClassicStateToPreviewEnvelope(sourceState, '2026-12-06');
+    const preview = convertClassicStateToPreviewEnvelope(sourceState, currentDate);
     expect(preview.data.savedRhythms).toEqual([]);
     expect(sourceState?.personDetails).toMatchObject([
       { personId: 'person-a', photoDataUrl: 'data:image/jpeg;base64,/9j/2Q==' },
