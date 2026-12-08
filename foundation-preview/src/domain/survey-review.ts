@@ -1,4 +1,4 @@
-import type { RhythmPreview } from './preview-data.ts';
+import type { PersonPreview, RhythmPreview } from './preview-data.ts';
 import type { RhythmSchedule } from './rhythm-schedule.ts';
 import { isValidTimeZone, rhythmScheduleForDate } from './rhythm-schedule.ts';
 import { zonedWallTimeToInstant } from './calendar-events.ts';
@@ -11,6 +11,10 @@ import { createRhythmScoreInput } from './foundation-scoring.ts';
 import type { TimeBlockSettings } from './time-blocks.ts';
 import type { RhythmScoreResult } from './rhythm-scoring.ts';
 import { localDateInTimeZone, selectRhythmOccurrencesInRange } from './rhythm-scoring.ts';
+import {
+  mondayWeekStartForDate,
+  selectSurveyReviewOccurrences
+} from './weekly-review.ts';
 import type { SurveyReviewOccurrenceSelection } from './weekly-review.ts';
 
 export type SurveyReviewScope = 'week' | 'month';
@@ -38,6 +42,18 @@ export type SurveyPeriodRhythm = {
   unavailableReason?: string;
 };
 
+export type SurveyReviewTrendPoint = {
+  firstDate: string;
+  lastDate: string;
+  label: string;
+  partial: boolean;
+  tendedCount: number;
+  missedCount: number;
+  eligibleCount: number;
+  followThroughPercent: number | null;
+  historyWarningCount: number;
+};
+
 function monthStart(value: string): string {
   return `${value.slice(0, 7)}-01`;
 }
@@ -59,7 +75,103 @@ export function selectSurveyPreviousEvaluationDate(input: {
       ? addCalendarDays(input.currentDate, -7)
       : addCalendarDays(input.firstDate, -1);
   }
+  const isCurrentPartialMonth = input.firstDate.slice(0, 7) === input.currentDate.slice(0, 7)
+    && input.lastDate < monthEnd(input.firstDate);
+  if (isCurrentPartialMonth) {
+    const previousMonth = shiftSurveyMonth(input.firstDate, -1);
+    const elapsedDay = Number(input.lastDate.slice(8, 10));
+    const sameDay = `${previousMonth.slice(0, 7)}-${String(elapsedDay).padStart(2, '0')}`;
+    return sameDay <= monthEnd(previousMonth) ? sameDay : monthEnd(previousMonth);
+  }
   return addCalendarDays(input.firstDate, -1);
+}
+
+function trendPeriodLabel(
+  scope: SurveyReviewScope,
+  firstDate: string,
+  currentDate: string,
+  partial: boolean
+): string {
+  if (scope === 'week') {
+    if (firstDate === mondayWeekStartForDate(currentDate)) {
+      return partial ? 'This week so far' : 'This week';
+    }
+    const [year, month, day] = firstDate.split('-').map(Number);
+    const date = new Intl.DateTimeFormat(undefined, {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: 'UTC'
+    }).format(new Date(Date.UTC(year!, month! - 1, day!, 12)));
+    return `Week of ${date}`;
+  }
+  if (firstDate.slice(0, 7) === currentDate.slice(0, 7)) {
+    return partial ? 'This month so far' : 'This month';
+  }
+  const [year, month] = firstDate.slice(0, 7).split('-').map(Number);
+  return new Intl.DateTimeFormat(undefined, {
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC'
+  }).format(new Date(Date.UTC(year!, month! - 1, 1, 12)));
+}
+
+export function selectSurveyReviewTrend(input: {
+  rhythms: readonly RhythmPreview[];
+  people: readonly PersonPreview[];
+  archivedRhythmIds: ReadonlySet<string>;
+  recordsAvailableRhythmIds: ReadonlySet<string>;
+  scope: SurveyReviewScope;
+  firstDate: string;
+  currentDate: string;
+  evaluationInstant: Date;
+  localTimeZone: string;
+  timeBlockSettings: TimeBlockSettings;
+}): readonly SurveyReviewTrendPoint[] {
+  const selectedFirstDate = input.scope === 'week'
+    ? mondayWeekStartForDate(input.firstDate)
+    : monthStart(input.firstDate);
+  const points: SurveyReviewTrendPoint[] = [];
+
+  for (let offset = 5; offset >= 0; offset -= 1) {
+    const firstDate = input.scope === 'week'
+      ? addCalendarDays(selectedFirstDate, -7 * offset)
+      : shiftSurveyMonth(selectedFirstDate, -offset);
+    const calendarLastDate = input.scope === 'week'
+      ? addCalendarDays(firstDate, 6)
+      : monthEnd(firstDate);
+    const isCurrentPeriod = input.currentDate >= firstDate && input.currentDate <= calendarLastDate;
+    const partial = isCurrentPeriod && input.currentDate < calendarLastDate;
+    const lastDate = isCurrentPeriod ? input.currentDate : calendarLastDate;
+    const selection = selectSurveyReviewOccurrences({
+      rhythms: input.rhythms,
+      people: input.people,
+      archivedRhythmIds: input.archivedRhythmIds,
+      recordsAvailableRhythmIds: input.recordsAvailableRhythmIds,
+      firstDate,
+      lastDate,
+      evaluationInstant: input.evaluationInstant,
+      localTimeZone: input.localTimeZone,
+      timeBlockSettings: input.timeBlockSettings
+    });
+    const eligibleCount = selection.tended.length + selection.missed.length;
+
+    points.push({
+      firstDate,
+      lastDate,
+      label: trendPeriodLabel(input.scope, firstDate, input.currentDate, partial),
+      partial,
+      tendedCount: selection.tended.length,
+      missedCount: selection.missed.length,
+      eligibleCount,
+      followThroughPercent: selection.historyWarnings.length === 0
+        ? selection.followThroughPercent
+        : null,
+      historyWarningCount: selection.historyWarnings.length
+    });
+  }
+
+  return points;
 }
 
 export function selectSurveyMonthRange(

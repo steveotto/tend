@@ -190,11 +190,11 @@ import {
   mondayWeekStartForDate,
   selectSurveyReviewOccurrences
 } from './domain/weekly-review.ts';
-import type { WeeklyReviewOccurrence } from './domain/weekly-review.ts';
 import {
   selectSurveyMonthRange,
   selectSurveyPeriodRhythms,
   selectSurveyPreviousEvaluationDate,
+  selectSurveyReviewTrend,
   selectSurveyScheduledOccurrenceCounts
 } from './domain/survey-review.ts';
 import type { SurveyReviewScope } from './domain/survey-review.ts';
@@ -786,8 +786,7 @@ function PreviewWorkspace({
   );
   const [weeklyReviewScope, setWeeklyReviewScope] = useState<SurveyReviewScope>('week');
   const [weeklyReviewOccurrenceTab, setWeeklyReviewOccurrenceTab] =
-    useState<'tended' | 'open' | 'missed'>('missed');
-  const [weeklyReviewReturnRequest, setWeeklyReviewReturnRequest] = useState(0);
+    useState<'tended' | 'missed'>('missed');
   const [peopleSelectedGroups, setPeopleSelectedGroups] = useState<readonly PersonPickerGroupId[]>(['marriage']);
   const [moreSettingsOpen, setMoreSettingsOpen] = useState(false);
   const [settingsDetail, setSettingsDetail] = useState<SettingsDetail | null>(null);
@@ -1076,7 +1075,6 @@ function PreviewWorkspace({
   } | null>(null);
   const [detailsInitialView, setDetailsInitialView] = useState<'details' | 'history'>('details');
   const [completionDialogRhythmId, setCompletionDialogRhythmId] = useState<string | null>(null);
-  const [completionDialogInitialDate, setCompletionDialogInitialDate] = useState<string | undefined>();
   const scoredCompletionIds = useRef(new Set<string>());
   const [scoringFeedbackQueue, setScoringFeedbackQueue] = useState<{
     impact: ScoringFeedbackImpact;
@@ -1129,14 +1127,6 @@ function PreviewWorkspace({
   } | null>(null);
   const dialogOpener = useRef<HTMLButtonElement | null>(null);
   const completionDialogOpener = useRef<HTMLButtonElement | null>(null);
-  const weeklyReviewLogContext = useRef<{
-    rhythmId: string;
-    occurrenceDate: string;
-    weekStartDate: string;
-    monthAnchorDate: string;
-    scope: SurveyReviewScope;
-    scrollTop: number;
-  } | null>(null);
   const wasCompletionDialogOpen = useRef(false);
   const rhythmEditorOpener = useRef<HTMLButtonElement | null>(null);
   const profileOpener = useRef<HTMLElement | null>(null);
@@ -1648,6 +1638,18 @@ function PreviewWorkspace({
   const reviewPeriodLabel = weeklyReviewScope === 'week'
     ? surveyWeekLabel(reviewFirstDate, reviewLastDate)
     : reviewMonthRange.label;
+  const reviewTrend = selectSurveyReviewTrend({
+    rhythms: editableTodayRhythms,
+    people: peopleWithPhotos,
+    archivedRhythmIds: new Set(previewData.archivedRhythmIds),
+    recordsAvailableRhythmIds: reviewHistoryAvailableIds,
+    scope: weeklyReviewScope,
+    firstDate: reviewFirstDate,
+    currentDate,
+    evaluationInstant: scoringInstant,
+    localTimeZone: localTimeZone || 'UTC',
+    timeBlockSettings: previewData.timeBlocks
+  });
   const aheadSelection = selectSurveyAhead({
     rhythms: editableTodayRhythms,
     prayerRequests: previewData.prayerRequests,
@@ -2344,7 +2346,6 @@ function PreviewWorkspace({
     }
     if (!wasCompletionDialogOpen.current) return;
     wasCompletionDialogOpen.current = false;
-    if (weeklyReviewLogContext.current) return;
     const opener = completionDialogOpener.current;
     let cancelled = false;
     queueMicrotask(() => {
@@ -2381,29 +2382,6 @@ function PreviewWorkspace({
     completionDialogOpener.current = null;
     return () => { cancelled = true; };
   }, [completionDialogRhythmId]);
-
-  useEffect(() => {
-    const context = weeklyReviewLogContext.current;
-    if (destination !== 'survey' || !context) return;
-    setWeeklyReviewScope(context.scope);
-    setWeeklyReviewWeekStartDate(context.weekStartDate);
-    setWeeklyReviewMonthAnchorDate(context.monthAnchorDate);
-    const frame = window.requestAnimationFrame(() => {
-      window.scrollTo(0, context.scrollTop);
-      const key = `${context.rhythmId}:${context.occurrenceDate}`;
-      const target = [...document.querySelectorAll<HTMLButtonElement>('[data-weekly-review-log]')]
-        .find(button => button.dataset.weeklyReviewLog === key)
-        ?? [...document.querySelectorAll<HTMLButtonElement>('[data-weekly-review-details]')]
-          .find(button => button.dataset.weeklyReviewDetails === key);
-      const occurrenceTab = document.querySelector<HTMLButtonElement>(
-        `#weekly-review-occurrence-${weeklyReviewOccurrenceTab}`
-      );
-      (target ?? occurrenceTab ?? document.querySelector<HTMLHeadingElement>('#weekly-review-title'))
-        ?.focus({ preventScroll: true });
-      if (weeklyReviewLogContext.current === context) weeklyReviewLogContext.current = null;
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [destination, weeklyReviewReturnRequest]);
 
   useEffect(() => {
     if (rhythmEditor) {
@@ -3113,7 +3091,6 @@ function PreviewWorkspace({
         ? { view, rhythmId: id }
         : null
     };
-    setCompletionDialogInitialDate(undefined);
     const rhythm = allTodayRhythms.find(item => item.id === id);
     if (rhythm?.categoryIds?.includes('health') && rhythm.healthLogCapability !== 'none') {
       if (rhythm.healthLogCapability === 'flexibility') {
@@ -3174,84 +3151,6 @@ function PreviewWorkspace({
     }
     completionDialogOpener.current = event.currentTarget;
     setCompletionDialogRhythmId(id);
-  }
-
-  function openWeeklyReviewLog(
-    occurrence: WeeklyReviewOccurrence,
-    event: MouseEvent<HTMLButtonElement>
-  ) {
-    const rhythm = editableTodayRhythms.find(item => item.id === occurrence.rhythmId);
-    if (!rhythm || !isEditableRhythmId(rhythm.id)
-      || previewData.archivedRhythmIds.includes(rhythm.id)) return;
-    scoringFeedbackOrigin.current = null;
-    weeklyReviewLogContext.current = {
-      rhythmId: occurrence.rhythmId,
-      occurrenceDate: occurrence.date,
-      weekStartDate: weeklyReviewWeekStartDate,
-      monthAnchorDate: weeklyReviewMonthAnchorDate,
-      scope: weeklyReviewScope,
-      scrollTop: window.scrollY
-    };
-    const isSpecialHealthLog = rhythm.categoryIds?.includes('health')
-      && rhythm.healthLogCapability !== 'none';
-    if (isSpecialHealthLog && rhythm.healthLogCapability === 'flexibility') {
-      flexibilityLogRequestSequence.current += 1;
-      setFlexibilityLogRequest({
-        requestId: flexibilityLogRequestSequence.current,
-        opener: event.currentTarget,
-        rhythm,
-        initialDate: occurrence.date
-      });
-      navigate('health', { categoryTabDefault: false });
-      return;
-    }
-    if (isSpecialHealthLog && rhythm.healthLogCapability === 'cardio') {
-      cardioLogRequestSequence.current += 1;
-      setCardioLogRequest({
-        requestId: cardioLogRequestSequence.current,
-        opener: event.currentTarget,
-        rhythm,
-        initialDate: occurrence.date
-      });
-      navigate('health', { categoryTabDefault: false });
-      return;
-    }
-    if (isSpecialHealthLog && rhythm.healthLogCapability === 'weight') {
-      weightLogRequestSequence.current += 1;
-      setWeightLogRequest({
-        requestId: weightLogRequestSequence.current,
-        opener: event.currentTarget,
-        rhythm,
-        initialDate: occurrence.date
-      });
-      navigate('health', { categoryTabDefault: false });
-      return;
-    }
-    if (isSpecialHealthLog && rhythm.healthLogCapability === 'workout') {
-      const mode = previewData.strength.rhythmModes.find(item => item.rhythmId === rhythm.id);
-      strengthLogRequestSequence.current += 1;
-      setStrengthRhythmFlowActive(true);
-      setHealthFitnessVisited(true);
-      setStrengthLogRequest({
-        rhythmId: rhythm.id,
-        mode: mode?.mode ?? 'recommended',
-        ...(mode?.workoutId ? { workoutId: mode.workoutId } : {}),
-        initialDate: occurrence.date,
-        requestId: strengthLogRequestSequence.current,
-        opener: event.currentTarget
-      });
-      return;
-    }
-    completionDialogOpener.current = event.currentTarget;
-    setCompletionDialogInitialDate(occurrence.date);
-    setCompletionDialogRhythmId(rhythm.id);
-  }
-
-  function returnToWeeklyReviewAfterLog() {
-    if (!weeklyReviewLogContext.current) return;
-    setStrengthRhythmFlowActive(false);
-    setDestination('survey');
-    setWeeklyReviewReturnRequest(request => request + 1);
   }
 
   function openRhythmEditor(
@@ -4247,7 +4146,7 @@ function PreviewWorkspace({
 
   function saveDatedCompletion(
     candidate: RhythmCompletionRecord,
-    sourceOrParticipantIds: 'tend' | 'history' | 'review' | readonly import('./domain/preview-data.ts').PersonId[] = 'tend',
+    sourceOrParticipantIds: 'tend' | 'history' | readonly import('./domain/preview-data.ts').PersonId[] = 'tend',
     explicitParticipantIds?: readonly import('./domain/preview-data.ts').PersonId[]
   ): string | null {
     const source = typeof sourceOrParticipantIds === 'string' ? sourceOrParticipantIds : 'tend';
@@ -5041,7 +4940,6 @@ function PreviewWorkspace({
         onRhythmLogOpened: requestId => {
           setStrengthLogRequest(current => current?.requestId === requestId ? null : current);
         },
-        onRhythmLogClosed: returnToWeeklyReviewAfterLog
       }}
       weight={{
         data: previewData.weight,
@@ -5055,7 +4953,6 @@ function PreviewWorkspace({
         onLogRequestOpened: requestId => {
           setWeightLogRequest(current => current?.requestId === requestId ? null : current);
         },
-        onLogRequestClosed: returnToWeeklyReviewAfterLog,
         onQuickLog: event => {
           weightLogRequestSequence.current += 1;
           setWeightLogRequest({
@@ -5075,7 +4972,6 @@ function PreviewWorkspace({
         onLogRequestOpened: requestId => {
           setCardioLogRequest(current => current?.requestId === requestId ? null : current);
         },
-        onLogRequestClosed: returnToWeeklyReviewAfterLog,
         onQuickLog: event => {
           cardioLogRequestSequence.current += 1;
           setCardioLogRequest({
@@ -5105,7 +5001,6 @@ function PreviewWorkspace({
             current?.requestId === requestId ? null : current
           );
         },
-        onLogRequestClosed: returnToWeeklyReviewAfterLog
       }}
       rhythms={healthCategoryRhythms}
       archivedRhythms={archivedHealthRhythms}
@@ -5712,8 +5607,8 @@ function PreviewWorkspace({
                         categoryScores={reviewCategoryScores}
                         categoryIds={availableCategories.map(area => area.id)}
                         periodRhythms={periodRhythms}
-                        scheduledOccurrenceCount={[...reviewScheduledOccurrenceCounts.values()]
-                          .reduce((total, count) => total + count, 0)}
+                        trend={reviewTrend}
+                        comparisonDate={previousReviewEvaluationDate}
                         periodLabel={reviewPeriodLabel}
                         scope={weeklyReviewScope}
                         monthAnchorDate={weeklyReviewMonthAnchorDate}
@@ -5721,7 +5616,6 @@ function PreviewWorkspace({
                         onWeekChange={setWeeklyReviewWeekStartDate}
                         onMonthChange={setWeeklyReviewMonthAnchorDate}
                         onOpenDetails={(occurrence, event) => openRhythmHistory(occurrence.rhythmId, event)}
-                        onLogMoment={openWeeklyReviewLog}
                         onOpenFullDetails={(item, event, returnFocusElement) => {
                           openRhythmHistory(item.rhythm.id, event);
                           dialogOpener.current = returnFocusElement;
@@ -6465,14 +6359,11 @@ function PreviewWorkspace({
         <RhythmCompletionDialog
           rhythm={completionDialogRhythm}
           people={peopleWithPhotos}
-          {...(completionDialogInitialDate ? { initialDate: completionDialogInitialDate } : {})}
           onSave={(record, participantIds) =>
-            saveDatedCompletion(record, weeklyReviewLogContext.current ? 'review' : 'tend', participantIds)}
+            saveDatedCompletion(record, 'tend', participantIds)}
           onClose={() => {
             setCompletionDialogRhythmId(null);
-            setCompletionDialogInitialDate(undefined);
             scoringFeedbackOrigin.current = null;
-            returnToWeeklyReviewAfterLog();
           }}
         />
       )}

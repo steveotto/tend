@@ -9,6 +9,7 @@ import {
   selectSurveyMonthRange,
   selectSurveyPeriodRhythms,
   selectSurveyPreviousEvaluationDate,
+  selectSurveyReviewTrend,
   shiftSurveyMonth
 } from '../src/domain/survey-review.ts';
 import { selectSurveyReviewOccurrences } from '../src/domain/weekly-review.ts';
@@ -33,7 +34,7 @@ function rhythm(id: string, schedule: RhythmSchedule, startDate = '2026-03-01'):
 }
 
 describe('Survey Review period selectors', () => {
-  it('compares completed periods with the prior period end and partial months with the prior month end', () => {
+  it('compares complete periods at the previous period end and partial periods at equivalent elapsed dates', () => {
     expect(selectSurveyPreviousEvaluationDate({
       scope: 'month',
       firstDate: '2026-03-01',
@@ -45,7 +46,60 @@ describe('Survey Review period selectors', () => {
       firstDate: '2026-04-01',
       lastDate: '2026-04-10',
       currentDate: '2026-04-10'
-    })).toBe('2026-03-31');
+    })).toBe('2026-03-10');
+    expect(selectSurveyPreviousEvaluationDate({
+      scope: 'week',
+      firstDate: '2026-04-06',
+      lastDate: '2026-04-12',
+      currentDate: '2026-04-08'
+    })).toBe('2026-04-01');
+    expect(selectSurveyPreviousEvaluationDate({
+      scope: 'week',
+      firstDate: '2026-03-30',
+      lastDate: '2026-04-05',
+      currentDate: '2026-04-05'
+    })).toBe('2026-03-29');
+  });
+
+  it('builds a chronological trend and withholds percentages when period history is incomplete', () => {
+    const daily = rhythm('daily', { frequency: 'daily' });
+    daily.completionHistory = [{ id: 'tended-monday', effectiveDate: '2026-03-02' }];
+    const common = {
+      rhythms: [daily],
+      people: [],
+      archivedRhythmIds: new Set<string>(),
+      recordsAvailableRhythmIds: new Set([daily.id]),
+      scope: 'week' as const,
+      firstDate: '2026-03-02',
+      currentDate: '2026-03-04',
+      evaluationInstant: new Date('2026-03-04T20:00:00.000Z'),
+      localTimeZone: 'UTC',
+      timeBlockSettings: createDefaultTimeBlockSettings()
+    };
+    const trend = selectSurveyReviewTrend(common);
+
+    expect(trend).toHaveLength(6);
+    expect(trend[0]?.firstDate).toBe('2026-01-26');
+    expect(trend.at(-1)).toMatchObject({
+      firstDate: '2026-03-02',
+      lastDate: '2026-03-04',
+      label: 'This week so far',
+      partial: true,
+      tendedCount: 1
+    });
+    expect(trend.at(-1)?.followThroughPercent).not.toBeNull();
+
+    const unavailable = rhythm('unavailable-trend', { frequency: 'daily' });
+    delete unavailable.completionHistory;
+    const incomplete = selectSurveyReviewTrend({
+      ...common,
+      rhythms: [unavailable],
+      recordsAvailableRhythmIds: new Set()
+    });
+    expect(incomplete.at(-1)).toMatchObject({
+      followThroughPercent: null,
+      historyWarningCount: 1
+    });
   });
 
   it('navigates calendar months across year boundaries and counts scheduled occurrences', () => {

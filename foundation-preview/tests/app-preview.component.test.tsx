@@ -13356,10 +13356,19 @@ describe('Tend Today preview', () => {
     await user.click(screen.getByRole('button', { name: 'Survey' }));
     expect(await screen.findByRole('heading', { name: 'Review', level: 1 })).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Next week' }) as HTMLButtonElement).disabled).toBe(true);
-    const summary = screen.getByRole('region', { name: 'Rhythms' });
-    expect(summary.querySelectorAll('.weekly-review__metric')).toHaveLength(2);
-    expect(within(summary).getByRole('tab', { name: /Missed · \d+/ })).toBeTruthy();
-    expect(within(summary).getByText(/\d+ scheduled occurrences?/)).toBeTruthy();
+    const summary = document.querySelector<HTMLElement>('.weekly-review__period-summary');
+    if (!summary) throw new Error('Review period summary is missing.');
+    expect(summary.querySelectorAll('.weekly-review__metric')).toHaveLength(3);
+    expect(screen.getByRole('heading', { name: 'Eligible follow-through trend' })).toBeTruthy();
+    expect(document.querySelectorAll('.weekly-review__trend-point')).toHaveLength(0);
+    expect(document.querySelector('.weekly-review__trend-empty')?.textContent)
+      .toContain('No complete trend values are available while Rhythm history is incomplete.');
+    expect(document.querySelectorAll('.weekly-review__history-warning')).toHaveLength(1);
+    const review = screen.getByRole('main', { name: 'Review' });
+    expect(within(review).getByRole('tab', { name: 'Missed · —' })).toBeTruthy();
+    expect(within(review).queryByRole('button', { name: /^Complete / })).toBeNull();
+    expect(within(review).queryByText(/^Open$/)).toBeNull();
+    expect(screen.getByRole('region', { name: 'Rhythm results' })).toBeTruthy();
 
     const savedBeforeNavigation = window.localStorage.getItem(PREVIEW_STORAGE_KEY);
     const destinations = [
@@ -13393,11 +13402,11 @@ describe('Tend Today preview', () => {
     expect(await screen.findByRole('heading', { name: 'Review', level: 1 })).toBeTruthy();
 
     await user.click(screen.getByRole('tab', { name: 'Ahead' }));
-    expect(await screen.findByRole('heading', { name: 'Ahead', level: 1 })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Make room for what matters.', level: 1 })).toBeTruthy();
+    expect(screen.getByText('Ahead', { selector: '.ahead-view__heading > p' })).toBeTruthy();
     expect(screen.getByText('Star what you want to focus on this week.')).toBeTruthy();
-    expect(screen.getAllByText('Star what you want to prioritize.').length).toBeGreaterThanOrEqual(2);
     expect(screen.getByRole('heading', { name: /This week/, level: 2 })).toBeTruthy();
-    expect(screen.getByRole('heading', { name: /Coming up · Time to plan/, level: 2 })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: /Coming up · Time to plan/, level: 2 })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Edit Rhythm / })).toBeNull();
     expect(screen.getAllByRole('button', { name: /^Prioritize / }).length).toBeGreaterThan(0);
 
@@ -13450,7 +13459,7 @@ describe('Tend Today preview', () => {
     await user.click(await screen.findByRole('button', { name: 'Survey' }));
 
     expect(screen.getByRole('tab', { name: 'Week' }).getAttribute('aria-selected')).toBe('true');
-    const periodRow = within(screen.getByRole('region', { name: 'Rhythms' }))
+    const periodRow = within(screen.getByRole('region', { name: 'Rhythm results' }))
       .getByRole('button', { name: 'View Review sample period details' });
     await user.click(periodRow);
     const sheet = await screen.findByRole('dialog', { name: 'Review sample' });
@@ -13492,6 +13501,19 @@ describe('Tend Today preview', () => {
     await user.click(disclosure);
     expect(disclosure.getAttribute('aria-expanded')).toBe('true');
     expect(routineRow.querySelectorAll('.ahead-view__expanded-dates > li').length).toBeGreaterThan(0);
+
+    const distantSection = document.querySelector<HTMLDetailsElement>('.ahead-view__section--distant');
+    expect(distantSection).not.toBeNull();
+    expect(distantSection?.open).toBe(false);
+    const distantSummary = distantSection?.querySelector('summary');
+    if (!distantSummary) throw new Error('Distant Ahead section is missing its disclosure control.');
+    distantSummary.focus();
+    expect(document.activeElement).toBe(distantSummary);
+    await user.click(distantSummary);
+    expect(distantSection?.open).toBe(true);
+    expect(document.activeElement).toBe(distantSummary);
+    await user.click(distantSummary);
+    expect(distantSection?.open).toBe(false);
   });
 
   it('keeps a brand-new authenticated account empty in both Survey segments', async () => {
@@ -13508,9 +13530,11 @@ describe('Tend Today preview', () => {
     expect(screen.getByText('No saved Rhythms with occurrences in this period.')).toBeTruthy();
 
     await user.click(screen.getByRole('tab', { name: 'Ahead' }));
-    expect(screen.getByText('No dated commitments due this week.')).toBeTruthy();
-    expect(screen.getByText('No upcoming Rhythms to prepare in the next six weeks.')).toBeTruthy();
-    expect(screen.getByText('No later Rhythm occurrences this year.')).toBeTruthy();
+    expect(screen.getByText('Nothing upcoming is on your list right now.')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Your priorities' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'This week' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Coming up · Time to plan' })).toBeNull();
+    expect(screen.queryByText('Later this year')).toBeNull();
   });
 
   it('prioritizes an Ahead Rhythm, persists only its interval, and isolates the action by account', async () => {
@@ -13553,6 +13577,9 @@ describe('Tend Today preview', () => {
     });
     expect(screen.getByRole('button', { name: 'Remove prioritization for Review sample' })
       .getAttribute('aria-pressed')).toBe('true');
+    const priorities = screen.getByRole('region', { name: 'Your priorities' });
+    expect(within(priorities).getByText(/Priority period:/)).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'This week' })).toBeNull();
 
     app.rerender(<App identity={identityB} />);
     await screen.findByRole('button', { name: 'Survey' });
@@ -13676,53 +13703,26 @@ describe('Tend Today preview', () => {
     expect((within(editor).getByLabelText('Title') as HTMLInputElement).value).toBe('Review sample');
   });
 
-  it('opens a past occurrence with its date, preserves misses on cancel, and returns focus after saving', async () => {
+  it('opens historical occurrence details without offering a completion action', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-03-10T20:00:00.000Z'));
-    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
     const user = userEvent.setup();
     const { data, rhythmId, weekStart } = weeklyReviewFixture();
     window.localStorage.setItem(PREVIEW_STORAGE_KEY, JSON.stringify(createPreviewEnvelope(data)));
     const { container } = render(<App />);
     await screen.findByRole('button', { name: 'Survey' });
     await user.click(screen.getByRole('button', { name: 'Survey' }));
-    const openLogButtons = await screen.findAllByRole('button', {
-      name: /^Log a moment for Review sample/
-    });
-    const firstMissedLog = openLogButtons[0]!;
-    expect(firstMissedLog.dataset.weeklyReviewLog).toBe(`${rhythmId}:${weekStart}`);
-    await user.click(firstMissedLog);
-    const firstDialog = await screen.findByRole('dialog', { name: 'When did you tend it?' });
-    expect((within(firstDialog).getByLabelText('Date') as HTMLInputElement).value).toBe(weekStart);
-    expect(firstMissedLog.isConnected).toBe(true);
-    const savedBeforeCancel = window.localStorage.getItem(PREVIEW_STORAGE_KEY);
-    await user.click(within(firstDialog).getByRole('button', { name: 'Cancel' }));
-    await screen.findByRole('heading', { name: 'Review', level: 1 });
-    expect(window.localStorage.getItem(PREVIEW_STORAGE_KEY)).toBe(savedBeforeCancel);
-    const cancelTarget = container.querySelector<HTMLButtonElement>(
-      `[data-weekly-review-log="${rhythmId}:${weekStart}"]`
-    );
-    expect(cancelTarget).toBeTruthy();
-    await waitFor(() => expect(document.activeElement).toBe(cancelTarget));
-    expect(scrollTo).toHaveBeenCalledWith(0, 0);
+    const occurrence = await screen.findByRole('button', { name: /Review sample, .*Mar 9/ });
+    expect(occurrence.getAttribute('data-weekly-review-details')).toBe(`${rhythmId}:${weekStart}`);
+    expect(screen.queryByRole('button', { name: /Log a moment for Review sample/ })).toBeNull();
+    const savedBeforeOpen = window.localStorage.getItem(PREVIEW_STORAGE_KEY);
 
-    await user.click(container.querySelector<HTMLButtonElement>(
-      `[data-weekly-review-log="${rhythmId}:${weekStart}"]`
-    )!);
-    const saveDialog = await screen.findByRole('dialog', { name: 'When did you tend it?' });
-    await user.click(within(saveDialog).getByRole('button', { name: 'Save' }));
-    await screen.findByRole('heading', { name: 'Review', level: 1 });
-    await waitFor(() => {
-      const missedTab = container.querySelector<HTMLButtonElement>('#weekly-review-occurrence-missed');
-      expect(missedTab?.getAttribute('aria-selected')).toBe('true');
-      expect(document.activeElement).toBe(missedTab);
-    });
-    const saved = parsePreviewBackup(
-      window.localStorage.getItem(PREVIEW_STORAGE_KEY)!,
-      localDateString(new Date())
-    );
-    expect(saved.valid && saved.envelope.data.datedRhythmCompletions).toEqual(
-      expect.arrayContaining([expect.objectContaining({ rhythmId, effectiveDate: weekStart })])
-    );
+    await user.click(occurrence);
+    const history = await screen.findByRole('region', { name: 'History for Review sample' });
+    await user.click(within(history).getByRole('button', { name: 'Close details' }));
+
+    await waitFor(() => expect(document.activeElement).toBe(occurrence));
+    expect(window.localStorage.getItem(PREVIEW_STORAGE_KEY)).toBe(savedBeforeOpen);
+    expect(container.querySelector(`[data-weekly-review-details="${rhythmId}:${weekStart}"]`)).toBeTruthy();
   });
 });

@@ -281,8 +281,8 @@ async function verifyAheadResponsiveLayout(
     await page.getByRole('button', { name: 'Survey', exact: true }).click();
     await page.getByRole('tab', { name: 'Ahead' }).click();
     await page.locator('.ahead-view').waitFor();
-    const planningSection = page.getByRole('region', { name: /Coming up · Time to plan/ });
-    const planningItem = planningSection.locator('.ahead-view__item').filter({
+    const prioritySection = page.getByRole('region', { name: 'Your priorities' });
+    const planningItem = prioritySection.locator('.ahead-view__item').filter({
       hasText: 'Double Date with Hannah & Lucas'
     });
     await planningItem.waitFor();
@@ -531,7 +531,9 @@ async function verifySurveyReviewResponsiveLayout(
           const rect = element.getBoundingClientRect();
           return rect.left >= 0 && rect.right <= document.documentElement.clientWidth;
         };
-        const metricCards = [...(view?.querySelectorAll<HTMLElement>('.weekly-review__metric') ?? [])];
+        const tendedMetric = view.querySelector<HTMLElement>('.weekly-review__metric--tended');
+        const missedMetric = view.querySelector<HTMLElement>('.weekly-review__metric--missed');
+        const metricCards = [tendedMetric, missedMetric].filter((card): card is HTMLElement => card !== null);
         const metricLabels = metricCards.map(element => element.querySelector<HTMLElement>('span')?.getBoundingClientRect());
         const categoryScoreColumns = new Map<number, number[]>();
         const categoryScoreWidths: number[] = [];
@@ -624,7 +626,9 @@ async function verifySurveyReviewResponsiveLayout(
     assert.notEqual(await page.locator('.weekly-review__week-range').innerText(), firstMonth);
     await page.getByRole('button', { name: 'Next month', exact: true }).click();
     assert.equal(await page.locator('.weekly-review__week-range').innerText(), firstMonth);
-    assert.match(await page.locator('.weekly-review__scheduled-total').innerText(), /\d+ scheduled occurrences?/);
+    assert.equal(await page.locator('.weekly-review__scheduled-total').count(), 0,
+      'Review must not imply eligible outcomes account for every scheduled occurrence.');
+    assert.match(await page.locator('.weekly-review__summary-metrics').innerText(), /Eligible follow-through/);
     const longPeriodTitle = 'A deliberately long monthly Review Rhythm name that wraps';
     const longPeriodRow = page.getByRole('button', { name: new RegExp(`${longPeriodTitle} period details`) });
     await longPeriodRow.waitFor();
@@ -650,7 +654,7 @@ async function verifySurveyReviewResponsiveLayout(
       document.activeElement === element
     ), true);
     await page.keyboard.press('Enter');
-    await page.getByRole('heading', { name: 'Ahead', level: 1 }).waitFor();
+    await page.getByRole('heading', { name: 'Make room for what matters.', level: 1 }).waitFor();
     await page.getByRole('tab', { name: 'Ahead' }).focus();
     await page.keyboard.press('ArrowLeft');
     await page.keyboard.press('Enter');
