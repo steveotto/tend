@@ -372,12 +372,10 @@ function PersonLine({ occurrence }: { occurrence: WeeklyReviewOccurrence }) {
 
 function OccurrenceRow({
   occurrence,
-  onOpenDetails,
-  onLogMoment
+  onOpenDetails
 }: {
   occurrence: WeeklyReviewOccurrence;
   onOpenDetails: (occurrence: WeeklyReviewOccurrence, event: MouseEvent<HTMLButtonElement>) => void;
-  onLogMoment: (occurrence: WeeklyReviewOccurrence, event: MouseEvent<HTMLButtonElement>) => void;
 }) {
   const key = `${occurrence.rhythmId}:${occurrence.date}`;
   return (
@@ -399,17 +397,6 @@ function OccurrenceRow({
         )}
         <PersonLine occurrence={occurrence} />
       </button>
-      {occurrence.status === 'missed' && (
-        <button
-          type="button"
-          className="btn mini ghost weekly-review__log"
-          data-weekly-review-log={key}
-          aria-label={`Log a moment for ${occurrence.rhythmTitle}, ${monthDay(occurrence.date, true)}`}
-          onClick={event => onLogMoment(occurrence, event)}
-        >
-          Log
-        </button>
-      )}
     </li>
   );
 }
@@ -418,16 +405,16 @@ function OccurrenceSection({
   title,
   status,
   occurrences,
+  historyIncomplete,
   periodLabel,
-  onOpenDetails,
-  onLogMoment
+  onOpenDetails
 }: {
   title: string;
   status: 'tended' | 'missed';
   occurrences: readonly WeeklyReviewOccurrence[];
+  historyIncomplete: boolean;
   periodLabel: string;
   onOpenDetails: (occurrence: WeeklyReviewOccurrence, event: MouseEvent<HTMLButtonElement>) => void;
-  onLogMoment: (occurrence: WeeklyReviewOccurrence, event: MouseEvent<HTMLButtonElement>) => void;
 }) {
   return (
     <section
@@ -435,7 +422,13 @@ function OccurrenceSection({
       aria-label={`${title} occurrences`}
     >
       {occurrences.length === 0
-        ? <p className="weekly-review__empty">No {title.toLowerCase()} occurrences in {periodLabel.toLowerCase()}.</p>
+        ? (
+          <p className="weekly-review__empty">
+            {historyIncomplete
+              ? `No recorded ${title.toLowerCase()} occurrences are available for this period.`
+              : `No ${title.toLowerCase()} occurrences in ${periodLabel.toLowerCase()}.`}
+          </p>
+        )
         : (
           <ul className="weekly-review__list">
             {occurrences.map(occurrence => (
@@ -443,7 +436,6 @@ function OccurrenceSection({
                 key={`${occurrence.rhythmId}:${occurrence.date}`}
                 occurrence={occurrence}
                 onOpenDetails={onOpenDetails}
-                onLogMoment={onLogMoment}
               />
             ))}
           </ul>
@@ -468,7 +460,6 @@ export function WeeklyReviewView({
   onWeekChange,
   onMonthChange,
   onOpenDetails,
-  onLogMoment,
   onOpenFullDetails,
   occurrenceTab = 'missed',
   onOccurrenceTabChange = () => undefined
@@ -488,7 +479,6 @@ export function WeeklyReviewView({
   onWeekChange: (weekStartDate: string) => void;
   onMonthChange: (monthAnchorDate: string) => void;
   onOpenDetails: (occurrence: WeeklyReviewOccurrence, event: MouseEvent<HTMLButtonElement>) => void;
-  onLogMoment: (occurrence: WeeklyReviewOccurrence, event: MouseEvent<HTMLButtonElement>) => void;
   onOpenFullDetails: (
     item: SurveyPeriodRhythm,
     event: MouseEvent<HTMLButtonElement>,
@@ -499,7 +489,8 @@ export function WeeklyReviewView({
 }) {
   const [selectedPeriodRhythm, setSelectedPeriodRhythm] = useState<SurveyPeriodRhythm | null>(null);
   const periodOpener = useRef<HTMLButtonElement | null>(null);
-  const followThrough = selection.followThroughPercent === null || selection.historyWarnings.length > 0
+  const historyIncomplete = selection.historyWarnings.length > 0;
+  const followThrough = selection.followThroughPercent === null || historyIncomplete
     ? null
     : formatHealthPercentResult(selection.followThroughPercent);
   const rangeLabel = periodRangeLabel(selection.firstDate, selection.lastDate);
@@ -574,14 +565,23 @@ export function WeeklyReviewView({
             <h2 id="weekly-review-summary-title">{relativeLabel}</h2>
             <p>{rangeLabel}</p>
           </header>
-          <div className="weekly-review__summary-metrics" aria-label={`${eligibleCount} eligible outcomes`}>
+          <div
+            className="weekly-review__summary-metrics"
+            aria-label={historyIncomplete
+              ? 'Tended, Missed, and eligible follow-through counts are incomplete because some Rhythm history is unavailable.'
+              : `${eligibleCount} eligible outcomes`}
+          >
             <div className="weekly-review__metric weekly-review__metric--tended">
               <span>Tended</span>
-              <strong>{selection.tended.length}</strong>
+              <strong aria-label={historyIncomplete ? 'Count unavailable due to incomplete history' : undefined}>
+                {historyIncomplete ? '—' : selection.tended.length}
+              </strong>
             </div>
             <div className="weekly-review__metric weekly-review__metric--missed">
               <span>Missed</span>
-              <strong>{selection.missed.length}</strong>
+              <strong aria-label={historyIncomplete ? 'Count unavailable due to incomplete history' : undefined}>
+                {historyIncomplete ? '—' : selection.missed.length}
+              </strong>
             </div>
             <div className="weekly-review__metric weekly-review__metric--follow-through">
               <span>
@@ -590,23 +590,35 @@ export function WeeklyReviewView({
                   Tended occurrences divided by occurrences that completed or were missed in this period. Still-open and future occurrences are not in the denominator.
                 </HelpPopover>
               </span>
-              <strong>{followThrough ? `${followThrough.operator}${followThrough.value}%` : '—'}</strong>
-              <small>{followThrough
-                ? `${selection.tended.length} of ${eligibleCount} eligible`
-                : selection.historyWarnings.length > 0
-                  ? 'History incomplete'
+              <strong aria-label={historyIncomplete ? 'Unavailable due to incomplete history' : undefined}>
+                {followThrough ? `${followThrough.operator}${followThrough.value}%` : '—'}
+              </strong>
+              {!historyIncomplete && (
+                <small>{followThrough
+                  ? `${selection.tended.length} of ${eligibleCount} eligible`
                   : 'No eligible outcomes yet'}</small>
+              )}
             </div>
           </div>
           {selection.open.length > 0 && (
             <p className="weekly-review__open-note">
-              Still open: {selection.open.length}. Not counted as missed or eligible yet.
+              {selection.open.length} {selection.open.length === 1 ? 'occurrence is' : 'occurrences are'} still open; not counted as missed or eligible yet.
             </p>
           )}
-          {selection.historyWarnings.length > 0 && (
-            <p className="weekly-review__open-note">
-              Some Rhythm history is unavailable; these results may be incomplete.
-            </p>
+          {historyIncomplete && (
+            <aside className="weekly-review__history-warning" role="status" aria-label="History unavailable">
+              <p>Some Rhythm history is unavailable. Counts and trend may be incomplete; unavailable occurrences are not counted as missed.</p>
+              <details>
+                <summary>View {selection.historyWarnings.length} affected {selection.historyWarnings.length === 1 ? 'Rhythm' : 'Rhythms'}</summary>
+                <ul>
+                  {selection.historyWarnings.map((warning, index) => (
+                    <li key={`${warning.rhythmId}:${warning.reason}:${index}`}>
+                      {warning.rhythmTitle}: {warning.reason}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            </aside>
           )}
         </section>
         <SurveyReviewTrend points={trend} scope={scope} />
@@ -640,19 +652,6 @@ export function WeeklyReviewView({
                 ))}
               </ul>
             )}
-        {selection.historyWarnings.length > 0 && (
-          <aside className="weekly-review__history-warning" role="status" aria-label="History unavailable">
-            <strong>Some history is unavailable</strong>
-            <ul>
-              {selection.historyWarnings.map((warning, index) => (
-                <li key={`${warning.rhythmId}:${warning.reason}:${index}`}>
-                  {warning.rhythmTitle}: {warning.reason}
-                </li>
-              ))}
-            </ul>
-            <p>Unavailable occurrences are not counted as missed.</p>
-          </aside>
-        )}
         {selection.tended.length === 0
           && selection.missed.length === 0
           && selection.historyWarnings.length === 0 && (
@@ -661,8 +660,8 @@ export function WeeklyReviewView({
         <div className="weekly-review__occurrence-tabs" role="region" aria-label="Rhythm occurrence list">
           <SegmentedTabs
             tabs={[
-              { id: 'tended', label: `Tended · ${selection.tended.length}`, tabId: 'weekly-review-occurrence-tended', panelId: 'weekly-review-occurrence-panel' },
-              { id: 'missed', label: `Missed · ${selection.missed.length}`, tabId: 'weekly-review-occurrence-missed', panelId: 'weekly-review-occurrence-panel' }
+              { id: 'tended', label: `Tended · ${historyIncomplete ? '—' : selection.tended.length}`, tabId: 'weekly-review-occurrence-tended', panelId: 'weekly-review-occurrence-panel' },
+              { id: 'missed', label: `Missed · ${historyIncomplete ? '—' : selection.missed.length}`, tabId: 'weekly-review-occurrence-missed', panelId: 'weekly-review-occurrence-panel' }
             ]}
             selectedTabId={occurrenceTab}
             ariaLabel="Occurrence status"
@@ -676,10 +675,10 @@ export function WeeklyReviewView({
             className="weekly-review__occurrence-panel"
           >
             {occurrenceTab === 'tended' && (
-              <OccurrenceSection title="Tended" status="tended" occurrences={selection.tended} periodLabel={periodLabel} onOpenDetails={onOpenDetails} onLogMoment={onLogMoment} />
+              <OccurrenceSection title="Tended" status="tended" occurrences={selection.tended} historyIncomplete={historyIncomplete} periodLabel={periodLabel} onOpenDetails={onOpenDetails} />
             )}
             {occurrenceTab === 'missed' && (
-              <OccurrenceSection title="Missed" status="missed" occurrences={selection.missed} periodLabel={periodLabel} onOpenDetails={onOpenDetails} onLogMoment={onLogMoment} />
+              <OccurrenceSection title="Missed" status="missed" occurrences={selection.missed} historyIncomplete={historyIncomplete} periodLabel={periodLabel} onOpenDetails={onOpenDetails} />
             )}
           </div>
         </div>
