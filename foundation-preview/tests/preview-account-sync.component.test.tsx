@@ -710,7 +710,11 @@ describe('Preview account sync', () => {
         lastAttemptAt: null,
         lastSuccessAt: null,
         lastBoundaryAt: null,
-        lastErrorCode: null
+        lastErrorCode: null,
+        latestAccountRevision: null,
+        latestSourceRevision: null,
+        latestCaptureGapErrorCode: null,
+        hasUnresolvedCaptureGap: false
       },
       labels: []
     };
@@ -783,7 +787,11 @@ describe('Preview account sync', () => {
         lastAttemptAt: null,
         lastSuccessAt: null,
         lastBoundaryAt: null,
-        lastErrorCode: null
+        lastErrorCode: null,
+        latestAccountRevision: null,
+        latestSourceRevision: null,
+        latestCaptureGapErrorCode: null,
+        hasUnresolvedCaptureGap: false
       },
       labels: []
     };

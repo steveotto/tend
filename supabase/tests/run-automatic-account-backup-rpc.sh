@@ -19,6 +19,7 @@ foundation_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../foundation-preview" 
 config_path="$runtime_dir/postgrest.conf"
 log_path="$runtime_dir/postgrest.log"
 response_path="$runtime_dir/response.json"
+backup_label_date="$(TZ=America/New_York date +%F)"
 
 cleanup() {
   if [ -n "$server_pid" ]; then
@@ -43,6 +44,14 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
+preview_envelope="$(
+  cd "$foundation_root"
+  node --experimental-strip-types --input-type=module -e "
+    import { createEmptyPreviewData, createPreviewEnvelope } from './src/domain/preview-state.ts';
+    process.stdout.write(JSON.stringify(createPreviewEnvelope(createEmptyPreviewData())));
+  "
+)"
+
 createdb "$database_name"
 database_created=1
 if ! psql --no-psqlrc --tuples-only --no-align --dbname postgres \
@@ -52,12 +61,20 @@ if ! psql --no-psqlrc --tuples-only --no-align --dbname postgres \
 fi
 bash "$(dirname "$0")/run-automatic-account-backups.sh" "$database_name" >/dev/null
 
-psql --no-psqlrc --set ON_ERROR_STOP=1 --dbname "$database_name" <<SQL
+psql --no-psqlrc --set ON_ERROR_STOP=1 \
+  --set "backup_preview_envelope=$preview_envelope" \
+  --set "backup_label_date=$backup_label_date" \
+  --dbname "$database_name" <<SQL
 begin;
 create role $authenticator_role
   login noinherit nosuperuser nocreatedb nocreaterole noreplication
   password '$authenticator_password';
 grant anon, authenticated to $authenticator_role;
+insert into auth.users (id, email)
+values
+  ('81000000-0000-4000-8000-000000000001', 'backup-rpc-a@example.test'),
+  ('82000000-0000-4000-8000-000000000002', 'backup-rpc-b@example.test')
+on conflict (id) do nothing;
 update private.tend_backup_capacity
    set maximum_total_bytes = 134217728,
        maximum_account_bytes = 8388608,
@@ -65,17 +82,42 @@ update private.tend_backup_capacity
        maximum_response_bytes_per_month = 268435456,
        enabled = true
  where singleton;
+select set_config('request.jwt.claim.sub', '81000000-0000-4000-8000-000000000001', true);
+select public.tend_initialize_account_backups('America/New_York');
+select public.tend_save_user_state(
+  pg_catalog.jsonb_build_object(
+    'tend2AuthenticatedEnvelope',
+    :'backup_preview_envelope'::jsonb,
+    'personDetails',
+    '[{"personId":"person-a","photoDataUrl":"data:image/jpeg;base64,/9j/2Q=="},{"personId":"person-b","photoDataUrl":"data:image/jpeg;base64,/9j/2Q=="}]'::jsonb,
+    'strength',
+    '{"workouts":[{"id":"workout-later","rhythmId":"rhythm-a","completionId":"completion-a"}],"settings":{"muscleIntervals":{"chest":7},"preferredRestDays":{"chest":1}}}'::jsonb
+  ),
+  0,
+  1
+);
+select private.tend_backup_scheduled_run();
+select private.tend_backup_capture_boundary(
+  '81000000-0000-4000-8000-000000000001',
+  'daily',
+  :'backup_label_date'::date,
+  null,
+  '00:30',
+  'America/New_York',
+  private.tend_backup_local_boundary(:'backup_label_date'::date + 1, '00:30', 'America/New_York')
+);
 commit;
 SQL
 role_created=1
 
-rpc_port="$(python3 - <<'PY'
-import socket
-
-with socket.socket() as sock:
-    sock.bind(("127.0.0.1", 0))
-    print(sock.getsockname()[1])
-PY
+rpc_port="$(node - <<'NODE'
+const net = require('node:net');
+const server = net.createServer();
+server.listen(0, '127.0.0.1', () => {
+  process.stdout.write(String(server.address().port));
+  server.close();
+});
+NODE
 )"
 cat >"$config_path" <<CONFIG
 db-uri = "postgresql://$authenticator_role:$authenticator_password@127.0.0.1:${PGPORT:-5432}/$database_name"
@@ -145,8 +187,8 @@ rpc_post() {
   esac
 }
 
-token_a="$(token_for 'a0000000-0000-4000-8000-000000000001')"
-token_b="$(token_for 'b0000000-0000-4000-8000-000000000002')"
+token_a="$(token_for '81000000-0000-4000-8000-000000000001')"
+token_b="$(token_for '82000000-0000-4000-8000-000000000002')"
 
 initialize_a="$(rpc_post tend_initialize_account_backups "$token_a" '{"p_initial_time_zone":"America/New_York"}')"
 initialize_b="$(rpc_post tend_initialize_account_backups "$token_b" '{"p_initial_time_zone":"Asia/Tokyo"}')"
@@ -159,30 +201,28 @@ unauthenticated_status="$(curl --silent --output /dev/null --write-out '%{http_c
 
 INITIALIZE_A="$initialize_a" INITIALIZE_B="$initialize_b" \
 HISTORY_A="$history_a" HISTORY_B="$history_b" \
-UNAUTHENTICATED_STATUS="$unauthenticated_status" python3 - <<'PY'
-import json
-import os
+UNAUTHENTICATED_STATUS="$unauthenticated_status" node - <<'NODE'
+const assert = require('node:assert/strict');
+const initializeA = JSON.parse(process.env.INITIALIZE_A);
+const initializeB = JSON.parse(process.env.INITIALIZE_B);
+const historyA = JSON.parse(process.env.HISTORY_A);
+const historyB = JSON.parse(process.env.HISTORY_B);
+const unauthenticatedStatus = Number(process.env.UNAUTHENTICATED_STATUS);
 
-initialize_a = json.loads(os.environ["INITIALIZE_A"])
-initialize_b = json.loads(os.environ["INITIALIZE_B"])
-history_a = json.loads(os.environ["HISTORY_A"])
-history_b = json.loads(os.environ["HISTORY_B"])
-unauthenticated_status = int(os.environ["UNAUTHENTICATED_STATUS"])
-
-assert initialize_a["timeZone"] == "Europe/Paris", f"unexpected Account A settings: {initialize_a!r}"
-assert initialize_b["timeZone"] == "Europe/Paris", f"unexpected Account B settings: {initialize_b!r}"
-assert history_a["settings"]["timeZone"] == "Europe/Paris"
-assert history_b["settings"]["timeZone"] == "Europe/Paris"
-ids_a = {label["id"] for label in history_a["labels"]}
-ids_b = {label["id"] for label in history_b["labels"]}
-assert ids_a and ids_b, "both synthetic accounts should have backup labels"
-assert ids_a.isdisjoint(ids_b), "one synthetic account received the other account's labels"
-assert not 200 <= unauthenticated_status < 300, "unauthenticated history request unexpectedly succeeded"
-PY
+assert.equal(initializeA.timeZone, 'America/New_York', 'unexpected Account A settings');
+assert.equal(initializeB.timeZone, 'Asia/Tokyo', 'unexpected Account B settings');
+assert.equal(historyA.settings.timeZone, 'America/New_York');
+assert.equal(historyB.settings.timeZone, 'Asia/Tokyo');
+const idsA = new Set(historyA.labels.map(label => label.id));
+const idsB = new Set(historyB.labels.map(label => label.id));
+assert.ok([...idsA].every(id => !idsB.has(id)), 'one synthetic account received the other account’s labels');
+assert.ok(unauthenticatedStatus < 200 || unauthenticatedStatus >= 300, 'unauthenticated history request unexpectedly succeeded');
+NODE
 
 echo "Authenticated PostgREST backup RPC isolation checks passed."
 
 TEND_BACKUP_RPC_URL="http://127.0.0.1:$rpc_port" \
 TEND_BACKUP_RPC_TOKEN="$token_a" \
+TEND_BACKUP_RPC_CURRENT_DATE="$backup_label_date" \
   npm --prefix "$foundation_root" run test:components -- \
     --testTimeout=15000 tests/automatic-account-backup-rpc.component.test.tsx

@@ -26,6 +26,10 @@ window.TendCloudPersistence = (function () {
   var inFlight = null;
   var conflictDraft = null;
   var workingState = null;
+  var accountSaveOutcome = "unknown";
+  var deviceSaveOutcome = "not-attempted";
+  var backupProtection = { state: "unknown", reasonCode: null, latestAccountRevision: null, latestSourceRevision: null, hasUnresolvedCaptureGap: false };
+  var backupStatusRequest = 0;
 
   function clone(value) {
     return JSON.parse(JSON.stringify(value));
@@ -49,6 +53,19 @@ window.TendCloudPersistence = (function () {
       output[key] = sanitize(value[key]);
     });
     return output;
+  }
+  function canonicalJson(value) {
+    if (Array.isArray(value)) return "[" + value.map(canonicalJson).join(",") + "]";
+    if (value && typeof value === "object") {
+      return "{" + Object.keys(value).sort().map(function (key) {
+        return JSON.stringify(key) + ":" + canonicalJson(value[key]);
+      }).join(",") + "}";
+    }
+    return JSON.stringify(value);
+  }
+  function sameState(left, right) {
+    return canonicalJson(JSON.parse(JSON.stringify(sanitize(left))))
+      === canonicalJson(JSON.parse(JSON.stringify(sanitize(right))));
   }
   function readCache(userId) {
     var raw;
@@ -97,6 +114,89 @@ window.TendCloudPersistence = (function () {
   function emitStatus(next) {
     status = next;
     window.dispatchEvent(new CustomEvent("tend-cloud-status", { detail: { status: status } }));
+  }
+  function emitBackupProtection() {
+    window.dispatchEvent(new CustomEvent("tend-cloud-backup-status", { detail: backupProtection }));
+  }
+  function refreshBackupProtection() {
+    if (!active || !activeUserId || !client) return Promise.resolve();
+    var userId = activeUserId;
+    var userEpoch = activationEpoch;
+    var requestId = ++backupStatusRequest;
+    return client.rpc("tend_list_account_backups", {}).then(function (result) {
+      if (!active || activeUserId !== userId || activationEpoch !== userEpoch || requestId !== backupStatusRequest) return;
+      if (result.error) throw result.error;
+      var value = result.data && result.data.status;
+      var accountRevision = value && Number.isSafeInteger(value.latestAccountRevision) && value.latestAccountRevision >= 0
+        ? value.latestAccountRevision
+        : null;
+      var sourceRevision = value && Number.isSafeInteger(value.latestSourceRevision) && value.latestSourceRevision >= 0
+        ? value.latestSourceRevision
+        : null;
+      if (!value || accountRevision === null
+        || !(value.latestSourceRevision === null || sourceRevision !== null)
+        || typeof value.hasUnresolvedCaptureGap !== "boolean"
+        || !(value.latestCaptureGapErrorCode === null || typeof value.latestCaptureGapErrorCode === "string")
+        || !(value.lastErrorCode === null || typeof value.lastErrorCode === "string")) {
+        backupProtection = {
+          state: "unknown",
+          reasonCode: "backup-status-response-invalid",
+          latestAccountRevision: accountRevision,
+          latestSourceRevision: sourceRevision,
+          hasUnresolvedCaptureGap: false
+        };
+        emitBackupProtection();
+        return;
+      }
+      var protectedRevision = accountRevision > 0
+        && sourceRevision !== null
+        && sourceRevision >= accountRevision
+        && !value.hasUnresolvedCaptureGap;
+      backupProtection = {
+        state: protectedRevision ? "protected" : "unprotected",
+        reasonCode: value.latestCaptureGapErrorCode || value.lastErrorCode || (protectedRevision ? null : "backup-revision-not-captured"),
+        latestAccountRevision: accountRevision,
+        latestSourceRevision: sourceRevision,
+        hasUnresolvedCaptureGap: value.hasUnresolvedCaptureGap
+      };
+      emitBackupProtection();
+    }).catch(function (error) {
+      if (!active || activeUserId !== userId || activationEpoch !== userEpoch || requestId !== backupStatusRequest) return;
+      var code = error && typeof error.code === "string" && /^[A-Za-z0-9._-]{1,64}$/.test(error.code)
+        ? error.code
+        : "backup-status-unavailable";
+      backupProtection = {
+        state: "unknown",
+        reasonCode: code,
+        latestAccountRevision: null,
+        latestSourceRevision: null,
+        hasUnresolvedCaptureGap: false
+      };
+      emitBackupProtection();
+    });
+  }
+  function accountSyncMessage() {
+    if (accountSaveOutcome === "saved") {
+      return deviceSaveOutcome === "saved"
+        ? "Saved to your account."
+        : "Saved to your account. Local device persistence could not be confirmed.";
+    }
+    if (status === "Offline" || status === "Saving" || accountSaveOutcome === "pending") {
+      return deviceSaveOutcome === "saved"
+        ? "Changes are saved on this device. Account sync is pending."
+        : "Account sync is pending; local persistence could not be confirmed.";
+    }
+    if (accountSaveOutcome === "rejected") {
+      return deviceSaveOutcome === "saved"
+        ? "Changes are saved on this device. Account sync failed."
+        : "The account save failed; local persistence could not be confirmed.";
+    }
+    if (accountSaveOutcome === "unknown") {
+      return deviceSaveOutcome === "saved"
+        ? "Changes are saved on this device. The account save could not be confirmed."
+        : "The account save could not be confirmed; local persistence could not be confirmed.";
+    }
+    return "Account save status is unknown.";
   }
   function isOnline() {
     return !window.navigator || window.navigator.onLine !== false;
@@ -152,7 +252,12 @@ window.TendCloudPersistence = (function () {
     workingState = sanitize(state);
     window._tendDirty = pending;
     var cached = writeCache({ state: state, revision: revision, pending: pending, conflict: null });
+    accountSaveOutcome = pending ? "pending" : "saved";
+    deviceSaveOutcome = cached ? "saved" : "unknown";
+    backupProtection = { state: "unknown", reasonCode: null, latestAccountRevision: null, latestSourceRevision: null, hasUnresolvedCaptureGap: false };
     emitStatus(!cached ? "Needs attention" : pending ? (isOnline() ? "Saving" : "Offline") : (isOnline() ? "Saved" : "Offline"));
+    emitBackupProtection();
+    refreshBackupProtection();
     if (pending && isOnline()) scheduleFlush(0);
   }
   function scheduleFlush(delay) {
@@ -180,6 +285,8 @@ window.TendCloudPersistence = (function () {
     workingState = sanitize(state);
     window._tendDirty = true;
     var cached = writeCache({ state: state, pending: true });
+    accountSaveOutcome = "pending";
+    deviceSaveOutcome = cached ? "saved" : "unknown";
     if (!isOnline()) {
       emitStatus(cached ? "Offline" : "Needs attention");
       return;
@@ -218,10 +325,14 @@ window.TendCloudPersistence = (function () {
             workingState = sanitize(cached.state);
             window._tendDirty = false;
           }
-          writeCache(stillCurrent
+          deviceSaveOutcome = writeCache(stillCurrent
             ? { state: cached.state, revision: revision, pending: false, conflict: null }
-            : { revision: revision, pending: true, conflict: null });
+            : { revision: revision, pending: true, conflict: null })
+            ? "saved"
+            : "unknown";
+          accountSaveOutcome = stillCurrent ? "saved" : "pending";
           emitStatus(pending ? "Saving" : "Saved");
+          refreshBackupProtection();
         } catch (error) {
           if (isConflictError(error)) {
             var latest;
@@ -230,6 +341,9 @@ window.TendCloudPersistence = (function () {
             } catch (refreshError) {
               if (!active || activeUserId !== saveUserId || activationEpoch !== saveEpoch) return;
               console.error("Tend could not read the latest cloud revision after a conflict", refreshError);
+              accountSaveOutcome = "rejected";
+              var conflictCache = readCache(saveUserId);
+              deviceSaveOutcome = conflictCache && !conflictCache.corrupt && conflictCache.state ? "saved" : "unknown";
               emitStatus("Needs attention");
               return;
             }
@@ -237,20 +351,44 @@ window.TendCloudPersistence = (function () {
             var currentDraft = readCache(saveUserId);
             conflictDraft = currentDraft && !currentDraft.corrupt && currentDraft.state ? currentDraft.state : cached.state;
             workingState = sanitize(conflictDraft);
+            if (latest && latest.state && sameState(latest.state, conflictDraft)) {
+              revision = Number(latest.revision) || 0;
+              pending = false;
+              conflicted = false;
+              conflictDraft = null;
+              workingState = sanitize(latest.state);
+              window._tendDirty = false;
+              deviceSaveOutcome = writeCache({
+                state: latest.state,
+                revision: revision,
+                pending: false,
+                conflict: null
+              }) ? "saved" : "unknown";
+              accountSaveOutcome = "saved";
+              emitStatus(deviceSaveOutcome === "saved" ? "Saved" : "Needs attention");
+              refreshBackupProtection();
+              return;
+            }
             conflicted = true;
             pending = false;
             window._tendDirty = false;
-            writeCache({
+            deviceSaveOutcome = writeCache({
               state: latest && latest.state ? latest.state : cached.state,
               revision: latest ? Number(latest.revision) : revision,
               pending: false,
               conflict: { draft: conflictDraft, cloudState: latest ? latest.state : null, revision: currentDraft && currentDraft.revision, cloudRevision: latest ? Number(latest.revision) : null }
-            });
+            }) ? "saved" : "unknown";
+            accountSaveOutcome = "rejected";
             emitStatus("Needs attention");
             window.dispatchEvent(new CustomEvent("tend-cloud-conflict", { detail: { draft: clone(conflictDraft), cloud: latest } }));
             return;
           }
           console.error("Tend cloud save failed", error);
+          accountSaveOutcome = error && (typeof error.code === "string" || typeof error.status === "number")
+            ? "rejected"
+            : "unknown";
+          var failedCache = readCache(saveUserId);
+          deviceSaveOutcome = failedCache && !failedCache.corrupt && failedCache.state ? "saved" : "unknown";
           emitStatus(isOnline() ? "Needs attention" : "Offline");
           return;
         }
@@ -267,7 +405,10 @@ window.TendCloudPersistence = (function () {
     conflicted = true;
     revision = Number(cloudRevision) || 0;
     pending = false;
-    writeCache({ state: cloudState || undefined, conflict: { draft: conflictDraft, cloudState: cloudState || null, revision: null, cloudRevision: revision }, pending: false });
+    deviceSaveOutcome = writeCache({ state: cloudState || undefined, conflict: { draft: conflictDraft, cloudState: cloudState || null, revision: null, cloudRevision: revision }, pending: false })
+      ? "saved"
+      : "unknown";
+    accountSaveOutcome = "rejected";
     emitStatus("Needs attention");
   }
   function getConflictDraft() {
@@ -284,7 +425,10 @@ window.TendCloudPersistence = (function () {
     workingState = sanitize(state);
     window._tendDirty = false;
     generation++;
-    writeCache({ state: state, revision: revision, pending: false, conflict: null });
+    deviceSaveOutcome = writeCache({ state: state, revision: revision, pending: false, conflict: null })
+      ? "saved"
+      : "unknown";
+    accountSaveOutcome = "saved";
     emitStatus(isOnline() ? "Saved" : "Offline");
   }
   async function initializeState(userId, state) {
@@ -329,6 +473,10 @@ window.TendCloudPersistence = (function () {
     legacyTransfer = false;
     conflictDraft = null;
     workingState = null;
+    accountSaveOutcome = "unknown";
+    deviceSaveOutcome = "not-attempted";
+    backupProtection = { state: "unknown", reasonCode: null, latestAccountRevision: null, latestSourceRevision: null, hasUnresolvedCaptureGap: false };
+    backupStatusRequest++;
     generation++;
     activationEpoch++;
     emitStatus("Loading");
@@ -369,6 +517,11 @@ window.TendCloudPersistence = (function () {
     activeUserId: function () { return activeUserId; },
     revision: function () { return revision; },
     isConflicted: function () { return conflicted; },
-    getStatus: function () { return status; }
+    getStatus: function () { return status; },
+    getAccountSaveOutcome: function () { return accountSaveOutcome; },
+    getDeviceSaveOutcome: function () { return deviceSaveOutcome; },
+    getBackupProtection: function () { return backupProtection; },
+    getAccountSyncMessage: accountSyncMessage,
+    refreshBackupProtection: refreshBackupProtection
   };
 })();

@@ -24,13 +24,15 @@ function storage() {
   };
 }
 
-function cloudHarness() {
+function cloudHarness(sharedRows) {
   const localStorage = storage();
-  const rows = new Map();
+  const rows = sharedRows || new Map();
   let authUserId = "user-a";
   let holdNextRpc = false;
   let releaseHeldRpc;
   let nextRpcError = null;
+  let nextRpcResponseErrorAfterCommit = null;
+  let backupStatusOverride = null;
   const rpcCalls = [];
   const client = {
     from(table) {
@@ -52,11 +54,30 @@ function cloudHarness() {
     async rpc(_name, args) {
       rpcCalls.push({ name: _name, args });
       const owner = authUserId;
+      if (_name === "tend_list_account_backups") {
+        const row = rows.get(owner);
+        return {
+          data: {
+            status: backupStatusOverride || {
+              state: row ? "ready" : "waiting",
+              lastAttemptAt: null,
+              lastSuccessAt: null,
+              lastBoundaryAt: null,
+              lastErrorCode: null,
+              latestAccountRevision: row ? row.revision : null,
+              latestSourceRevision: row ? row.revision : null,
+              latestCaptureGapErrorCode: null,
+              hasUnresolvedCaptureGap: false
+            }
+          },
+          error: null
+        };
+      }
       if (holdNextRpc) {
         holdNextRpc = false;
         await new Promise(resolve => { releaseHeldRpc = resolve; });
       }
-      if (nextRpcError) {
+      if (_name === "tend_save_user_state" && nextRpcError) {
         const error = nextRpcError;
         nextRpcError = null;
         return { data: null, error };
@@ -71,6 +92,11 @@ function cloudHarness() {
         updated_at: new Date().toISOString()
       };
       rows.set(owner, next);
+      if (_name === "tend_save_user_state" && nextRpcResponseErrorAfterCommit) {
+        const error = nextRpcResponseErrorAfterCommit;
+        nextRpcResponseErrorAfterCommit = null;
+        return { data: null, error };
+      }
       return { data: [{ revision: next.revision, updated_at: next.updated_at }], error: null };
     }
   };
@@ -101,6 +127,8 @@ function cloudHarness() {
     fire(name) { if (listeners[name]) listeners[name](); },
     setUser(id) { authUserId = id; },
     setNextRpcError(error) { nextRpcError = error; },
+    setNextRpcResponseErrorAfterCommit(error) { nextRpcResponseErrorAfterCommit = error; },
+    setBackupStatus(value) { backupStatusOverride = value; },
     pauseNextRpc() { holdNextRpc = true; return () => releaseHeldRpc(); }
   };
 }
@@ -149,8 +177,20 @@ test("an atomic stale-revision failure preserves the device draft and the newer 
     schema_version: 1,
     updated_at: new Date().toISOString()
   });
+  const localDraft = { people: [], marker: "unsynced-device-two" };
+  harness.cloud.activate("user-a", localDraft, 1, true);
+  const callsBeforeStaleSave = harness.rpcCalls.filter(call => call.name === "tend_save_user_state").length;
+  await harness.cloud.flush();
+  assert.equal(harness.rpcCalls.filter(call => call.name === "tend_save_user_state").length, callsBeforeStaleSave + 1);
+  harness.cloud.queue({ people: [], marker: "edited-after-conflict" });
+  const cache = harness.cloud.readCache("user-a");
+  assert.equal(harness.cloud.getStatus(), "Needs attention");
+  assert.equal(cache.conflict.draft.marker, "edited-after-conflict");
+  assert.equal(cache.conflict.cloudState.marker, "from-device-one");
+  assert.equal(harness.rows.get("user-a").state.marker, "from-device-one");
+});
 
-  test("an in-flight save cannot write one account's cache into a switched account", async () => {
+test("an in-flight save cannot write one account's cache into a switched account", async () => {
     const harness = cloudHarness();
     harness.cloud.activate("user-a", { marker: "account-a" }, 0, true);
     const release = harness.pauseNextRpc();
@@ -205,25 +245,150 @@ test("an atomic stale-revision failure preserves the device draft and the newer 
     harness.cloud.queue({ marker: "offline edit" });
     assert.equal(harness.cloud.getStatus(), "Offline");
     assert.equal(harness.cloud.readCache("user-a").state.marker, "offline edit");
+    assert.equal(harness.cloud.getAccountSyncMessage(), "Changes are saved on this device. Account sync is pending.");
     harness.setOnline(true);
     harness.fire("online");
     await new Promise(resolve => setTimeout(resolve, 15));
     assert.equal(harness.rows.get("user-a").state.marker, "offline edit");
     assert.equal(harness.cloud.getStatus(), "Saved");
   });
-  const localDraft = { people: [], marker: "unsynced-device-two" };
-  harness.cloud.activate("user-a", localDraft, 1, true);
-  const callsBeforeStaleSave = harness.rpcCalls.length;
-  await harness.cloud.flush();
-  assert.equal(harness.rpcCalls.length, callsBeforeStaleSave + 1);
-  harness.cloud.queue({ people: [], marker: "edited-after-conflict" });
-  const cache = harness.cloud.readCache("user-a");
-  assert.equal(harness.cloud.getStatus(), "Needs attention");
-  assert.equal(cache.conflict.draft.marker, "edited-after-conflict");
-  assert.equal(cache.conflict.cloudState.marker, "from-device-one");
-  assert.equal(harness.rows.get("user-a").state.marker, "from-device-one");
-});
 
+  test("a failed account save is distinct from an outcome that could not be confirmed", async () => {
+    const rejected = cloudHarness();
+    rejected.setNextRpcError({ code: "42501", message: "permission denied" });
+    rejected.cloud.activate("user-a", { marker: "synthetic draft" }, 0, true);
+    await rejected.cloud.flush();
+    assert.equal(rejected.cloud.getAccountSaveOutcome(), "rejected");
+    assert.equal(rejected.cloud.getDeviceSaveOutcome(), "saved");
+    assert.equal(rejected.cloud.hasPendingChanges(), true);
+    assert.equal(rejected.cloud.getAccountSyncMessage(), "Changes are saved on this device. Account sync failed.");
+    assert.equal(rejected.rows.has("user-a"), false);
+
+    const uncertain = cloudHarness();
+    uncertain.setNextRpcError({ message: "connection lost before confirmation" });
+    uncertain.cloud.activate("user-a", { marker: "synthetic draft" }, 0, true);
+    await uncertain.cloud.flush();
+    assert.equal(uncertain.cloud.getAccountSaveOutcome(), "unknown");
+    assert.equal(uncertain.cloud.getDeviceSaveOutcome(), "saved");
+    assert.equal(uncertain.cloud.hasPendingChanges(), true);
+    assert.equal(uncertain.cloud.getAccountSyncMessage(), "Changes are saved on this device. The account save could not be confirmed.");
+    assert.equal(uncertain.rows.has("user-a"), false);
+  });
+
+  test("a lost save response followed by revision conflict confirms matching committed state without duplicating it", async () => {
+    const harness = cloudHarness();
+    await harness.cloud.initializeState("user-a", { marker: "before" });
+    harness.setNextRpcResponseErrorAfterCommit({ message: "connection lost after commit" });
+    harness.cloud.queue({ marker: "committed but response lost" });
+    await harness.cloud.flush();
+    assert.equal(harness.rows.get("user-a").revision, 2);
+    assert.equal(harness.cloud.getAccountSaveOutcome(), "unknown");
+    assert.equal(harness.cloud.hasPendingChanges(), true);
+
+    await harness.cloud.flush();
+    assert.equal(harness.rows.get("user-a").revision, 2);
+    assert.equal(harness.rows.get("user-a").state.marker, "committed but response lost");
+    assert.equal(harness.cloud.getAccountSaveOutcome(), "saved");
+    assert.equal(harness.cloud.hasPendingChanges(), false);
+    assert.equal(harness.cloud.isConflicted(), false);
+    assert.equal(harness.cloud.getStatus(), "Saved");
+    assert.equal(harness.cloud.readCache("user-a").revision, 2);
+    assert.equal(harness.cloud.readCache("user-a").state.marker, "committed but response lost");
+    assert.equal(harness.rpcCalls.filter(call => call.name === "tend_save_user_state").length, 3);
+  });
+
+  test("a confirmed account save stays saved when its backup capture fails", async () => {
+    const firstDevice = cloudHarness();
+    await firstDevice.cloud.initializeState("user-a", {
+      people: [{ id: "synthetic-person" }],
+      events: [],
+      marker: "before"
+    });
+    firstDevice.setBackupStatus({
+      state: "unavailable",
+      lastAttemptAt: new Date().toISOString(),
+      lastSuccessAt: new Date().toISOString(),
+      lastBoundaryAt: null,
+      lastErrorCode: "capacity-reached",
+      latestAccountRevision: 2,
+      latestSourceRevision: 1,
+      latestCaptureGapErrorCode: "capacity-reached",
+      hasUnresolvedCaptureGap: true
+    });
+
+    firstDevice.cloud.queue({
+      people: [{ id: "synthetic-person" }],
+      events: [{ id: "synthetic-event", rhythmId: "synthetic-rhythm" }],
+      marker: "saved despite backup failure"
+    });
+    await firstDevice.cloud.flush();
+    await new Promise(resolve => setTimeout(resolve, 10));
+
+    assert.equal(firstDevice.rows.get("user-a").revision, 2);
+    assert.equal(firstDevice.rows.get("user-a").state.marker, "saved despite backup failure");
+    assert.equal(firstDevice.cloud.readCache("user-a").revision, 2);
+    assert.equal(firstDevice.cloud.hasPendingChanges(), false);
+    assert.equal(firstDevice.cloud.getStatus(), "Saved");
+    assert.equal(firstDevice.cloud.getAccountSaveOutcome(), "saved");
+    assert.equal(firstDevice.cloud.getDeviceSaveOutcome(), "saved");
+    assert.equal(firstDevice.cloud.getAccountSyncMessage(), "Saved to your account.");
+    assert.equal(firstDevice.cloud.getBackupProtection().state, "unprotected");
+    assert.equal(firstDevice.cloud.getBackupProtection().reasonCode, "capacity-reached");
+
+    const secondDevice = cloudHarness(firstDevice.rows);
+    const latest = await secondDevice.cloud.fetchUserState("user-a");
+    assert.equal(latest.row.revision, 2);
+    assert.equal(latest.row.state.marker, "saved despite backup failure");
+    secondDevice.cloud.activate("user-a", latest.row.state, latest.row.revision, false);
+    assert.equal(secondDevice.cloud.readCache("user-a").revision, 2);
+
+    const saveAttempts = firstDevice.rpcCalls.filter(call => call.name === "tend_save_user_state").length;
+    await firstDevice.cloud.flush();
+    await new Promise(resolve => setTimeout(resolve, 10));
+    assert.equal(firstDevice.rpcCalls.filter(call => call.name === "tend_save_user_state").length, saveAttempts);
+  });
+
+  test("a later successful capture restores protection without rewriting the account on reload", async () => {
+    const firstDevice = cloudHarness();
+    await firstDevice.cloud.initializeState("user-a", { marker: "before" });
+    firstDevice.setBackupStatus({
+      state: "unavailable",
+      lastAttemptAt: null,
+      lastSuccessAt: null,
+      lastBoundaryAt: null,
+      lastErrorCode: "capacity-reached",
+      latestAccountRevision: 2,
+      latestSourceRevision: 1,
+      latestCaptureGapErrorCode: "capacity-reached",
+      hasUnresolvedCaptureGap: true
+    });
+    firstDevice.cloud.queue({ marker: "saved while backup is unavailable" });
+    await firstDevice.cloud.flush();
+    await new Promise(resolve => setTimeout(resolve, 10));
+
+    firstDevice.setBackupStatus({
+      state: "ready",
+      lastAttemptAt: null,
+      lastSuccessAt: null,
+      lastBoundaryAt: null,
+      lastErrorCode: null,
+      latestAccountRevision: 3,
+      latestSourceRevision: 3,
+      latestCaptureGapErrorCode: null,
+      hasUnresolvedCaptureGap: false
+    });
+    firstDevice.cloud.queue({ marker: "protected later" });
+    await firstDevice.cloud.flush();
+    await new Promise(resolve => setTimeout(resolve, 10));
+    assert.equal(firstDevice.cloud.getBackupProtection().state, "protected");
+    assert.equal(firstDevice.rows.get("user-a").revision, 3);
+
+    const reloadedDevice = cloudHarness(firstDevice.rows);
+    const latest = await reloadedDevice.cloud.fetchUserState("user-a");
+    reloadedDevice.cloud.activate("user-a", latest.row.state, latest.row.revision, false);
+    assert.equal(reloadedDevice.cloud.readCache("user-a").state.marker, "protected later");
+    assert.equal(firstDevice.rpcCalls.filter(call => call.name === "tend_save_user_state").length, 3);
+  });
 test("an unrelated P0001 error is not treated as a save conflict", async () => {
   const harness = cloudHarness();
   harness.setNextRpcError({ code: "P0001", message: "Invalid state document" });
@@ -233,7 +398,7 @@ test("an unrelated P0001 error is not treated as a save conflict", async () => {
 
   assert.equal(harness.cloud.getStatus(), "Needs attention");
   assert.equal(harness.events.some(event => event.type === "tend-cloud-conflict"), false);
-  assert.equal(harness.rpcCalls.length, 1);
+  assert.equal(harness.rpcCalls.filter(call => call.name === "tend_save_user_state").length, 1);
   assert.equal(harness.rows.size, 0);
 });
 
@@ -265,6 +430,19 @@ test("auth UI supports email signup, login, recovery, reset, and logout with Sup
   let profileSaveError = false;
   let hideProfileRepresentation = false;
   let authenticatedUserId = "user-a";
+  let accountSyncMessage = "Saved to your account.";
+  let accountSaveOutcome = "saved";
+  let deviceSaveOutcome = "saved";
+  let pendingChanges = false;
+  let backupProtection = {
+    state: "unprotected",
+    reasonCode: "capacity-reached",
+    latestAccountRevision: 7,
+    latestSourceRevision: 6,
+    hasUnresolvedCaptureGap: true
+  };
+  const copiedReports = [];
+  const diagnosticReport = { textContent: "" };
   const profileRows = new Map([["user-a", { user_id: "user-a", display_name: "Person", created_at: "original-created-at" }]]);
   const user = { id: "user-a", email: "person@example.com", user_metadata: { display_name: "Person" } };
   let session = { user };
@@ -333,6 +511,11 @@ test("auth UI supports email signup, login, recovery, reset, and logout with Sup
     async replaceState() {},
     revision() { return 1; },
     isConflicted() { return false; },
+    hasPendingChanges() { return pendingChanges; },
+    getAccountSaveOutcome() { return accountSaveOutcome; },
+    getDeviceSaveOutcome() { return deviceSaveOutcome; },
+    getBackupProtection() { return backupProtection; },
+    getAccountSyncMessage() { return accountSyncMessage; },
     keepCloudState() {},
     async fetchLatestState() { return null; }
   };
@@ -343,8 +526,16 @@ test("auth UI supports email signup, login, recovery, reset, and logout with Sup
     body,
     visibilityState: "hidden",
     querySelector() { return { hidden: false }; },
-    getElementById(id) { return id === "view" ? view : id === "tendAuthMessage" ? authMessage : null; },
-    addEventListener(name, handler) { handlers[name] = handler; }
+    getElementById(id) {
+      if (id === "view") return view;
+      if (id === "tendAuthMessage") return authMessage;
+      if (id === "cloudBackupDiagnosticReport") return diagnosticReport;
+      return null;
+    },
+    addEventListener(name, handler) {
+      if (!handlers[name]) handlers[name] = [];
+      handlers[name].push(handler);
+    }
   };
   const window = {
     TEND_CLOUD_MODE: true,
@@ -352,7 +543,15 @@ test("auth UI supports email signup, login, recovery, reset, and logout with Sup
     TendCloudPersistence: cloud,
     localStorage: storage(),
     location: { hostname: "steveotto.github.io", origin: "https://steveotto.github.io", pathname: "/tend/", hash: "" },
-    navigator: { onLine: true },
+    navigator: {
+      onLine: true,
+      clipboard: {
+        writeText(value) {
+          copiedReports.push(value);
+          return Promise.resolve();
+        }
+      }
+    },
     addEventListener() {},
     dispatchEvent() {},
     confirm() { return true; },
@@ -376,6 +575,52 @@ test("auth UI supports email signup, login, recovery, reset, and logout with Sup
   assert.equal(cloud.ready, true, "an existing Supabase session should restore the private account before the app is shown");
   assert.equal(window.TendAuth.displayName(), "Person");
   assert.equal(authCalls.some(call => call[0] === "getSession"), true);
+  const accountSettings = window.tendAccountSettingsHTML();
+  assert.match(accountSettings, /Saved to your account\. Automatic backup couldn’t be completed\./);
+  assert.match(accountSettings, /The backup capacity limit was reached\./);
+  assert.match(accountSettings, /Recent changes may not be protected\./);
+  assert.match(accountSettings, /Copy diagnostic report/);
+  diagnosticReport.textContent = accountSettings.match(
+    /<pre id="cloudBackupDiagnosticReport">([\s\S]*?)<\/pre>/
+  )?.[1] || "";
+  const copyButton = {
+    hasAttribute(name) { return name === "data-backup-diagnostic-copy"; },
+    getAttribute(name) { return name === "data-backup-diagnostic-copy" ? "" : null; },
+    closest() { return this; }
+  };
+  for (const handler of handlers.click || []) handler({ target: copyButton, preventDefault() {} });
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal(copiedReports.length, 1);
+  const copiedReport = JSON.parse(copiedReports[0]);
+  assert.deepEqual(copiedReport, {
+    stage: "backup-capture",
+    accountSave: "saved",
+    deviceSave: "saved",
+    backupProtection: "unprotected",
+    reasonCode: "capacity-reached",
+    latestAccountRevision: 7,
+    latestSourceRevision: 6,
+    hasUnresolvedCaptureGap: true
+  });
+  assert.equal(copiedReports[0].includes("person@example.com"), false);
+  assert.equal(copiedReports[0].includes("Person"), false);
+
+  pendingChanges = true;
+  accountSaveOutcome = "pending";
+  accountSyncMessage = "Changes are saved on this device. Account sync is pending.";
+  backupProtection = { state: "unknown", reasonCode: "backup-status-unavailable" };
+  assert.match(window.tendAccountSettingsHTML(), /Changes are saved on this device\. Account sync is pending\./);
+  deviceSaveOutcome = "unknown";
+  assert.match(window.tendAccountSettingsHTML(), /Local device persistence could not be confirmed/);
+  assert.doesNotMatch(window.tendAccountSettingsHTML(), /Recent device changes are saved on this device/);
+  pendingChanges = false;
+  accountSaveOutcome = "unknown";
+  accountSyncMessage = "Changes are saved on this device. The account save could not be confirmed.";
+  assert.match(window.tendAccountSettingsHTML(), /The account save could not be confirmed; automatic backup protection for recent changes could not be confirmed/);
+  assert.match(accountSyncMessage, /account save could not be confirmed/);
+  accountSaveOutcome = "rejected";
+  assert.match(window.tendAccountSettingsHTML(), /Account sync failed\. Recent changes are not protected by an automatic backup/);
+
   assert.equal(await window.TendAuth.updateDisplayName("  New display name  "), "New display name");
   assert.equal(window.TendAuth.displayName(), "New display name");
   assert.deepEqual(JSON.parse(JSON.stringify(authCalls.find(call => call[0] === "profileUpdate"))), [
@@ -410,7 +655,7 @@ test("auth UI supports email signup, login, recovery, reset, and logout with Sup
       matches(selector) { return selector.includes("#" + id); },
       querySelector() { return { disabled: false, isConnected: true }; }
     };
-    await handlers.submit({ target: form, preventDefault() {} });
+    for (const handler of handlers.submit || []) await handler({ target: form, preventDefault() {} });
   };
   const click = async (attribute, value) => {
     const button = {
@@ -418,7 +663,7 @@ test("auth UI supports email signup, login, recovery, reset, and logout with Sup
       getAttribute(name) { return name === attribute ? value : null; },
       closest() { return this; }
     };
-    handlers.click({ target: button, preventDefault() {} });
+    for (const handler of handlers.click || []) handler({ target: button, preventDefault() {} });
     await new Promise(resolve => setTimeout(resolve, 5));
   };
   await click("data-auth-mode", "signup");

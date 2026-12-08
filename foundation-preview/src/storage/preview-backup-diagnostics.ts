@@ -19,7 +19,7 @@ export function createBackupDiagnosticIncident(
     occurredAt: new Date().toISOString(),
     appBuild: APP_DISPLAY_VERSION,
     deviceSave: 'not-attempted',
-    accountSave: stage === 'backup-capture' ? 'rejected' : 'unknown',
+    accountSave: 'not-attempted',
     cause: {
       certainty: codeOverride || validation || (backupError && backupError.kind !== 'request')
         ? 'confirmed'

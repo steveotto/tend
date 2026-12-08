@@ -53,7 +53,11 @@ function automaticBackupApi() {
             lastAttemptAt: '2026-12-05T12:00:00Z',
             lastSuccessAt: '2026-12-05T12:00:00Z',
             lastBoundaryAt: '2026-12-05T12:00:00Z',
-            lastErrorCode: null
+            lastErrorCode: null,
+            latestAccountRevision: 7,
+            latestSourceRevision: 7,
+            latestCaptureGapErrorCode: null,
+            hasUnresolvedCaptureGap: false
           },
           labels: [{
             id: backupId,
@@ -226,7 +230,11 @@ describe('automatic account backup recovery page', () => {
               lastAttemptAt: null,
               lastSuccessAt: null,
               lastBoundaryAt: null,
-              lastErrorCode: null
+              lastErrorCode: null,
+              latestAccountRevision: null,
+              latestSourceRevision: null,
+              latestCaptureGapErrorCode: null,
+              hasUnresolvedCaptureGap: false
             },
             labels: [{
               id: backupId,
@@ -307,7 +315,11 @@ describe('automatic account backup recovery page', () => {
                 lastAttemptAt: null,
                 lastSuccessAt: null,
                 lastBoundaryAt: null,
-                lastErrorCode: null
+                lastErrorCode: null,
+                latestAccountRevision: null,
+                latestSourceRevision: null,
+                latestCaptureGapErrorCode: null,
+                hasUnresolvedCaptureGap: false
               },
               labels: [{
                 id: backupId,

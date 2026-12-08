@@ -80,10 +80,12 @@ end;
 $$;
 
 select current_user as migration_executor \gset
-grant tend_backup_worker to :"migration_executor";
+grant tend_backup_worker to :"migration_executor"
+  with admin option;
 do $$
 begin
   if current_setting('server_version_num')::integer >= 160000 then
+    execute 'grant tend_backup_worker to current_user with inherit false';
     execute 'grant tend_backup_worker to current_user with set false';
   end if;
 end;
@@ -156,8 +158,14 @@ select function.oid, function.proacl, function.proowner
   from pg_catalog.pg_proc function
  where function.oid = 'public.tend_preview_account_backup(uuid)'::regprocedure;
 
+\if :{?backup_stop_before_retention}
+\echo 'Backup prerequisites are ready; stopping before the retention migration.'
+\quit
+\endif
+
 \ir ../migrations/202612060001_backup_preview_contract.sql
 \ir ../migrations/202612060001_backup_preview_contract.sql
+\ir ../migrations/202612070002_backup_boundary_retention_proposal.sql
 
 do $$
 begin
@@ -170,6 +178,188 @@ begin
           or function.proowner is distinct from before_acl.proowner
     ) then
     raise exception 'The preview contract migration changed RPC grants or ownership';
+  end if;
+end;
+$$;
+
+do $$
+begin
+  if (select maximum_total_bytes from private.tend_backup_capacity where singleton)
+       <> 134217728
+    or (select maximum_account_bytes from private.tend_backup_capacity where singleton)
+       <> 33554432
+    or (select maximum_database_bytes from private.tend_backup_capacity where singleton)
+       <> 405692000
+    or (select maximum_response_bytes_per_month from private.tend_backup_capacity where singleton)
+       <> 268435456
+    or (select enabled from private.tend_backup_capacity where singleton) then
+    raise exception 'The proposal changed a capacity field outside the 32 MiB account cap';
+  end if;
+
+  if (
+    select count(*)
+      from pg_catalog.pg_proc function
+     where function.oid in (
+       'private.tend_backup_compact_source_versions(uuid,timestamptz)'::regprocedure,
+       'private.tend_backup_restore_compacted_source_versions(timestamptz)'::regprocedure,
+       'private.tend_backup_resolve_capture_gaps()'::regprocedure
+     )
+       and pg_catalog.pg_get_userbyid(function.proowner) = 'tend_backup_worker'
+       and function.prosecdef
+  ) <> 3 then
+    raise exception 'A new retention helper is not restricted and worker-owned';
+  end if;
+  if has_function_privilege(
+       'authenticated',
+       'private.tend_backup_compact_source_versions(uuid,timestamptz)',
+       'execute'
+     )
+    or has_function_privilege(
+       'authenticated',
+       'private.tend_backup_restore_compacted_source_versions(timestamptz)',
+       'execute'
+     )
+    or has_function_privilege(
+       'authenticated',
+       'private.tend_backup_resolve_capture_gaps()',
+       'execute'
+     )
+    or has_function_privilege(
+       'authenticated',
+       'private.tend_backup_dispatch(timestamptz)',
+       'execute'
+     )
+    or not has_function_privilege(
+       'tend_backup_worker',
+       'private.tend_backup_dispatch(timestamptz)',
+       'execute'
+     )
+    or not has_function_privilege(
+       'postgres',
+       'private.tend_backup_dispatch(timestamptz)',
+       'execute'
+     ) then
+    raise exception 'Retention helper or scheduler execution access is incorrect';
+  end if;
+  if not has_table_privilege(
+       'tend_backup_worker',
+       'private.tend_backup_capture_gaps',
+       'select'
+     )
+    or not has_table_privilege(
+       'tend_backup_worker',
+       'private.tend_backup_capture_gaps',
+       'update'
+     )
+    or not has_table_privilege(
+       'tend_backup_worker',
+       'private.tend_backup_compacted_source_versions',
+       'insert'
+     )
+    or not has_table_privilege(
+       'tend_backup_worker',
+       'private.tend_backup_compacted_source_versions',
+       'delete'
+     )
+    or has_table_privilege(
+       'authenticated',
+       'private.tend_backup_capture_gaps',
+       'select'
+     )
+    or has_table_privilege(
+       'authenticated',
+       'private.tend_backup_compacted_source_versions',
+       'select'
+     ) then
+    raise exception 'Retention tables have an incorrect worker or application grant';
+  end if;
+  if not exists (
+    select 1
+      from pg_catalog.pg_trigger trigger
+      join pg_catalog.pg_class relation on relation.oid = trigger.tgrelid
+      join pg_catalog.pg_namespace namespace on namespace.oid = relation.relnamespace
+     where trigger.tgname = 'tend_backup_resolve_capture_gaps_after_source_insert'
+       and namespace.nspname = 'private'
+       and relation.relname = 'tend_backup_source_versions'
+       and not trigger.tgisinternal
+  ) then
+    raise exception 'The successful-source gap-resolution trigger is missing';
+  end if;
+end;
+$$;
+
+do $$
+declare
+  v_actual bigint;
+  v_expected bigint;
+  v_retention_indexes integer;
+begin
+  if (
+    select count(*)
+      from pg_catalog.pg_class relation
+      join pg_catalog.pg_namespace namespace on namespace.oid = relation.relnamespace
+     where namespace.nspname = 'private'
+       and relation.relname in (
+         'tend_backup_capture_gaps',
+         'tend_backup_compacted_source_versions'
+       )
+       and relation.relkind = 'r'
+  ) <> 2 then
+    raise exception 'Both retention metadata tables must exist';
+  end if;
+
+  select count(*)
+    into v_retention_indexes
+    from pg_catalog.pg_index index
+    join pg_catalog.pg_class relation on relation.oid = index.indrelid
+    join pg_catalog.pg_namespace namespace on namespace.oid = relation.relnamespace
+   where namespace.nspname = 'private'
+     and relation.relname in (
+       'tend_backup_capture_gaps',
+       'tend_backup_compacted_source_versions'
+     );
+  if v_retention_indexes <> 5 then
+    raise exception 'Expected all five indexes on the two retention metadata tables';
+  end if;
+
+  select sum(pg_catalog.pg_total_relation_size(
+    pg_catalog.to_regclass(pg_catalog.format('private.%I', relation_name))
+  ))
+    into v_expected
+    from (values
+      ('tend_backup_assets'),
+      ('tend_backup_payloads'),
+      ('tend_backup_payload_assets'),
+      ('tend_backup_source_versions'),
+      ('tend_backup_labels'),
+      ('tend_backup_settings'),
+      ('tend_backup_status'),
+      ('tend_backup_response_usage'),
+      ('tend_backup_capture_gaps'),
+      ('tend_backup_compacted_source_versions')
+    ) as relations(relation_name);
+
+  select private.tend_backup_relation_bytes() into v_actual;
+  if v_actual is distinct from v_expected then
+    raise exception 'The physical guard does not include the complete backup relation set';
+  end if;
+
+  if exists (
+    select to_jsonb(membership)
+      from pg_catalog.pg_auth_members membership
+      join pg_catalog.pg_roles worker on worker.oid = membership.roleid
+     where worker.rolname = 'tend_backup_worker'
+    except
+    select membership from pg_temp.backup_worker_memberships_before
+  ) or exists (
+    select membership from pg_temp.backup_worker_memberships_before
+    except
+    select to_jsonb(membership)
+      from pg_catalog.pg_auth_members membership
+      join pg_catalog.pg_roles worker on worker.oid = membership.roleid
+     where worker.rolname = 'tend_backup_worker'
+  ) then
+    raise exception 'The deployment wrapper did not restore worker membership options';
   end if;
 end;
 $$;
@@ -379,7 +569,7 @@ begin
     raise exception 'Authenticated backup RPCs are not owned by the restricted worker';
   end if;
   if (select maximum_total_bytes from private.tend_backup_capacity where singleton) <> 134217728
-    or (select maximum_account_bytes from private.tend_backup_capacity where singleton) <> 8388608
+    or (select maximum_account_bytes from private.tend_backup_capacity where singleton) <> 33554432
     or (select maximum_response_bytes_per_month from private.tend_backup_capacity where singleton) <> 268435456
     or (select enabled from private.tend_backup_capacity where singleton) then
     raise exception 'Fixed backup caps or disabled-by-default activation state are incorrect';
@@ -390,7 +580,8 @@ $$;
 insert into auth.users (id, email) values
   ('a0000000-0000-4000-8000-000000000001', 'backup-a@example.test'),
   ('b0000000-0000-4000-8000-000000000002', 'backup-b@example.test'),
-  ('c0000000-0000-4000-8000-000000000003', 'backup-c@example.test');
+  ('c0000000-0000-4000-8000-000000000003', 'backup-c@example.test'),
+  ('90000000-0000-4000-8000-000000000007', 'backup-resilience@example.test');
 
 do $$
 declare
@@ -1084,5 +1275,248 @@ begin
 end;
 $$;
 
+\ir automatic_account_backup_retention_proposal.sql
+
+create function public.tend_test_reject_backup_source()
+returns trigger
+language plpgsql
+as $$
+begin
+  if new.user_id = '90000000-0000-4000-8000-000000000007'
+    and current_setting('tend.test.fail_backup_source', true) = 'true' then
+    raise exception 'synthetic backup source failure';
+  end if;
+  return new;
+end;
+$$;
+
+create trigger tend_test_reject_backup_source
+  before insert on private.tend_backup_source_versions
+  for each row execute function public.tend_test_reject_backup_source();
+
+create function public.tend_test_reject_backup_status()
+returns trigger
+language plpgsql
+as $$
+begin
+  if new.user_id = '90000000-0000-4000-8000-000000000007'
+    and current_setting('tend.test.fail_backup_status', true) = 'true' then
+    raise exception 'synthetic backup status failure' using errcode = '42501';
+  end if;
+  return new;
+end;
+$$;
+
+create trigger tend_test_reject_backup_status
+  before insert or update on private.tend_backup_status
+  for each row execute function public.tend_test_reject_backup_status();
+
+select set_config('tend.test.resilience_base_state', :'backup_preview_envelope', false)
+\gset
+
+do $$
+declare
+  v_user_id uuid := '90000000-0000-4000-8000-000000000007';
+  v_state jsonb;
+  v_result jsonb;
+  v_revision bigint;
+  v_error text;
+  v_status jsonb;
+  v_protected_labels_before bigint;
+  v_assets_before bigint;
+begin
+  select count(*) into v_protected_labels_before
+    from private.tend_backup_labels
+   where user_id = 'a0000000-0000-4000-8000-000000000001'
+     and protected;
+  select count(*) into v_assets_before
+    from private.tend_backup_assets
+   where user_id = 'a0000000-0000-4000-8000-000000000001';
+
+  update private.tend_backup_capacity
+     set enabled = true,
+         maximum_total_bytes = 134217728,
+         maximum_account_bytes = 33554432,
+         maximum_database_bytes = 405692000,
+         maximum_response_bytes_per_month = 268435456
+   where singleton;
+  perform set_config('request.jwt.claim.sub', v_user_id::text, true);
+  perform public.tend_initialize_account_backups('UTC');
+
+  v_state := jsonb_build_object(
+    'tend2AuthenticatedEnvelope',
+    current_setting('tend.test.resilience_base_state')::jsonb
+  ) || jsonb_build_object('revisionMarker', 1);
+  select revision into strict v_revision
+    from public.tend_save_user_state(v_state, 0, 1);
+  if v_revision <> 1 then
+    raise exception 'The resilience account initial save did not commit';
+  end if;
+  v_error := null;
+  begin
+    perform private.tend_backup_capture_source(
+      v_user_id,
+      1,
+      1,
+      (select updated_at from public.tend_user_state where user_id = v_user_id),
+      (select time_zone from private.tend_backup_settings where user_id = v_user_id),
+      v_state
+    );
+    raise exception 'rollback source validation probe' using errcode = 'P0002';
+  exception when others then
+    get stacked diagnostics v_error = message_text;
+  end;
+  if v_error <> 'rollback source validation probe' then
+    raise exception 'The resilience source fixture is invalid: %', v_error;
+  end if;
+  v_error := null;
+
+  perform set_config('tend.test.fail_backup_source', 'true', true);
+  v_state := jsonb_set(v_state, '{revisionMarker}', '2'::jsonb);
+  select revision into strict v_revision
+    from public.tend_save_user_state(v_state, 1, 1);
+  perform set_config('tend.test.fail_backup_source', 'false', true);
+  if v_revision <> 2
+    or (select state from public.tend_user_state where user_id = v_user_id) <> v_state then
+    raise exception 'An unexpected backup capture failure rolled back the account save';
+  end if;
+
+  v_result := public.tend_list_account_backups();
+  v_status := v_result -> 'status';
+  if v_status ->> 'state' <> 'unavailable'
+    or v_status ->> 'lastErrorCode' <> 'backup-capture-failed'
+    or (v_status ->> 'latestAccountRevision')::bigint <> 2
+    or (v_status ->> 'latestSourceRevision')::bigint <> 1
+    or v_status ->> 'latestCaptureGapErrorCode' <> 'backup-capture-failed'
+    or v_status ->> 'hasUnresolvedCaptureGap' <> 'true' then
+    raise exception 'The failed capture status did not describe the unprotected revision: %', v_status;
+  end if;
+
+  v_state := jsonb_set(v_state, '{revisionMarker}', '3'::jsonb);
+  select revision into strict v_revision
+    from public.tend_save_user_state(v_state, 2, 1);
+  if v_revision <> 3 then
+    raise exception 'The later account save after a failed capture did not commit';
+  end if;
+  v_result := public.tend_list_account_backups();
+  v_status := v_result -> 'status';
+  if v_status ->> 'state' <> 'ready'
+    or (v_status ->> 'latestAccountRevision')::bigint <> 3
+    or (v_status ->> 'latestSourceRevision')::bigint <> 3
+    or v_status ->> 'hasUnresolvedCaptureGap' <> 'false'
+    or v_status -> 'latestCaptureGapErrorCode' <> 'null'::jsonb then
+    raise exception 'A later successful capture did not resolve the recorded gap';
+  end if;
+
+  revoke select on private.tend_backup_capacity from tend_backup_worker;
+  v_state := jsonb_set(v_state, '{revisionMarker}', '4'::jsonb);
+  begin
+    select revision into strict v_revision
+      from public.tend_save_user_state(v_state, 3, 1);
+  exception when others then
+    v_error := sqlerrm;
+  end;
+  grant select on private.tend_backup_capacity to tend_backup_worker;
+  if v_error is not null or v_revision <> 4
+    or (select state from public.tend_user_state where user_id = v_user_id) <> v_state then
+    raise exception 'A backup permission failure prevented the account save: %', v_error;
+  end if;
+  v_result := public.tend_list_account_backups();
+  v_status := v_result -> 'status';
+  if (v_status ->> 'latestAccountRevision')::bigint <> 4
+    or (v_status ->> 'latestSourceRevision')::bigint <> 3 then
+    raise exception 'The backup status did not expose a permission-failed revision gap';
+  end if;
+
+  update private.tend_backup_capacity
+     set maximum_account_bytes = 1
+   where singleton;
+  perform set_config('tend.test.fail_backup_status', 'true', true);
+  v_state := jsonb_set(v_state, '{revisionMarker}', '5'::jsonb);
+  select revision into strict v_revision
+    from public.tend_save_user_state(v_state, 4, 1);
+  perform set_config('tend.test.fail_backup_status', 'false', true);
+  if v_revision <> 5
+    or (select state from public.tend_user_state where user_id = v_user_id) <> v_state then
+    raise exception 'Failure to record backup status rolled back the account save';
+  end if;
+  v_result := public.tend_list_account_backups();
+  v_status := v_result -> 'status';
+  if (v_status ->> 'latestAccountRevision')::bigint <> 5
+    or (v_status ->> 'latestSourceRevision')::bigint <> 3
+    or v_status ->> 'hasUnresolvedCaptureGap' <> 'true'
+    or v_status ->> 'latestCaptureGapErrorCode' <> 'capacity-reached' then
+    raise exception 'The backup gap was not retained when status recording failed';
+  end if;
+
+  update private.tend_backup_capacity
+     set maximum_account_bytes = 33554432
+   where singleton;
+  v_state := jsonb_set(v_state, '{revisionMarker}', '6'::jsonb);
+  select revision into strict v_revision
+    from public.tend_save_user_state(v_state, 5, 1);
+  if v_revision <> 6 then
+    raise exception 'The successful post-failure account save did not commit';
+  end if;
+  v_result := public.tend_list_account_backups();
+  v_status := v_result -> 'status';
+  if v_status ->> 'state' <> 'ready'
+    or (v_status ->> 'latestAccountRevision')::bigint <> 6
+    or (v_status ->> 'latestSourceRevision')::bigint <> 6
+    or v_status ->> 'hasUnresolvedCaptureGap' <> 'false'
+    or v_status -> 'latestCaptureGapErrorCode' <> 'null'::jsonb then
+    raise exception 'The latest successful capture did not restore backup coverage';
+  end if;
+
+  if (select count(*) from private.tend_backup_labels
+       where user_id = 'a0000000-0000-4000-8000-000000000001'
+         and protected) <> v_protected_labels_before
+    or (select count(*) from private.tend_backup_assets
+         where user_id = 'a0000000-0000-4000-8000-000000000001')
+       <> v_assets_before then
+    raise exception 'Synthetic account saves changed another account backup or assets';
+  end if;
+end;
+$$;
+
+drop trigger tend_test_reject_backup_source on private.tend_backup_source_versions;
+drop function public.tend_test_reject_backup_source();
+drop trigger tend_test_reject_backup_status on private.tend_backup_status;
+drop function public.tend_test_reject_backup_status();
+
+select set_config(
+  'request.jwt.claim.sub',
+  '90000000-0000-4000-8000-000000000007',
+  false
+);
+set role authenticated;
+do $$
+declare
+  v_state jsonb;
+  v_revision bigint;
+begin
+  select state, revision
+    into strict v_state, v_revision
+    from public.tend_user_state
+   where user_id = auth.uid();
+  if v_revision <> 6 or v_state ->> 'revisionMarker' <> '6' then
+    raise exception 'A second authenticated device could not read the committed revision';
+  end if;
+end;
+$$;
+reset role;
+
 select 'automatic account backup SQL integration assertions passed' as result;
 revoke tend_backup_worker from :"migration_executor";
+do $$
+begin
+  if exists (
+    select 1
+      from pg_catalog.pg_auth_members membership
+     where membership.roleid = 'tend_backup_worker'::regrole
+       and membership.member = current_user::regrole
+  ) then
+    raise exception 'The migration executor retained temporary backup-worker membership';
+  end if;
+end;
+$$;
