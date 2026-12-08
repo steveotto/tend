@@ -76,29 +76,29 @@ authenticatedRpcTest('authenticated protected restore integration', () => {
       />
     );
 
-    const dailyLabel = (await screen.findAllByText('Daily history'))[0];
-    if (!dailyLabel) throw new Error('The synthetic backup history did not contain a ready daily label.');
-    const dailyRow = dailyLabel.closest('li');
+    const dailyRow = (await screen.findAllByRole('listitem'))
+      .find(row => row.textContent?.includes('· Daily'));
     if (!dailyRow) throw new Error('The synthetic daily checkpoint was not rendered in history.');
-    fireEvent.click(within(dailyRow).getByRole('button', { name: 'Preview' }));
-    expect(await screen.findByText(/^Validated read-only preview for revision \d+:/)).toBeTruthy();
-    fireEvent.click(within(dailyRow).getByRole('button', { name: 'Restore' }));
+    fireEvent.click(within(dailyRow).getByRole('button', { name: 'View backup' }));
+    const dailyDetails = await screen.findByRole('dialog', { name: 'Backup details' });
+    expect(await within(dailyDetails).findByText('Validated read-only. Viewing this backup did not change account data.')).toBeTruthy();
+    fireEvent.click(within(dailyDetails).getByRole('button', { name: 'Restore this version' }));
     await screen.findByRole('heading', { name: 'Restore this historical checkpoint?' });
     fireEvent.click(screen.getByRole('button', { name: 'Confirm restore' }));
     expect(await screen.findByText(/^Account data was restored from revision \d+ as revision \d+/)).toBeTruthy();
 
-    const firstSafety = (await screen.findAllByText('Pre-restore safety copy'))[0];
-    if (!firstSafety) throw new Error('The first protected safety copy was not listed.');
-    const firstSafetyRow = firstSafety.closest('li');
+    const firstSafetyRow = (await screen.findAllByRole('listitem'))
+      .find(row => row.textContent?.includes('· Pre-restore'));
     if (!firstSafetyRow) throw new Error('The first protected safety copy was not rendered in history.');
     const firstSafetyLabel = (await api.list()).labels.find(label =>
       label.kind === 'pre-restore' && label.protected && label.status === 'ready'
     );
     if (!firstSafetyLabel) throw new Error('The first protected safety copy metadata was unavailable.');
-    fireEvent.click(within(firstSafetyRow).getByRole('button', { name: 'Preview' }));
-    expect(await screen.findByText(/^Validated read-only preview for revision \d+:/)).toBeTruthy();
-    fireEvent.click(within(firstSafetyRow).getByRole('button', { name: 'Restore' }));
-    expect(await screen.findByText(/Prior restore lineage/)).toBeTruthy();
+    fireEvent.click(within(firstSafetyRow).getByRole('button', { name: 'View backup' }));
+    const safetyDetails = await screen.findByRole('dialog', { name: 'Backup details' });
+    expect(await within(safetyDetails).findByText('Prior restore lineage')).toBeTruthy();
+    fireEvent.click(within(safetyDetails).getByRole('button', { name: 'Restore this version' }));
+    await screen.findByRole('heading', { name: 'Restore this historical checkpoint?' });
     expect(screen.getByText(/This safety copy was saved before restoring checkpoint revision/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Confirm restore' }));
     expect(await screen.findByText(/^Account data was restored from revision \d+ as revision \d+/)).toBeTruthy();
