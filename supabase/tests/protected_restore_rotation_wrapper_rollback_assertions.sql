@@ -1,5 +1,12 @@
 \set ON_ERROR_STOP on
 
+select pg_catalog.set_config(
+  'tend.test.backup_migration_executor',
+  :'backup_migration_executor',
+  false
+);
+\ir restore_migration_executor_membership_assertions.sql
+
 do $$
 begin
   if to_regclass('private.tend_backup_labels_pre_restore_unique') is null

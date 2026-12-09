@@ -1,5 +1,76 @@
 begin;
 
+do $restore_executor_membership$
+declare
+  v_executor oid := current_user::regrole;
+  v_worker oid := 'tend_backup_worker'::regrole;
+  v_executor_is_superuser boolean;
+begin
+  if current_setting('server_version_num')::integer < 160000 then
+    raise exception 'Restore migrations require PostgreSQL 16 role membership options';
+  end if;
+
+  select role.rolsuper
+    into v_executor_is_superuser
+    from pg_catalog.pg_roles role
+   where role.oid = v_executor;
+
+  if exists (
+    select 1
+      from pg_catalog.pg_roles worker
+     where worker.oid = v_worker
+       and (
+         worker.rolcanlogin
+         or worker.rolinherit
+         or worker.rolsuper
+         or worker.rolbypassrls
+       )
+  ) then
+    raise exception 'Backup worker role restrictions do not match the reviewed baseline';
+  end if;
+
+  if v_executor_is_superuser then
+    return;
+  end if;
+
+  if (
+    select count(*)
+      from pg_catalog.pg_auth_members membership
+     where membership.member = v_executor
+       and membership.roleid = v_worker
+  ) <> 1
+    or not exists (
+      select 1
+        from pg_catalog.pg_auth_members membership
+        join pg_catalog.pg_roles grantor on grantor.oid = membership.grantor
+       where membership.member = v_executor
+         and membership.roleid = v_worker
+         and grantor.rolname = 'supabase_admin'
+         and membership.admin_option
+         and not membership.inherit_option
+         and not membership.set_option
+    ) then
+    raise exception 'Restore migration requires the reviewed supabase_admin worker membership';
+  end if;
+
+  if pg_catalog.has_schema_privilege(v_worker, 'private', 'create')
+    or pg_catalog.has_schema_privilege(v_worker, 'public', 'create') then
+    raise exception 'Backup worker already has schema CREATE privileges';
+  end if;
+
+  execute pg_catalog.format(
+    'grant %I to %I with admin false, inherit true, set true',
+    'tend_backup_worker',
+    current_user
+  );
+
+  if not pg_catalog.pg_has_role(current_user, 'tend_backup_worker', 'usage')
+    or not pg_catalog.pg_has_role(current_user, 'tend_backup_worker', 'set') then
+    raise exception 'Temporary Restore worker membership was not established';
+  end if;
+end;
+$restore_executor_membership$;
+
 do $$
 declare
   v_capacity private.tend_backup_capacity%rowtype;
@@ -397,6 +468,80 @@ begin
   end if;
 end;
 $$;
+
+do $restore_executor_membership_cleanup$
+declare
+  v_executor oid := current_user::regrole;
+  v_worker oid := 'tend_backup_worker'::regrole;
+  v_executor_is_superuser boolean;
+begin
+  select role.rolsuper
+    into v_executor_is_superuser
+    from pg_catalog.pg_roles role
+   where role.oid = v_executor;
+
+  if v_executor_is_superuser then
+    if pg_catalog.has_schema_privilege('tend_backup_worker', 'private', 'create')
+      or pg_catalog.has_schema_privilege('tend_backup_worker', 'public', 'create')
+      or exists (
+        select 1
+          from pg_catalog.pg_roles worker
+         where worker.oid = v_worker
+           and (
+             worker.rolcanlogin
+             or worker.rolinherit
+             or worker.rolsuper
+             or worker.rolbypassrls
+           )
+      ) then
+      raise exception 'Restore migration changed worker restrictions or schema CREATE privileges';
+    end if;
+    return;
+  end if;
+
+  execute pg_catalog.format(
+    'revoke %I from %I granted by %I',
+    'tend_backup_worker',
+    current_user,
+    current_user
+  );
+
+  if (
+    select count(*)
+      from pg_catalog.pg_auth_members membership
+     where membership.member = v_executor
+       and membership.roleid = v_worker
+  ) <> 1
+    or not exists (
+      select 1
+        from pg_catalog.pg_auth_members membership
+        join pg_catalog.pg_roles grantor on grantor.oid = membership.grantor
+       where membership.member = v_executor
+         and membership.roleid = v_worker
+         and grantor.rolname = 'supabase_admin'
+         and membership.admin_option
+         and not membership.inherit_option
+         and not membership.set_option
+    )
+    or pg_catalog.pg_has_role(current_user, 'tend_backup_worker', 'usage')
+    or pg_catalog.pg_has_role(current_user, 'tend_backup_worker', 'set')
+    or pg_catalog.has_schema_privilege('tend_backup_worker', 'private', 'create')
+    or pg_catalog.has_schema_privilege('tend_backup_worker', 'public', 'create')
+    or exists (
+      select 1
+        from pg_catalog.pg_roles worker
+       where worker.oid = v_worker
+         and (
+           worker.rolcanlogin
+           or worker.rolinherit
+           or worker.rolsuper
+           or worker.rolbypassrls
+         )
+    ) then
+    raise exception 'Restore migration did not restore the reviewed worker membership and schema permissions';
+  end if;
+end;
+$restore_executor_membership_cleanup$;
 
 notify pgrst, 'reload schema';
 commit;

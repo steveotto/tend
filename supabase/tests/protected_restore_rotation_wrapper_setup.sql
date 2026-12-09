@@ -6,9 +6,6 @@ select pg_catalog.set_config(
   false
 );
 
-alter function public.tend_restore_account_backup(uuid, bigint, bigint, text, uuid)
-  owner to :"backup_migration_executor";
-
 create function public.tend_test_reject_protected_rotation_index()
 returns event_trigger
 language plpgsql

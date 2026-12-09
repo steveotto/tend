@@ -5,6 +5,13 @@ select pg_catalog.set_config(
   :'backup_migration_executor',
   false
 );
+\ir restore_migration_executor_membership_assertions.sql
+
+select pg_catalog.set_config(
+  'tend.test.backup_migration_executor',
+  :'backup_migration_executor',
+  false
+);
 
 do $$
 begin
