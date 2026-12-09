@@ -36,6 +36,9 @@ import {
   createBackupDiagnosticIncident
 } from '../storage/preview-backup-diagnostics.ts';
 
+import { IndexedDbPreviewImmutableRecoveryArchive } from '../storage/preview-recovery-indexeddb.ts';
+import { preserveSyncRecovery, syncRecoveryPrefix } from '../storage/sync-recovery.ts';
+
 const syncStateKey = `${PREVIEW_STORAGE_KEY}:account-sync-state`;
 const syncCloudRecoveryKey = `${PREVIEW_STORAGE_KEY}:account-sync-cloud-recovery`;
 const syncDeviceRecoveryKey = `${PREVIEW_STORAGE_KEY}:account-sync-device-recovery`;
@@ -251,7 +254,7 @@ function conflictResolutionFailureMessage(
   accountSaveConfirmed: boolean
 ): string {
   const safeMessages = new Set([
-    'A different account recovery copy already exists. It was left unchanged; no account write was attempted.',
+    'The new account recovery copy could not be verified. Existing recovery copies were kept; no account write was attempted.',
     'A different device recovery copy already exists. Download or preserve it before using the account version again.'
   ]);
   if (error instanceof RecoveryArchivePersistenceError) {
@@ -568,6 +571,9 @@ export function PreviewAccountSync({
   const conflictReadOnlyCheckInFlight = useRef(false);
   const [conflictReadOnlyCheckReport, setConflictReadOnlyCheckReport] =
     useState<ConflictReadOnlyCheckReport | null>(null);
+  const syncRecoveryArchive = useMemo(() => new IndexedDbPreviewImmutableRecoveryArchive(), []);
+  const [syncRecoveryCopies, setSyncRecoveryCopies] = useState<readonly { key: string; raw: string }[]>([]);
+  const [syncRecoveryError, setSyncRecoveryError] = useState('');
   const [cloudRecoveryRaw, setCloudRecoveryRaw] = useState<string | null>(null);
   const [cloudRecoveryError, setCloudRecoveryError] = useState('');
   const [deviceRecoveryRaw, setDeviceRecoveryRaw] = useState<string | null>(null);
@@ -699,6 +705,18 @@ export function PreviewAccountSync({
       setDeviceRecoveryError('A recovery copy could not be read from this device.');
     }
   }, [storage, accountId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setSyncRecoveryCopies([]);
+    setSyncRecoveryError('');
+    void syncRecoveryArchive.getAll(syncRecoveryPrefix(accountId)).then(copies => {
+      if (!cancelled) setSyncRecoveryCopies(copies);
+    }).catch(() => {
+      if (!cancelled) setSyncRecoveryError('Preserved sync recovery copies could not be read. They were not changed.');
+    });
+    return () => { cancelled = true; };
+  }, [accountId, syncRecoveryArchive]);
 
   useEffect(() => {
     if (!enabled || !autoSyncEnabled) {
@@ -1335,9 +1353,23 @@ export function PreviewAccountSync({
           current.currentDate
         );
       }
+      if (archiveMatch === 'mismatch') {
+        try {
+          const archived = await syncRecoveryArchive.get(
+            `${syncRecoveryPrefix(current.accountId)}${latestCloud.revision}`
+          );
+          archiveMatch = compareAccountRecoveryArchive(
+            archived, current.accountId, latestCloud, validated, current.currentDate
+          );
+        } catch {
+          archiveMatch = 'unavailable';
+        }
+      }
       setConflictReadOnlyCheckReport({
         phase: 'recovery-archive',
-        errorCode: archiveMatch === 'invalid'
+        errorCode: archiveMatch === 'unavailable'
+          ? 'storage-unavailable'
+          : archiveMatch === 'invalid'
           ? 'archive-invalid'
           : archiveMatch === 'mismatch'
             ? 'archive-mismatch'
@@ -1495,12 +1527,35 @@ export function PreviewAccountSync({
           if (archiveMatch === 'invalid') {
             throw new RecoveryArchivePersistenceError('archive-invalid');
           }
-          if (archiveMatch !== 'match') {
-            throw new Error('A different account recovery copy already exists. It was left unchanged; no account write was attempted.');
-          }
+
         }
         let savedRecovery: string;
-        if (priorRecovery !== null) {
+        const priorMatches = compareAccountRecoveryArchive(
+          priorRecovery, accountId, latestCloud, validated, latest.current.currentDate
+        ) === 'match';
+        if (priorRecovery !== null && !priorMatches) {
+          // Keep the old single-slot copy byte-for-byte. New copies use the
+          // existing immutable IndexedDB store, scoped by account and revision.
+          const raw = serializeRecoveryArchive({
+            accountId, revision: latestCloud.revision, document: latestCloud.document,
+            updatedAt: latestCloud.updatedAt, preservedAt: new Date().toISOString()
+          });
+          try {
+            savedRecovery = await preserveSyncRecovery(
+              syncRecoveryArchive, accountId, latestCloud.revision, raw,
+              saved => compareAccountRecoveryArchive(
+                saved, accountId, latestCloud, validated, latest.current.currentDate
+              ) === 'match'
+            );
+          } catch {
+            throw new Error('The new account recovery copy could not be verified. Existing recovery copies were kept; no account write was attempted.');
+          }
+          const copies = await syncRecoveryArchive.getAll(syncRecoveryPrefix(accountId));
+          if (latest.current.isIdentityCurrent()) {
+            setSyncRecoveryCopies(copies);
+            setSyncRecoveryError('');
+          }
+        } else if (priorRecovery !== null) {
           const verifiedRecovery = readRecoveryArchive(storage, syncCloudRecoveryKey, true);
           if (verifiedRecovery === null) {
             throw new RecoveryArchivePersistenceError('archive-readback-missing');
@@ -1583,7 +1638,7 @@ export function PreviewAccountSync({
           controlRef.current?.refresh();
           return;
         }
-        setCloudRecoveryRaw(savedRecovery);
+        if (priorRecovery === null || priorMatches) setCloudRecoveryRaw(savedRecovery);
         setConflictResolutionProgress({ choice, phase: 'saving' });
         phase = 'account-save';
         accountSaveStarted = true;
@@ -2029,6 +2084,8 @@ export function PreviewAccountSync({
             localRecoveryError={localRecoveryError}
             repairRecoveryRaw={repairRecoveryRaw}
             repairRecoveryError={repairRecoveryError}
+            syncRecoveryCopies={syncRecoveryCopies}
+            syncRecoveryError={syncRecoveryError}
             cloudRecoveryRaw={cloudRecoveryRaw}
             cloudRecoveryError={cloudRecoveryError}
             deviceRecoveryRaw={deviceRecoveryRaw}

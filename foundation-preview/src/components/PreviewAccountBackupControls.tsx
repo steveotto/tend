@@ -62,6 +62,8 @@ type PreviewAccountBackupControlsProps = {
   localRecoveryError?: string | null;
   repairRecoveryRaw?: string | null;
   repairRecoveryError?: string | null;
+  syncRecoveryCopies?: readonly { key: string; raw: string }[];
+  syncRecoveryError?: string;
   cloudRecoveryRaw?: string | null;
   cloudRecoveryError?: string | null;
   deviceRecoveryRaw?: string | null;
@@ -357,6 +359,8 @@ export function PreviewAccountBackupControls({
   localRecoveryError = null,
   repairRecoveryRaw = null,
   repairRecoveryError = null,
+  syncRecoveryCopies = [],
+  syncRecoveryError = '',
   cloudRecoveryRaw = null,
   cloudRecoveryError = null,
   deviceRecoveryRaw = null,
@@ -1278,6 +1282,7 @@ export function PreviewAccountBackupControls({
             {(localRaw !== null || importRecoverySourceRaw !== null || importRecoveryRaw !== null
               || importRecoveryArchiveRaw !== null || localRecoveryRaw !== null || repairRecoveryRaw !== null
               || cloudRecoveryRaw !== null || deviceRecoveryRaw !== null
+              || syncRecoveryCopies.length > 0 || syncRecoveryError !== ''
               || remoteRecoveryArchives.length > 0 || remoteRecoveryLoading || remoteRecoveryError !== '') && (
               <section className="preview-account-backup__troubleshooting">
                 <h3>Recovery files</h3>
@@ -1343,6 +1348,18 @@ export function PreviewAccountBackupControls({
                     )}
                   />
                 )}
+                {syncRecoveryError && <p role="status">{syncRecoveryError}</p>}
+                {syncRecoveryCopies.map(copy => (
+                  <RecoveryActionRow
+                    key={copy.key}
+                    title="Download preserved sync copy"
+                    description={`Account revision ${copy.key.split(':').at(-1)} preserved before keeping this device’s copy.`}
+                    onClick={() => setMessage(
+                      downloadRecovery(copy.raw, `tend-sync-recovery-${copy.key.split(':').at(-1)}.json`)
+                        ?? 'The preserved sync copy was downloaded.'
+                    )}
+                  />
+                ))}
                 {cloudRecoveryRaw !== null && (
                   <RecoveryActionRow
                     title="Download previous account copy"

@@ -1026,6 +1026,32 @@ describe('manual Preview account backup and restore', () => {
     expect(serialized.envelope.data.datedRhythmCompletions).toContainEqual(completion);
   });
 
+  it('downloads both the old recovery slot and the new immutable sync copy unchanged', async () => {
+    const data = fitnessData('Unchanged device');
+    const local = accountStorage(data);
+    const oldRaw = 'exact old recovery bytes';
+    const newRaw = 'exact new recovery bytes';
+    const createObjectURL = vi.fn((_blob: Blob) => 'blob:sync-recovery');
+    vi.stubGlobal('URL', { createObjectURL, revokeObjectURL: vi.fn() });
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    const api = memoryBackend().apiFor(accountA);
+    const save = vi.spyOn(api, 'save');
+    render(<PreviewAccountBackupControls api={api} accountId={accountA}
+      storage={local.storage} data={data} currentDate={currentDate}
+      localRaw={local.raw} localRecoveryRaw={null} cloudRecoveryRaw={oldRaw}
+      syncRecoveryCopies={[{ key: 'account:synthetic:sync-recovery:3', raw: newRaw }]}
+      enabled localSaveConfirmed syncStatus="account" isIdentityCurrent={() => true} onRestore={() => null} onRepair={() => null}
+      onRecoveryChanged={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: /Troubleshooting/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Download previous account copy/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Download preserved sync copy/ }));
+    expect(createObjectURL).toHaveBeenCalledTimes(2);
+    expect(await createObjectURL.mock.calls[0]![0].text()).toBe(oldRaw);
+    expect(await createObjectURL.mock.calls[1]![0].text()).toBe(newRaw);
+    expect(local.storage.getItem(PREVIEW_STORAGE_KEY)).toBe(local.raw);
+    expect(save).not.toHaveBeenCalled();
+  });
+
   it('downloads the validated current account document through one read without changing either copy', async () => {
     const user = userEvent.setup();
     const backend = memoryBackend();
