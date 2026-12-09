@@ -14733,7 +14733,7 @@ async function main() {
               '.rhythm-association-picker__option[aria-pressed="false"]'
             );
             return row !== null
-              && getComputedStyle(row).borderTopColor === 'rgb(223, 231, 225)';
+              && getComputedStyle(row).borderTopColor === 'rgb(227, 232, 228)';
           }, undefined, { timeout: 1000 });
           const unselectedStyle = await avery.evaluate(element => ({
             border: getComputedStyle(element).borderTopColor,
@@ -14741,7 +14741,7 @@ async function main() {
             color: getComputedStyle(element).color,
             avatarBackground: getComputedStyle(element.querySelector('.person-badge-avatar')!).backgroundColor
           }));
-          assert.equal(unselectedStyle.border, 'rgb(223, 231, 225)', `${label} unselected row border stays neutral`);
+          assert.equal(unselectedStyle.border, 'rgb(227, 232, 228)', `${label} unselected row border stays neutral`);
           assert.equal(unselectedStyle.background, 'rgb(255, 255, 255)', `${label} unselected row stays neutral`);
           assert.equal(unselectedStyle.color, 'rgb(31, 42, 36)', `${label} unselected text stays readable`);
           assert.equal(unselectedStyle.avatarBackground, 'rgb(240, 234, 245)',
@@ -15159,7 +15159,7 @@ async function main() {
         const formMetrics = await prayerEditor.evaluate(dialog => {
           const primary = dialog.querySelector<HTMLElement>('.person-prayer-form__actions > [type="submit"]');
           const cancel = dialog.querySelector<HTMLElement>('.person-prayer-form__actions > [type="button"]');
-          const choosePeople = dialog.querySelector<HTMLElement>('.person-prayer-form__sharing > .btn');
+          const choosePeople = dialog.querySelector<HTMLElement>('.person-prayer-form .rhythm-editor__association-row');
           if (!primary || !cancel || !choosePeople) throw new Error('Prayer form actions are missing.');
           const measure = (element: HTMLElement) => ({
             height: element.getBoundingClientRect().height,
@@ -15182,10 +15182,11 @@ async function main() {
         assert.equal(formMetrics.primary.color, 'rgb(255, 255, 255)', `${label} primary action text is white`);
         assert.ok(formMetrics.primary.height >= 44 && formMetrics.cancel.height >= 44
           && formMetrics.choosePeople.height >= 44, `${label} controls retain touch targets`);
-        for (const control of [formMetrics.cancel, formMetrics.choosePeople]) {
+        for (const control of [formMetrics.cancel]) {
           assert.equal(control.color, 'rgb(112, 90, 141)', `${label} secondary action text is purple`);
           assert.equal(control.border, 'rgb(210, 197, 223)', `${label} secondary action border is purple`);
         }
+        assert.equal(formMetrics.choosePeople.color, 'rgb(31, 42, 36)', `${label} shared People labels stay neutral`);
         await prayerEditor.getByRole('button', { name: 'Close prayer request details' }).click();
         await editorHistory.waitFor({ state: 'visible' });
         await editorHistory.getByRole('button', { name: 'Close prayer history' }).click();
@@ -15300,7 +15301,7 @@ async function main() {
             assert.equal(pickerLayout.gridTracks, 1,
               `${label} uses one column below the narrow-screen breakpoint`);
           }
-          assert.equal(pickerLayout.unselectedBorder, 'rgb(223, 231, 225)', `${label} keeps neutral unselected rows`);
+          assert.equal(pickerLayout.unselectedBorder, 'rgb(227, 232, 228)', `${label} keeps neutral unselected rows`);
           assert.equal(pickerLayout.unselectedAvatar, 'rgb(240, 234, 245)', `${label} uses Prayer initials styling`);
           await prayerPeoplePicker.locator('.rhythm-association-picker__group').first().focus();
           await prayerPage.keyboard.press('Tab');
@@ -15332,7 +15333,7 @@ async function main() {
             color: getComputedStyle(option).color,
             avatarBackground: getComputedStyle(option.querySelector('.person-badge-avatar')!).backgroundColor
           }));
-          assert.equal(unselectedStyle.border, 'rgb(223, 231, 225)', `${label} unselected row stays neutral`);
+          assert.equal(unselectedStyle.border, 'rgb(227, 232, 228)', `${label} unselected row stays neutral`);
           assert.equal(unselectedStyle.background, 'rgb(255, 255, 255)', `${label} unselected row stays neutral`);
           assert.equal(unselectedStyle.color, 'rgb(31, 42, 36)', `${label} unselected text stays readable`);
           assert.equal(unselectedStyle.avatarBackground, 'rgb(240, 234, 245)', `${label} avatar initials stay themed`);

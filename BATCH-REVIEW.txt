@@ -7,7 +7,7 @@ RELEASE BLOCKER: SPARK DOCUMENT FORMAT
 The Spark connection option adds document schema v66. Existing v65 documents
 are read additively and their exact raw source is preserved before upgrade.
 Production backup capture/Restore compatibility for v66 requires separate review.
-See supabase/proposals/spark-connection-v66-review.txt. This batch adds no
+See supabase/proposals/spark-connection-v66-review.txt. This batch includes a review-only, separately approved compatibility proposal; no
 executable compatibility migration and must not deploy against v65-only services.
 Existing backups and recovery records must remain intact.
 
@@ -66,15 +66,15 @@ VERIFICATION
 See the draft PR for final test counts and current limitations. Component/domain,
 storage, account isolation, recovery, completion, Undo and appearance tests cover
 the batch. Typecheck, Pages + Classic scoring builds, reader, legacy and artifact
-checks are run. Local Chromium launch fails with EPERM/SIGTRAP, blocking browser
-CSS and recovery-browser checks. Those checks must pass in a working browser
-runtime before release. Local visual preview is synthetic; it is not production
+checks are run. Local native Chromium cannot launch; the same browser contracts now run via
+an isolated loopback Docker browser. Recovery checks pass; final CSS checks
+are being updated for the approved visual and scalable-size contracts. Local visual preview is synthetic; it is not production
 account/backups verification.
 
 FOLLOW-UP BRAND POLISH (style-only)
 Full-height canvas is owned by html/body/#root/.wrap, including short pages.
 Existing tinted surfaces are normalized to the supplied palette; Body insights
-uses mist/green-soft, forest controls, amber highlights and muted overdue tones.
+retains blue Insights at the owner’s later request; overdue tones remain muted.
 Typography uses shared section/greeting/card/body roles. Text-dependent padding,
 radii, control and icon dimensions scale with the existing text-size multiplier.
 Default bars remain solid with neutral tracks and soft-band score badges; the
@@ -84,9 +84,9 @@ labels, scoring, data settings, or event handlers changed in this polish.
 Requested screenshot matrix: tests/brand-polish.browser.ts opens actual app
 views with validated synthetic empty/populated fixtures at small/medium/large.
 It checks viewport canvas coverage and horizontal overflow, then captures Today,
-Faith, Scripture and Strength Body insights (24 images). The PR workflow saves
-these in brand-polish-screenshots. Local Chromium cannot launch; CI must produce
-and validate the images before claiming visual verification complete.
+Faith, Scripture and all four Fitness Insights pages (42 images). The PR workflow saves
+these in brand-polish-screenshots. The 42-image local matrix passes through the isolated browser, including the
+restored purple Prayer entry/count and Spark avatar theme.
 
 Final local verification after completed-row fitting: 2257 component/domain tests
 passed, 1 preexisting skip; typecheck, both builds and 12 artifact checks pass.
@@ -100,3 +100,15 @@ content wrapper painting white; it is now transparent and explicitly checked.
 INCLUDED FOLLOW-UP (owner requested inclusion before shipping)
 Spark cards now use the shared photo/initial circles with accessible full names
 and unchanged profile navigation, completion, people wrapping and yellow theme.
+
+FINAL RELEASE VERIFICATION (December 9)
+2260 component/domain tests passed, one existing skip; reader 7, legacy 181,
+typecheck, both builds, artifact 12, IndexedDB recovery and 42-view visual
+matrix pass. Final CSS browser validation and PR CI remain required gates.
+The exact M3 compatibility SQL has SHA-256
+ a6d37b383ae02bdf8cd431f6991f2efc8ef4c8c87c0cff0aaf1b81fbd138b618.
+See supabase/proposals/spark-backup-v66-release-plan.md for exact production
+scope, checks and rollback. It is not production-approved or applied.
+Synthetic PG17 tests cover v65/v66 and mixed-version protected recovery,
+injected rollback, restricted-executor cleanup, unchanged function ACLs/caps
+and backup counts, safe reapply refusal and idempotent history tracking.
