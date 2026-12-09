@@ -305,8 +305,10 @@ describe('Friendships view', () => {
       />
     );
 
-    expect(screen.getAllByRole('button', { name: /^Open profile for/ })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: /^Open profile for/ })).toHaveLength(3);
     expect(screen.getByRole('button', { name: 'Marriage' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Parenting' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Friends' }).getAttribute('aria-pressed')).toBe('true');
     expect(screen.queryByRole('button', { name: 'All' })).toBeNull();
     const avery = screen.getByRole('button', { name: 'Open profile for Avery Brooks' });
     const averyGroup = within(avery).getByRole('group', { name: 'Avery Brooks relationship group' });
@@ -322,6 +324,8 @@ describe('Friendships view', () => {
     expect(openPerson).toHaveBeenCalledWith('sample-person-avery');
 
     await user.click(screen.getByRole('button', { name: 'Marriage' }));
+    await user.click(screen.getByRole('button', { name: 'Parenting' }));
+    await user.click(screen.getByRole('button', { name: 'Friends' }));
     expect(screen.getByText('Select a group to show people.')).toBeTruthy();
     expect(screen.queryAllByRole('button', { name: /^Open profile for/ })).toHaveLength(0);
     await user.click(screen.getByRole('button', { name: 'Marriage' }));

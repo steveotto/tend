@@ -24,7 +24,7 @@ const classificationFilters: readonly { id: PersonPickerGroupId; label: string }
   { id: 'friends', label: 'Friends' },
   { id: 'dating', label: 'Dating' }
 ];
-const defaultPeopleFilters: readonly PersonPickerGroupId[] = ['marriage'];
+export const defaultPeopleFilters: readonly PersonPickerGroupId[] = ['marriage', 'parenting', 'friends'];
 
 export function PeopleView({
   people = createSamplePeople(),
