@@ -81,7 +81,7 @@ export function PersonSparkCard({
                     key={person.id}
                     person={person}
                     presentation="interactive"
-                    displayNameMode="first"
+                    displayNameMode="none"
                     onSelect={() => onPersonSelect(person.id)}
                   />
                 ))}

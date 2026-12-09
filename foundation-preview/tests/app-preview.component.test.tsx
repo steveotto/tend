@@ -4802,7 +4802,7 @@ describe('Tend Today preview', () => {
 
     const dailyCard = screen.getByRole('article', { name: 'Daily connection' });
     expect(within(dailyCard).getByText('Catch up on day')).toBeTruthy();
-    expect(within(dailyCard).getByText('Avery')).toBeTruthy();
+    expect(within(dailyCard).getByRole('button', { name: 'Open synthetic profile for Avery Brooks' }).querySelector('.person-badge-name')).toBeNull();
     expect(within(dailyCard).getByRole('img', { name: 'Also logs a connection.' })).toBeTruthy();
     expect(within(dailyCard).getByRole('group', { name: 'Faith category' })).toBeTruthy();
     expect(within(dailyCard).getByText('Not yet')).toBeTruthy();

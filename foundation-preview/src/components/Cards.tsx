@@ -305,7 +305,8 @@ export function FoundationProgress({
 
 /** Render the supplied Overall health result without substituting a placeholder for zero. */
 export function OverallHealthValue({ score }: { score: number | null }) {
-  return <span className={`ov-score ${score === null ? 'neutral' : 'is-scored'}`} aria-hidden="true">{formatScore(score)}</span>;
+  const scoreTone = useScoreTone();
+  return <span className={`ov-score ${score === null ? 'neutral' : `is-scored ${scoreTone(score)}`}`} aria-hidden="true">{formatScore(score)}</span>;
 }
 
 export function CategoryHealthBadge({

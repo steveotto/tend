@@ -1998,7 +1998,7 @@ a:focus-visible {
   gap: calc(10px * var(--app-text-scale, 1));
   padding: calc(11px * var(--app-text-scale, 1)) calc(14px * var(--app-text-scale, 1));
   border: 1px solid var(--tend-line, var(--line));
-  border-radius: calc(14px * var(--app-text-scale, 1));
+  border-radius: calc(12px * var(--app-text-scale, 1));
   background: var(--tend-surface, #ffffff);
   color: var(--tend-forest, var(--forest));
   font: inherit;
@@ -9351,12 +9351,12 @@ html:not([data-health-bar-style="rainbow"]) .preview-score-marker { visibility: 
 
 .prayer-theme,
 .home-dashboard .today-prayer-section {
-  --tend-prayer-border: #dfe7e1;
-  --tend-prayer-surface: #e2efe6;
-  --tend-prayer-hover: #e9efe9;
-  --tend-prayer-text: #1c5844;
-  --tend-prayer-action: #1c5844;
-  --tend-prayer-active: #1c5844;
+  --tend-prayer-border: #d2c5df;
+  --tend-prayer-surface: #f0eaf5;
+  --tend-prayer-hover: #e6dcee;
+  --tend-prayer-text: #705a8d;
+  --tend-prayer-action: #80629a;
+  --tend-prayer-active: #dccee8;
   --entry-control-border: var(--tend-prayer-border);
   --entry-control-surface: var(--tend-prayer-surface);
   --entry-control-text: var(--tend-prayer-text);
@@ -10881,7 +10881,7 @@ html:not([data-health-bar-style="rainbow"]) .preview-score-marker { visibility: 
 
 .person-prayer-history__logged .person-prayer-history__entry-action:last-child:hover:not(:disabled),
 .person-prayer-history__logged .person-prayer-history__entry-action:last-child:focus-visible:not(:disabled) {
-  background: #e2efe6;
+  background: var(--tend-prayer-surface);
   color: #8a4a42;
 }
 
@@ -10961,7 +10961,7 @@ html:not([data-health-bar-style="rainbow"]) .preview-score-marker { visibility: 
 }
 
 .person-prayer-log-form .time-dial__viewport {
-  background: var(--tend-green-soft);
+  background: var(--tend-prayer-surface);
 }
 
 .person-prayer-log-form .time-dial__value.is-selected,
@@ -11384,11 +11384,11 @@ html:not([data-health-bar-style="rainbow"]) .preview-score-marker { visibility: 
   width: 100%;
   min-width: 0;
   padding: calc(11px * var(--app-text-scale, 1)) calc(14px * var(--app-text-scale, 1));
-  border: 1px solid var(--tend-line);
-  border-radius: calc(15px * var(--app-text-scale, 1));
+  border: 1px solid var(--tend-card-border);
+  border-radius: var(--tend-radius-card);
   background: var(--tend-surface);
   color: var(--ink, #1f2a24);
-  box-shadow: none;
+  box-shadow: var(--tend-card-shadow);
 }
 
 .person-notes-row__open {
@@ -27828,11 +27828,11 @@ button.person-health-component-score:focus-visible {
   margin-right: auto;
   border-color: var(--tend-line);
   background: var(--tend-surface);
-  color: var(--tend-forest);
+  color: var(--tend-prayer-text);
 }
 
 .prayer-entry-actions > [data-prayer-selection-open]:hover {
-  background: var(--tend-mist);
+  background: var(--tend-prayer-surface);
 }
 
 .prayer-entry-actions > [data-prayer-session-start] {
@@ -27842,14 +27842,14 @@ button.person-health-component-score:focus-visible {
   min-width: 0;
   margin-left: auto;
   border-color: var(--tend-forest);
-  background: var(--tend-forest);
+  background: var(--tend-prayer-action);
   color: #ffffff;
   font-weight: 650;
 }
 
 .prayer-entry-actions > [data-prayer-session-start]:hover:not(:disabled) {
   border-color: var(--tend-forest);
-  background: var(--tend-forest);
+  background: var(--tend-prayer-action);
 }
 
 .prayer-entry-actions > [data-prayer-session-start]:disabled {
@@ -31986,7 +31986,7 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
   height: 1.5em;
   margin-left: 8px;
   border-radius: 50%;
-  background: var(--tend-green-soft);
+  background: var(--tend-prayer-surface);
   color: inherit;
   font-size: .85em;
   line-height: 1;
@@ -31994,15 +31994,15 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
 }
 
 .money-goal-dialog.faith-prayer-session {
-  --tend-prayer-border: #dfe7e1;
-  --tend-prayer-surface: #e2efe6;
-  --tend-prayer-hover: #e9efe9;
-  --tend-prayer-text: #1c5844;
-  --tend-prayer-action: #1c5844;
-  --tend-prayer-active: #1c5844;
-  --tend-prayer-disabled-bg: #e9efe9;
-  --tend-prayer-disabled-border: #dfe7e1;
-  --tend-prayer-disabled-text: #1c5844;
+  --tend-prayer-border: #d2c5df;
+  --tend-prayer-surface: #f0eaf5;
+  --tend-prayer-hover: #e6dcee;
+  --tend-prayer-text: #705a8d;
+  --tend-prayer-action: #80629a;
+  --tend-prayer-active: #dccee8;
+  --tend-prayer-disabled-bg: #faf8fc;
+  --tend-prayer-disabled-border: #ded5e7;
+  --tend-prayer-disabled-text: #8f7da1;
   box-sizing: border-box;
   width: min(960px, calc(100vw - 32px));
   max-width: min(960px, calc(100vw - 32px));
@@ -33412,8 +33412,8 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
 
 .tend-app-preview .prayer-timeframe-picker__option.is-selected {
   border-color: var(--tend-forest);
-  background: var(--tend-mist);
-  color: var(--tend-forest);
+  background: var(--tend-prayer-surface);
+  color: var(--tend-prayer-text);
 }
 
 .tend-app-preview .prayer-timeframe-picker__label {
@@ -33526,9 +33526,9 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
 }
 
 .tend-app-preview .money-goal-dialog.prayer-selection-dialog.prayer-theme {
-  --tend-prayer-disabled-bg: #e9efe9;
-  --tend-prayer-disabled-border: #dfe7e1;
-  --tend-prayer-disabled-text: #1c5844;
+  --tend-prayer-disabled-bg: #faf8fc;
+  --tend-prayer-disabled-border: #ded5e7;
+  --tend-prayer-disabled-text: #8f7da1;
 }
 
 .tend-app-preview .prayer-selection-dialog .prayer-selection-close {
@@ -36432,10 +36432,10 @@ body, #root, .wrap.tend-app-preview { min-height: 100vh; min-height: 100dvh; }
 #root .tend-app-preview :is(button, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea, .home-today-plan__item, .home-today-plan__row, .strength-muscle-row) { border-radius: var(--tend-radius-row); }
 #root .tend-app-preview :is(.pill, .home-today-plan__tag, .home-today-plan__flexible, .home-today-plan__early, .category-health-badge, .person-badge-visual) { border-radius: 999px; }
 #root .tend-app-preview :is(.overall-card .preview-score-meter, .overall-card .health-score-meter) { background: #e3e8e4; }
-.tool-zone.strength-map-card { background: var(--tend-mist); border-color: var(--tend-card-border); border-radius: var(--tend-radius-card); }
-#root .tend-app-preview .strength-map-card .tool-zone__purpose { color: var(--tend-forest); }
+.tool-zone.strength-map-card { background: var(--tend-tool-zone-background); border-color: var(--tend-card-border); border-radius: var(--tend-radius-card); }
+#root .tend-app-preview .strength-map-card .tool-zone__purpose { color: var(--tend-tool-zone-accent); }
 .tool-zone .strength-map-toolbar button { background: var(--tend-card); color: var(--tend-secondary); }
-.tool-zone .strength-map-toolbar button[aria-pressed="true"] { background: var(--tend-green-soft); color: var(--tend-forest); }
+.tool-zone .strength-map-toolbar button[aria-pressed="true"] { background: var(--tend-tool-zone-selection); color: var(--tend-tool-zone-accent); }
 .strength-muscle-row:has(.strength-muscle-row__status--overdue) { background: var(--tend-alert-soft); }
 .strength-muscle-row:has(.strength-muscle-row__status--overdue) .strength-muscle-row__timing { color: var(--score-red-text); }
 .strength-muscle-row__status--overdue { background: var(--score-red); }
@@ -36458,4 +36458,88 @@ body, #root, .wrap.tend-app-preview { min-height: 100vh; min-height: 100dvh; }
   /* Let the tagline use its available width as controls scale; never paint under them. */
   .brand-copy { flex: 1; min-width: 0; }
   .brand-tagline { white-space: normal; overflow-wrap: break-word; }
+}
+.dashboard-overall-heading .ov-score.is-scored.green { color: var(--score-green); }
+.dashboard-overall-heading .ov-score.is-scored.yellow { color: var(--score-yellow); }
+.dashboard-overall-heading .ov-score.is-scored.red { color: var(--score-red); }
+/* Whisper heading: block names and progress counts have separate type roles. */
+#root .home-today-plan .home-today-plan__group > h3 {
+  display: flex;
+  align-items: baseline;
+  gap: .55em;
+  font-size: var(--tend-type-body);
+  line-height: 1.35;
+  text-transform: none;
+}
+.home-today-plan__group-name { font-weight: 800; letter-spacing: .06em; }
+.home-today-plan__group-counter {
+  font-weight: 500;
+  letter-spacing: normal;
+  text-transform: none;
+  font-variant-numeric: tabular-nums;
+  color: var(--tend-secondary);
+}
+.home-today-plan__row--tended + .home-today-plan__expanded { border-top: 0; }
+#root .tend-app-preview .home-today-plan .home-today-plan__row.home-today-plan__row--tended[aria-expanded="true"] {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+/* Home-only action placement keeps Undo next to Tended without a footer row. */
+#root .home-today-plan .today-rhythm-details__actions--inline.today-rhythm-details__actions--with-undo {
+  display: flex;
+  align-items: center;
+  gap: calc(.5rem * var(--app-text-scale, 1));
+}
+#root .home-today-plan .today-rhythm-details__actions--with-undo > .rhythm-card__tend {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+#root .home-today-plan .today-rhythm-details__actions--with-undo > .rhythm-metadata-undo {
+  flex: none;
+  width: calc(2.75rem * var(--app-text-scale, 1));
+  height: calc(2.75rem * var(--app-text-scale, 1));
+  margin: 0;
+}
+/* Fitness Insights keep their blue identity across all four foundations. */
+#root .tend-app-preview .tool-zone .tool-zone__purpose { color: var(--tend-tool-zone-accent); }
+/* Prayer entry keeps the reference's quiet lavender panel and purple count badge. */
+.home-dashboard .today-prayer-section .prayer-entry-module {
+  background: #f4f1f7;
+  border-color: var(--tend-prayer-border);
+}
+.home-dashboard .today-prayer-section .faith-start-prayer .prayer-entry-count {
+  background: rgb(255 255 255 / 22%);
+  color: #ffffff;
+  font-weight: 700;
+}
+
+/* Spark participants use the same circle-only visual as Rhythm participants. */
+.tend-app-preview .person-spark-card .rhythm-person-badge--avatar-only {
+  background: transparent;
+  border-color: transparent;
+}
+.tend-app-preview .person-spark-card .rhythm-person-badge--avatar-only .person-badge-visual {
+  background: transparent;
+}
+
+/* Dense score-comparison labels retain their scalable table type at narrow widths. */
+#root .tend-app-preview .rhythm-season-impact__metric {
+  font-size: calc(.75rem * var(--app-text-scale, 1));
+}
+@media (max-width: 520px) {
+  #root .tend-app-preview .rhythm-season-impact__row--change .rhythm-season-impact__metric {
+    font-size: calc(.625rem * var(--app-text-scale, 1));
+  }
+}
+.rhythm-season-correction__start-date,
+.rhythm-season-correction__start-date-label {
+  min-width: 0;
+  max-width: 100%;
+}
+.rhythm-season-correction__start-date input[type='date'] {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }

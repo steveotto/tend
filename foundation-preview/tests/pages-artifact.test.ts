@@ -589,7 +589,7 @@ describe('Pages production artifact', () => {
     const reactTokens = readFileSync(path.resolve(artifactDirectory, 'brand/tend-tokens.css'), 'utf8');
     const classicTokens = readFileSync(path.resolve(artifactDirectory, 'classic/brand/tend-tokens.css'), 'utf8');
 
-    assert.match(reactTokens, /--tend-tool-zone-background:\s*#e9efe9/i);
+    assert.match(reactTokens, /--tend-tool-zone-background:\s*#EEF2F7/i);
     assert.doesNotMatch(classicTokens, /--tend-tool-zone-background/i);
   });
 

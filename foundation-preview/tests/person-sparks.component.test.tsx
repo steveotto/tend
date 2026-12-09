@@ -263,8 +263,8 @@ describe('shared Spark cards and Home library', () => {
     expect(actionRow?.querySelector('.person-spark-card__do-it')).toBeTruthy();
     expect(peopleRow!.compareDocumentPosition(actionRow!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(card).getAllByRole('button', { name: /^Open synthetic profile for/ })).toHaveLength(2);
-    expect(Array.from(peopleRow!.querySelectorAll('.person-badge-name')).map(node => node.textContent))
-      .toEqual(people.slice(0, 2).map(person => person.displayName.split(' ')[0]));
+    expect(peopleRow!.querySelectorAll('.person-badge-name')).toHaveLength(0);
+    expect(peopleRow!.querySelectorAll('.person-badge-avatar')).toHaveLength(2);
     expect(footer?.querySelector('.person-spark-card__do-it')).toBeNull();
     expect(footer?.querySelector('.person-spark-card__edit')).toBeTruthy();
     expect(within(card).queryByRole('button', { name: /Notes/ })).toBeNull();
@@ -298,7 +298,7 @@ describe('shared Spark cards and Home library', () => {
     expect(within(card).getByText('Due Nov 30, 2026')).toBeTruthy();
   });
 
-  it('uses first-name badges and keeps Do it in a separate action row for one or multiple people', async () => {
+  it('uses photo/initial circles and preserves profile navigation for one or multiple people', async () => {
     const user = userEvent.setup();
     const onPersonSelect = vi.fn();
     const { rerender } = render(
@@ -316,9 +316,10 @@ describe('shared Spark cards and Home library', () => {
     let card = screen.getByRole('article', { name: 'Spark people-layout' });
     let peopleRow = card.querySelector('.person-spark-card__people');
     let actionRow = card.querySelector('.person-spark-card__action-row');
-    expect(peopleRow?.querySelectorAll('.person-badge-name')).toHaveLength(1);
-    expect(peopleRow?.querySelector('.person-badge-name')?.textContent)
-      .toBe(people[0]!.displayName.split(' ')[0]);
+    expect(peopleRow?.querySelectorAll('.person-badge-name')).toHaveLength(0);
+    expect(peopleRow?.querySelectorAll('.person-badge-avatar')).toHaveLength(1);
+    await user.click(within(card).getByRole('button', { name: `Open synthetic profile for ${people[0]!.displayName}` }));
+    expect(onPersonSelect).toHaveBeenLastCalledWith(people[0]!.id);
     expect(peopleRow!.compareDocumentPosition(actionRow!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     rerender(
@@ -335,9 +336,8 @@ describe('shared Spark cards and Home library', () => {
     card = screen.getByRole('article', { name: 'Spark people-layout' });
     peopleRow = card.querySelector('.person-spark-card__people');
     actionRow = card.querySelector('.person-spark-card__action-row');
-    const badgeNames = Array.from(peopleRow!.querySelectorAll('.person-badge-name'))
-      .map(node => node.textContent);
-    expect(badgeNames).toEqual(people.slice(0, 3).map(person => person.displayName.split(' ')[0]));
+    expect(peopleRow!.querySelectorAll('.person-badge-name')).toHaveLength(0);
+    expect(peopleRow!.querySelectorAll('.person-badge-avatar')).toHaveLength(3);
     expect(peopleRow!.compareDocumentPosition(actionRow!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
@@ -456,9 +456,9 @@ describe('shared Spark cards and Home library', () => {
     await user.click(within(picker).getByRole('button', { name: secondPerson!.displayName }));
     await user.click(within(picker).getByRole('button', { name: 'Done' }));
     await user.click(within(reopenedEditor).getByRole('button', { name: 'Save changes' }));
-    expect(within(card).getByText(people[0]!.displayName.split(' ')[0]!)).toBeTruthy();
-    expect(within(card).getByText(firstPerson!.displayName.split(' ')[0]!)).toBeTruthy();
-    expect(within(card).getByText(secondPerson!.displayName.split(' ')[0]!)).toBeTruthy();
+    expect(within(card).getByRole('button', { name: `Open synthetic profile for ${people[0]!.displayName}` })).toBeTruthy();
+    expect(within(card).getByRole('button', { name: `Open synthetic profile for ${firstPerson!.displayName}` })).toBeTruthy();
+    expect(within(card).getByRole('button', { name: `Open synthetic profile for ${secondPerson!.displayName}` })).toBeTruthy();
   });
 
   it('keeps Do it, archived restore, and safeguarded deletion behavior without editor management', async () => {

@@ -5,6 +5,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
+import { launchTestBrowser } from './browser-runtime.ts';
 import { brandPolishFixture } from './brand-polish-fixtures.ts';
 import { PREVIEW_ACCOUNT_STORAGE_PREFIX } from '../src/storage/preview-storage.ts';
 
@@ -22,7 +23,7 @@ let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
 const manifest: unknown[] = [];
 try {
   for(let i=0;i<80;i++) { try { if((await fetch(url)).ok) break; } catch {} await delay(250); }
-  browser = await chromium.launch({headless:true});
+  browser = await launchTestBrowser();
   await mkdir(output,{recursive:true});
   for (const state of ['empty','populated'] as const) for (const size of ['small','medium','large'] as const) {
     const {raw}=brandPolishFixture(state,size);
@@ -56,6 +57,18 @@ try {
       const fit=await tended.evaluate(row=>({width:row.clientWidth,scroll:row.scrollWidth,titleWrap:getComputedStyle(row.querySelector('.home-today-plan__title')!).whiteSpace,meta:row.querySelector('.home-today-plan__meta')?.textContent}));
       assert.equal(fit.width,fit.scroll);assert.equal(fit.titleWrap,'nowrap');assert.ok(!fit.meta?.includes('Tended'));
     }
+    if(state === 'populated') {
+      await page.getByRole('button',{name:'Expand Spark Plan a movie night'}).click();
+      const spark=page.locator('.person-spark-card--expanded');
+      assert.equal(await spark.locator('.person-badge-name').count(),0);
+      const avatar=await spark.locator('.person-badge-avatar').evaluate(e=>({width:e.getBoundingClientRect().width,height:e.getBoundingClientRect().height,background:getComputedStyle(e).backgroundColor,color:getComputedStyle(e).color}));
+      assert.ok(Math.abs(avatar.width-avatar.height)<1);
+      assert.equal(avatar.background,'rgb(246, 232, 200)');assert.equal(avatar.color,'rgb(138, 106, 36)');
+      const prayer=page.locator('.today-prayer-section .prayer-entry-module');
+      assert.equal(await prayer.evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(244, 241, 247)');
+      assert.equal(await prayer.locator('.faith-start-prayer').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(128, 98, 154)');
+      assert.equal((await prayer.locator('.prayer-entry-count').textContent())?.trim(),'1');
+    }
     await capture('today');
     await page.getByRole('navigation',{name:'Today categories'}).getByRole('button',{name:'Faith',exact:true}).click();
     await page.locator('.category-header--hero').waitFor();await capture('category');
@@ -65,9 +78,18 @@ try {
     await page.getByRole('navigation',{name:'Today categories'}).getByRole('button',{name:'Health & Fitness',exact:true}).click();
     await page.getByRole('button',{name:/^Open Strength/}).first().click();
     await page.locator('.strength-map-card:not(.flexibility-map-card):visible').waitFor();await capture('strength-insights');
+    for (const foundation of ['Cardio','Weight','Flexibility']) {
+      await page.getByRole('button',{name:'All Foundations',exact:true}).click();
+      await page.getByRole('button',{name:new RegExp('^Open '+foundation+' ')}).first().click();
+      const insights=page.locator('.tool-zone:visible').first();await insights.waitFor();
+      assert.equal(await insights.evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(238, 242, 247)');
+      assert.equal(await insights.locator('.tool-zone__purpose').evaluate(e=>getComputedStyle(e).color),'rgb(74, 107, 148)');
+      await capture(foundation.toLowerCase()+'-insights');
+    }
+
     await context.close();
   }
-  assert.equal(manifest.length,24);
+  assert.equal(manifest.length,42);
   await writeFile(path.join(output,'manifest.json'),JSON.stringify(manifest,null,2));
   console.log(`Verified and captured ${manifest.length} real app views in ${output}`);
 } finally {await browser?.close();server.kill();}

@@ -5,6 +5,7 @@ import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { launchTestBrowser } from './browser-runtime.ts';
 
 const previewDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const viteCli = path.resolve(previewDirectory, 'node_modules/vite/bin/vite.js');
@@ -46,7 +47,7 @@ async function main(): Promise<void> {
       '--strictPort'
     ], { cwd: previewDirectory, stdio: 'inherit' });
     await waitForPreview(`${baseUrl}/app-preview.html`, server);
-    browser = await chromium.launch({ headless: true });
+    browser = await launchTestBrowser();
     const page = await browser.newPage();
     await page.goto(`${baseUrl}/app-preview.html`);
 

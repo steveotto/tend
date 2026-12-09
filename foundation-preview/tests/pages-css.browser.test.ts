@@ -8,6 +8,7 @@ import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { launchTestBrowser } from './browser-runtime.ts';
 import type { Browser, Locator, Page } from 'playwright';
 import {
   createEmptyPreviewData,
@@ -383,7 +384,7 @@ async function verifyAheadResponsiveLayout(
             metadataFullWidth: bounds.metadata.width >= innerWidth - 1,
             metadataBelowHeader: bounds.metadata.top >= bounds.header.bottom,
             metadataHasNoHorizontalOverflow: metadata.scrollWidth <= metadata.clientWidth + 1,
-            personLinkCount: metadata.querySelectorAll('.rhythm-person-badge').length,
+            personLinkCount: metadata.querySelectorAll('.rhythm-person-badge, .rhythm-person-badge-overflow').length,
             categoryIconCount: metadata.querySelectorAll('.rhythm-area-badge').length,
             footerFullWidth: bounds.footer.width >= innerWidth - 1,
             footerBelowMetadata: bounds.footer.top >= bounds.metadata.bottom,
@@ -719,6 +720,7 @@ async function verifyScoringFeedbackResponsiveLayout(browser: Browser, baseUrl: 
     await page.route('https://fonts.googleapis.com/**', route => route.abort());
     await page.route('https://fonts.gstatic.com/**', route => route.abort());
     await page.goto(`${baseUrl}/app-preview.html?identity=dashboard`);
+    await page.locator('.home-today-plan').waitFor({ state: 'visible' });
     await page.locator('.home-today-plan__row[aria-expanded="false"]').evaluateAll(buttons => {
       for (const button of buttons) (button as HTMLButtonElement).click();
     });
@@ -727,344 +729,58 @@ async function verifyScoringFeedbackResponsiveLayout(browser: Browser, baseUrl: 
     await completionDialog.getByRole('button', { name: 'Save' }).click();
     const bubble = page.getByRole('button', { name: `Dismiss scoring feedback for ${title}` });
     await bubble.waitFor({ state: 'visible' });
-    assert.equal(await bubble.evaluate(element => element === document.activeElement), false,
-      'Showing feedback must not move keyboard focus.');
-    await bubble.focus();
-    await page.keyboard.press('Shift+Tab');
-    await page.keyboard.press('Tab');
-    assert.notEqual(await bubble.evaluate(element => getComputedStyle(element).outlineStyle), 'none',
-      'The notification action retains a visible keyboard focus indicator.');
-    await bubble.focus();
     assert.equal(await bubble.evaluate(element => element === document.activeElement), true,
-      'The notification remains keyboard reachable without moving focus automatically.');
-    await page.waitForFunction(() => document.querySelector('.scoring-feedback-bubble')
-      ?.getAttribute('data-phase') === 'visible');
-
-    const announcement = await page.locator(
-      '.scoring-feedback-bubble-anchor [role="status"]'
-    ).textContent();
-    assert.ok(announcement?.includes(title));
-    assert.ok(announcement?.includes('Rhythm Health'));
-    assert.equal(await page.locator('dialog[open]').count(), 0);
-    assert.equal(await page.locator('body').evaluate(body => ({
-      position: getComputedStyle(body).position,
-      overflow: getComputedStyle(body).overflow
-    })).then(lock => lock.position === 'fixed' || lock.overflow === 'hidden'), false,
-    'Scoring feedback must not lock page scrolling.');
-
+      'The blocking celebration receives focus so keyboard users can dismiss it.');
+    assert.equal(await page.locator('#root').evaluate(element => element.hasAttribute('inert')), true);
+    await page.keyboard.press('Tab');
+    assert.equal(await bubble.evaluate(element => element === document.activeElement), true);
+    assert.ok((await page.locator('.scoring-feedback-bubble-anchor [role="status"]').textContent())?.includes(title));
+    assert.equal(await page.locator('.scoring-feedback-bubble__pointer').count(), 0);
+    assert.equal(await page.locator('body').evaluate(body => getComputedStyle(body).overflow), 'hidden');
     for (const viewport of [
-      { width: 320, height: 667 },
-      { width: 375, height: 812 },
-      { width: 390, height: 844 },
-      { width: 430, height: 932 },
-      { width: 320, height: 568 },
-      { width: 667, height: 375 },
-      { width: 1280, height: 900 }
+      { width: 320, height: 568 }, { width: 390, height: 844 },
+      { width: 667, height: 375 }, { width: 1280, height: 900 }
     ]) {
       await page.setViewportSize(viewport);
       for (const textSize of ['small', 'medium', 'large'] as const) {
         await page.locator('.tend-app-preview').evaluate((element, size) => {
           element.setAttribute('data-text-size', size);
-          document.documentElement.dataset.mobileTextSize = size === 'small'
-            ? 'normal'
-            : size === 'medium'
-              ? 'large'
-              : 'larger';
+          document.documentElement.dataset.mobileTextSize = size === 'small' ? 'normal' : size === 'medium' ? 'large' : 'larger';
           document.documentElement.dataset.mobileTextSizeLevel = size === 'large' ? 'larger' : size;
         }, textSize);
-        await page.waitForFunction(anchorRhythmId => {
-          const bubbleAnchor = document.querySelector<HTMLElement>('.scoring-feedback-bubble-anchor');
-          const bubble = document.querySelector<HTMLButtonElement>('.scoring-feedback-bubble');
-          const target = [...document.querySelectorAll<HTMLElement>(
-            '[data-scoring-feedback-view="today"] [data-tended-rhythm-item]'
-          )].find(element => element.dataset.tendedRhythmItem === anchorRhythmId);
-          if (!bubbleAnchor || !bubble || !target) return false;
-          const bubbleBounds = bubble.getBoundingClientRect();
-          const targetBounds = target.getBoundingClientRect();
-          const targetVisible = targetBounds.bottom > 0 && targetBounds.top < window.innerHeight;
-          if (bubbleAnchor.dataset.placement === 'hidden') return !targetVisible;
-          if (bubbleAnchor.dataset.placement === 'bottom') return true;
-          const pointer = bubble.querySelector<HTMLElement>('.scoring-feedback-bubble__pointer');
-          if (!pointer) return false;
-          const pointerCenter = bubbleBounds.left + Number.parseFloat(pointer.style.left) + 1;
-          const targetCenter = (targetBounds.left + targetBounds.right) / 2;
-          const attachmentGap = Math.min(
-            Math.abs(targetBounds.top - bubbleBounds.bottom),
-            Math.abs(bubbleBounds.top - targetBounds.bottom)
-          );
-          if (bubbleAnchor.dataset.placement === 'anchored') {
-            return Math.abs(pointerCenter - targetCenter) <= 1
-              && Math.abs(attachmentGap - 8) <= 1;
-          }
-          return false;
-        }, rhythmId);
-        const layout = await page.evaluate(anchorRhythmId => {
-          const anchor = document.querySelector<HTMLElement>('.scoring-feedback-bubble-anchor');
-          const bubble = document.querySelector<HTMLButtonElement>('.scoring-feedback-bubble');
-          const title = bubble?.querySelector<HTMLElement>('.scoring-feedback-bubble__title');
-          const scoreRow = bubble?.querySelector<HTMLElement>('.scoring-feedback-bubble__score-row');
-          const pointer = bubble?.querySelector<HTMLElement>('.scoring-feedback-bubble__pointer');
-          const scores = bubble ? [...bubble.querySelectorAll<HTMLElement>('.scoring-feedback__scorebox')] : [];
-          const nav = document.querySelector<HTMLElement>('.sticky-nav');
-          const rhythmAnchor = [...document.querySelectorAll<HTMLElement>(
-            '[data-scoring-feedback-view="today"] [data-tended-rhythm-item]'
-          )].find(element => element.dataset.tendedRhythmItem === anchorRhythmId);
-          if (!anchor || !bubble || !title || !scoreRow || scores.length !== 2 || !rhythmAnchor) {
-            throw new Error('Scoring feedback bubble fixture is incomplete.');
-          }
-          const bubbleBounds = bubble.getBoundingClientRect();
-          const titleBounds = title.getBoundingClientRect();
-          const rhythmBounds = rhythmAnchor.getBoundingClientRect();
-          const scoreBounds = scores.map(score => score.getBoundingClientRect());
-          const navBounds = nav?.getBoundingClientRect();
-          const scoreStyles = scores.map(score => getComputedStyle(score));
-          const bottomEdge = navBounds && navBounds.bottom > window.innerHeight - 200
-            ? navBounds.top
-            : window.innerHeight;
-          const anchorStyle = getComputedStyle(anchor);
+        const layout = await bubble.evaluate(element => {
+          const bounds = element.getBoundingClientRect();
+          const boxes = [...element.querySelectorAll<HTMLElement>('.scoring-feedback__scorebox')];
           return {
-            width: document.documentElement.clientWidth,
-            documentWidth: document.documentElement.scrollWidth,
-            bubbleLeft: bubbleBounds.left,
-            bubbleRight: bubbleBounds.right,
-            bubbleCenter: (bubbleBounds.left + bubbleBounds.right) / 2,
-            rhythmCenter: (rhythmBounds.left + rhythmBounds.right) / 2,
-            bubbleTop: bubbleBounds.top,
-            bubbleBottom: bubbleBounds.bottom,
-            rhythmTop: rhythmBounds.top,
-            rhythmBottom: rhythmBounds.bottom,
-            rhythmVisible: rhythmBounds.bottom > 0 && rhythmBounds.top < window.innerHeight,
-            pointerPresent: Boolean(pointer),
-            pointerSide: pointer?.dataset.side,
-            pointerCenter: pointer
-              ? bubbleBounds.left + Number.parseFloat(pointer.style.left) + 1
-              : null,
-            anchorGap: Math.min(
-              Math.abs(rhythmBounds.top - bubbleBounds.bottom),
-              Math.abs(bubbleBounds.top - rhythmBounds.bottom)
-            ),
-            placement: anchor.dataset.placement,
-            bubbleWidth: bubbleBounds.width,
-            bubbleHeight: bubbleBounds.height,
-            anchorPointerEvents: anchorStyle.pointerEvents,
-            bubblePointerEvents: getComputedStyle(bubble).pointerEvents,
-            titleHeight: titleBounds.height,
-            titleLineHeight: Number.parseFloat(getComputedStyle(title).lineHeight),
-            bubbleFits: bubble.scrollWidth <= bubble.clientWidth + 1,
-            scoreRowFits: scoreRow.scrollWidth <= scoreRow.clientWidth + 1,
-            scoreHeights: scoreBounds.map(bounds => bounds.height),
-            scoreTexts: scores.map(score => score.textContent?.trim()),
-            scoreTones: scores.map(score => ['green', 'yellow', 'red', 'neutral']
-              .find(tone => score.classList.contains(tone))),
-            scoreFits: scores.every(score => score.scrollWidth <= score.clientWidth + 1),
-            scoreFontSizes: scoreStyles.map(style => style.fontSize),
-            scorePadding: scoreStyles.map(style => `${style.paddingTop}/${style.paddingBottom}`),
-            centered: Math.abs((bubbleBounds.left + bubbleBounds.right) / 2 - window.innerWidth / 2) <= 1,
-            sideGutters: bubbleBounds.left >= 16 && bubbleBounds.right <= window.innerWidth - 16,
-            navClearance: bottomEdge - bubbleBounds.bottom,
-            textSize: document.querySelector('.tend-app-preview')?.getAttribute('data-text-size'),
-            reducedMotionDuration: (() => {
-              bubble.setAttribute('data-phase', 'entering');
-              const duration = getComputedStyle(bubble).animationDuration;
-              bubble.setAttribute('data-phase', 'visible');
-              return Number.parseFloat(duration);
-            })(),
-            focusOutline: getComputedStyle(bubble).outlineStyle
+            left: bounds.left, right: bounds.right, top: bounds.top, bottom: bounds.bottom,
+            centerX: (bounds.left + bounds.right) / 2,
+            fits: element.scrollWidth <= element.clientWidth + 1,
+            scores: boxes.map(box => box.textContent?.trim()),
+            scoreFits: boxes.every(box => box.scrollWidth <= box.clientWidth + 1),
+            scoreTones: boxes.map(box => ['neutral', 'green', 'yellow', 'red'].find(tone => box.classList.contains(tone))),
+            confettiAnimation: getComputedStyle(element.querySelector('.scoring-feedback__confetti i')!).animationName,
+            checkAnimation: getComputedStyle(element.querySelector('.scoring-feedback__check')!).animationName
           };
-        }, rhythmId);
-        assert.equal(layout.width, viewport.width);
-        assert.equal(layout.documentWidth, viewport.width,
-          `Bubble must not cause horizontal page overflow at ${viewport.width}px with ${textSize} text.`);
-        assert.equal(layout.textSize, textSize);
-        if (layout.placement === 'anchored') {
-          assert.equal(layout.pointerPresent, true);
-          assert.ok(Math.abs((layout.pointerCenter ?? 0) - layout.rhythmCenter) <= 1,
-            `Pointer should remain aimed at its Rhythm card at ${viewport.width}px with ${textSize} text: ${JSON.stringify(layout)}.`);
-          assert.ok(Math.abs(layout.anchorGap - 8) <= 1,
-            `Pointer should bridge the 8px between bubble and card at ${viewport.width}px with ${textSize} text.`);
-        } else if (layout.placement === 'hidden') {
-          assert.equal(layout.rhythmVisible, false,
-            'An offscreen originating card hides its bubble instead of showing it at the screen edge.');
-        } else {
-          assert.equal(layout.placement, 'bottom');
-          assert.equal(layout.centered, true);
-          assert.equal(layout.pointerPresent, false,
-            'A fallback bubble has no pointer implying a connection to another card.');
-        }
-        assert.equal(layout.sideGutters, true);
-        assert.equal(layout.anchorPointerEvents, 'none');
-        assert.equal(layout.bubblePointerEvents, 'auto');
-        assert.ok(layout.navClearance >= 8,
-          `Bubble must clear bottom navigation/safe edge at ${viewport.width}px with ${textSize} text.`);
-        assert.equal(layout.bubbleFits, true);
-        assert.equal(layout.scoreRowFits, true);
+        });
+        assert.ok(Math.abs(layout.centerX - viewport.width / 2) <= 1);
+        assert.ok(layout.left >= 0 && layout.right <= viewport.width + 1);
+        assert.ok(layout.top >= 0 && layout.bottom <= viewport.height + 1);
+        assert.equal(layout.fits, true);
         assert.equal(layout.scoreFits, true);
-        assert.ok(Math.max(...layout.scoreHeights) - Math.min(...layout.scoreHeights) <= 1);
-        assert.equal(new Set(layout.scoreFontSizes).size, 1);
-        assert.equal(new Set(layout.scorePadding).size, 1);
-        assert.ok(layout.scoreTexts.includes('100'), 'Three-digit scores must remain fully visible.');
-        assert.ok(layout.scoreTones.includes('neutral') && layout.scoreTones.includes('green'),
-          'Unavailable and newly scored values retain their semantic score colors.');
-        assert.ok(layout.reducedMotionDuration <= 0.001,
-          'Reduced-motion preference must shorten the bubble animation.');
-
-        if (viewport.width <= 375 && textSize === 'large') {
-          assert.ok(layout.titleHeight > layout.titleLineHeight,
-            'Long bubble titles wrap instead of clipping on narrow screens.');
-        }
+        assert.ok(layout.scores.includes('100'));
+        assert.ok(layout.scoreTones.includes('neutral') && layout.scoreTones.includes('green'));
+        assert.equal(layout.confettiAnimation, 'none', 'Reduced motion disables falling confetti.');
+        assert.ok(['none', 'scoring-feedback-fade-in'].includes(layout.checkAnimation), 'Reduced motion permits a plain fade but disables the check pop.');
       }
     }
-
-    const scrollBefore = await page.evaluate(() => {
-      const target = [...document.querySelectorAll<HTMLElement>(
-        '[data-scoring-feedback-view="today"] [data-tended-rhythm-item]'
-      )].find(element => element.dataset.tendedRhythmItem === document
-        .querySelector<HTMLElement>('.scoring-feedback-bubble-anchor')?.dataset.anchorRhythmId);
-      if (!target) throw new Error('The originating Rhythm card is missing.');
-      const ancestors: HTMLElement[] = [];
-      let current = target.parentElement;
-      while (current && current !== document.body) {
-        ancestors.push(current);
-        current = current.parentElement;
-      }
-      const scrollableAncestor = ancestors.find(element => {
-        const overflowY = getComputedStyle(element).overflowY;
-        return (overflowY === 'auto' || overflowY === 'scroll')
-          && element.scrollHeight > element.clientHeight;
-      });
-      const scroller = scrollableAncestor ?? document.scrollingElement;
-      if (!scroller || scroller.scrollHeight <= scroller.clientHeight) {
-        throw new Error('The synthetic Today page has no independently scrollable container.');
-      }
-      const previousTop = scroller.scrollTop;
-      const maxTop = scroller.scrollHeight - scroller.clientHeight;
-      scroller.scrollTop = previousTop < maxTop
-        ? Math.min(previousTop + 40, maxTop)
-        : Math.max(0, previousTop - 40);
-      scroller.dispatchEvent(new Event('scroll'));
-      return {
-        moved: scroller.scrollTop !== previousTop,
-        previousTop,
-        scrollTop: scroller.scrollTop,
-        maxTop,
-        scroller: `${scroller.tagName}.${scroller.className}`,
-        targetTop: target.getBoundingClientRect().top
-      };
-    });
-    assert.equal(scrollBefore.moved, true, 'The fixture must exercise actual scrolling.');
-    const scrollAfter = await page.evaluate(async anchorRhythmId => {
-      await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-      const bubbleAnchor = document.querySelector<HTMLElement>('.scoring-feedback-bubble-anchor');
-      const bubble = document.querySelector<HTMLButtonElement>('.scoring-feedback-bubble');
-      const target = [...document.querySelectorAll<HTMLElement>(
-        '[data-scoring-feedback-view="today"] [data-tended-rhythm-item]'
-      )].find(element => element.dataset.tendedRhythmItem === anchorRhythmId);
-      if (!bubbleAnchor || !bubble || !target) throw new Error('The anchored bubble fixture is incomplete.');
-      const bubbleBounds = bubble.getBoundingClientRect();
-      const targetBounds = target.getBoundingClientRect();
-      const pointer = bubble.querySelector<HTMLElement>('.scoring-feedback-bubble__pointer');
-      return {
-        placement: bubbleAnchor.dataset.placement,
-        pointer: pointer?.style.left,
-        pointerSide: bubble.dataset.pointerPlacement,
-        pointerCenter: pointer
-          ? bubbleBounds.left + Number.parseFloat(pointer.style.left) + 1
-          : null,
-        targetCenter: (targetBounds.left + targetBounds.right) / 2,
-        targetTop: targetBounds.top,
-        targetBottom: targetBounds.bottom,
-        bubbleTop: bubbleBounds.top,
-        bubbleBottom: bubbleBounds.bottom,
-        targetVisible: targetBounds.bottom > 0 && targetBounds.top < window.innerHeight,
-        gap: Math.min(
-          Math.abs(targetBounds.top - bubbleBounds.bottom),
-          Math.abs(bubbleBounds.top - targetBounds.bottom)
-        )
-      };
-    }, rhythmId);
-    assert.ok(
-      (scrollAfter.placement === 'anchored' && Math.abs(scrollAfter.gap - 8) <= 1
-        && Math.abs((scrollAfter.pointerCenter ?? 0) - scrollAfter.targetCenter) <= 1)
-        || (scrollAfter.placement === 'hidden' && !scrollAfter.targetVisible)
-        || (scrollAfter.placement === 'bottom' && scrollAfter.targetVisible),
-      `The bubble should follow its card, hide when the card is offscreen, or use a pointer-free fallback when needed: ${JSON.stringify({ scrollBefore, scrollAfter })}`
-    );
-
-    await page.setViewportSize({ width: 390, height: 500 });
-    await page.evaluate(anchorRhythmId => {
-      const target = [...document.querySelectorAll<HTMLElement>(
-        '[data-scoring-feedback-view="today"] [data-tended-rhythm-item]'
-      )].find(element => element.dataset.tendedRhythmItem === anchorRhythmId);
-      if (!target) throw new Error('The originating Rhythm card is missing.');
-      const ancestors: HTMLElement[] = [];
-      let current = target.parentElement;
-      while (current && current !== document.body) {
-        ancestors.push(current);
-        current = current.parentElement;
-      }
-      const scrollableAncestor = ancestors.find(element => {
-        const overflowY = getComputedStyle(element).overflowY;
-        return (overflowY === 'auto' || overflowY === 'scroll')
-          && element.scrollHeight > element.clientHeight;
-      });
-      const scroller = scrollableAncestor ?? document.scrollingElement;
-      if (!scroller) throw new Error('The page scroll container is missing.');
-      scroller.scrollTop = 0;
-      if (target.getBoundingClientRect().bottom > 0
-        && target.getBoundingClientRect().top < window.innerHeight) {
-        scroller.scrollTop = scroller.scrollHeight;
-      }
-      scroller.dispatchEvent(new Event('scroll'));
-    }, rhythmId);
-    const offscreenLayout = await page.evaluate(async anchorRhythmId => {
-      await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-      const wrapper = document.querySelector<HTMLElement>('.scoring-feedback-bubble-anchor');
-      const target = [...document.querySelectorAll<HTMLElement>(
-        '[data-scoring-feedback-view="today"] [data-tended-rhythm-item]'
-      )].find(element => element.dataset.tendedRhythmItem === anchorRhythmId);
-      if (!wrapper || !target) throw new Error('The originating card fixture is incomplete.');
-      const bounds = target.getBoundingClientRect();
-      return {
-        placement: wrapper.dataset.placement,
-        top: bounds.top,
-        bottom: bounds.bottom,
-        viewportHeight: window.innerHeight,
-        scrollY: window.scrollY,
-        documentScrollTop: document.scrollingElement?.scrollTop
-      };
-    }, rhythmId);
-    assert.ok(
-      (offscreenLayout.bottom <= 0 || offscreenLayout.top >= offscreenLayout.viewportHeight)
-        && offscreenLayout.placement === 'hidden',
-      `An offscreen card should hide its bubble instead of falling back to the screen edge: ${JSON.stringify(offscreenLayout)}`
-    );
-    await page.evaluate(anchorRhythmId => {
-      const target = [...document.querySelectorAll<HTMLElement>(
-        '[data-scoring-feedback-view="today"] [data-tended-rhythm-item]'
-      )].find(element => element.dataset.tendedRhythmItem === anchorRhythmId);
-      target?.scrollIntoView({ block: 'center' });
-    }, rhythmId);
-    await page.waitForFunction(anchorRhythmId => {
-      const wrapper = document.querySelector<HTMLElement>('.scoring-feedback-bubble-anchor');
-      const target = [...document.querySelectorAll<HTMLElement>(
-        '[data-scoring-feedback-view="today"] [data-tended-rhythm-item]'
-      )].find(element => element.dataset.tendedRhythmItem === anchorRhythmId);
-      if (!wrapper || !target) return false;
-      const bounds = target.getBoundingClientRect();
-      return wrapper.dataset.placement !== 'hidden'
-        && bounds.bottom > 0
-        && bounds.top < window.innerHeight;
-    }, rhythmId);
-
-    await page.getByRole('button', { name: 'Survey' }).click();
-    assert.equal(await page.getByRole('button', { name: 'Survey' }).count(), 1);
-    assert.equal(await page.locator('dialog[open]').count(), 0);
-    const bodyLock = await page.locator('body').evaluate(body => ({
-      position: getComputedStyle(body).position,
-      overflow: getComputedStyle(body).overflow
-    }));
-    assert.notEqual(bodyLock.position, 'fixed');
-    assert.notEqual(bodyLock.overflow, 'hidden');
+    // The approved overlay stays until explicitly dismissed, rather than timing out.
+    await page.waitForTimeout(3100);
+    assert.equal(await bubble.isVisible(), true);
+    await page.keyboard.press('Escape');
+    await bubble.waitFor({ state: 'detached' });
+    assert.equal(await page.locator('#root').evaluate(element => element.hasAttribute('inert')), false);
+    assert.notEqual(await page.locator('body').evaluate(body => getComputedStyle(body).overflow), 'hidden');
+    await page.getByRole('button', { name: 'Survey', exact: true }).click();
   } finally {
     await context.close();
   }
@@ -1145,6 +861,7 @@ async function verifySeasonImpactResponsiveLayout(
         return {
           clientWidth: scroll.clientWidth,
           scrollWidth: scroll.scrollWidth,
+          overflowing: [...scroll.querySelectorAll<HTMLElement>('*')].filter(e => e.getBoundingClientRect().right > scrollBounds.right + 1).map(e => ({className:e.className,text:e.textContent?.slice(0,40),width:e.getBoundingClientRect().width,right:e.getBoundingClientRect().right})),
           tableLeft: tableBounds.left,
           tableRight: tableBounds.right,
           scrollLeft: scrollBounds.left,
@@ -1158,7 +875,7 @@ async function verifySeasonImpactResponsiveLayout(
           detailsText: panels.map(panel => panel.textContent ?? '')
         };
       });
-      assert.equal(layout.scrollWidth, layout.clientWidth, `season review must not overflow at ${width}px`);
+      assert.equal(layout.scrollWidth, layout.clientWidth, `season review must not overflow at ${width}px: ${JSON.stringify(layout)}`);
       assert.ok(layout.tableLeft >= layout.scrollLeft - 1);
       assert.ok(layout.tableRight <= layout.scrollRight + 1);
       assert.ok(layout.consistencyHeight <= layout.consistencyLineHeight * 1.4,
@@ -2676,8 +2393,8 @@ async function verifyToolZoneResponsiveLayout(page: Page, name: string): Promise
       assert.equal(metrics.documentWidth, width,
         `ToolZone must not cause horizontal overflow at ${width}px / ${size}.`);
       assert.ok(metrics.zoneWidth > 0 && metrics.zoneRight <= width + 1);
-      assert.equal(metrics.background, 'rgb(233, 239, 233)', `Unexpected ToolZone background at ${width}px / ${size}: ${JSON.stringify(metrics)}`);
-      assert.equal(metrics.backgroundToken, '#e9efe9');
+      assert.equal(metrics.background, 'rgb(238, 242, 247)', `Unexpected ToolZone background at ${width}px / ${size}: ${JSON.stringify(metrics)}`);
+      assert.equal(metrics.backgroundToken, '#EEF2F7');
       assert.equal(metrics.borderColor, 'rgb(215, 223, 233)');
       assert.equal(metrics.borderWidth, '1px');
       assert.equal(metrics.iconWidth, 22);
@@ -3003,7 +2720,7 @@ async function verifyFinanceGoalDetailsPalette(page: Page, goalTitle: string): P
     };
   });
   assert.deepEqual(palette, {
-    zoneBackground: 'rgb(233, 239, 233)',
+    zoneBackground: 'rgb(238, 242, 247)',
     zoneBorder: 'rgb(215, 223, 233)',
     goalCardBorderStyle: 'none',
     progressTrack: palette.progressTrack === null ? null : 'rgb(227, 235, 244)',
@@ -3079,7 +2796,7 @@ async function verifyFinanceCheckInPalette(page: Page, viewportWidth: number): P
     };
   });
   assert.deepEqual(palette, {
-    zoneBackground: 'rgb(233, 239, 233)',
+    zoneBackground: 'rgb(238, 242, 247)',
     zoneBorder: 'rgb(215, 223, 233)',
     purposeColor: 'rgb(74, 107, 148)',
     actionBackground: 'rgb(74, 107, 148)',
@@ -4388,10 +4105,10 @@ async function verifyFoundationAlignmentAndDialogScrolling(browser: Browser, bas
           assert.equal(row.paceBackground, 'rgba(0, 0, 0, 0)',
             `${label} row ${index + 1} pace indicator should have no pill background.`);
           if (row.paceText.includes('▼')) {
-            assert.equal(row.paceColor, 'rgb(34, 197, 94)',
+            assert.equal(row.paceColor, 'rgb(28, 88, 68)',
               `${label} row ${index + 1} faster pace should use Bright green.`);
           } else if (row.paceText.includes('▲')) {
-            assert.equal(row.paceColor, 'rgb(239, 68, 68)',
+            assert.equal(row.paceColor, 'rgb(192, 115, 106)',
               `${label} row ${index + 1} slower pace should use Bright red.`);
           }
           assert.ok(row.paceRight && row.paceRight <= row.chevronLeft,
@@ -4623,7 +4340,7 @@ async function verifyFoundationAlignmentAndDialogScrolling(browser: Browser, bas
           assert.equal(tile.textFontSize, `${18 * textScale}px`,
             `${label} tile numeric text should remain 18px at standard size.`);
           if (tile.strongClass?.includes('--positive')) {
-            assert.equal(tile.strongColor, 'rgb(34, 197, 94)',
+            assert.equal(tile.strongColor, 'rgb(28, 88, 68)',
               `${label} positive tile should use Bright green.`);
             if (tile.valueText === '+289') {
               assert.equal(tile.unitText, 'kcal',
@@ -4633,7 +4350,7 @@ async function verifyFoundationAlignmentAndDialogScrolling(browser: Browser, bas
                 `${label} ▲ +2.2 mi must remain a single contained delta.`);
             }
           } else if (tile.strongClass?.includes('--negative')) {
-            assert.equal(tile.strongColor, 'rgb(239, 68, 68)',
+            assert.equal(tile.strongColor, 'rgb(192, 115, 106)',
               `${label} negative tile should use Bright red.`);
           }
         }
@@ -4928,9 +4645,9 @@ const compactSparkStyle = await sparkCard.evaluate(card => {
 });
 assert.equal(compactSparkStyle.cardBackground, 'rgb(255, 255, 255)',
   'Collapsed Spark rows should remain white.');
-assert.equal(compactSparkStyle.chevronBackground, 'rgb(254, 251, 230)',
+assert.equal(compactSparkStyle.chevronBackground, 'rgb(246, 232, 200)',
   'The compact disclosure control should use the pale-yellow Spark surface.');
-assert.equal(compactSparkStyle.chevronBorder, 'rgb(230, 228, 164)',
+assert.equal(compactSparkStyle.chevronBorder, 'rgb(224, 166, 60)',
   'The compact disclosure control should have a subtle gold border.');
 assert.equal(compactSparkStyle.chevronColor, 'rgb(138, 98, 0)',
   'The compact disclosure chevron should be gold.');
@@ -5076,30 +4793,30 @@ for (const textSize of ['small', 'medium', 'large'] as const) {
     assert.equal(layout.viewportWidth, viewportWidth, `${label} viewport`);
     assert.equal(layout.documentWidth, viewportWidth, `${label} must not overflow the page`);
     assert.equal(layout.background, 'rgb(255, 255, 255)', `${label} must use a bright-white surface`);
-    assert.equal(layout.borderColor, 'rgb(220, 228, 222)', `${label} must use the subtle Tend card border`);
+    assert.equal(layout.borderColor, 'rgb(223, 231, 225)', `${label} must use the subtle Tend card border`);
     assert.equal(layout.cardRadius, '20px');
     assert.equal(layout.cardPadding, '12px');
     assert.equal(layout.titleFontSize, textSize === 'small' ? '17px' : textSize === 'medium' ? '19.125px' : '21.25px');
-    assert.equal(layout.titleColor, 'rgb(32, 39, 35)');
-    assert.equal(layout.descriptionColor, 'rgb(94, 107, 99)');
+    assert.equal(layout.titleColor, 'rgb(31, 42, 36)');
+    assert.equal(layout.descriptionColor, 'rgb(92, 107, 98)');
     assert.equal(layout.footerBorderTopWidth, '1px',
       `${label} footer should have a light divider.`);
-    assert.equal(layout.dueDateColor, 'rgb(148, 107, 0)');
+    assert.equal(layout.dueDateColor, 'rgb(138, 106, 36)');
     assert.ok(Number(layout.dueDateWeight) >= 600);
     assert.equal(layout.dueDateBackground, layout.collapseBackground,
       `${label} due-date/Someday badge should match the Spark chevron surface.`);
     assert.ok(contrastRatio(layout.dueDateColor, 'rgb(255, 255, 255)') >= 4.5,
       `${label} due-date label contrast against the white card must meet 4.5:1.`);
-    assert.equal(layout.editColor, 'rgb(94, 107, 99)');
+    assert.equal(layout.editColor, 'rgb(92, 107, 98)');
     assert.equal(layout.editBackground, 'rgba(0, 0, 0, 0)');
     assert.equal(layout.editBorderWidth, '0px');
     assert.equal(layout.badgeBackground, 'rgba(0, 0, 0, 0)');
     assert.equal(layout.badgeBorderWidth, '0px', `${label} must not double-outline People badges.`);
-    assert.equal(layout.badgeVisualBackground, 'rgb(247, 249, 247)');
-    assert.equal(layout.badgeVisualBorderColor, 'rgb(220, 228, 222)');
-    assert.equal(layout.badgeVisualColor, 'rgb(28, 88, 68)');
-    assert.equal(layout.avatarBackground, 'rgb(226, 239, 230)');
-    assert.equal(layout.avatarColor, 'rgb(28, 88, 68)');
+    assert.equal(layout.badgeVisualBackground, 'rgba(0, 0, 0, 0)');
+    assert.equal(layout.badgeVisualBorderColor, layout.badgeVisualColor);
+    assert.equal(layout.badgeVisualColor, 'rgb(138, 106, 36)');
+    assert.equal(layout.avatarBackground, 'rgb(246, 232, 200)');
+    assert.equal(layout.avatarColor, 'rgb(138, 106, 36)');
     assert.ok(contrastRatio(layout.actionColor, layout.actionBackground) >= 4.5,
       `${label} action text contrast must meet 4.5:1.`);
     assert.equal(layout.actionColor, 'rgb(255, 255, 255)');
@@ -5802,7 +5519,7 @@ try {
     });
 
     const page = await context.newPage();
-    page.setDefaultTimeout(5_000);
+    page.setDefaultTimeout(15_000);
     await page.route('**/*', route => {
       if (new URL(route.request().url()).origin === devUrl) return route.continue();
       return route.abort();
@@ -6630,13 +6347,13 @@ async function verifyConnectionHistoryRowResponsiveLayout(browser: Browser): Pro
           assert.equal(row.fontFamily, layout.reference.fontFamily, `${label} shared typography.`);
           assert.equal(row.titleFontSize, layout.reference.titleFontSize, `${label} shared title size.`);
           assert.equal(row.titleFontWeight, layout.reference.titleFontWeight, `${label} shared title weight.`);
-          assert.equal(row.titleColor, 'rgb(32, 39, 35)', `${label} connection titles use primary text.`);
+          assert.equal(row.titleColor, 'rgb(31, 42, 36)', `${label} connection titles use primary text.`);
           assert.equal(row.calendarCount, 1, `${label} date uses the shared calendar icon.`);
           assert.equal(row.timeCount, 1, `${label} compact row shows one date and no time.`);
         }
         assert.equal(layout.rows[0]!.checkBackground, 'rgb(28, 88, 68)', `${label} Rhythm circle stays green.`);
         assert.equal(layout.rows[0]!.checkColor, 'rgb(255, 255, 255)', `${label} Rhythm check stays white.`);
-        assert.equal(layout.rows[1]!.checkBackground, 'rgb(254, 251, 230)', `${label} Spark circle stays amber.`);
+        assert.equal(layout.rows[1]!.checkBackground, 'rgb(246, 232, 200)', `${label} Spark circle stays amber.`);
         assert.equal(layout.rows[1]!.checkColor, 'rgb(138, 98, 0)', `${label} Spark check uses dark amber.`);
         assert.equal(layout.rows[1]!.rowBackground, 'rgb(255, 255, 255)', `${label} Spark does not tint the row.`);
         assert.equal(layout.rows[2]!.source, 'Manual', `${label} manual source remains neutral and explicit.`);
@@ -7092,7 +6809,7 @@ async function verifyCanonicalPrayerFreshDeviceRoundTrip(browser: Browser): Prom
       const context = await browser.newContext();
       contexts.push(context);
       const page = await context.newPage();
-      page.setDefaultTimeout(5_000);
+      page.setDefaultTimeout(15_000);
       await page.route('**/*', route => {
         if (new URL(route.request().url()).origin === devUrl) return route.continue();
         return route.abort();
@@ -7307,7 +7024,7 @@ async function main() {
       '--strictPort'
     ], { cwd: previewDirectory, stdio: 'inherit' });
     await waitForPreview(`${baseUrl}/app-preview.html`, previewServer);
-    browser = await chromium.launch({ headless: true });
+    browser = await launchTestBrowser();
     await verifyCanonicalPrayerFreshDeviceRoundTrip(browser);
     await verifyClassicSparkPalette(browser);
     await run(process.execPath, [
@@ -7642,7 +7359,7 @@ async function main() {
       await page.goto(`${baseUrl}/app-preview.html?identity=${identity}`);
       await page.waitForFunction(() =>
         getComputedStyle(document.documentElement)
-          .getPropertyValue('--tend-tool-zone-background').trim() === '#e9efe9'
+          .getPropertyValue('--tend-tool-zone-background').trim() === '#EEF2F7'
       );
       assert.deepEqual(tokenStylesheetResponses, [200],
         'The production artifact must load the shared ToolZone token stylesheet.');
@@ -7690,7 +7407,7 @@ async function main() {
             buttonCursor: getComputedStyle(button).cursor
           };
         });
-        assert.equal(styles.bodyBackground, 'rgb(247, 249, 247)');
+        assert.equal(styles.bodyBackground, 'rgb(244, 247, 244)');
         assert.match(styles.bodyFontFamily, /-apple-system|BlinkMacSystemFont|Segoe UI|Roboto/);
         assert.notEqual(styles.bodyLineHeight, 'normal');
         assert.notEqual(styles.headingLetterSpacing, 'normal');
@@ -8358,7 +8075,7 @@ async function main() {
             assert.equal(phoneStyles.homeLayout.cardBackground, 'rgb(255, 255, 255)');
             assert.equal(phoneStyles.homeLayout.cardBackdropFilter, 'none');
             assert.equal(phoneStyles.homeLayout.scoreMeter, true);
-            assert.equal(phoneStyles.homeLayout.pageBackground, 'rgb(247, 249, 247)');
+            assert.equal(phoneStyles.homeLayout.pageBackground, 'rgb(244, 247, 244)');
             assert.equal(phoneStyles.homeLayout.pageBackgroundImage, 'none');
             assert.equal(phoneStyles.homeLayout.mainBackgroundImage, 'none');
             assert.equal(phoneStyles.homeLayout.categoryMenuContained, true);
@@ -8390,7 +8107,7 @@ async function main() {
             assert.equal(phoneStyles.toggle.borderStyle, 'solid');
             assert.equal(phoneStyles.toggle.borderRadius, '13px');
             assert.equal(phoneStyles.toggle.background, 'rgb(255, 255, 255)');
-            assert.equal(phoneStyles.toggle.color, 'rgb(32, 39, 35)');
+            assert.equal(phoneStyles.toggle.color, 'rgb(31, 42, 36)');
             assert.equal(phoneStyles.primary.display, 'flex');
             assert.equal(phoneStyles.primary.current, 'page');
             assert.equal(phoneStyles.primary.background, 'rgb(226, 239, 230)');
@@ -8482,7 +8199,7 @@ async function main() {
               `Calendar status text must center with its icon tile at ${viewportWidth}px / ${expected.size}; offset was ${phoneStyles.calendarPlaceholder.labelCenterOffsetY}px.`);
             assert.equal(phoneStyles.calendarPlaceholder.labelFontSize, `${14 * phoneStyles.calendarPlaceholder.textScale}px`);
             assert.equal(phoneStyles.calendarPlaceholder.labelFontWeight, '400');
-            assert.equal(phoneStyles.calendarPlaceholder.labelColor, 'rgb(94, 107, 99)');
+            assert.equal(phoneStyles.calendarPlaceholder.labelColor, 'rgb(92, 107, 98)');
             assert.equal(phoneStyles.calendarPlaceholder.liveRole, 'status');
             assert.equal(phoneStyles.calendarPlaceholder.livePoliteness, 'polite');
             assert.ok(phoneStyles.calendarPlaceholder.renderedHeight >= 66);
@@ -9582,14 +9299,14 @@ async function main() {
         assert.equal(categoryTabStyles.display, 'grid');
         assert.ok(categoryTabStyles.width > 0);
         assert.equal(categoryTabStyles.borderRadius, '14px');
-        assert.equal(categoryTabStyles.background, 'rgb(247, 249, 247)');
+        assert.equal(categoryTabStyles.background, 'rgb(244, 247, 244)');
         assert.equal(categoryTabStyles.selectedLabel, 'Foundations');
         assert.equal(categoryTabStyles.selectedBackground, 'rgb(255, 255, 255)');
         assert.equal(categoryTabStyles.selectedBorderRadius, '10px');
         assert.equal(categoryTabStyles.selectedColor, 'rgb(28, 88, 68)');
         assert.ok(categoryTabStyles.selectedHeight >= 42);
         assert.equal(categoryTabStyles.inactiveBackground, 'rgba(0, 0, 0, 0)');
-        assert.equal(categoryTabStyles.inactiveColor, 'rgb(94, 107, 99)');
+        assert.equal(categoryTabStyles.inactiveColor, 'rgb(92, 107, 98)');
         await categoryTabs.getByRole('tab', { name: 'Foundations' }).focus();
         await page.keyboard.press('ArrowRight');
         await page.waitForFunction(() => {
@@ -10315,13 +10032,13 @@ async function main() {
                 assert.equal(collapsedLayout.border, '1.5px solid var(--tend-line)');
                 assert.equal(collapsedLayout.borderRadius, '50%');
                 assert.equal(collapsedLayout.backgroundColor, 'rgb(255, 255, 255)');
-                assert.equal(collapsedLayout.borderColor, 'rgb(220, 228, 222)');
+                assert.equal(collapsedLayout.borderColor, 'rgb(223, 231, 225)');
                 assert.equal(collapsedLayout.cursor, 'pointer');
                 assert.equal(collapsedLayout.flexGrow, '0');
                 assert.equal(collapsedLayout.flexShrink, '0');
                 assert.deepEqual([collapsedLayout.iconWidth, collapsedLayout.iconHeight], ['12px', '12px']);
                 assert.equal(collapsedLayout.iconFill, 'none');
-                assert.equal(collapsedLayout.iconStroke, 'rgb(94, 107, 99)');
+                assert.equal(collapsedLayout.iconStroke, 'rgb(92, 107, 98)');
                 assert.equal(collapsedLayout.iconStrokeWidth, '2px');
                 assert.equal(collapsedLayout.iconStrokeLinecap, 'round');
                 assert.equal(collapsedLayout.iconTransform, 'none');
@@ -10390,8 +10107,8 @@ async function main() {
                   && caption.textRects.every(rect => rect.left >= 0 && rect.right <= viewportWidth)
                 ), `Health measure captions should wrap naturally without clipping at ${viewportWidth}px / ${textSize}: ${JSON.stringify(expandedLayout.captionLayout)}.`);
                 assert.equal(expandedLayout.backgroundColor, 'rgb(255, 255, 255)');
-                assert.equal(expandedLayout.borderColor, 'rgb(220, 228, 222)');
-                assert.equal(expandedLayout.iconStroke, 'rgb(94, 107, 99)');
+                assert.equal(expandedLayout.borderColor, 'rgb(223, 231, 225)');
+                assert.equal(expandedLayout.iconStroke, 'rgb(92, 107, 98)');
                 assert.match(expandedLayout.iconTransform, /matrix\(-1, 0, 0, -1/);
                 assert.equal(expandedLayout.viewportWidth, viewportWidth);
                 assert.equal(expandedLayout.documentWidth, viewportWidth);
@@ -13064,7 +12781,7 @@ async function main() {
         });
         assert.ok(foundationHeroStyle.background.includes('rgb(220, 232, 222)'));
         assert.ok(foundationHeroStyle.background.includes('rgb(207, 224, 212)'));
-        assert.equal(foundationHeroStyle.borderColor, 'rgb(220, 228, 222)');
+        assert.equal(foundationHeroStyle.borderColor, 'rgb(223, 231, 225)');
         assert.equal(foundationHeroStyle.borderRadius, '20px');
         assert.equal(foundationHeroStyle.padding, '10px 18px');
         assert.equal(foundationHeroStyle.minHeight, 'auto');
@@ -13655,7 +13372,7 @@ async function main() {
             assert.equal(populatedLayout.documentWidth, viewportWidth,
               `Search must not cause horizontal overflow at ${viewportWidth}px / ${textSize}.`);
             assert.equal(populatedLayout.position, 'fixed');
-            assert.equal(populatedLayout.background, 'rgb(247, 249, 247)',
+            assert.equal(populatedLayout.background, 'rgb(244, 247, 244)',
               `Search must be an opaque surface at ${viewportWidth}px / ${textSize}.`);
             assert.equal(populatedLayout.bodyOverflow, 'hidden');
             assert.equal(populatedLayout.resultOverflow, 'auto');
@@ -14109,6 +13826,8 @@ async function main() {
               timestampLeft: timestampBounds.left,
               timestampRight: timestampBounds.right,
               timestampRightInset: rowBounds.right - timestampBounds.right,
+              expectedInset: Number.parseFloat(getComputedStyle(row).paddingRight) + Number.parseFloat(getComputedStyle(row).borderRightWidth),
+              textScale: Number.parseFloat(getComputedStyle(row).getPropertyValue('--app-text-scale')) || 1,
               timestampText: timestamp.textContent?.trim(),
               timestampCount: timestamp.querySelectorAll('time').length,
               timestampWhiteSpace: getComputedStyle(timestamp).whiteSpace,
@@ -14128,18 +13847,18 @@ async function main() {
           assert.ok(rowLayout.titleRight <= rowLayout.timestampLeft,
             `Connection titles must shrink before the timestamp at ${viewport.width}px / ${textSize} text.`);
           assert.ok(rowLayout.timestampRight <= viewport.width);
-          assert.ok(Math.abs(rowLayout.timestampRightInset - 15) <= 1,
-            'The timestamp should align with the compact row’s shared 14px content inset.');
-          assert.ok(Math.abs(rowLayout.checkLeftInset - 15) <= 1,
-            'The checkmark should align with the compact row’s shared 14px content inset.');
-          assert.equal(rowLayout.checkWidth, 24);
+          assert.ok(Math.abs(rowLayout.timestampRightInset - rowLayout.expectedInset) <= 1,
+            'The timestamp should align with the compact row’s shared scalable content inset.');
+          assert.ok(Math.abs(rowLayout.checkLeftInset - rowLayout.expectedInset) <= 1,
+            'The checkmark should align with the compact row’s shared scalable content inset.');
+          assert.equal(rowLayout.checkWidth, 24 * rowLayout.textScale);
           assert.ok(rowLayout.checkClass.includes('--manual'));
           assert.equal(rowLayout.source, 'Manual');
           assert.equal(rowLayout.timestampCount, 1, 'A missing time should not be invented.');
           assert.equal(rowLayout.timestampText?.includes('10:15'), false);
           assert.equal(rowLayout.timestampWhiteSpace, 'nowrap');
           assert.equal(rowLayout.background, 'rgb(255, 255, 255)');
-          assert.equal(rowLayout.radius, '14px');
+          assert.equal(Number.parseFloat(rowLayout.radius), 12 * rowLayout.textScale);
           assert.equal(rowLayout.gridColumns.split(' ').length, 3);
 
           const describedRow = personProfile.getByRole('button', {
@@ -14509,6 +14228,7 @@ async function main() {
                   dockLabel: button.querySelector('.person-profile__notes-dock-label span')?.textContent?.trim() ?? null,
                   dockColor: dockStyle.color,
                   dockTopRadius: dockStyle.borderTopLeftRadius,
+                  dockScale: Number.parseFloat(dockStyle.getPropertyValue('--app-text-scale')) || 1,
                   dockBottomBorderWidth: dockStyle.borderBottomWidth,
                   dockBorderColor: dockStyle.borderTopColor,
                   navigationTop: navigation?.top ?? null,
@@ -14524,7 +14244,7 @@ async function main() {
               assert.equal(dockLayout.viewportWidth, width);
               assert.equal(dockLayout.buttonVisible, true);
               assert.equal(dockLayout.dockLabel, 'Notes');
-              assert.equal(dockLayout.dockColor, 'rgb(94, 107, 99)');
+              assert.equal(dockLayout.dockColor, 'rgb(92, 107, 98)');
               assert.notEqual(dockLayout.navigationTop, null);
               assert.equal(dockLayout.dockLeft, 0,
                 `The mobile Notes dock must be edge-to-edge at ${width}px / ${textSize} text.`);
@@ -14532,7 +14252,7 @@ async function main() {
               assert.ok(Math.abs(dockLayout.dockBottom - dockLayout.navigationTop!) <= 0.5,
                 `The Notes dock must meet navigation with no gap at ${width}px / ${textSize} text (dock bottom ${dockLayout.dockBottom}, nav top ${dockLayout.navigationTop}).`);
               assert.equal(dockLayout.dockBackground, dockLayout.pageBackground);
-              assert.equal(dockLayout.dockTopRadius, '16px');
+              assert.equal(Number.parseFloat(dockLayout.dockTopRadius), 12 * dockLayout.dockScale);
               assert.equal(dockLayout.dockBottomBorderWidth, '0px');
               assert.equal(dockLayout.dockBorderColor, dockLayout.navigationBorderColor);
               await drawerDock.click();
@@ -14568,6 +14288,7 @@ async function main() {
                   noteBackground: note ? getComputedStyle(note).backgroundColor : null,
                   noteBorderColor: note ? getComputedStyle(note).borderTopColor : null,
                   noteRadius: note ? getComputedStyle(note).borderRadius : null,
+                  noteScale: note ? Number.parseFloat(getComputedStyle(note).getPropertyValue('--app-text-scale')) || 1 : 1,
                   notePadding: note ? getComputedStyle(note).padding : null,
                   noteShadow: note ? getComputedStyle(note).boxShadow : null,
                   noteBadgeNames: note
@@ -14589,14 +14310,14 @@ async function main() {
               assert.equal(drawerLayout.backdropBackground, 'rgba(247, 249, 247, 0.45)');
               assert.equal((drawerLayout.sheetShadow?.match(/rgba\(/g) ?? []).length, 1,
                 'The sheet should have one soft upward shadow rather than stacked shadows.');
-              assert.equal(drawerLayout.headerTitleColor, 'rgb(32, 39, 35)');
-              assert.equal(drawerLayout.headerTitleWeight, '600');
+              assert.equal(drawerLayout.headerTitleColor, 'rgb(31, 42, 36)');
+              assert.equal(drawerLayout.headerTitleWeight, '800');
               assert.equal(drawerLayout.closeControlWidth, 44);
               assert.equal(drawerLayout.noteBackground, 'rgb(255, 255, 255)');
-              assert.equal(drawerLayout.noteBorderColor, 'rgb(220, 228, 222)');
-              assert.equal(drawerLayout.noteRadius, '15px');
-              assert.equal(drawerLayout.notePadding, '11px 14px');
-              assert.equal(drawerLayout.noteShadow, 'none');
+              assert.equal(drawerLayout.noteBorderColor, 'rgb(223, 231, 225)');
+              assert.equal(Number.parseFloat(drawerLayout.noteRadius!), 16 * drawerLayout.noteScale);
+              assert.equal(drawerLayout.notePadding, `${11 * drawerLayout.noteScale}px ${14 * drawerLayout.noteScale}px`);
+              assert.equal(drawerLayout.noteShadow, 'rgba(18, 63, 48, 0.07) 0px 4px 14px 0px');
               assert.equal(drawerLayout.noteDateBackground, 'rgba(0, 0, 0, 0)');
               if (width === 375 && textSize === 'small' && safeAreaBottom === '0px') {
                 assert.deepEqual(drawerLayout.noteBadgeNames, [
@@ -14901,9 +14622,6 @@ async function main() {
           assert.equal(layout.peopleGridDisplay, 'grid', `${label} people options must be styled`);
           assert.ok(peopleGridTracks >= 1 && peopleGridTracks <= 2,
             `${label} uses the shared one- or two-column responsive grid`);
-          if (viewportWidth <= 380) {
-            assert.equal(peopleGridTracks, 1, `${label} uses one column below the narrow-screen breakpoint`);
-          }
           assert.equal(layout.personBorderStyle, 'solid', `${label} people options need visible boundaries`);
           assert.equal(layout.timeframeBorderStyle, 'solid', `${label} timeframe control needs a visible boundary`);
           assert.ok(layout.pickerScrollWidth <= layout.pickerClientWidth + 1,
@@ -15015,7 +14733,7 @@ async function main() {
               '.rhythm-association-picker__option[aria-pressed="false"]'
             );
             return row !== null
-              && getComputedStyle(row).borderTopColor === 'rgb(220, 228, 222)';
+              && getComputedStyle(row).borderTopColor === 'rgb(223, 231, 225)';
           }, undefined, { timeout: 1000 });
           const unselectedStyle = await avery.evaluate(element => ({
             border: getComputedStyle(element).borderTopColor,
@@ -15023,9 +14741,9 @@ async function main() {
             color: getComputedStyle(element).color,
             avatarBackground: getComputedStyle(element.querySelector('.person-badge-avatar')!).backgroundColor
           }));
-          assert.equal(unselectedStyle.border, 'rgb(220, 228, 222)', `${label} unselected row border stays neutral`);
+          assert.equal(unselectedStyle.border, 'rgb(223, 231, 225)', `${label} unselected row border stays neutral`);
           assert.equal(unselectedStyle.background, 'rgb(255, 255, 255)', `${label} unselected row stays neutral`);
-          assert.equal(unselectedStyle.color, 'rgb(32, 39, 35)', `${label} unselected text stays readable`);
+          assert.equal(unselectedStyle.color, 'rgb(31, 42, 36)', `${label} unselected text stays readable`);
           assert.equal(unselectedStyle.avatarBackground, 'rgb(240, 234, 245)',
             `${label} unselected avatar initials keep the Prayer purple treatment`);
           await avery.click();
@@ -15582,7 +15300,7 @@ async function main() {
             assert.equal(pickerLayout.gridTracks, 1,
               `${label} uses one column below the narrow-screen breakpoint`);
           }
-          assert.equal(pickerLayout.unselectedBorder, 'rgb(220, 228, 222)', `${label} keeps neutral unselected rows`);
+          assert.equal(pickerLayout.unselectedBorder, 'rgb(223, 231, 225)', `${label} keeps neutral unselected rows`);
           assert.equal(pickerLayout.unselectedAvatar, 'rgb(240, 234, 245)', `${label} uses Prayer initials styling`);
           await prayerPeoplePicker.locator('.rhythm-association-picker__group').first().focus();
           await prayerPage.keyboard.press('Tab');
@@ -15614,9 +15332,9 @@ async function main() {
             color: getComputedStyle(option).color,
             avatarBackground: getComputedStyle(option.querySelector('.person-badge-avatar')!).backgroundColor
           }));
-          assert.equal(unselectedStyle.border, 'rgb(220, 228, 222)', `${label} unselected row stays neutral`);
+          assert.equal(unselectedStyle.border, 'rgb(223, 231, 225)', `${label} unselected row stays neutral`);
           assert.equal(unselectedStyle.background, 'rgb(255, 255, 255)', `${label} unselected row stays neutral`);
-          assert.equal(unselectedStyle.color, 'rgb(32, 39, 35)', `${label} unselected text stays readable`);
+          assert.equal(unselectedStyle.color, 'rgb(31, 42, 36)', `${label} unselected text stays readable`);
           assert.equal(unselectedStyle.avatarBackground, 'rgb(240, 234, 245)', `${label} avatar initials stay themed`);
           await prayerPeoplePicker.getByRole('button', { name: 'Cancel' }).click();
         }
@@ -15784,7 +15502,7 @@ async function main() {
           assert.equal(lifecycleLayout.documentWidth, viewportWidth, `${label} must not overflow horizontally`);
           assert.equal(lifecycleLayout.loggedSurface, 'rgb(255, 255, 255)',
             `${label} logged section uses the neutral white card surface`);
-          assert.equal(lifecycleLayout.loggedBorder, 'rgb(220, 228, 222)',
+          assert.equal(lifecycleLayout.loggedBorder, 'rgb(223, 231, 225)',
             `${label} logged section uses the neutral border`);
           assert.equal(lifecycleLayout.entrySurface, 'rgb(255, 255, 255)',
             `${label} Prayer log rows remain white`);

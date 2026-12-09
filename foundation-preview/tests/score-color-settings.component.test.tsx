@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ScoreColorSettings, ScoreColorSettingsProvider, SCORE_COLOR_STORAGE_KEY } from '../src/components/ScoreColorSettings.tsx';
-import { CategoryHealthBadge, ScoreMeter } from '../src/components/Cards.tsx';
+import { CategoryHealthBadge, OverallHealthValue, ScoreMeter } from '../src/components/Cards.tsx';
 import { scoreColorTone, validScoreColorRanges } from '../src/domain/score-color-ranges.ts';
 import { createSamplePreviewData } from '../src/domain/preview-state.ts';
 
@@ -17,6 +17,12 @@ function Example() {
 }
 
 describe('score color appearance settings', () => {
+  it.each([[10, 'red'], [45, 'yellow'], [90, 'green']] as const)('uses the shared display band for populated Overall health %s', (score, tone) => {
+    const {container}=render(<ScoreColorSettingsProvider><OverallHealthValue score={score}/></ScoreColorSettingsProvider>);
+    const value=container.querySelector('.ov-score')!;
+    expect(value.textContent).toBe(String(score));
+    expect(value.classList.contains(tone)).toBe(true);
+  });
   it('defaults to continuous 0–20, 21–70 and 71–100 bands', () => {
     render(<Example />);
     expect((screen.getByLabelText('Red upper limit') as HTMLInputElement).value).toBe('20');

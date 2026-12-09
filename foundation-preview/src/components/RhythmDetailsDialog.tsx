@@ -12,7 +12,7 @@ import {
 import { localDateInTimeZone } from '../domain/rhythm-occurrences.ts';
 import { RhythmArchivedBadge } from './RhythmArchivedBadge.tsx';
 import { RhythmPersonalBadge } from './RhythmPersonalBadge.tsx';
-import { RhythmMetadata } from './RhythmMetadata.tsx';
+import { RhythmMetadata, RhythmUndoButton } from './RhythmMetadata.tsx';
 import { RhythmCompletionActions } from './RhythmCompletionActions.tsx';
 import { RhythmHistoryView } from './RhythmHistoryView.tsx';
 import { RhythmCompletionForm } from './RhythmCompletionForm.tsx';
@@ -77,6 +77,7 @@ type RhythmDetailsDialogProps = {
   seasonRangeUndo?: { rhythmId: string } | null;
   onUndoSeasonRange?: () => string | null;
   onUndo?: () => void;
+  undoPlacement?: 'footer' | 'actions';
   onEdit?: (event: MouseEvent<HTMLButtonElement>) => void;
   showInlineEdit?: boolean;
   archived?: boolean;
@@ -111,6 +112,7 @@ export function RhythmDetailsDialog({
   seasonRangeUndo,
   onUndoSeasonRange,
   onUndo,
+  undoPlacement = 'footer',
   onEdit,
   showInlineEdit = false,
   archived = false,
@@ -262,13 +264,15 @@ export function RhythmDetailsDialog({
       </span>
     </button>
   );
+  const showActionUndo = inline && undoPlacement === 'actions' && completed && Boolean(onUndo);
   const detailsActions = inline
     ? completionAction && (
       <div className={`today-rhythm-details__actions today-rhythm-details__actions--inline${hasAssociations
         ? ' today-rhythm-details__actions--inline-with-associations'
-        : ''}`}
+        : ''}${showActionUndo ? ' today-rhythm-details__actions--with-undo' : ''}`}
       >
         {completionAction}
+        {undoPlacement === 'actions' && <RhythmUndoButton completed={completed} onUndo={onUndo} rhythmTitle={rhythm.title} tendButtonRef={tendButtonRef} />}
       </div>
     )
     : (
@@ -447,7 +451,7 @@ export function RhythmDetailsDialog({
                     lastTended={statusLabel ?? rhythmLastActivityLabel(rhythm, asOfDate)}
                     rhythmTitle={rhythm.title}
                     completed={completed}
-                    onUndo={onUndo}
+                    onUndo={inline && undoPlacement === 'actions' ? undefined : onUndo}
                     tendButtonRef={tendButtonRef}
                   />
                 </footer>

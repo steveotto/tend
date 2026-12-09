@@ -7,6 +7,8 @@ export function brandPolishFixture(state: 'empty' | 'populated', size: 'small' |
     const data = state === 'empty' ? createEmptyPreviewData() : createSamplePreviewData();
     data.textSize = size;
     if(state === 'populated') {
+      data.personSparks=[{id:'polish-spark',ownerId:data.people[0]!.id,title:'Plan a movie night',description:'Pick a film together.',sharedWith:[],alsoLogConnection:true,archived:false,completed:false,completionHistory:[]}];
+      data.prayerRequests=[{id:'polish-prayer',personId:data.people[0]!.id,title:'A peaceful week',status:'active',schedule:{frequency:'daily'},timeOfDay:'anytime',createdAt:'2026-12-01T12:00:00.000Z',updatedAt:'2026-12-01T12:00:00.000Z',prayerLogs:[]}];
       for (let i=0;i<4;i++) {
         const id=`user-rhythm-90000000-0000-4000-8000-00000000000${i+1}`;
         const health=i===3;

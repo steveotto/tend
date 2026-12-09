@@ -278,6 +278,7 @@ export function TodayView({
           <RhythmDetailsDialog
             rhythm={rhythm}
             inline
+            undoPlacement="actions"
             headingId={`today-rhythm-${rhythm.id}-title`}
             people={people}
             foundations={foundations}

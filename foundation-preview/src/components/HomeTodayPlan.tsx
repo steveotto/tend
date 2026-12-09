@@ -53,7 +53,7 @@ export function HomeTodayPlan({ rhythms, tendedIds, instant, localDate, settings
       {renderCard(rhythm)}
     </div>)}
     {presentation.groups.map(group => <section className="home-today-plan__group" key={group.id} aria-label={group.title}>
-      <h3>{group.title.toUpperCase()} {group.category === 'scheduled' && <span>{group.tended} of {group.total}</span>}</h3>
+      <h3><span className="home-today-plan__group-name">{group.title.toUpperCase()}</span> {group.category === 'scheduled' && <span className="home-today-plan__group-counter">{group.tended} of {group.total}</span>}</h3>
       <div className="home-today-plan__rows">
         {group.rhythms.map(rhythm => {
           const completed = tendedIds.has(rhythm.id);

@@ -96,3 +96,7 @@ Rhythm people now always use photo/initial circles, retaining full accessible
 names and profile navigation; other named chips are unchanged. Focused shared
 badge tests pass. Screenshot review additionally caught the inner foundation
 content wrapper painting white; it is now transparent and explicitly checked.
+
+INCLUDED FOLLOW-UP (owner requested inclusion before shipping)
+Spark cards now use the shared photo/initial circles with accessible full names
+and unchanged profile navigation, completion, people wrapping and yellow theme.
