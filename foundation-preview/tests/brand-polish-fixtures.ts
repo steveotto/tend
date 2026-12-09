@@ -1,0 +1,23 @@
+import assert from 'node:assert/strict';
+import { createEmptyPreviewData, createSamplePreviewData, createPreviewEnvelope, parsePreviewBackup } from '../src/domain/preview-state.ts';
+import { createRhythmDraft, saveRhythmDraft } from '../src/domain/rhythm-editor.ts';
+import { addCalendarDays } from '../src/domain/rhythm-occurrences.ts';
+const date = '2026-12-09';
+export function brandPolishFixture(state: 'empty' | 'populated', size: 'small' | 'medium' | 'large') {
+    const data = state === 'empty' ? createEmptyPreviewData() : createSamplePreviewData();
+    data.textSize = size;
+    if(state === 'populated') {
+      for (let i=0;i<4;i++) {
+        const id=`user-rhythm-90000000-0000-4000-8000-00000000000${i+1}`;
+        const health=i===3;
+        const result=saveRhythmDraft(data.savedRhythms,{...createRhythmDraft([health?'health':'faith']),title:['Daily prayer','Read scripture','Quiet reflection','Strength training'][i]!,timeLabel:'Morning',primaryFoundationId:health?'health-strength':'faith-scripture',...(health ? {healthLogCapability:'workout' as const} : {})},id,'create',{currentDate:addCalendarDays(date,-20),deviceTimeZone:'America/New_York'});
+        assert.ok(result.savedRhythms,JSON.stringify(result.errors));data.savedRhythms=result.savedRhythms;
+        for(let day=1;day<=14;day++) if(i===0||i===3||i===1&&day%2===0) data.datedRhythmCompletions.push({id:`completion-${i}-${day}`,rhythmId:id,effectiveDate:addCalendarDays(date,-day),localTime:'09:00',timeZone:'America/New_York',completedAt:`${addCalendarDays(date,-day)}T14:00:00.000Z`,recordedAt:`${addCalendarDays(date,-day)}T14:00:00.000Z`});
+      }
+      data.rhythmHistoryIds=data.savedRhythms.map(rhythm=>rhythm.id);
+      data.strength.workouts=[{id:'polish-strength-old',date:addCalendarDays(date,-30),muscleIds:['chest','biceps'],workoutName:'Upper body'},{id:'polish-strength-recent',date:addCalendarDays(date,-1),muscleIds:['abs','quads'],workoutName:'Core and legs'}];
+    }
+    const raw=JSON.stringify(createPreviewEnvelope(data));
+    const parsed=parsePreviewBackup(raw,date);assert.ok(parsed.valid,parsed.valid?'':parsed.message);
+    return {data,raw};
+}

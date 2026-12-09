@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdir, writeFile } from 'node:fs/promises';
+import net from 'node:net';
+import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { chromium } from 'playwright';
+import { brandPolishFixture } from './brand-polish-fixtures.ts';
+import { PREVIEW_ACCOUNT_STORAGE_PREFIX } from '../src/storage/preview-storage.ts';
+
+const accountId = 'c0000000-0000-4000-8000-000000000003';
+const output = path.resolve(process.env.TEND_POLISH_SCREENSHOTS ?? '/tmp/tend-brand-polish-screenshots');
+const socket = net.createServer();
+await new Promise<void>(resolve => socket.listen(0, '127.0.0.1', resolve));
+const address = socket.address();
+if (!address || typeof address === 'string') throw new Error('No preview port');
+const port = address.port;
+await new Promise<void>(resolve => socket.close(() => resolve()));
+const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', String(port), '--strictPort'], {stdio:'pipe'});
+const url = `http://127.0.0.1:${port}`;
+let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
+const manifest: unknown[] = [];
+try {
+  for(let i=0;i<80;i++) { try { if((await fetch(url)).ok) break; } catch {} await delay(250); }
+  browser = await chromium.launch({headless:true});
+  await mkdir(output,{recursive:true});
+  for (const state of ['empty','populated'] as const) for (const size of ['small','medium','large'] as const) {
+    const {raw}=brandPolishFixture(state,size);
+    const context=await browser.newContext({viewport:{width:390,height:844},deviceScaleFactor:1,timezoneId:'America/New_York',reducedMotion:'reduce'});
+    await context.addInitScript(({raw,key,accountId})=>{
+      window.localStorage.setItem(key,raw);
+      const session={user:{id:accountId,email:'brand-review@example.test'}};
+      Object.assign(window,{supabase:{createClient:()=>({auth:{onAuthStateChange(callback:(event:string,session:unknown)=>void){callback('INITIAL_SESSION',session);return {data:{subscription:{unsubscribe(){}}}};},async signOut(){return {error:null};}}})}});
+    },{raw,key:`${PREVIEW_ACCOUNT_STORAGE_PREFIX}:${accountId}`,accountId});
+    const page=await context.newPage();
+    await page.clock.setFixedTime(new Date('2026-12-09T15:00:00Z'));
+    await page.route('**/*',route=>new URL(route.request().url()).origin===url?route.continue():route.abort());
+    await page.goto(`${url}/app-preview.html?identity=dashboard`);
+    await page.locator('.home-today-plan').waitFor();
+    const capture=async(name:string)=>{
+      const metrics=await page.evaluate(()=>({canvas:getComputedStyle(document.querySelector('.wrap')!).backgroundColor,rootHeight:document.querySelector('.wrap')!.getBoundingClientRect().height,viewport:innerHeight,width:document.documentElement.scrollWidth,viewportWidth:innerWidth,bodyFont:parseFloat(getComputedStyle(document.body).fontSize),badgeColors:[...document.querySelectorAll('.category-health-badge')].map(e=>({background:getComputedStyle(e).backgroundColor,text:getComputedStyle(e).color}))}));
+      assert.equal(metrics.canvas,'rgb(244, 247, 244)');assert.ok(metrics.rootHeight>=metrics.viewport);assert.equal(metrics.width,metrics.viewportWidth);
+      const file=`${state}-${size}-${name}.png`;await page.screenshot({path:path.join(output,file),fullPage:true});manifest.push({state,size,page:name,file,...metrics});
+    };
+    await capture('today');
+    await page.getByRole('navigation',{name:'Areas'}).getByRole('button',{name:'Faith',exact:true}).click();
+    await page.locator('.category-header--hero').waitFor();await capture('category');
+    await page.getByRole('button',{name:/^Open Scripture/}).first().click();
+    await page.getByRole('heading',{name:'Scripture',exact:true}).waitFor();await capture('foundation');
+    await page.getByRole('navigation',{name:'Areas'}).getByRole('button',{name:'Health & Fitness',exact:true}).click();
+    await page.getByRole('button',{name:/^Open Strength/}).first().click();
+    await page.locator('.strength-map-card').waitFor();await capture('strength-insights');
+    await context.close();
+  }
+  assert.equal(manifest.length,24);
+  await writeFile(path.join(output,'manifest.json'),JSON.stringify(manifest,null,2));
+  console.log(`Verified and captured ${manifest.length} real app views in ${output}`);
+} finally {await browser?.close();server.kill();}

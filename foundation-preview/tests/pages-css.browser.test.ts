@@ -121,20 +121,20 @@ async function verifyClassicSparkPalette(browser: Browser): Promise<void> {
       description: 'rgb(79, 78, 20)',
       badgeSurface: 'rgb(255, 255, 255)',
       badgeBorder: 'rgb(230, 228, 164)',
-      avatarSurface: 'rgb(226, 239, 230)',
-      avatarText: 'rgb(28, 88, 68)',
-      actionSurface: 'rgb(28, 88, 68)',
+      avatarSurface: 'rgb(229, 242, 235)',
+      avatarText: 'rgb(36, 107, 82)',
+      actionSurface: 'rgb(36, 107, 82)',
       actionText: 'rgb(255, 255, 255)',
       footerText: 'rgb(79, 78, 20)'
     });
     const action = page.locator('#classic-spark-do-it');
     await action.hover();
-    assert.equal(await action.evaluate(button => getComputedStyle(button).backgroundColor), 'rgb(28, 88, 68)');
+    assert.equal(await action.evaluate(button => getComputedStyle(button).backgroundColor), 'rgb(36, 107, 82)');
     const bounds = await action.boundingBox();
     assert.ok(bounds);
     await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
     await page.mouse.down();
-    assert.equal(await action.evaluate(button => getComputedStyle(button).backgroundColor), 'rgb(28, 88, 68)');
+    assert.equal(await action.evaluate(button => getComputedStyle(button).backgroundColor), 'rgb(36, 107, 82)');
     await page.mouse.up();
     await page.locator('#classic-spark-edit').focus();
     await page.keyboard.press('Tab');
@@ -142,7 +142,7 @@ async function verifyClassicSparkPalette(browser: Browser): Promise<void> {
       visible: button.matches(':focus-visible'),
       outlineColor: getComputedStyle(button).outlineColor
     }));
-    assert.deepEqual(focus, { visible: true, outlineColor: 'rgb(28, 88, 68)' });
+    assert.deepEqual(focus, { visible: true, outlineColor: 'rgb(36, 107, 82)' });
   } finally {
     await page.close();
   }
@@ -2676,8 +2676,8 @@ async function verifyToolZoneResponsiveLayout(page: Page, name: string): Promise
       assert.equal(metrics.documentWidth, width,
         `ToolZone must not cause horizontal overflow at ${width}px / ${size}.`);
       assert.ok(metrics.zoneWidth > 0 && metrics.zoneRight <= width + 1);
-      assert.equal(metrics.background, 'rgb(238, 242, 247)', `Unexpected ToolZone background at ${width}px / ${size}: ${JSON.stringify(metrics)}`);
-      assert.equal(metrics.backgroundToken, '#EEF2F7');
+      assert.equal(metrics.background, 'rgb(233, 239, 233)', `Unexpected ToolZone background at ${width}px / ${size}: ${JSON.stringify(metrics)}`);
+      assert.equal(metrics.backgroundToken, '#e9efe9');
       assert.equal(metrics.borderColor, 'rgb(215, 223, 233)');
       assert.equal(metrics.borderWidth, '1px');
       assert.equal(metrics.iconWidth, 22);
@@ -3003,7 +3003,7 @@ async function verifyFinanceGoalDetailsPalette(page: Page, goalTitle: string): P
     };
   });
   assert.deepEqual(palette, {
-    zoneBackground: 'rgb(238, 242, 247)',
+    zoneBackground: 'rgb(233, 239, 233)',
     zoneBorder: 'rgb(215, 223, 233)',
     goalCardBorderStyle: 'none',
     progressTrack: palette.progressTrack === null ? null : 'rgb(227, 235, 244)',
@@ -3079,7 +3079,7 @@ async function verifyFinanceCheckInPalette(page: Page, viewportWidth: number): P
     };
   });
   assert.deepEqual(palette, {
-    zoneBackground: 'rgb(238, 242, 247)',
+    zoneBackground: 'rgb(233, 239, 233)',
     zoneBorder: 'rgb(215, 223, 233)',
     purposeColor: 'rgb(74, 107, 148)',
     actionBackground: 'rgb(74, 107, 148)',
@@ -7642,7 +7642,7 @@ async function main() {
       await page.goto(`${baseUrl}/app-preview.html?identity=${identity}`);
       await page.waitForFunction(() =>
         getComputedStyle(document.documentElement)
-          .getPropertyValue('--tend-tool-zone-background').trim() === '#EEF2F7'
+          .getPropertyValue('--tend-tool-zone-background').trim() === '#e9efe9'
       );
       assert.deepEqual(tokenStylesheetResponses, [200],
         'The production artifact must load the shared ToolZone token stylesheet.');

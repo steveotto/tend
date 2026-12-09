@@ -112,6 +112,18 @@ jobs:
       - name: Typecheck
         working-directory: foundation-preview
         run: npm run typecheck
+      - name: Capture empty and populated brand polish at all text sizes
+        working-directory: foundation-preview
+        env:
+          TEND_POLISH_SCREENSHOTS: ${{ runner.temp }}/tend-brand-polish-screenshots
+        run: npm run test:brand-polish-browser
+      - name: Upload brand polish screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: brand-polish-screenshots
+          path: ${{ runner.temp }}/tend-brand-polish-screenshots
+          if-no-files-found: warn
       - name: Test calendar reader
         working-directory: foundation-preview
         run: npm run test:reader

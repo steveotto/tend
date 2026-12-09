@@ -70,3 +70,20 @@ checks are run. Local Chromium launch fails with EPERM/SIGTRAP, blocking browser
 CSS and recovery-browser checks. Those checks must pass in a working browser
 runtime before release. Local visual preview is synthetic; it is not production
 account/backups verification.
+
+FOLLOW-UP BRAND POLISH (style-only)
+Full-height canvas is owned by html/body/#root/.wrap, including short pages.
+Existing tinted surfaces are normalized to the supplied palette; Body insights
+uses mist/green-soft, forest controls, amber highlights and muted overdue tones.
+Typography uses shared section/greeting/card/body roles. Text-dependent padding,
+radii, control and icon dimensions scale with the existing text-size multiplier.
+Default bars remain solid with neutral tracks and soft-band score badges; the
+user explicitly retained optional Rainbow rendering. No component structure,
+labels, scoring, data settings, or event handlers changed in this polish.
+
+Requested screenshot matrix: tests/brand-polish.browser.ts opens actual app
+views with validated synthetic empty/populated fixtures at small/medium/large.
+It checks viewport canvas coverage and horizontal overflow, then captures Today,
+Faith, Scripture and Strength Body insights (24 images). The PR workflow saves
+these in brand-polish-screenshots. Local Chromium cannot launch; CI must produce
+and validate the images before claiming visual verification complete.

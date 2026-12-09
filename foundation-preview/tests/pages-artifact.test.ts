@@ -576,7 +576,7 @@ describe('Pages production artifact', () => {
     postcss.parse(tokens).walkDecls(declaration => { values.set(declaration.prop, declaration.value); });
     for (const [name, expected] of Object.entries({
       '--tend-canvas': '#f4f7f4', '--tend-forest': '#1c5844',
-      '--tend-surface': '#ffffff', '--tend-card-border': '#dfe7e1', '--tend-mist': '#e2efe6'
+      '--tend-surface': '#ffffff', '--tend-card-border': '#dfe7e1', '--tend-mist': '#e9efe9', '--tend-green-soft': '#e2efe6', '--tend-ink': '#1f2a24', '--tend-secondary': '#5c6b62', '--tend-line': '#e3e8e4'
     })) assert.equal(values.get(name)?.toLowerCase(), expected, name);
     assert.equal(values.get('--tend-card-shadow'), '0 4px 14px rgba(18, 63, 48, 0.07)');
     assert.equal(values.get('--tend-font-ui'), '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif');
@@ -589,7 +589,7 @@ describe('Pages production artifact', () => {
     const reactTokens = readFileSync(path.resolve(artifactDirectory, 'brand/tend-tokens.css'), 'utf8');
     const classicTokens = readFileSync(path.resolve(artifactDirectory, 'classic/brand/tend-tokens.css'), 'utf8');
 
-    assert.match(reactTokens, /--tend-tool-zone-background:\s*#EEF2F7/i);
+    assert.match(reactTokens, /--tend-tool-zone-background:\s*#e9efe9/i);
     assert.doesNotMatch(classicTokens, /--tend-tool-zone-background/i);
   });
 
