@@ -556,7 +556,7 @@ describe('Preview account sync', () => {
       <Browser api={delayedReadApi} storage={storage.storage} email="synthetic@example.test" />
     );
     expect(screen.getByText('Saved on this browser')).toBeTruthy();
-    expect(screen.getByText('Checking revisions and pending changes before syncing.')).toBeTruthy();
+    expect(screen.getByText('Checking saved copies and pending changes before syncing.')).toBeTruthy();
     await act(async () => {
       for (const resolveRead of resolveReads) resolveRead(cloudRecord(data));
     });
@@ -601,7 +601,7 @@ describe('Preview account sync', () => {
       save: service.api.save
     };
     const view = render(<Browser api={retryApi} storage={storage.storage} />);
-    expect(await screen.findByText('Save/sync failed')).toBeTruthy();
+    expect(await screen.findByText('Couldn’t confirm sync')).toBeTruthy();
     allowRead = true;
     fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
     expect(await screen.findByText('Saved to your account')).toBeTruthy();
@@ -2594,10 +2594,9 @@ describe('Preview account sync', () => {
     fireEvent.click(screen.getByText('Backup & recovery'));
     await openAdvancedRecovery();
     fireEvent.click(view.getByRole('button', { name: /Check this browser’s data/ }));
-    expect((await screen.findAllByRole('alert')).some(alert =>
-      alert.textContent?.includes('preview.strength.completion-link.invalid')
-    )).toBe(true);
-    expect(screen.getByText(/Workout: Lower Body\. Date: 2026-10-19\./)).toBeTruthy();
+    const healthMessage = await screen.findByText('One workout has a missing completion link. Your data was not changed.');
+    expect(healthMessage.closest('[role="alert"]')?.textContent).not.toContain('preview.strength.completion-link.invalid');
+    expect(screen.getByText(/Affected workout: Lower Body · 2026-10-19\./)).toBeTruthy();
 
     const restoreButton = view.getByRole('button', {
       name: /Replace this device’s data with account copy/
@@ -2607,7 +2606,7 @@ describe('Preview account sync', () => {
     await screen.findByRole('heading', { name: 'Replace this device’s data?' });
     expect(storage.values.get(PREVIEW_STORAGE_KEY)).toBe(invalidDeviceRaw);
     expect(screen.queryByRole('alert')).toBeNull();
-    expect(screen.queryByText(/Workout: Lower Body\. Date: 2026-10-19\./)).toBeNull();
+    expect(screen.queryByText(/Affected workout: Lower Body · 2026-10-19\./)).toBeNull();
     expect(service.saveCalls).toBe(0);
 
     fireEvent.click(screen.getByRole('button', { name: 'Replace this device’s data' }));
@@ -2635,7 +2634,7 @@ describe('Preview account sync', () => {
     expect(service.saveCalls).toBe(0);
     expect(service.record?.revision).toBe(5);
     expect(screen.queryByRole('alert')).toBeNull();
-    expect(screen.queryByText(/Workout: Lower Body\. Date: 2026-10-19\./)).toBeNull();
+    expect(screen.queryByText(/Affected workout: Lower Body · 2026-10-19\./)).toBeNull();
 
     fireEvent.click(view.getByRole('button', { name: /Check this browser’s data/ }));
     expect(await screen.findByText(/Structural validation passed/i)).toBeTruthy();
@@ -2679,23 +2678,22 @@ describe('Preview account sync', () => {
     fireEvent.click(screen.getByText('Backup & recovery'));
     await openAdvancedRecovery();
     fireEvent.click(view.getByRole('button', { name: /Check this browser’s data/ }));
-    expect((await screen.findAllByRole('alert')).some(alert =>
-      alert.textContent?.includes('preview.strength.completion-link.invalid')
-    )).toBe(true);
+    const healthMessage = await screen.findByText('One workout has a missing completion link. Your data was not changed.');
+    expect(healthMessage.closest('[role="alert"]')?.textContent).not.toContain('preview.strength.completion-link.invalid');
 
     fireEvent.click(view.getByRole('button', {
       name: /Replace this device’s data with account copy/
     }));
     const confirmation = await screen.findByRole('dialog', { name: 'Replace this device’s data?' });
     expect(screen.queryByRole('alert')).toBeNull();
-    expect(screen.queryByText(/Workout: Lower Body\. Date: 2026-10-19\./)).toBeNull();
+    expect(screen.queryByText(/Affected workout: Lower Body · 2026-10-19\./)).toBeNull();
     fireEvent.click(within(confirmation).getByRole('button', { name: 'Replace this device’s data' }));
 
     await waitFor(() => expect(screen.getAllByRole('alert').some(alert =>
       alert.textContent?.includes('Restore stopped during recovery preservation')
     )).toBe(true));
     expect(screen.getAllByRole('alert').every(alert =>
-      !alert.textContent?.includes('preview.strength.completion-link.invalid')
+      !alert.textContent?.includes('One workout has a missing completion link.')
     )).toBe(true);
     expect(onRestoreCall).not.toHaveBeenCalled();
     expect(storage.values.get(PREVIEW_STORAGE_KEY)).toBe(invalidDeviceRaw);
@@ -2971,12 +2969,12 @@ describe('Preview account sync', () => {
     }));
     const view = render(<Browser api={service.api} storage={interruptedStorage} initialData={invalidLocal} />);
 
-    await screen.findByText(/Save\/sync failed|Could not validate/i);
+    await screen.findByText('Couldn’t confirm sync');
     fireEvent.click(screen.getByRole('button', { name: /Backup & recovery/ }));
     await openAdvancedRecovery();
     await screen.findByRole('dialog', { name: 'Troubleshooting' });
     fireEvent.click(screen.getByRole('button', { name: /Check this browser’s data/ }));
-    await screen.findByText(/Workout: Lower Body/);
+    await screen.findByText(/Affected workout: Lower Body/);
     fireEvent.click(screen.getByRole('button', { name: /Repair this workout’s broken Rhythm link/ }));
     const confirmation = await screen.findByRole('dialog', { name: 'Repair this workout’s Rhythm link?' });
     fireEvent.click(within(confirmation).getByRole('button', { name: 'Repair this workout' }));
@@ -3041,11 +3039,11 @@ describe('Preview account sync', () => {
     };
     const view = render(<Browser api={api} storage={localStorage.storage} initialData={invalidLocal} />);
 
-    await screen.findByText(/Save\/sync failed|Could not validate/i);
+    await screen.findByText('Couldn’t confirm sync');
     fireEvent.click(screen.getByRole('button', { name: /Backup & recovery/ }));
     await openAdvancedRecovery();
     fireEvent.click(screen.getByRole('button', { name: /Check this browser’s data/ }));
-    await screen.findByText(/Workout: Lower Body/);
+    await screen.findByText(/Affected workout: Lower Body/);
     fireEvent.click(screen.getByRole('button', { name: /Repair this workout’s broken Rhythm link/ }));
     const confirmation = await screen.findByRole('dialog', { name: 'Repair this workout’s Rhythm link?' });
     fireEvent.click(within(confirmation).getByRole('button', { name: 'Repair this workout' }));
@@ -3096,11 +3094,11 @@ describe('Preview account sync', () => {
     const service = backend(cloudRecord(createSamplePreviewData(), 4));
     const view = render(<Browser api={service.api} storage={failingStorage} initialData={invalidLocal} />);
 
-    await screen.findByText(/Save\/sync failed|Could not validate/i);
+    await screen.findByText('Couldn’t confirm sync');
     fireEvent.click(screen.getByRole('button', { name: /Backup & recovery/ }));
     await openAdvancedRecovery();
     fireEvent.click(screen.getByRole('button', { name: /Check this browser’s data/ }));
-    await screen.findByText(/Workout: Lower Body/);
+    await screen.findByText(/Affected workout: Lower Body/);
     fireEvent.click(screen.getByRole('button', { name: /Repair this workout’s broken Rhythm link/ }));
     const confirmation = await screen.findByRole('dialog', { name: 'Repair this workout’s Rhythm link?' });
     fireEvent.click(within(confirmation).getByRole('button', { name: 'Repair this workout' }));
@@ -3113,7 +3111,7 @@ describe('Preview account sync', () => {
     expect(service.saveCalls).toBe(0);
 
     fireEvent.click(screen.getByRole('button', { name: /Check this browser’s data/ }));
-    expect(await screen.findByText(/Workout: Lower Body/)).toBeTruthy();
+    expect(await screen.findByText(/Affected workout: Lower Body/)).toBeTruthy();
     expect(service.saveCalls).toBe(0);
     view.unmount();
   });
@@ -3139,12 +3137,12 @@ describe('Preview account sync', () => {
     };
     const view = render(<Browser api={api} storage={localStorage.storage} initialData={invalidLocal} />);
 
-    await screen.findByText(/Save\/sync failed|Could not validate/i);
+    await screen.findByText('Couldn’t confirm sync');
     fireEvent.click(screen.getByRole('button', { name: /Backup & recovery/ }));
     await openAdvancedRecovery();
     await screen.findByRole('dialog', { name: 'Troubleshooting' });
     fireEvent.click(screen.getByRole('button', { name: /Check this browser’s data/ }));
-    await screen.findByText(/Workout: Lower Body/);
+    await screen.findByText(/Affected workout: Lower Body/);
     fireEvent.click(screen.getByRole('button', { name: /Repair this workout’s broken Rhythm link/ }));
     const confirmation = await screen.findByRole('dialog', { name: 'Repair this workout’s Rhythm link?' });
     fireEvent.click(within(confirmation).getByRole('button', { name: 'Repair this workout' }));

@@ -196,10 +196,16 @@ export function AutomaticAccountBackupPanel({
   async function openBackupDetail(label: AutomaticAccountBackupLabel) {
     setBackupDetail({ label, state: 'loading' });
     if (label.status !== 'ready') {
+      const message = backupUnavailableMessage(label);
       setBackupDetail({
         label,
         state: 'error',
-        message: 'This saved version is unavailable and cannot be validated or restored.'
+        message,
+        incident: createBackupDiagnosticIncident(
+          new PreviewAccountBackupError('stale', message),
+          'backup-history',
+          'backup-history'
+        )
       });
       return;
     }
@@ -490,7 +496,7 @@ export function AutomaticAccountBackupPanel({
     setActionError('');
     setActionIncident(null);
     try {
-      const result = await restoreWithReconciliation(restoreReview);
+      await restoreWithReconciliation(restoreReview);
       if (!identityCurrentRef.current()) {
         throw new PreviewAccountBackupError(
           'request',
@@ -498,10 +504,7 @@ export function AutomaticAccountBackupPanel({
         );
       }
       setRestoreReview(null);
-      setMessage(
-        `Account data was restored from revision ${result.sourceRevision} as revision ${result.restoredRevision}. `
-        + 'A protected pre-restore safety copy is available in backup history.'
-      );
+      setMessage('Backup restored. Your previous account data is available as a protected recovery copy in saved versions.');
       try {
         const latest = await api.list();
         if (identityCurrentRef.current()) setBackupList(latest);
@@ -557,10 +560,14 @@ export function AutomaticAccountBackupPanel({
       : busy
         ? 'Checking automatic backup status…'
         : 'Automatic backup status is unavailable.';
-  const readyLabels = backupList?.labels.filter(label => label.status === 'ready') ?? [];
-  const latestRetained = [...readyLabels].sort(
-    (left, right) => Date.parse(right.boundaryAt) - Date.parse(left.boundaryAt)
-  )[0] ?? null;
+  const readyLabels = (backupList?.labels.filter(label => label.status === 'ready') ?? [])
+    .sort(compareBackupLabelsNewestFirst);
+  const unavailableLabels = (backupList?.labels.filter(label => label.status !== 'ready') ?? [])
+    .sort(compareBackupLabelsNewestFirst);
+  const latestRetained = readyLabels[0] ?? null;
+  const latestProtectedLabelId = readyLabels.find(
+    label => label.kind === 'pre-restore' && label.protected
+  )?.id ?? null;
   const latestRetainedRevision = readyLabels.reduce(
     (latest, label) => Math.max(latest, label.sourceRevision ?? 0),
     0
@@ -585,9 +592,9 @@ export function AutomaticAccountBackupPanel({
               : 'No successful capture is recorded.'}
           </p>
           <p>
-            Latest retained checkpoint:{' '}
+            Latest retained backup:{' '}
             {latestRetained
-              ? `${formatBackupRowLabel(latestRetained, currentDate)} · ${formatBackupDateTime(latestRetained)}`
+              ? `${formatBackupRowLabel(latestRetained, currentDate, latestProtectedLabelId)} · ${formatBackupDateTime(latestRetained)}`
               : 'None available yet.'}
           </p>
         </div>
@@ -609,16 +616,6 @@ export function AutomaticAccountBackupPanel({
       {status?.lastErrorCode && (
         <p className="automatic-account-backups__error" role="alert">
           Automatic backup capture reported an error. The exact cause is shown in its diagnostic report.
-        </p>
-      )}
-      {status?.hasUnresolvedCaptureGap && (
-        <p className="automatic-account-backups__warning" role="status">
-          Some historical capture gaps remain. Automatic backup status does not mean every account change is protected.
-        </p>
-      )}
-      {newerSourceWaiting && !status?.hasUnresolvedCaptureGap && (
-        <p className="automatic-account-backups__warning" role="status">
-          Newer account changes are waiting for the next retained checkpoint.
         </p>
       )}
       {captureIncident && <DiagnosticReportDisclosure incident={captureIncident} />}
@@ -660,25 +657,14 @@ export function AutomaticAccountBackupPanel({
         {backupList && backupList.labels.length === 0 && (
           <p>No completed backup history is available yet.</p>
         )}
-        {backupList && backupList.labels.length > 0 && (
+        {readyLabels.length > 0 && (
           <ul>
-            {backupList.labels.map(label => (
+            {readyLabels.map(label => (
               <li key={label.id}>
                 <div>
-                  <strong>{formatBackupRowLabel(label, currentDate)}</strong>
+                  <strong>{formatBackupRowLabel(label, currentDate, latestProtectedLabelId)}</strong>
                   <span>{formatBackupDateTime(label)}</span>
-                  <span>{label.status === 'ready'
-                    ? label.protected ? 'Protected recovery copy' : 'Saved checkpoint'
-                    : 'Unavailable backup'}</span>
-                  {label.kind === 'pre-restore'
-                    && label.restoreSourceRevision !== null
-                    && label.restoreSourceRevision !== undefined
-                    && label.restoredRevision !== null
-                    && label.restoredRevision !== undefined && (
-                      <span>
-                        Created before restoring checkpoint revision {label.restoreSourceRevision}; account revision {label.restoredRevision} followed.
-                      </span>
-                    )}
+                  <span>{label.protected ? 'Protected recovery copy' : 'Automatic backup'}</span>
                 </div>
                 <div className="automatic-account-backups__history-actions">
                   <button
@@ -698,29 +684,62 @@ export function AutomaticAccountBackupPanel({
             ))}
           </ul>
         )}
-        {backupList?.labels.some(label => label.kind === 'pre-restore' && label.protected) && (
-          <p className="automatic-account-backups__note">
-            Up to two protected recovery copies are retained. Any ready version, including a protected copy, can be viewed and restored after validation and confirmation.
-          </p>
+        {unavailableLabels.length > 0 && (
+          <details className="automatic-account-backups__unavailable">
+            <summary>Unavailable backups ({unavailableLabels.length})</summary>
+            <ul>
+              {unavailableLabels.map(label => (
+                <li key={label.id}>
+                  <div>
+                    <strong>{formatBackupRowLabel(label, currentDate, latestProtectedLabelId)}</strong>
+                    <span>{formatBackupDateTime(label)}</span>
+                    <span>{backupUnavailableMessage(label)}</span>
+                  </div>
+                  <div className="automatic-account-backups__history-actions">
+                    <button
+                      type="button"
+                      className="btn mini ghost"
+                      disabled={busy}
+                      ref={node => {
+                        if (node) backupRowTriggers.current.set(label.id, node);
+                        else backupRowTriggers.current.delete(label.id);
+                      }}
+                      onClick={() => void openBackupDetail(label)}
+                    >
+                      View backup
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </details>
         )}
       </div>
       <details className="automatic-account-backups__technical">
-        <summary>Backup identifiers</summary>
+        <summary>Technical details</summary>
         <p>Backup time zone identifier: {backupList?.settings?.timeZone ?? 'unavailable'}.</p>
         <p>Latest account revision: {status?.latestAccountRevision ?? 'not verified'}.</p>
         <p>Latest source revision: {status?.latestSourceRevision ?? 'not available'}.</p>
-        {readyLabels.map(label => (
+        {backupList?.labels.map(label => (
           <p key={label.id}>
-            {formatBackupRowLabel(label, currentDate)} · source revision {label.sourceRevision ?? 'unknown'}
+            {formatBackupRowLabel(label, currentDate, latestProtectedLabelId)}
+            {' · source revision '}{label.sourceRevision ?? 'unknown'}
             {' · archive format '}{label.archiveFormatVersion ?? 'unknown'}
             {' · schema '}{label.sourceSchemaVersion ?? 'unknown'}
+            {label.unavailableReason ? ` · unavailable reason ${label.unavailableReason}` : ''}
+            {label.restoreSourceRevision !== null && label.restoreSourceRevision !== undefined
+              ? ` · prior restore source revision ${label.restoreSourceRevision}`
+              : ''}
+            {label.restoredRevision !== null && label.restoredRevision !== undefined
+              ? ` · following account revision ${label.restoredRevision}`
+              : ''}
           </p>
         ))}
       </details>
       {backupDetail && (
         <MoneyGoalDialog
           title="Backup details"
-          intro={formatBackupRowLabel(backupDetail.label, currentDate)}
+          intro={formatBackupRowLabel(backupDetail.label, currentDate, latestProtectedLabelId)}
           closeLabel="Close backup details"
           trapFocus
           phoneFullScreen
@@ -749,7 +768,7 @@ export function AutomaticAccountBackupPanel({
                     void beginRestoreReview(label);
                   }}
                 >
-                  Restore this version
+                  Restore this backup
                 </button>
               )}
             </div>
@@ -763,6 +782,9 @@ export function AutomaticAccountBackupPanel({
               {formatBackupDateTime(backupDetail.label)} ({formatTimeZoneDisplay(backupDetail.label.timeZone)})
             </dd></div>
             <div><dt>Type</dt><dd>{backupLabelTitle(backupDetail.label)}</dd></div>
+            <div><dt>Protection</dt><dd>
+              {backupDetail.label.protected ? 'Protected recovery copy' : 'Saved historical backup'}
+            </dd></div>
             {backupDetail.state === 'ready' && (
               <>
                 <div><dt>Included</dt><dd>
@@ -771,16 +793,6 @@ export function AutomaticAccountBackupPanel({
                   {' '}{backupDetail.summary.completions} completion records, and {backupDetail.summary.workouts} workouts
                 </dd></div>
                 <div><dt>Validation</dt><dd>Validated read-only. Viewing this backup did not change account data.</dd></div>
-                {backupDetail.label.kind === 'pre-restore'
-                  && backupDetail.label.restoreSourceRevision !== null
-                  && backupDetail.label.restoreSourceRevision !== undefined
-                  && backupDetail.label.restoredRevision !== null
-                  && backupDetail.label.restoredRevision !== undefined && (
-                    <div><dt>Prior restore lineage</dt><dd>
-                      Created before restoring checkpoint revision {backupDetail.label.restoreSourceRevision};
-                      {' '}account revision {backupDetail.label.restoredRevision} followed.
-                    </dd></div>
-                  )}
               </>
             )}
           </dl>
@@ -790,6 +802,12 @@ export function AutomaticAccountBackupPanel({
           {backupDetail.state === 'error' && (
             <>
               <p className="automatic-account-backups__error" role="alert">{backupDetail.message}</p>
+              {backupDetail.label.unavailableReason && (
+                <details className="automatic-account-backups__technical">
+                  <summary>Technical details</summary>
+                  <p>Availability reason: {backupDetail.label.unavailableReason}.</p>
+                </details>
+              )}
               {backupDetail.incident && <DiagnosticReportDisclosure incident={backupDetail.incident} />}
             </>
           )}
@@ -798,15 +816,24 @@ export function AutomaticAccountBackupPanel({
               {(!api?.restore) && <p>Historical Restore is not available in this session.</p>}
               {api?.restore && !restoreReady && (
                 <p id="automatic-backup-restore-readiness">
-                  Restore is available when this browser has a confirmed saved copy and no unsaved changes or sync conflict.
+                  Restore is unavailable until this browser is saved and there is no sync conflict.
                 </p>
               )}
               {backupDetail.summary && (
                 <details className="automatic-account-backups__technical">
-                  <summary>Source verification details</summary>
+                  <summary>Technical details</summary>
                   <p>Source revision: {backupDetail.summary.sourceRevision}.</p>
                   <p>Payload SHA-256: {backupDetail.summary.sourcePayloadHash}.</p>
                   <p>Time zone identifier: {backupDetail.label.timeZone}.</p>
+                  {backupDetail.label.restoreSourceRevision !== null
+                    && backupDetail.label.restoreSourceRevision !== undefined
+                    && backupDetail.label.restoredRevision !== null
+                    && backupDetail.label.restoredRevision !== undefined && (
+                      <p>
+                        This copy was created before restoring source revision {backupDetail.label.restoreSourceRevision};
+                        {' '}the account then advanced to revision {backupDetail.label.restoredRevision}.
+                      </p>
+                    )}
                 </details>
               )}
             </>
@@ -874,8 +901,8 @@ export function AutomaticAccountBackupPanel({
       {message && <p role="status">{message}</p>}
       {restoreReview && (
         <MoneyGoalDialog
-          title="Restore this historical checkpoint?"
-          intro="Review the selected backup before making any account changes."
+          title="Restore this backup?"
+          intro={`Selected backup · ${formatBackupDateTime(restoreReview.label)}`}
           closeLabel="Cancel restore"
           closeOnEscape={!restoreInProgress}
           trapFocus
@@ -899,30 +926,14 @@ export function AutomaticAccountBackupPanel({
                 disabled={restoreInProgress}
                 onClick={() => void confirmRestore()}
               >
-                {restoreInProgress ? 'Restoring…' : 'Confirm restore'}
+                {restoreInProgress ? 'Restoring…' : 'Restore this backup'}
               </button>
             </div>
           )}
           onClose={cancelRestoreReview}
         >
           <dl className="automatic-account-backups__restore-details">
-            <div><dt>Checkpoint date and time</dt><dd>
-              {formatBackupDateTime(restoreReview.label)} ({formatTimeZoneDisplay(restoreReview.label.timeZone)})
-            </dd></div>
-            <div><dt>Checkpoint type</dt><dd>{backupLabelTitle(restoreReview.label)}</dd></div>
-            <div><dt>Source revision</dt><dd>{restoreReview.summary.sourceRevision}</dd></div>
-            {restoreReview.label.kind === 'pre-restore'
-              && restoreReview.label.restoreSourceRevision !== null
-              && restoreReview.label.restoreSourceRevision !== undefined
-              && restoreReview.label.restoredRevision !== null
-              && restoreReview.label.restoredRevision !== undefined && (
-                <div>
-                  <dt>Prior restore lineage</dt>
-                  <dd>
-                    This safety copy was saved before restoring checkpoint revision {restoreReview.label.restoreSourceRevision}; that restore advanced the account to revision {restoreReview.label.restoredRevision}.
-                  </dd>
-                </div>
-              )}
+            <div><dt>Type</dt><dd>{backupLabelTitle(restoreReview.label)}</dd></div>
             <div>
               <dt>Included</dt>
               <dd>
@@ -932,10 +943,23 @@ export function AutomaticAccountBackupPanel({
             </div>
           </dl>
           <div className="automatic-account-backups__restore-warning">
-            <p>This replaces your account data with this backup. Other devices will receive the restored data when they sync.</p>
-            <p>Changes made after the checkpoint will be replaced. A validated protected copy of the current account state is staged first. After replacement succeeds, only the oldest eligible protected copy is rotated; the selected checkpoint is not rotated until its contents have been validated and consumed.</p>
-            <p>If the current archive, documents, and photos cannot fit within the existing account, aggregate, or database capacity limits while staging, Restore is refused without changing the account or existing copies.</p>
+            <p>This replaces your account data across devices. Changes after this backup will be replaced. We’ll save a recovery copy first.</p>
+            <p>Up to two recent recovery copies are kept. After a successful restore, the oldest may be replaced. If there isn’t enough space to safely save a new recovery copy, nothing changes.</p>
           </div>
+          <details className="automatic-account-backups__technical">
+            <summary>Technical details</summary>
+            <p>Source revision: {restoreReview.summary.sourceRevision}.</p>
+            <p>Payload SHA-256: {restoreReview.summary.sourcePayloadHash}.</p>
+            {restoreReview.label.restoreSourceRevision !== null
+              && restoreReview.label.restoreSourceRevision !== undefined
+              && restoreReview.label.restoredRevision !== null
+              && restoreReview.label.restoredRevision !== undefined && (
+                <p>
+                  This copy was created before restoring source revision {restoreReview.label.restoreSourceRevision};
+                  {' '}the account then advanced to revision {restoreReview.label.restoredRevision}.
+                </p>
+              )}
+          </details>
           {restoreInProgress && (
             <p role="status" aria-live="polite">
               Restore is in progress. Keep this page open while the account and safety copy are updated together.
@@ -948,12 +972,24 @@ export function AutomaticAccountBackupPanel({
 }
 
 function backupLabelTitle(label: AutomaticAccountBackupLabel): string {
-  if (label.kind === 'daily') return 'Daily history';
-  if (label.kind === 'pre-restore') return 'Pre-restore safety copy';
-  return label.blockId ? `Time-block checkpoint · ${label.blockId}` : 'Time-block checkpoint';
+  if (label.kind === 'daily') return 'Daily backup';
+  if (label.kind === 'pre-restore') return 'Protected recovery copy';
+  const blockName = label.blockId
+    ? label.blockId.replaceAll('_', ' ').replace(/\b\w/g, character => character.toUpperCase())
+    : 'Time-block';
+  return `${blockName} backup`;
 }
 
-function formatBackupRowLabel(label: AutomaticAccountBackupLabel, currentDate: string): string {
+function formatBackupRowLabel(
+  label: AutomaticAccountBackupLabel,
+  currentDate: string,
+  latestProtectedLabelId: string | null = null
+): string {
+  if (label.kind === 'pre-restore') {
+    return label.id === latestProtectedLabelId
+      ? 'Before your last restore'
+      : 'Protected recovery copy';
+  }
   const date = new Date(`${currentDate}T00:00:00Z`);
   const previousDate = new Date(date.getTime() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
   const day = label.localDate === currentDate
@@ -966,12 +1002,32 @@ function formatBackupRowLabel(label: AutomaticAccountBackupLabel, currentDate: s
       });
   const type = label.kind === 'daily'
     ? 'Daily'
-    : label.kind === 'pre-restore'
-      ? 'Pre-restore'
-      : label.blockId
+    : label.blockId
         ? label.blockId.replaceAll('_', ' ').replace(/\b\w/g, character => character.toUpperCase())
         : 'Time block';
   return `${day} · ${type}`;
+}
+
+function compareBackupLabelsNewestFirst(
+  left: AutomaticAccountBackupLabel,
+  right: AutomaticAccountBackupLabel
+): number {
+  const leftTimestamp = Date.parse(left.boundaryAt);
+  const rightTimestamp = Date.parse(right.boundaryAt);
+  const leftHasTimestamp = Number.isFinite(leftTimestamp);
+  const rightHasTimestamp = Number.isFinite(rightTimestamp);
+  if (leftHasTimestamp !== rightHasTimestamp) return leftHasTimestamp ? -1 : 1;
+  if (leftHasTimestamp && rightHasTimestamp && leftTimestamp !== rightTimestamp) {
+    return rightTimestamp - leftTimestamp;
+  }
+  return left.id.localeCompare(right.id);
+}
+
+function backupUnavailableMessage(label: AutomaticAccountBackupLabel): string {
+  if (label.unavailableReason === 'retention-rotation') {
+    return 'This recovery copy was replaced after a successful restore and is no longer available.';
+  }
+  return 'This backup is unavailable and cannot be validated or restored.';
 }
 
 function formatBackupDateTime(label: AutomaticAccountBackupLabel): string {
@@ -1015,21 +1071,21 @@ function backupCoverageMessage(
   newerSourceWaiting: boolean
 ): string {
   if (status.latestAccountRevision === null) {
-    return 'The current account revision could not be verified; backup coverage is unknown.';
+    return 'The current account copy could not be verified, so backup coverage is unknown.';
   }
   if (status.hasUnresolvedCaptureGap) {
-    return 'Some account changes may not be protected by a retained historical checkpoint.';
+    return 'Some past backup gaps remain unresolved; not every change is confirmed in history.';
   }
   if (!latestRetained) {
-    return 'No retained historical checkpoint is available yet.';
+    return 'No retained historical backup is available yet.';
   }
   if (newerSourceWaiting) {
-    return 'A newer source capture is waiting for its next retained checkpoint.';
+    return 'Newer account changes are waiting for the next backup.';
   }
   if (status.latestSourceRevision === null) {
-    return 'A retained checkpoint is available, but the latest source capture could not be confirmed.';
+    return 'A historical backup is available, but the latest account changes could not be confirmed.';
   }
-  return 'A retained historical checkpoint is available. This does not guarantee every past change was captured.';
+  return 'A historical backup is available; this does not confirm every past change was captured.';
 }
 
 function supportedTimeZones(currentTimeZone: string): string[] {

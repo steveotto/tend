@@ -385,17 +385,23 @@ describe('manual Preview account backup and restore', () => {
     await user.click(screen.getByRole('button', { name: /Check this browser’s data/ }));
 
     const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toContain('preview.strength.completion-link.invalid');
-    expect(alert.textContent).toContain('data.strength.workouts[*].completionId');
-    expect(alert.textContent).toContain('2 total, 0 linked, 1 unlinked, 1 invalid');
-    expect(alert.textContent).toContain('missing completion 1');
+    expect(alert.textContent).toContain('One workout has a missing completion link. Your data was not changed.');
+    expect(alert.textContent).not.toContain('preview.strength.completion-link.invalid');
+    expect(alert.textContent).not.toContain('data.strength.workouts');
     expect(alert.textContent).not.toContain('Synthetic invalid check');
     expect(alert.textContent).not.toContain('synthetic-missing-completion');
-    const inspection = await screen.findByText(/Workout: Synthetic flagged workout/);
-    expect(inspection.textContent).toContain(`Date: ${currentDate}`);
-    expect(inspection.textContent).toContain('Matching completion for the same Rhythm/date: yes');
+    const inspection = await screen.findByText(/Affected workout: Synthetic flagged workout/);
+    expect(inspection.textContent).toContain(currentDate);
     expect(inspection.textContent).not.toContain('Do not display');
     expect(inspection.textContent).not.toContain('Synthetic unrelated workout');
+    const reportButton = screen.getByRole('button', { name: 'Copy diagnostic report' });
+    const diagnosticDisclosure = reportButton.closest('details');
+    expect(diagnosticDisclosure?.open).toBe(false);
+    await user.click(within(diagnosticDisclosure!).getByText('Copy diagnostic report', { selector: 'summary' }));
+    const report = screen.getByRole('textbox', { name: 'Diagnostic report preview' }) as HTMLTextAreaElement;
+    expect(report.value).toContain('"code": "preview.strength.completion-link.invalid"');
+    expect(report.value).not.toContain('Do not display this workout note.');
+    expect(report.value).not.toContain('Do not display unrelated details.');
     expect(JSON.stringify(data)).toBe(originalData);
     expect(api.read).not.toHaveBeenCalled();
     expect(api.save).not.toHaveBeenCalled();
@@ -421,9 +427,8 @@ describe('manual Preview account backup and restore', () => {
     const setItem = vi.spyOn(local.storage, 'setItem');
     await user.click(screen.getByRole('button', { name: /Check this browser’s data/ }));
 
-    const inspection = await screen.findByText(/Workout: Synthetic unmatched workout/);
-    expect(inspection.textContent).toContain(`Date: ${currentDate}`);
-    expect(inspection.textContent).toContain('Matching completion for the same Rhythm/date: no');
+    const inspection = await screen.findByText(/Affected workout: Synthetic unmatched workout/);
+    expect(inspection.textContent).toContain(currentDate);
     expect(api.read).not.toHaveBeenCalled();
     expect(api.save).not.toHaveBeenCalled();
     expect(getItem).not.toHaveBeenCalled();
@@ -445,7 +450,7 @@ describe('manual Preview account backup and restore', () => {
 
     renderControls(api, local.storage, data, local.raw);
     await user.click(screen.getByRole('button', { name: /Check this browser’s data/ }));
-    expect(await screen.findByText(/Workout: Lower Body/)).toBeTruthy();
+    expect(await screen.findByText(/Affected workout: Lower Body/)).toBeTruthy();
     const repairAction = await screen.findByRole('button', { name: /Repair this workout’s broken Rhythm link/ });
     await user.click(repairAction);
 

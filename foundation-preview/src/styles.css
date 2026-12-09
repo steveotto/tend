@@ -31762,6 +31762,24 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
   list-style: none;
 }
 
+.automatic-account-backups__unavailable {
+  padding-top: 8px;
+  border-top: 1px solid var(--tend-line);
+}
+
+.automatic-account-backups__unavailable > summary {
+  min-height: 2.75rem;
+  align-content: center;
+  cursor: pointer;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.automatic-account-backups__unavailable > summary:focus-visible {
+  outline: 3px solid var(--tend-focus, #39704d);
+  outline-offset: 3px;
+}
+
 .automatic-account-backups__history li {
   display: flex;
   align-items: flex-start;

@@ -1715,28 +1715,28 @@ export function PreviewAccountSync({
     : status.kind === 'offline'
       ? 'Offline'
       : localSaveFailed || status.kind === 'attention'
-        ? 'Save/sync failed'
+        ? 'Couldn’t confirm sync'
         : status.kind === 'saving' || status.kind === 'checking'
           ? 'Syncing'
           : status.kind === 'newer-account'
             ? 'Newer account changes available'
             : status.kind === 'pending'
-              ? 'Changes on this browser waiting to sync'
+            ? 'Changes waiting to sync'
               : status.kind === 'account' && autoSyncEnabled
                 ? 'In sync'
                 : 'Status unknown or not recently checked';
   const statusDescription = status.kind === 'attention'
-    ? status.message
+    ? 'An issue prevented Tend from confirming the account sync. Review the details before retrying.'
     : status.kind === 'conflict'
       ? 'Automatic sync is paused until you choose which copy to keep.'
       : status.kind === 'offline'
         ? 'This browser’s saved data will sync when a connection is available.'
         : status.kind === 'newer-account'
-          ? 'The account revision is newer and this browser has no local changes; Tend is applying it using the existing revision checks.'
+          ? 'The account has newer saved changes and this browser has no local changes. Tend is applying them safely.'
           : status.kind === 'pending'
-            ? 'The saved changes on this browser are queued for the normal safe sync operation.'
+            ? 'Changes saved on this browser are waiting for normal sync.'
             : status.kind === 'checking'
-              ? 'Checking revisions and pending changes before syncing.'
+            ? 'Checking saved copies and pending changes before syncing.'
               : status.kind === 'saving'
                 ? 'Saving the confirmed browser copy to your account.'
               : !localSaveConfirmed
@@ -1857,11 +1857,7 @@ export function PreviewAccountSync({
             <section className="preview-account-sync__copy-card" aria-labelledby="preview-account-sync-browser-title">
               <h4 id="preview-account-sync-browser-title">This browser</h4>
               <p className="preview-account-sync__copy-status">{localCopyStatus}</p>
-              <p>
-                {localSaveConfirmed
-                  ? 'The current browser copy is saved. Its original local save time is not recorded.'
-                  : 'The latest browser changes are not confirmed saved.'}
-              </p>
+              {!localSaveConfirmed && <p>The latest browser changes are not confirmed saved.</p>}
             </section>
             <section className="preview-account-sync__copy-card" aria-labelledby="preview-account-sync-account-title">
               <h4 id="preview-account-sync-account-title">Your account</h4>
@@ -1879,9 +1875,13 @@ export function PreviewAccountSync({
                   : 'Not checked in this session.'}
               </p>
               {email && <p className="preview-account-sync__email">Signed in as {email}</p>}
-              <p>Other devices are not individually checked.</p>
             </section>
           </div>
+          <details className="preview-account-backup__technical">
+            <summary>About timestamps and devices</summary>
+            <p>This browser’s original save time is not recorded.</p>
+            <p>A successful check compares this browser with your account. Other devices are not individually checked.</p>
+          </details>
           <p className="preview-account-sync__explanation">
             Sync keeps your current data up to date across devices.
           </p>

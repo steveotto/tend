@@ -127,6 +127,43 @@ type MissingCompletionInspection = {
   matchingCompletionExists: boolean;
 };
 
+function DataHealthFeedback({
+  pending,
+  state,
+  inspection,
+  incident
+}: {
+  pending: boolean;
+  state: DataHealthState;
+  inspection: MissingCompletionInspection | null;
+  incident: DiagnosticIncident | null;
+}) {
+  if (pending) return null;
+  return (
+    <>
+      {state.kind === 'checking' && (
+        <p className="preview-account-backup__health-result" role="status" aria-live="polite">
+          Checking this browser’s loaded data…
+        </p>
+      )}
+      {state.kind !== 'idle' && state.kind !== 'checking' && (
+        <div className={`preview-account-backup__health-result is-${state.kind}`} role={state.kind === 'error' ? 'alert' : 'status'} aria-live="polite">
+          <span aria-hidden="true">
+            {state.kind === 'success' ? '✓' : state.kind === 'error' ? '✕' : '△'}
+          </span>
+          <p>{state.message}</p>
+        </div>
+      )}
+      {inspection && (
+        <p className="preview-account-backup__status" role="status">
+          Affected workout: {inspection.workoutName} · {inspection.date}.
+        </p>
+      )}
+      {incident && <DiagnosticReportDisclosure incident={incident} />}
+    </>
+  );
+}
+
 const repairWorkoutName = 'Lower Body';
 const repairWorkoutDate = '2026-10-19';
 
@@ -463,13 +500,24 @@ export function PreviewAccountBackupControls({
           : 'Structural validation passed for the loaded data, but its local save is not confirmed. This does not prove completeness, account synchronization, or historical backup recoverability. No storage or account data was changed.'
       });
     } catch (validationError) {
+      const missingCompletionError = validationError instanceof PreviewAccountBackupError
+        && validationError.diagnostic?.code === 'preview.strength.completion-link.invalid';
+      let missingCompletion: MissingCompletionInspection | null = null;
       if (validationError instanceof PreviewAccountBackupError
-        && validationError.diagnostic?.code === 'preview.strength.completion-link.invalid') {
-        setMissingCompletionInspection(inspectSingleMissingCompletion(data, validationError.diagnostic));
+        && missingCompletionError) {
+        missingCompletion = inspectSingleMissingCompletion(data, validationError.diagnostic);
       }
-      const message = validationError instanceof PreviewAccountBackupError
-        ? `${validationError.message} No storage or account data was changed.`
-        : 'This browser’s data could not be structurally validated. No storage or account data was changed.';
+      setMissingCompletionInspection(missingCompletion);
+      const affectedWorkoutCount = validationError instanceof PreviewAccountBackupError
+        ? validationError.diagnostic?.affectedRecordUniqueCount ?? 0
+        : 0;
+      const message = missingCompletionError
+        ? missingCompletion
+          ? 'One workout has a missing completion link. Your data was not changed.'
+          : affectedWorkoutCount > 1
+            ? `${affectedWorkoutCount} workouts have missing completion links. Your data was not changed.`
+            : 'A workout has a missing completion link. Your data was not changed.'
+        : 'This browser’s data could not be validated. Your data was not changed.';
       setHealthCheckState({ kind: 'error', message });
       setHealthIncident(createBackupDiagnosticIncident(
         validationError,
@@ -1119,27 +1167,12 @@ export function PreviewAccountBackupControls({
           >
             {healthCheckState.kind === 'checking' ? 'Checking…' : 'Check this browser’s data'}
           </button>
-          {!pending && healthCheckState.kind === 'checking' && (
-            <p className="preview-account-backup__health-result" role="status" aria-live="polite">
-              Checking this browser’s loaded data…
-            </p>
-          )}
-          {!pending && healthCheckState.kind !== 'idle' && healthCheckState.kind !== 'checking' && (
-            <div className={`preview-account-backup__health-result is-${healthCheckState.kind}`} role={healthCheckState.kind === 'error' ? 'alert' : 'status'} aria-live="polite">
-              <span aria-hidden="true">
-                {healthCheckState.kind === 'success' ? '✓' : healthCheckState.kind === 'error' ? '!' : '△'}
-              </span>
-              <p>{healthCheckState.message}</p>
-            </div>
-          )}
-          {missingCompletionInspection && !pending && (
-            <p className="preview-account-backup__status" role="status">
-              Workout: {missingCompletionInspection.workoutName}. Date: {missingCompletionInspection.date}.
-              {' '}Matching completion for the same Rhythm/date:{' '}
-              {missingCompletionInspection.matchingCompletionExists ? 'yes' : 'no'}.
-            </p>
-          )}
-          {!pending && healthIncident && <DiagnosticReportDisclosure incident={healthIncident} />}
+          <DataHealthFeedback
+            pending={pending !== null}
+            state={healthCheckState}
+            inspection={missingCompletionInspection}
+            incident={healthIncident}
+          />
         </section>
       )}
       <button
@@ -1192,20 +1225,12 @@ export function PreviewAccountBackupControls({
                   disabled={healthCheckState.kind === 'checking'}
                   onClick={() => void checkDeviceData()}
                 />
-                {!pending && healthCheckState.kind === 'checking' && (
-                  <p className="preview-account-backup__health-result" role="status" aria-live="polite">
-                    Checking this browser’s loaded data…
-                  </p>
-                )}
-                {!pending && healthCheckState.kind !== 'idle' && healthCheckState.kind !== 'checking' && (
-                  <div className={`preview-account-backup__health-result is-${healthCheckState.kind}`} role={healthCheckState.kind === 'error' ? 'alert' : 'status'} aria-live="polite">
-                    <span aria-hidden="true">
-                      {healthCheckState.kind === 'success' ? '✓' : healthCheckState.kind === 'error' ? '!' : '△'}
-                    </span>
-                    <p>{healthCheckState.message}</p>
-                  </div>
-                )}
-                {!pending && healthIncident && <DiagnosticReportDisclosure incident={healthIncident} />}
+                <DataHealthFeedback
+                  pending={pending !== null}
+                  state={healthCheckState}
+                  inspection={missingCompletionInspection}
+                  incident={healthIncident}
+                />
               </>
             )}
             <section className="preview-account-backup__troubleshooting">

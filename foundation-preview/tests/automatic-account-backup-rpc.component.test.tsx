@@ -82,12 +82,12 @@ authenticatedRpcTest('authenticated protected restore integration', () => {
     fireEvent.click(within(dailyRow).getByRole('button', { name: 'View backup' }));
     const dailyDetails = await screen.findByRole('dialog', { name: 'Backup details' });
     expect(await within(dailyDetails).findByText('Validated read-only. Viewing this backup did not change account data.')).toBeTruthy();
-    fireEvent.click(within(dailyDetails).getByRole('button', { name: 'Restore this version' }));
-    await screen.findByRole('heading', { name: 'Restore this historical checkpoint?' });
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm restore' }));
-    expect(await screen.findByText(/^Account data was restored from revision \d+ as revision \d+/)).toBeTruthy();
+    fireEvent.click(within(dailyDetails).getByRole('button', { name: 'Restore this backup' }));
+    await screen.findByRole('heading', { name: 'Restore this backup?' });
+    fireEvent.click(screen.getByRole('button', { name: 'Restore this backup' }));
+    expect(await screen.findByText(/Backup restored\. Your previous account data is available as a protected recovery copy/)).toBeTruthy();
 
-    const firstSafetyLabelInRow = await screen.findByText(/· Pre-restore/, { selector: 'strong' });
+    const firstSafetyLabelInRow = await screen.findByText('Before your last restore', { selector: 'strong' });
     const firstSafetyRow = firstSafetyLabelInRow.closest('li');
     if (!firstSafetyRow) throw new Error('The first protected safety copy was not rendered in history.');
     const firstSafetyLabel = (await api.list()).labels.find(label =>
@@ -96,12 +96,15 @@ authenticatedRpcTest('authenticated protected restore integration', () => {
     if (!firstSafetyLabel) throw new Error('The first protected safety copy metadata was unavailable.');
     fireEvent.click(within(firstSafetyRow).getByRole('button', { name: 'View backup' }));
     const safetyDetails = await screen.findByRole('dialog', { name: 'Backup details' });
-    expect(await within(safetyDetails).findByText('Prior restore lineage')).toBeTruthy();
-    fireEvent.click(within(safetyDetails).getByRole('button', { name: 'Restore this version' }));
-    await screen.findByRole('heading', { name: 'Restore this historical checkpoint?' });
-    expect(screen.getByText(/This safety copy was saved before restoring checkpoint revision/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm restore' }));
-    expect(await screen.findByText(/^Account data was restored from revision \d+ as revision \d+/)).toBeTruthy();
+    const technicalDetails = within(safetyDetails).getByText('Technical details').closest('details')!;
+    expect(technicalDetails.open).toBe(false);
+    fireEvent.click(within(technicalDetails).getByText('Technical details'));
+    expect(within(technicalDetails).getByText(/source revision/)).toBeTruthy();
+    fireEvent.click(within(safetyDetails).getByRole('button', { name: 'Restore this backup' }));
+    await screen.findByRole('heading', { name: 'Restore this backup?' });
+    expect(screen.getByText(/Up to two recent recovery copies are kept/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Restore this backup' }));
+    expect(await screen.findByText(/Backup restored\. Your previous account data is available as a protected recovery copy/)).toBeTruthy();
 
     const safetyCopies = (await api.list()).labels.filter(label =>
       label.kind === 'pre-restore' && label.protected && label.status === 'ready'
