@@ -108,7 +108,7 @@ matrix pass. Final CSS browser validation and PR CI remain required gates.
 The exact M3 compatibility SQL has SHA-256
  a6d37b383ae02bdf8cd431f6991f2efc8ef4c8c87c0cff0aaf1b81fbd138b618.
 See supabase/proposals/spark-backup-v66-release-plan.md for exact production
-scope, checks and rollback. It is not production-approved or applied.
+scope, checks and rollback. The owner approved this exact hash; production application/postchecks are pending.
 Synthetic PG17 tests cover v65/v66 and mixed-version protected recovery,
 injected rollback, restricted-executor cleanup, unchanged function ACLs/caps
 and backup counts, safe reapply refusal and idempotent history tracking.

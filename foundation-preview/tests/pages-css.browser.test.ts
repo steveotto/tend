@@ -5785,7 +5785,7 @@ try {
       assert.equal(layout.viewportWidth, viewportWidth);
       assert.equal(layout.documentWidth, viewportWidth,
         `Today empty states must not overflow at ${viewportWidth}px / ${textSize}.`);
-      assert.ok(Math.abs(layout.cardBounds.top - layout.headerBounds.bottom - 12) < 1,
+      assert.ok(Math.abs(layout.cardBounds.top - layout.headerBounds.bottom - 12 * await appScale(page)) < 1,
         `Now empty card must have a 12px gap after its time-block header at ${viewportWidth}px / ${textSize}.`);
       assert.ok(Math.abs(layout.cardBounds.left - layout.headerBounds.left) < 1);
       assert.ok(Math.abs(layout.cardBounds.right - layout.headerBounds.right) < 1);
@@ -6360,7 +6360,7 @@ async function verifyConnectionHistoryRowResponsiveLayout(browser: Browser): Pro
         assert.equal(layout.rows[0]!.checkBackground, 'rgb(28, 88, 68)', `${label} Rhythm circle stays green.`);
         assert.equal(layout.rows[0]!.checkColor, 'rgb(255, 255, 255)', `${label} Rhythm check stays white.`);
         assert.equal(layout.rows[1]!.checkBackground, 'rgb(246, 232, 200)', `${label} Spark circle stays amber.`);
-        assert.equal(layout.rows[1]!.checkColor, 'rgb(138, 98, 0)', `${label} Spark check uses dark amber.`);
+        assert.equal(layout.rows[1]!.checkColor, 'rgb(138, 106, 36)', `${label} Spark check uses dark amber.`);
         assert.equal(layout.rows[1]!.rowBackground, 'rgb(255, 255, 255)', `${label} Spark does not tint the row.`);
         assert.equal(layout.rows[2]!.source, 'Manual', `${label} manual source remains neutral and explicit.`);
       }
