@@ -46,6 +46,13 @@ try {
       assert.equal(metrics.canvas,'rgb(244, 247, 244)');assert.ok(metrics.rootHeight>=metrics.viewport);assert.equal(metrics.width,metrics.viewportWidth);
       const file=`${state}-${size}-${name}.png`;await page.screenshot({path:path.join(output,file),fullPage:true});manifest.push({state,size,page:name,file,...metrics});
     };
+    if(state === 'populated') {
+      const tended=page.locator('.home-today-plan__row--tended').filter({hasText:'Daily connection'});
+      await tended.waitFor();
+      await page.waitForFunction(() => document.querySelector('.home-today-plan__row--tended')?.classList.contains('home-today-plan__row--two-lines'));
+      const fit=await tended.evaluate(row=>({width:row.clientWidth,scroll:row.scrollWidth,titleWrap:getComputedStyle(row.querySelector('.home-today-plan__title')!).whiteSpace,meta:row.querySelector('.home-today-plan__meta')?.textContent}));
+      assert.equal(fit.width,fit.scroll);assert.equal(fit.titleWrap,'nowrap');assert.ok(!fit.meta?.includes('Tended'));
+    }
     await capture('today');
     await page.locator('.home-dashboard').getByRole('button',{name:/^Faith\b/}).click();
     await page.locator('.category-header--hero').waitFor();await capture('category');
@@ -54,7 +61,7 @@ try {
     await page.getByRole('button',{name:'Today',exact:true}).click();
     await page.locator('.home-dashboard').getByRole('button',{name:/^Health & Fitness\b/}).click();
     await page.getByRole('button',{name:/^Open Strength/}).first().click();
-    await page.locator('.strength-map-card').waitFor();await capture('strength-insights');
+    await page.locator('.strength-map-card:not(.flexibility-map-card):visible').waitFor();await capture('strength-insights');
     await context.close();
   }
   assert.equal(manifest.length,24);

@@ -14,6 +14,11 @@ export function brandPolishFixture(state: 'empty' | 'populated', size: 'small' |
         assert.ok(result.savedRhythms,JSON.stringify(result.errors));data.savedRhythms=result.savedRhythms;
         for(let day=1;day<=14;day++) if(i===0||i===3||i===1&&day%2===0) data.datedRhythmCompletions.push({id:`completion-${i}-${day}`,rhythmId:id,effectiveDate:addCalendarDays(date,-day),localTime:'09:00',timeZone:'America/New_York',completedAt:`${addCalendarDays(date,-day)}T14:00:00.000Z`,recordedAt:`${addCalendarDays(date,-day)}T14:00:00.000Z`});
       }
+      const tendedId='user-rhythm-90000000-0000-4000-8000-000000000005';
+      const tended=saveRhythmDraft(data.savedRhythms,{...createRhythmDraft(['faith']),title:'Daily connection — share our day and plan tomorrow together',timeLabel:'Evening',primaryFoundationId:'faith-scripture'},tendedId,'create',{currentDate:addCalendarDays(date,-20),deviceTimeZone:'America/New_York'});
+      assert.ok(tended.savedRhythms,JSON.stringify(tended.errors));data.savedRhythms=tended.savedRhythms;
+      data.datedRhythmCompletions.push({id:'polish-tended-long',rhythmId:tendedId,effectiveDate:date,localTime:'09:46',timeZone:'America/New_York',completedAt:`${date}T14:46:00.000Z`,recordedAt:`${date}T14:46:00.000Z`});
+      data.activeRhythmCompletions=[{rhythmId:tendedId,completionId:'polish-tended-long'}];data.completedRhythmIds=[tendedId];
       data.rhythmHistoryIds=data.savedRhythms.map(rhythm=>rhythm.id);
       data.strength.workouts=[{id:'polish-strength-old',date:addCalendarDays(date,-30),muscleIds:['chest','biceps'],workoutName:'Upper body'},{id:'polish-strength-recent',date:addCalendarDays(date,-1),muscleIds:['abs','quads'],workoutName:'Core and legs'}];
     }

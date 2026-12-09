@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import type { RhythmPreview } from '../domain/preview-data.ts';
 import type { TimeBlockSettings } from '../domain/time-blocks.ts';
 import { selectTendedRhythmDisplayItems } from '../domain/category-rhythms.ts';
-import { RhythmPriorityStar } from './RhythmPriorityStar.tsx';
+import { HomeTendedRow } from './HomeTendedRow.tsx';
 import { isRhythmPriorityActiveOnDate } from '../domain/rhythm-priority.ts';
 import { localDateInTimeZone } from '../domain/rhythm-occurrences.ts';
 import { selectHomeTodayPresentation } from '../domain/home-today-presentation.ts';
@@ -69,19 +69,20 @@ export function HomeTodayPlan({ rhythms, tendedIds, instant, localDate, settings
           const label = completed ? item?.timeLabel ?? 'Tended today' : group.range;
           const panelId = id + '-' + rhythm.id;
           return <div className="home-today-plan__item" key={rhythm.id} data-tended-rhythm-item={rhythm.id}>
-            <button type="button" className={'home-today-plan__row' + (completed ? ' home-today-plan__row--tended' : '') + (prioritized ? ' home-today-plan__row--prioritized' : '')}
-              data-tended-rhythm-done-button={completed ? rhythm.id : undefined}
-              aria-label={rhythm.title + (prioritized ? ', prioritized' : '') + (completed ? ', ' + label : ', ' + (group.range ?? 'Flexible'))}
-              aria-expanded={expanded} aria-controls={panelId} onClick={() => toggle(rhythm.id)}>
-              <span className="home-today-plan__status" aria-hidden="true">{completed ? '✓' : ''}</span>
-              <span className="home-today-plan__title">{rhythm.title}</span>
-              {prioritized && <RhythmPriorityStar filled className="home-today-plan__priority" />}
-              {early && <span className="home-today-plan__early">EARLY</span>}
-              {group.category !== 'scheduled' && !completed
-                ? <span className="home-today-plan__flexible">FLEXIBLE</span>
-                : <span className="home-today-plan__time">{label}</span>}
-              {!completed && <span className="home-today-plan__chevron" aria-hidden="true">{expanded ? '⌃' : '›'}</span>}
-            </button>
+            {completed ? <HomeTendedRow rhythmId={rhythm.id} title={rhythm.title} prioritized={prioritized}
+              early={early} timeLabel={label ?? 'Tended today'} dateTime={item?.dateTime}
+              expanded={expanded} panelId={panelId} onToggle={() => toggle(rhythm.id)} /> : (
+              <button type="button" className="home-today-plan__row"
+                aria-label={rhythm.title + ', ' + (group.range ?? 'Flexible')}
+                aria-expanded={expanded} aria-controls={panelId} onClick={() => toggle(rhythm.id)}>
+                <span className="home-today-plan__status" aria-hidden="true" />
+                <span className="home-today-plan__title">{rhythm.title}</span>
+                {group.category !== 'scheduled'
+                  ? <span className="home-today-plan__flexible">FLEXIBLE</span>
+                  : <span className="home-today-plan__time">{label}</span>}
+                <span className="home-today-plan__chevron" aria-hidden="true">{expanded ? '⌃' : '›'}</span>
+              </button>
+            )}
             {expanded && <div className="home-today-plan__expanded" id={panelId}>{renderCard(rhythm)}</div>}
           </div>;
         })}
