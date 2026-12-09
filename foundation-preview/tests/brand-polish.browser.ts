@@ -8,7 +8,7 @@ import { chromium } from 'playwright';
 import { brandPolishFixture } from './brand-polish-fixtures.ts';
 import { PREVIEW_ACCOUNT_STORAGE_PREFIX } from '../src/storage/preview-storage.ts';
 
-const accountId = 'c0000000-0000-4000-8000-000000000003';
+const accountId = 'a0000000-0000-4000-8000-000000000001';
 const output = path.resolve(process.env.TEND_POLISH_SCREENSHOTS ?? '/tmp/tend-brand-polish-screenshots');
 const socket = net.createServer();
 await new Promise<void>(resolve => socket.listen(0, '127.0.0.1', resolve));
@@ -37,18 +37,22 @@ try {
     await page.route('**/*',route=>new URL(route.request().url()).origin===url?route.continue():route.abort());
     await page.goto(`${url}/app-preview.html?identity=dashboard`);
     await page.locator('.home-today-plan').waitFor();
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('tend-preview-test-identity', {detail:'account-a'})));
+    if (state === 'populated') await page.getByRole('heading',{name:'Daily prayer',exact:true}).waitFor();
+    else await page.waitForFunction(() => document.querySelector('.home-today-plan') !== null && document.querySelector('.home-today-plan__progress') === null);
+    await page.waitForFunction(expected => document.querySelector('.app-head-settings-trigger')?.getAttribute('data-text-size') === expected, size);
     const capture=async(name:string)=>{
       const metrics=await page.evaluate(()=>({canvas:getComputedStyle(document.querySelector('.wrap')!).backgroundColor,rootHeight:document.querySelector('.wrap')!.getBoundingClientRect().height,viewport:innerHeight,width:document.documentElement.scrollWidth,viewportWidth:innerWidth,bodyFont:parseFloat(getComputedStyle(document.body).fontSize),badgeColors:[...document.querySelectorAll('.category-health-badge')].map(e=>({background:getComputedStyle(e).backgroundColor,text:getComputedStyle(e).color}))}));
       assert.equal(metrics.canvas,'rgb(244, 247, 244)');assert.ok(metrics.rootHeight>=metrics.viewport);assert.equal(metrics.width,metrics.viewportWidth);
       const file=`${state}-${size}-${name}.png`;await page.screenshot({path:path.join(output,file),fullPage:true});manifest.push({state,size,page:name,file,...metrics});
     };
     await capture('today');
-    await page.locator('.home-dashboard').getByRole('button',{name:/^Faith:/}).click();
+    await page.locator('.home-dashboard').getByRole('button',{name:/^Faith\b/}).click();
     await page.locator('.category-header--hero').waitFor();await capture('category');
     await page.getByRole('button',{name:/^Open Scripture/}).first().click();
     await page.getByRole('heading',{name:'Scripture',exact:true}).waitFor();await capture('foundation');
     await page.getByRole('button',{name:'Today',exact:true}).click();
-    await page.locator('.home-dashboard').getByRole('button',{name:/^Health & Fitness:/}).click();
+    await page.locator('.home-dashboard').getByRole('button',{name:/^Health & Fitness\b/}).click();
     await page.getByRole('button',{name:/^Open Strength/}).first().click();
     await page.locator('.strength-map-card').waitFor();await capture('strength-insights');
     await context.close();
