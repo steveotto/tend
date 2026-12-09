@@ -41,7 +41,7 @@
   --tend-font-editorial: var(--tend-font-ui);
   --tend-radius-card: calc(16px * var(--app-text-scale, 1));
   --tend-radius-control: calc(12px * var(--app-text-scale, 1));
-  --tend-space-unit: 8px;
+  --tend-space-unit: calc(8px * var(--app-text-scale, 1));
   --tend-green-soft: #e2efe6;
   --tend-amber: #e0a63c;
   --tend-amber-soft: #f6e8c8;

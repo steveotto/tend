@@ -1,7 +1,8 @@
 # Exact production approval proposal: Spark backup compatibility M3
 
-Status: review only; not approved or applied to production. Application release
-is owner-authorized, but this database change requires separate exact approval.
+Status: exact package approved by the owner on December 9, 2026. Production
+application and metadata verification are pending. The unchanged approved SQL
+is now tracked under `supabase/migrations/`.
 
 ## Why this is required
 

@@ -174,7 +174,7 @@ create schema supabase_migrations;
 create table supabase_migrations.schema_migrations (version text primary key);
 insert into supabase_migrations.schema_migrations (version)
   values ('202612070002'), ('202612080001'), ('202612080002');
-\ir ../proposals/202612090001_spark_backup_v66_compatibility.sql
+\ir ../migrations/202612090001_spark_backup_v66_compatibility.sql
 
 do $$
 begin

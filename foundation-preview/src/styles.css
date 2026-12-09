@@ -9357,6 +9357,9 @@ html:not([data-health-bar-style="rainbow"]) .preview-score-marker { visibility: 
   --tend-prayer-text: #705a8d;
   --tend-prayer-action: #80629a;
   --tend-prayer-active: #dccee8;
+  --tend-prayer-disabled-bg: #faf8fc;
+  --tend-prayer-disabled-border: #ded5e7;
+  --tend-prayer-disabled-text: #8f7da1;
   --entry-control-border: var(--tend-prayer-border);
   --entry-control-surface: var(--tend-prayer-surface);
   --entry-control-text: var(--tend-prayer-text);
@@ -12124,8 +12127,8 @@ html:not([data-health-bar-style="rainbow"]) .preview-score-marker { visibility: 
 
 .marriage-page--foundation-detail {
   box-sizing: border-box;
-  width: min(100%, 920px);
-  max-width: 920px;
+  width: min(100%, calc(872px + (48px * var(--app-text-scale, 1))));
+  max-width: calc(872px + (48px * var(--app-text-scale, 1)));
   margin-inline: auto;
   padding: 0 calc(24px * var(--app-text-scale, 1)) calc(32px * var(--app-text-scale, 1));
   background: transparent;
@@ -17740,7 +17743,7 @@ button.strength-guided__performance:focus-visible {
 .tool-zone {
   min-width: 0;
   padding: calc(18px * var(--app-text-scale, 1)) calc(16px * var(--app-text-scale, 1));
-  border: 1px solid var(--tend-tool-zone-border);
+  border: 1px solid var(--tend-card-border);
   border-radius: calc(20px * var(--app-text-scale, 1));
   background: var(--tend-tool-zone-background);
   color: var(--tend-tool-zone-ink);
@@ -17844,7 +17847,7 @@ button.strength-guided__performance:focus-visible {
   display: inline-grid;
   width: calc(22px * var(--app-text-scale, 1));
   height: calc(22px * var(--app-text-scale, 1));
-  flex: 0 0 22px;
+  flex: 0 0 calc(22px * var(--app-text-scale, 1));
   place-items: center;
   border: 1px solid var(--tend-tool-zone-accent-secondary);
   border-radius: calc(7px * var(--app-text-scale, 1));
@@ -20934,8 +20937,8 @@ button.strength-guided__performance:focus-visible {
 
 .health-fitness-page--foundation-detail {
   box-sizing: border-box;
-  width: min(100%, 920px);
-  max-width: 920px;
+  width: min(100%, calc(872px + (48px * var(--app-text-scale, 1))));
+  max-width: calc(872px + (48px * var(--app-text-scale, 1)));
   margin-inline: auto;
   padding: 0 calc(24px * var(--app-text-scale, 1)) calc(32px * var(--app-text-scale, 1));
   background: transparent;
@@ -30237,7 +30240,7 @@ button.person-health-component-score:focus-visible {
 
 .rhythm-history-view__chart-section[data-theme="prayer"] .rhythm-history-view__chart li[data-today="true"] .rhythm-history-view__completion-track {
   border: 2px solid var(--tend-prayer-text, #1c5844);
-  background: var(--tend-green-soft);
+  background: var(--tend-prayer-surface);
 }
 
 .rhythm-history-view__chart-section[data-theme="prayer"] .rhythm-history-view__chart li[data-today="true"] time {
@@ -36147,7 +36150,7 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
   max-width: 100%;
 }
 .tend-app-preview .person-spark-card .person-spark-card__footer {
-  margin: 0 -12px -12px;
+  margin: 0 calc(-12px * var(--app-text-scale, 1)) calc(-12px * var(--app-text-scale, 1));
   padding: var(--rhythm-card-footer-padding-start) calc(12px * var(--app-text-scale, 1)) var(--rhythm-card-footer-padding-end);
   min-height: var(--rhythm-card-footer-row-height);
   box-sizing: content-box;
@@ -36544,3 +36547,19 @@ body, #root, .wrap.tend-app-preview { min-height: 100vh; min-height: 100dvh; }
   max-width: 100%;
   box-sizing: border-box;
 }
+
+/* Preserve the circular disclosure shape against shared button-radius rules. */
+#root .tend-app-preview .health-score-breakdown__title .health-score-breakdown__title-end > button.health-score-breakdown__measure-toggle { border-radius: 50%; }
+/* Small action labels retain AA contrast on the approved pale Spark surface. */
+#root .tend-app-preview .person-spark-panel__add,
+#root .tend-app-preview .person-spark-card .person-spark-card__do-it,
+#root .tend-app-preview .person-spark-form button[type="submit"],
+#root .tend-app-preview .spark-people-picker .rhythm-association-picker__actions > .btn:not(.ghost) {
+  color: var(--tend-ink);
+}
+
+/* Nested fitness grids already provide the shared section spacing. */
+#root .tend-app-preview .strength-section-panel .strength-section-heading,
+#root .tend-app-preview .strength-workout-section > .strength-section-heading,
+#root .tend-app-preview .strength-rhythms-panel .strength-section-heading { margin-block: 0; }
+.tend-app-preview .person-spark-card__footer .person-spark-card__edit { width: calc(44px * var(--app-text-scale, 1)); }

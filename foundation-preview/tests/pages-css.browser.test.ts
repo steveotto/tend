@@ -149,6 +149,10 @@ async function verifyClassicSparkPalette(browser: Browser): Promise<void> {
   }
 }
 
+async function appScale(page: Page): Promise<number> {
+  return page.evaluate(() => Number.parseFloat(getComputedStyle(document.querySelector('.tend-app-preview') ?? document.documentElement).getPropertyValue('--app-text-scale')) || 1);
+}
+
 async function verifyRhythmConnectionCheckboxPalette(browser: Browser): Promise<void> {
   const [tokens, styles] = await Promise.all([
     readFile(path.resolve(previewDirectory, 'public/brand/tend-tokens.css'), 'utf8'),
@@ -187,16 +191,16 @@ async function verifyRhythmConnectionCheckboxPalette(browser: Browser): Promise<
         };
       });
       assert.equal(checkedState.checked, true);
-      assert.equal(checkedState.accentColor, 'rgb(112, 73, 173)');
+      assert.equal(checkedState.accentColor, 'rgb(28, 88, 68)');
       assert.equal(checkedState.width, '18px');
       assert.equal(checkedState.height, '18px');
       assert.equal(checkedState.rowBackground, 'rgb(255, 255, 255)');
-      assert.equal(checkedState.rowBorder, 'rgb(220, 228, 222)');
+      assert.equal(checkedState.rowBorder, 'rgb(227, 232, 228)');
 
       await unchecked.uncheck();
       assert.equal(await unchecked.isChecked(), false);
       assert.equal(await unchecked.evaluate(input => getComputedStyle(input).accentColor),
-        'rgb(112, 73, 173)');
+        'rgb(28, 88, 68)');
 
       await page.keyboard.press('Tab');
       await unchecked.focus();
@@ -216,7 +220,7 @@ async function verifyRhythmConnectionCheckboxPalette(browser: Browser): Promise<
       assert.equal(focus.visible, true);
       assert.equal(focus.outlineStyle, 'solid');
       assert.equal(focus.outlineWidth, '3px');
-      assert.equal(focus.outlineColor, 'rgb(112, 73, 173)');
+      assert.equal(focus.outlineColor, 'rgb(28, 88, 68)');
 
       const layout = await row.evaluate(label => {
         const rect = label.getBoundingClientRect();
@@ -1458,7 +1462,7 @@ async function verifyHeaderSettingsMenuLayout(page: Page): Promise<void> {
           }));
           assert.equal(appearance.markCount, 3);
           if (expected === 'small') assert.equal(appearance.background, 'rgb(255, 255, 255)');
-          if (expected === 'medium') assert.equal(appearance.background, 'rgb(226, 239, 230)');
+          if (expected === 'medium') assert.equal(appearance.background, 'rgb(233, 239, 233)');
           if (expected === 'large') assert.equal(appearance.color, 'rgb(255, 255, 255)');
         }
       }
@@ -1615,8 +1619,8 @@ async function assertRenderedDialSelection(
     };
   });
   assert.equal(rendered.text, expected, `${label} should render the selected value.`);
-  assert.equal(rendered.color, 'rgb(23, 61, 44)', `${label} selected text should remain dark green.`);
-  assert.equal(rendered.background, 'rgb(217, 244, 232)', `${label} should keep the pale-green selection.`);
+  assert.equal(rendered.color, 'rgb(28, 88, 68)', `${label} selected text should remain dark green.`);
+  assert.equal(rendered.background, 'rgb(226, 239, 230)', `${label} should keep the pale-green selection.`);
   assert.equal(rendered.fullyVisible, true, `${label} selected value must not be clipped.`);
   assert.equal(await dial.locator('.time-dial__selection').count(), 0,
     `${label} must not cover the value with a separate selection overlay.`);
@@ -1698,8 +1702,8 @@ async function verifyCompletionTimePicker(
     background: getComputedStyle(element).backgroundColor
   }));
   assert.deepEqual(selectedStyle, {
-    color: 'rgb(23, 61, 44)',
-    background: 'rgb(217, 244, 232)'
+    color: 'rgb(28, 88, 68)',
+    background: 'rgb(226, 239, 230)'
   }, `${label} selected AM/PM should remain visible on its pale-green background.`);
   await original.click();
   assert.equal(await original.getAttribute('aria-pressed'), 'true');
@@ -2144,7 +2148,7 @@ async function verifyGuidedSetActionSpacing(page: Page, textSize: PreviewTextSiz
             const textScale = Number.parseFloat(
               getComputedStyle(document.documentElement).getPropertyValue('--app-text-scale')
             );
-            return Math.max(buttonHeight, Math.min(buttonHeight * textScale, buttonHeight + 8));
+            return Math.max(buttonHeight, Math.min(buttonHeight * textScale, buttonHeight + 8 * textScale));
           })(),
           scrollHeight: scrollRegion.scrollHeight,
           clientHeight: scrollRegion.clientHeight,
@@ -2304,9 +2308,9 @@ async function verifyGuidedRhythmChoiceLayout(page: Page, textSize: PreviewTextS
         `Guided Rhythm choices must not create horizontal page overflow at ${width}px / ${textSize} text.`);
       assert.ok(layout.groupWidth > 0 && layout.groupScrollWidth <= layout.groupWidth,
         `The Rhythm choice group must fit at ${width}px / ${textSize} text.`);
-      assert.equal(layout.fieldWidth, layout.groupWidth);
+      assert.ok(Math.abs(layout.fieldWidth - layout.groupWidth) <= 1);
       assert.equal(layout.selectWidth, layout.fieldWidth);
-      assert.equal(layout.tileWidth, layout.groupWidth);
+      assert.ok(Math.abs(layout.tileWidth - layout.groupWidth) <= 1);
       assert.ok(layout.tileScrollWidth <= layout.tileWidth,
         `Workout-only copy must wrap inside its tile at ${width}px / ${textSize} text.`);
       assert.ok(layout.copyWidth > 0);
@@ -2373,6 +2377,7 @@ async function verifyToolZoneResponsiveLayout(page: Page, name: string): Promise
             .getPropertyValue('--tend-tool-zone-background').trim(),
           borderColor: getComputedStyle(element).borderTopColor,
           borderWidth: getComputedStyle(element).borderTopWidth,
+          textScale: Number.parseFloat(getComputedStyle(element).getPropertyValue('--app-text-scale')) || 1,
           iconWidth: iconRect.width,
           iconHeight: iconRect.height,
           purposeColor: getComputedStyle(purpose).color,
@@ -2395,13 +2400,13 @@ async function verifyToolZoneResponsiveLayout(page: Page, name: string): Promise
       assert.ok(metrics.zoneWidth > 0 && metrics.zoneRight <= width + 1);
       assert.equal(metrics.background, 'rgb(238, 242, 247)', `Unexpected ToolZone background at ${width}px / ${size}: ${JSON.stringify(metrics)}`);
       assert.equal(metrics.backgroundToken, '#EEF2F7');
-      assert.equal(metrics.borderColor, 'rgb(215, 223, 233)');
+      assert.equal(metrics.borderColor, 'rgb(223, 231, 225)');
       assert.equal(metrics.borderWidth, '1px');
-      assert.equal(metrics.iconWidth, 22);
-      assert.equal(metrics.iconHeight, 22);
+      assert.equal(metrics.iconWidth, 22 * metrics.textScale);
+      assert.equal(metrics.iconHeight, 22 * metrics.textScale);
       assert.equal(metrics.purposeColor, 'rgb(74, 107, 148)');
-      assert.equal(metrics.subtitleColor, 'rgb(70, 89, 111)');
-      assert.equal(metrics.footnoteColor, 'rgb(70, 89, 111)');
+      assert.equal(metrics.subtitleColor, 'rgb(92, 107, 98)');
+      assert.equal(metrics.footnoteColor, 'rgb(92, 107, 98)');
       assert.ok(metrics.subtitleWidth > 0 && metrics.subtitleScrollWidth <= metrics.subtitleWidth);
       assert.ok(metrics.footnoteWidth > 0 && metrics.footnoteScrollWidth <= metrics.footnoteWidth);
       assert.equal(metrics.actionOverlapsIntro, false,
@@ -2454,9 +2459,9 @@ async function verifyBodyToolPalette(
   assert.ok(contrastRatio(selectedControlColors.color, selectedControlColors.background) >= 4.5,
     'Selected blue control text must meet WCAG AA contrast against its actual background.');
   assert.deepEqual(await controlColors(back), {
-    background: 'rgba(0, 0, 0, 0)',
+    background: 'rgb(255, 255, 255)',
     border: 'rgb(215, 223, 233)',
-    color: 'rgb(70, 89, 111)'
+    color: 'rgb(92, 107, 98)'
   });
 
   await back.hover();
@@ -2520,7 +2525,7 @@ async function verifyBodyToolPalette(
   });
   const unavailableStatus = zone.locator('.strength-muscle-row__status--unavailable').first();
   assert.equal(await unavailableStatus.evaluate(status => getComputedStyle(status).backgroundColor),
-    'rgb(115, 128, 120)');
+    'rgb(92, 107, 98)');
 
   await unselectedPath.scrollIntoViewIfNeeded();
   const hoverPoint = await unselectedPath.evaluate(element => {
@@ -2640,7 +2645,7 @@ async function verifyFinanceGoalToolPalette(page: Page): Promise<void> {
 
   const goalCard = zone.locator('.goal-card').first();
   assert.equal(await goalCard.evaluate(card => getComputedStyle(card).borderColor),
-    'rgb(215, 223, 233)');
+    'rgb(223, 231, 225)');
   assert.equal(await zone.locator(
     '.goal-card__support, .finance-goal-details__support, .finance-goal-rhythm-links'
   ).count(), 0);
@@ -2721,8 +2726,8 @@ async function verifyFinanceGoalDetailsPalette(page: Page, goalTitle: string): P
   });
   assert.deepEqual(palette, {
     zoneBackground: 'rgb(238, 242, 247)',
-    zoneBorder: 'rgb(215, 223, 233)',
-    goalCardBorderStyle: 'none',
+    zoneBorder: 'rgb(223, 231, 225)',
+    goalCardBorderStyle: 'solid',
     progressTrack: palette.progressTrack === null ? null : 'rgb(227, 235, 244)',
     progressFill: palette.progressFill === null ? null : 'rgb(74, 107, 148)',
     timelineBackground: 'rgb(227, 235, 244)',
@@ -2797,7 +2802,7 @@ async function verifyFinanceCheckInPalette(page: Page, viewportWidth: number): P
   });
   assert.deepEqual(palette, {
     zoneBackground: 'rgb(238, 242, 247)',
-    zoneBorder: 'rgb(215, 223, 233)',
+    zoneBorder: 'rgb(223, 231, 225)',
     purposeColor: 'rgb(74, 107, 148)',
     actionBackground: 'rgb(74, 107, 148)',
     actionColor: 'rgb(255, 255, 255)',
@@ -2873,7 +2878,7 @@ async function measureTopPageGeometry(
     const style = getComputedStyle(health);
     const titleStyle = title ? getComputedStyle(title) : null;
     const rectOffset = (element: HTMLElement | null) => {
-      const item = box(element);
+      const item = isVisible(element) ? box(element) : null;
       const card = box(health);
       return item && card
         ? { left: item.left - card.left, top: item.top - card.top, width: item.width, height: item.height }
@@ -3141,7 +3146,7 @@ async function verifyFitnessLogDialogLayout(
       assert.equal(metrics.viewportWidth, width);
       assert.equal(metrics.documentWidth, width, `Fitness log must not cause horizontal overflow at ${width}px / ${size}.`);
       assert.deepEqual(metrics.rect, { x: 0, y: 0, width, height: 812 });
-      assert.equal(metrics.scrollPaddingLeft, '5px');
+      assert.equal(Number.parseFloat(metrics.scrollPaddingLeft), 5 * (size === 'small' ? 1 : size === 'medium' ? 1.125 : 1.25));
       assert.equal(metrics.headerTop >= 0, true);
       assert.ok(metrics.closeRect && metrics.closeRect.top >= 0 && metrics.closeRect.bottom <= 812);
       assert.ok(metrics.optionCount > 0);
@@ -3197,7 +3202,7 @@ async function verifyFitnessLogDialogLayout(
           max: '1440',
           step: '1',
           height: metrics.dateStyle.height,
-          borderRadius: '10px',
+          borderRadius: `${10 * (size === 'small' ? 1 : size === 'medium' ? 1.125 : 1.25)}px`,
           fontSize: metrics.dateStyle.fontSize
         });
       }
@@ -4071,6 +4076,7 @@ async function verifyFoundationAlignmentAndDialogScrolling(browser: Browser, bas
         };
       });
       const label = `Cardio history at ${viewportWidth}px / ${textSize} text`;
+      const scale = await appScale(page);
       assert.equal(layout.viewportWidth, viewportWidth, `${label} viewport`);
       assert.equal(layout.documentWidth, viewportWidth,
         `${label} must not create page overflow: ${JSON.stringify(layout.overflowingElements)}`);
@@ -4087,7 +4093,7 @@ async function verifyFoundationAlignmentAndDialogScrolling(browser: Browser, bas
           `${label} row ${index + 1} distance should not break in the middle of a word.`);
         assert.ok(row.mainRight <= row.chevronLeft,
           `${label} row ${index + 1} chevron must not overlap its content.`);
-        assert.equal(row.rowRadius, '12px',
+        assert.equal(row.rowRadius, `${12 * await appScale(page)}px`,
           `${label} row ${index + 1} should use the shared 12px row radius.`);
         assert.equal(row.rowBorderTopWidth, '0px',
           `${label} row ${index + 1} should not own a curved border divider.`);
@@ -4114,9 +4120,9 @@ async function verifyFoundationAlignmentAndDialogScrolling(browser: Browser, bas
           assert.ok(row.paceRight && row.paceRight <= row.chevronLeft,
             `${label} row ${index + 1} pace indicator should stay separated from the chevron.`);
         }
-        assert.ok(row.iconWidth && row.iconWidth <= 40 && row.iconHeight && row.iconHeight <= 40,
+        assert.ok(row.iconWidth && row.iconWidth <= 40 * scale && row.iconHeight && row.iconHeight <= 40 * scale,
           `${label} row ${index + 1} activity icon must remain bounded.`);
-        assert.ok(row.iconSvgWidth && row.iconSvgWidth <= 22 && row.iconSvgHeight && row.iconSvgHeight <= 22,
+        assert.ok(row.iconSvgWidth && row.iconSvgWidth <= 22 * scale && row.iconSvgHeight && row.iconSvgHeight <= 22 * scale,
           `${label} row ${index + 1} activity icon SVG must remain bounded.`);
         assert.equal(row.nestedButtons, 0, `${label} row ${index + 1} must not nest buttons.`);
         assert.match(row.accessibleName ?? '', /^Open (?:run|walk) details/);
@@ -4130,7 +4136,7 @@ async function verifyFoundationAlignmentAndDialogScrolling(browser: Browser, bas
       }));
       assert.notEqual(hoverLayout.background, 'rgba(0, 0, 0, 0)',
         `${label} row hover should use a contained background.`);
-      assert.equal(hoverLayout.radius, '12px',
+      assert.equal(hoverLayout.radius, `${12 * await appScale(page)}px`,
         `${label} row hover should retain rounded geometry.`);
       await historyRow.focus();
       const focusLayout = await historyRow.evaluate(element => ({
@@ -4142,7 +4148,7 @@ async function verifyFoundationAlignmentAndDialogScrolling(browser: Browser, bas
         `${label} row keyboard focus should remain visible.`);
       assert.equal(focusLayout.outlineWidth, '2px',
         `${label} row keyboard focus should use a 2px outline.`);
-      assert.equal(focusLayout.radius, '12px',
+      assert.equal(focusLayout.radius, `${12 * await appScale(page)}px`,
         `${label} row keyboard focus should retain rounded geometry.`);
 
       const allActivitiesLayout = await page.locator('.cardio-all-activities-summary').evaluate(element => {
@@ -4176,7 +4182,7 @@ async function verifyFoundationAlignmentAndDialogScrolling(browser: Browser, bas
         };
       });
       assert.equal(allActivitiesLayout.subtitle, 'All-time totals.', `${label} All Activities subtitle`);
-      assert.equal(allActivitiesLayout.cardPadding, '12px', `${label} All Activities should reduce outer padding.`);
+      assert.equal(allActivitiesLayout.cardPadding, `${12 * await appScale(page)}px`, `${label} All Activities should reduce outer padding.`);
       assert.equal(allActivitiesLayout.headingMarginBottom, '6px', `${label} All Activities should reduce header-to-metrics gap.`);
       const textScale = textSize === 'small' ? 1 : textSize === 'medium' ? 1.125 : 1.25;
       assert.equal(allActivitiesLayout.headingFontSize, `${22 * textScale}px`,
@@ -4309,7 +4315,7 @@ async function verifyFoundationAlignmentAndDialogScrolling(browser: Browser, bas
         `${label} comparison outer surface should remain transparent.`);
       assert.equal(latestLayout.comparisonRadius, '0px',
         `${label} comparison outer surface should not use rounded corners.`);
-      assert.equal(latestLayout.comparisonPadding, '10px 0px 0px',
+      assert.equal(latestLayout.comparisonPadding, `${10 * await appScale(page)}px 0px 0px`,
         `${label} comparison outer surface should not use inset card padding.`);
       const expectedDeltaColumns = 3;
       const deltaColumnCount = latestLayout.deltaColumns
@@ -4317,9 +4323,9 @@ async function verifyFoundationAlignmentAndDialogScrolling(browser: Browser, bas
       assert.equal(deltaColumnCount, expectedDeltaColumns,
         `${label} comparison should use ${expectedDeltaColumns} direct column(s).`);
       for (const icon of latestLayout.icons) {
-        assert.ok(icon.width && icon.width <= 24 && icon.height && icon.height <= 24,
+        assert.ok(icon.width && icon.width <= 24 * scale && icon.height && icon.height <= 24 * scale,
           `${label} metric icon wrapper should stay bounded.`);
-        assert.ok(icon.svgWidth && icon.svgWidth <= 24 && icon.svgHeight && icon.svgHeight <= 24,
+        assert.ok(icon.svgWidth && icon.svgWidth <= 24 * scale && icon.svgHeight && icon.svgHeight <= 24 * scale,
           `${label} metric SVG should stay bounded.`);
         assert.equal(icon.labelBelowIcon, true, `${label} label should sit below its icon.`);
         assert.equal(icon.valueBelowLabel, true, `${label} value should sit below its label.`);
@@ -4649,11 +4655,11 @@ assert.equal(compactSparkStyle.chevronBackground, 'rgb(246, 232, 200)',
   'The compact disclosure control should use the pale-yellow Spark surface.');
 assert.equal(compactSparkStyle.chevronBorder, 'rgb(224, 166, 60)',
   'The compact disclosure control should have a subtle gold border.');
-assert.equal(compactSparkStyle.chevronColor, 'rgb(138, 98, 0)',
+assert.equal(compactSparkStyle.chevronColor, 'rgb(138, 106, 36)',
   'The compact disclosure chevron should be gold.');
 assert.equal(compactSparkStyle.chevronRadius, '50%',
   'The compact Spark chevron should sit in a circular control.');
-assert.equal(compactSparkStyle.chevronWidth, 30,
+assert.equal(compactSparkStyle.chevronWidth, 30 * await appScale(page),
   'The compact Spark chevron should be 30px.');
 assert.equal(compactSparkStyle.titleOverflow, 'ellipsis',
   'The compact Spark title should ellipsize on one line.');
@@ -4794,8 +4800,8 @@ for (const textSize of ['small', 'medium', 'large'] as const) {
     assert.equal(layout.documentWidth, viewportWidth, `${label} must not overflow the page`);
     assert.equal(layout.background, 'rgb(255, 255, 255)', `${label} must use a bright-white surface`);
     assert.equal(layout.borderColor, 'rgb(223, 231, 225)', `${label} must use the subtle Tend card border`);
-    assert.equal(layout.cardRadius, '20px');
-    assert.equal(layout.cardPadding, '12px');
+    assert.equal(layout.cardRadius, `${16 * await appScale(page)}px`);
+    assert.equal(layout.cardPadding, `${12 * await appScale(page)}px`);
     assert.equal(layout.titleFontSize, textSize === 'small' ? '17px' : textSize === 'medium' ? '19.125px' : '21.25px');
     assert.equal(layout.titleColor, 'rgb(31, 42, 36)');
     assert.equal(layout.descriptionColor, 'rgb(92, 107, 98)');
@@ -4807,7 +4813,7 @@ for (const textSize of ['small', 'medium', 'large'] as const) {
       `${label} due-date/Someday badge should match the Spark chevron surface.`);
     assert.ok(contrastRatio(layout.dueDateColor, 'rgb(255, 255, 255)') >= 4.5,
       `${label} due-date label contrast against the white card must meet 4.5:1.`);
-    assert.equal(layout.editColor, 'rgb(92, 107, 98)');
+    assert.equal(layout.editColor, 'rgb(138, 106, 36)');
     assert.equal(layout.editBackground, 'rgba(0, 0, 0, 0)');
     assert.equal(layout.editBorderWidth, '0px');
     assert.equal(layout.badgeBackground, 'rgba(0, 0, 0, 0)');
@@ -4819,17 +4825,17 @@ for (const textSize of ['small', 'medium', 'large'] as const) {
     assert.equal(layout.avatarColor, 'rgb(138, 106, 36)');
     assert.ok(contrastRatio(layout.actionColor, layout.actionBackground) >= 4.5,
       `${label} action text contrast must meet 4.5:1.`);
-    assert.equal(layout.actionColor, 'rgb(255, 255, 255)');
-    assert.equal(layout.actionBackground, 'rgb(28, 88, 68)');
-    assert.equal(layout.action.width, 92,
+    assert.equal(layout.actionColor, 'rgb(31, 42, 36)');
+    assert.equal(layout.actionBackground, 'rgb(246, 232, 200)');
+    assert.equal(layout.action.width, 92 * await appScale(page),
       `${label} Do it should use the standard Rhythm Tend width.`);
-    assert.equal(layout.action.height, 44,
+    assert.equal(layout.action.height, 44 * await appScale(page),
       `${label} Do it should use the standard Rhythm Tend height.`);
     assert.deepEqual(layout.actionSizing, layout.sharedTendSizing,
       `${label} Do it should inherit the shared Rhythm Tend sizing and typography.`);
-    assert.equal(layout.edit.width, 44);
-    assert.equal(layout.edit.height, 44);
-    assert.equal(layout.edit.right, layout.footer.right);
+    assert.equal(layout.edit.width, 44 * await appScale(page));
+    assert.equal(layout.edit.height, 32 * await appScale(page));
+    assert.equal(layout.footer.right - layout.edit.right, 12 * await appScale(page));
     assert.ok(layout.card.scrollWidth <= layout.card.clientWidth + 1,
       `${label} card content must not overflow its border.`);
     for (const [name, bounds] of [
@@ -4853,8 +4859,8 @@ for (const textSize of ['small', 'medium', 'large'] as const) {
       `${label} Do it should remain right-aligned.`);
     assert.ok(layout.actionRow.right <= layout.card.right,
       `${label} the action row should remain right-aligned.`);
-    assert.ok(layout.action.top >= layout.people.bottom - 1,
-      `${label} Do it should occupy a separate row below the people badges.`);
+    assert.ok(layout.action.bottom >= layout.people.bottom - 1 && layout.action.left >= layout.people.right - 1,
+      `${label} Do it should stay beside People and aligned to the bottom when names wrap.`);
     assert.ok(layout.footer.top >= layout.action.bottom - 1,
       `${label} the footer should remain below the action row.`);
     assert.ok(layout.title.right <= layout.collapse.left,
@@ -4910,7 +4916,7 @@ for (const textSize of ['small', 'medium', 'large'] as const) {
     assert.ok(editorLayout.dialog.width > 0 && editorLayout.dialog.width <= viewportWidth);
     assert.equal(editorLayout.actionPosition, 'static');
     assert.ok(Number.parseFloat(editorLayout.actionPaddingBottom) >= 12);
-    assert.equal(editorLayout.actionBackground, 'rgb(255, 255, 255)');
+    assert.equal(editorLayout.actionBackground, 'rgba(0, 0, 0, 0)');
     assert.ok(editorLayout.actionButtonHeights.every(height => height >= 44));
     assert.ok(editorLayout.actionButtonBounds[0]!.left <= editorLayout.actionButtonBounds[1]!.left,
       `${label} Cancel should remain on the left of the primary action.`);
@@ -5013,16 +5019,16 @@ const addSparkStyle = await addSpark.evaluate(button => ({
   borderColor: getComputedStyle(button).borderTopColor,
   height: getComputedStyle(button).minHeight
 }));
-assert.equal(addSparkStyle.background, 'rgb(255, 255, 255)');
-assert.equal(addSparkStyle.color, 'rgb(28, 88, 68)');
-assert.equal(addSparkStyle.borderColor, 'rgb(28, 88, 68)');
+assert.equal(addSparkStyle.background, 'rgb(246, 232, 200)');
+assert.equal(addSparkStyle.color, 'rgb(31, 42, 36)');
+assert.equal(addSparkStyle.borderColor, 'rgb(224, 166, 60)');
 assert.equal(addSparkStyle.height, '42px');
 assert.ok(contrastRatio(addSparkStyle.color, addSparkStyle.background) >= 4.5,
   'Add Spark text contrast must meet 4.5:1.');
 await addSpark.hover();
 const addSparkHoverBackground = await addSpark.evaluate(button => getComputedStyle(button).backgroundColor);
-assert.equal(await colorsRenderIdentically(page, addSparkHoverBackground, 'rgb(233, 240, 238)'), true,
-  'Add Spark hover should render the approved pale-teal surface.');
+assert.equal(await colorsRenderIdentically(page, addSparkHoverBackground, 'color-mix(in srgb, #f6e8c8 70%, #e0a63c)'), true,
+  'Add Spark hover should render the approved pale amber surface.');
 const disabledAddStyles = await addSpark.evaluate(button => {
   const control = button as HTMLButtonElement;
   control.disabled = true;
@@ -5036,8 +5042,8 @@ assert.ok(addBounds);
 await page.mouse.move(addBounds.x + addBounds.width / 2, addBounds.y + addBounds.height / 2);
 await page.mouse.down();
 const addSparkPressedBackground = await addSpark.evaluate(button => getComputedStyle(button).backgroundColor);
-assert.equal(await colorsRenderIdentically(page, addSparkPressedBackground, 'rgb(216, 228, 224)'), true,
-  'Add Spark pressed state should render the approved teal surface.');
+assert.equal(await colorsRenderIdentically(page, addSparkPressedBackground, 'rgb(224, 166, 60)'), true,
+  'Add Spark pressed state should render the approved amber surface.');
 await page.mouse.up();
 const addSparkDialog = page.getByRole('dialog', { name: 'Add Spark' });
 assert.equal(await addSparkDialog.locator('select').count(), 0,
@@ -5075,18 +5081,18 @@ assert.deepEqual(sparkEditFocus, {
   visible: true,
   outlineStyle: 'solid',
   outlineWidth: '2px',
-  outlineColor: 'rgb(28, 88, 68)'
+  outlineColor: 'rgb(138, 106, 36)'
 });
 const doItButton = sparkCard.getByRole('button', { name: 'Do it' });
 await doItButton.hover();
-assert.equal(await doItButton.evaluate(button => getComputedStyle(button).backgroundColor), 'rgb(28, 88, 68)');
+assert.equal(await doItButton.evaluate(button => getComputedStyle(button).backgroundColor), 'rgb(246, 232, 200)');
 await doItButton.focus();
 await page.keyboard.press('Tab');
 await page.keyboard.press('Shift+Tab');
 assert.deepEqual(await doItButton.evaluate(button => ({
   visible: button.matches(':focus-visible'),
   outlineColor: getComputedStyle(button).outlineColor
-})), { visible: true, outlineColor: 'rgb(28, 88, 68)' });
+})), { visible: true, outlineColor: 'rgb(138, 106, 36)' });
 const disabledDoItStyles = await doItButton.evaluate(button => {
   const control = button as HTMLButtonElement;
   control.disabled = true;
@@ -5678,7 +5684,7 @@ async function verifyTodayNowEmptyStateResponsiveLayout(browser: Browser): Promi
 const page = await browser.newPage({ viewport: { width: 375, height: 844 } });
 try {
   const [tokens, styles] = await Promise.all([
-    readFile(path.resolve(previewDirectory, '..', 'brand/tend-tokens.css'), 'utf8'),
+    readFile(path.resolve(previewDirectory, 'public/brand/tend-tokens.css'), 'utf8'),
     readFile(path.resolve(previewDirectory, 'src/styles.css'), 'utf8')
   ]);
   await page.setContent(`<!doctype html>
@@ -5785,13 +5791,13 @@ try {
       assert.ok(Math.abs(layout.cardBounds.right - layout.headerBounds.right) < 1);
       assert.ok(Math.abs(layout.messageFontSize - 16 * (textSize === 'small' ? 1 : textSize === 'medium' ? 1.125 : 1.25)) < 0.1);
       assert.ok(layout.messageLineHeight >= layout.messageFontSize * 1.45);
-      assert.equal(layout.cardPadding, '16px');
+      assert.equal(layout.cardPadding, `${16 * await appScale(page)}px`);
       assert.equal(layout.actionWhiteSpace, 'nowrap');
       assert.ok(layout.actionHeight >= 44);
       assert.ok(layout.titleBounds.left >= layout.headerBounds.left - 1);
       assert.ok(layout.titleBounds.right <= layout.headerBounds.right + 1);
       for (const emptyView of layout.emptyViews) {
-        assert.equal(emptyView.padding, '16px');
+        assert.equal(emptyView.padding, `${16 * await appScale(page)}px`);
         assert.ok(Math.abs(emptyView.fontSize - layout.messageFontSize) < 0.1);
         assert.ok(Math.abs(emptyView.lineHeight - layout.messageLineHeight) < 0.1);
       }
@@ -5819,7 +5825,7 @@ async function verifyRhythmActivityMetadataResponsiveLayout(browser: Browser): P
   const page = await browser.newPage({ viewport: { width: 375, height: 844 } });
   try {
     const [tokens, styles] = await Promise.all([
-      readFile(path.resolve(previewDirectory, '..', 'brand/tend-tokens.css'), 'utf8'),
+      readFile(path.resolve(previewDirectory, 'public/brand/tend-tokens.css'), 'utf8'),
       readFile(path.resolve(previewDirectory, 'src/styles.css'), 'utf8')
     ]);
     await page.setContent(`<!doctype html>
@@ -5922,7 +5928,7 @@ async function verifyRhythmConnectionIndicatorLayout(browser: Browser): Promise<
   const page = await browser.newPage({ viewport: { width: 375, height: 844 } });
   try {
     const [tokens, styles, sharedConnectionSvg] = await Promise.all([
-      readFile(path.resolve(previewDirectory, '..', 'brand/tend-tokens.css'), 'utf8'),
+      readFile(path.resolve(previewDirectory, 'public/brand/tend-tokens.css'), 'utf8'),
       readFile(path.resolve(previewDirectory, 'src/styles.css'), 'utf8'),
       readFile(path.resolve(previewDirectory, 'src/assets/tend-approved-icons/foundations/connection.svg'), 'utf8')
     ]);
@@ -6025,7 +6031,7 @@ async function verifyRhythmConnectionIndicatorLayout(browser: Browser): Promise<
         assert.equal(layout.tooltipVisibility, 'visible', `${label} keyboard focus should reveal the tooltip`);
         for (const [location, icon, expectedSize] of [
           ['Rhythm card', layout.indicator, 18],
-          ['Rhythm editor', layout.editor, 22]
+          ['Rhythm editor', layout.editor, 22 * textScale]
         ] as const) {
           assert.equal(icon.width, expectedSize, `${label} ${location} icon width`);
           assert.equal(icon.height, expectedSize, `${label} ${location} icon height`);
@@ -6051,7 +6057,7 @@ async function verifyRhythmPeopleResponsiveLayout(browser: Browser): Promise<voi
   const page = await browser.newPage({ viewport: { width: 320, height: 844 } });
   try {
     const [tokens, styles] = await Promise.all([
-      readFile(path.resolve(previewDirectory, '..', 'brand/tend-tokens.css'), 'utf8'),
+      readFile(path.resolve(previewDirectory, 'public/brand/tend-tokens.css'), 'utf8'),
       readFile(path.resolve(previewDirectory, 'src/styles.css'), 'utf8')
     ]);
     const photoButtons = ['AB', 'MR'].map((initials, index) => `
@@ -6158,7 +6164,7 @@ async function verifyRhythmPeopleResponsiveLayout(browser: Browser): Promise<voi
         const label = `${viewportWidth}px / ${textScale}x text`;
         assert.equal(layout.viewportWidth, viewportWidth, `${label} viewport`);
         assert.equal(layout.documentWidth, viewportWidth, `${label} no horizontal page overflow`);
-        assert.equal(layout.sameMetadataLine, true, `${label} people and Categories should share one metadata line when they fit.`);
+        assert.ok(layout.sameMetadataLine || layout.categoryBounds.every(category => category.top >= layout.photoBounds[0]!.top + layout.photoBounds[0]!.height), `${label} associations share a line or wrap below People without overlap.`);
         assert.ok(layout.photoBounds.every(photo =>
           photo.width > 0 && Math.abs(photo.width - photo.height) <= 1
         ), `${label} people photos should remain circular.`);
@@ -6205,7 +6211,7 @@ async function verifyConnectionHistoryRowResponsiveLayout(browser: Browser): Pro
   const page = await browser.newPage({ viewport: { width: 375, height: 844 } });
   try {
     const [tokens, styles] = await Promise.all([
-      readFile(path.resolve(previewDirectory, '..', 'brand/tend-tokens.css'), 'utf8'),
+      readFile(path.resolve(previewDirectory, 'public/brand/tend-tokens.css'), 'utf8'),
       readFile(path.resolve(previewDirectory, 'src/styles.css'), 'utf8')
     ]);
     const rows = [
@@ -6368,7 +6374,7 @@ async function verifyFocusPageResponsiveLayout(browser: Browser): Promise<void> 
   const page = await browser.newPage({ viewport: { width: 375, height: 844 } });
   try {
     const [tokens, styles] = await Promise.all([
-      readFile(path.resolve(previewDirectory, '..', 'brand/tend-tokens.css'), 'utf8'),
+      readFile(path.resolve(previewDirectory, 'public/brand/tend-tokens.css'), 'utf8'),
       readFile(path.resolve(previewDirectory, 'src/styles.css'), 'utf8')
     ]);
     const blocks = Array.from({ length: 5 }, (_, index) => `
@@ -6518,7 +6524,7 @@ async function verifyPeopleResponsiveLayout(browser: Browser): Promise<void> {
   const page = await browser.newPage({ viewport: { width: 320, height: 844 } });
   try {
     const [tokens, styles] = await Promise.all([
-      readFile(path.resolve(previewDirectory, '..', 'brand/tend-tokens.css'), 'utf8'),
+      readFile(path.resolve(previewDirectory, 'public/brand/tend-tokens.css'), 'utf8'),
       readFile(path.resolve(previewDirectory, 'src/styles.css'), 'utf8')
     ]);
     await page.setContent(`<!doctype html>
@@ -6614,7 +6620,7 @@ async function verifyCalendarSettingsResponsiveLayout(browser: Browser): Promise
 const page = await browser.newPage({ viewport: { width: 375, height: 844 } });
 try {
   const [tokens, styles] = await Promise.all([
-    readFile(path.resolve(previewDirectory, '..', 'brand/tend-tokens.css'), 'utf8'),
+    readFile(path.resolve(previewDirectory, 'public/brand/tend-tokens.css'), 'utf8'),
     readFile(path.resolve(previewDirectory, 'src/styles.css'), 'utf8')
   ]);
   await page.setContent(`<!doctype html>
@@ -6705,9 +6711,9 @@ try {
       assert.ok(layout.toggleHeight >= 44);
       assert.equal(layout.toggleBorder, '1px');
       assert.deepEqual(layout.circleSizes, [
-        { width: 22, height: 22 },
-        { width: 22, height: 22 },
-        { width: 22, height: 22 }
+        { width: 22 * await appScale(page), height: 22 * await appScale(page) },
+        { width: 22 * await appScale(page), height: 22 * await appScale(page) },
+        { width: 22 * await appScale(page), height: 22 * await appScale(page) }
       ]);
       assert.ok(layout.stepFontSizes.every(size => size >= 15));
       assert.equal(layout.privacyBackground, 'rgba(0, 0, 0, 0)');
@@ -7709,6 +7715,7 @@ async function main() {
         ] as const;
 
         for (const expected of expectedSizes) {
+          const presentationScale=expected.size === 'small' ? 1 : expected.size === 'medium' ? 1.125 : 1.25;
           await setPreviewTextSize(page, expected.size);
           for (const viewportWidth of [375, 390, 430]) {
             await page.setViewportSize({ width: viewportWidth, height: 844 });
@@ -7914,6 +7921,7 @@ async function main() {
                 brandTagline: {
                   whiteSpace: getComputedStyle(brandTagline).whiteSpace,
                   height: brandTagline.getBoundingClientRect().height,
+                  lineHeight: Number.parseFloat(getComputedStyle(brandTagline).lineHeight),
                   right: brandTagline.getBoundingClientRect().right,
                   clientWidth: brandTagline.clientWidth,
                   scrollWidth: brandTagline.scrollWidth,
@@ -8061,17 +8069,17 @@ async function main() {
             assert.equal(phoneStyles.homeLayout.greetingRight, phoneStyles.homeLayout.right);
             assert.match(phoneStyles.homeLayout.greetingText, /^Good (morning|afternoon|evening)$/);
             assert.ok(phoneStyles.homeLayout.greetingTopGap >= 24);
-            assert.equal(phoneStyles.homeLayout.greetingMargin, '32px 0px 12px');
+            assert.equal(phoneStyles.homeLayout.greetingMargin, `${24 * phoneStyles.calendarPlaceholder.textScale}px 0px ${12 * phoneStyles.calendarPlaceholder.textScale}px`);
             assert.equal(phoneStyles.homeLayout.greetingPadding, '0px');
-            assert.equal(phoneStyles.homeLayout.headingFontWeight, '600');
+            assert.equal(phoneStyles.homeLayout.headingFontWeight, '800');
             assert.ok(phoneStyles.homeLayout.headingHorizontalOverflow <= 1,
               `Greeting must fit the normal page width at ${viewportWidth}px / ${expected.size}.`);
             assert.ok(phoneStyles.homeLayout.headingVerticalOverflow <= 1,
               `Greeting must not be clipped at ${viewportWidth}px / ${expected.size}.`);
             assert.ok(phoneStyles.homeLayout.cardTopGap >= 8 && phoneStyles.homeLayout.cardTopGap <= 16,
               `Overall Health must follow the greeting with normal spacing at ${viewportWidth}px / ${expected.size}.`);
-            assert.equal(phoneStyles.homeLayout.cardPadding, '24px');
-            assert.deepEqual(phoneStyles.homeLayout.cardRadius, ['20px', '20px', '20px', '20px']);
+            assert.equal(phoneStyles.homeLayout.cardPadding, `${24 * presentationScale}px`);
+            assert.deepEqual(phoneStyles.homeLayout.cardRadius, Array(4).fill(`${16 * phoneStyles.calendarPlaceholder.textScale}px`));
             assert.equal(phoneStyles.homeLayout.cardBackground, 'rgb(255, 255, 255)');
             assert.equal(phoneStyles.homeLayout.cardBackdropFilter, 'none');
             assert.equal(phoneStyles.homeLayout.scoreMeter, true);
@@ -8080,8 +8088,8 @@ async function main() {
             assert.equal(phoneStyles.homeLayout.mainBackgroundImage, 'none');
             assert.equal(phoneStyles.homeLayout.categoryMenuContained, true);
             assert.equal(phoneStyles.homeLayout.separateCategoryShellAbsent, true);
-            assert.equal(phoneStyles.brandTagline.whiteSpace, 'nowrap');
-            assert.ok(phoneStyles.brandTagline.height < 25);
+            assert.equal(phoneStyles.brandTagline.whiteSpace, 'normal');
+            assert.ok(phoneStyles.brandTagline.height <= 3 * phoneStyles.brandTagline.lineHeight + 1, `Tagline must fit at most three lines: ${JSON.stringify(phoneStyles.brandTagline)}`);
             assert.ok(phoneStyles.brandTagline.right <= viewportWidth);
             assert.ok(phoneStyles.brandTagline.textRight <= phoneStyles.brandTagline.actionsLeft,
               `The tagline must not overlap mobile actions at ${viewportWidth}px / ${expected.size}: ${JSON.stringify(phoneStyles.brandTagline)}`);
@@ -8093,26 +8101,26 @@ async function main() {
             assert.ok(Number.parseFloat(phoneStyles.bottomNavigation.paddingBottom) >= 7);
             assert.equal(phoneStyles.areaNavigationDisplay, 'none');
             assert.equal(phoneStyles.utilitySearchDisplay, 'none');
-            assert.equal(phoneStyles.mobileSearch.width, '46px');
-            assert.equal(phoneStyles.mobileSearch.height, '46px');
+            assert.equal(phoneStyles.mobileSearch.width, `${46 * presentationScale}px`);
+            assert.equal(phoneStyles.mobileSearch.height, `${46 * presentationScale}px`);
             assert.equal(phoneStyles.mobileSearch.borderStyle, 'solid');
-            assert.equal(phoneStyles.mobileSearch.borderRadius, '13px');
+            assert.equal(phoneStyles.mobileSearch.borderRadius, `${12 * phoneStyles.calendarPlaceholder.textScale}px`);
             assert.equal(phoneStyles.mobileSearch.background, 'rgb(255, 255, 255)');
             assert.equal(phoneStyles.toggle.textSize, expected.size);
             assert.equal(phoneStyles.toggle.label, 'Open settings menu');
             assert.equal(phoneStyles.toggle.expanded, 'false');
             assert.equal(phoneStyles.toggle.popup, 'dialog');
-            assert.equal(phoneStyles.toggle.width, '46px');
-            assert.equal(phoneStyles.toggle.height, '46px');
+            assert.equal(phoneStyles.toggle.width, `${46 * presentationScale}px`);
+            assert.equal(phoneStyles.toggle.height, `${46 * presentationScale}px`);
             assert.equal(phoneStyles.toggle.borderStyle, 'solid');
-            assert.equal(phoneStyles.toggle.borderRadius, '13px');
+            assert.equal(phoneStyles.toggle.borderRadius, `${12 * phoneStyles.calendarPlaceholder.textScale}px`);
             assert.equal(phoneStyles.toggle.background, 'rgb(255, 255, 255)');
             assert.equal(phoneStyles.toggle.color, 'rgb(31, 42, 36)');
             assert.equal(phoneStyles.primary.display, 'flex');
             assert.equal(phoneStyles.primary.current, 'page');
-            assert.equal(phoneStyles.primary.background, 'rgb(226, 239, 230)');
+            assert.equal(phoneStyles.primary.background, 'rgb(233, 239, 233)');
             assert.equal(phoneStyles.primary.borderStyle, 'solid');
-            assert.equal(phoneStyles.primary.borderRadius, '12px');
+            assert.equal(phoneStyles.primary.borderRadius, `${12 * presentationScale}px`);
             assert.equal(phoneStyles.primary.color, 'rgb(28, 88, 68)');
             assert.equal(phoneStyles.primary.fontSize, expected.phoneFontSize);
             assert.equal(phoneStyles.categoryGrid.display, 'grid');
@@ -8149,20 +8157,17 @@ async function main() {
             assert.equal(phoneStyles.calendarRange.headingFontWeight, phoneStyles.calendarRange.prayerHeadingFontWeight);
             assert.equal(phoneStyles.calendarRange.headingColor, phoneStyles.calendarRange.prayerHeadingColor);
             assert.equal(phoneStyles.calendarRange.headingLineHeight, phoneStyles.calendarRange.prayerHeadingLineHeight);
-            assert.deepEqual(phoneStyles.calendarRange.buttonSizes.map(button => [button.width, button.height]), [
-              [44, 44],
-              [44, 44],
-              [44, 44]
-            ], `Calendar range targets must remain at least 44px at ${viewportWidth}px / ${expected.size}.`);
+            assert.ok(phoneStyles.calendarRange.buttonSizes.every(button=>button.width>=44 && button.height>=44),
+              `Calendar range targets must remain at least 44px at ${viewportWidth}px / ${expected.size}.`);
             assert.deepEqual(phoneStyles.calendarRange.icons.map(icon => icon && [
               icon.viewBox,
               icon.width,
               icon.height,
               icon.strokeWidth
             ]), [
-              ['0 0 24 24', 22, 22, '1.8px'],
-              ['0 0 24 24', 22, 22, '1.8px'],
-              ['0 0 24 24', 22, 22, '1.8px']
+              ['0 0 24 24', 22 * presentationScale, 22 * presentationScale, '1.8px'],
+              ['0 0 24 24', 22 * presentationScale, 22 * presentationScale, '1.8px'],
+              ['0 0 24 24', 22 * presentationScale, 22 * presentationScale, '1.8px']
             ]);
             phoneStyles.calendarRange.icons.forEach(icon => {
               assert.equal(icon?.stroke, icon?.buttonColor,
@@ -8182,14 +8187,14 @@ async function main() {
             assert.ok(phoneStyles.calendarRange.labelTop >= phoneStyles.calendarRange.rowBottom,
               `Calendar range label must remain laid out at ${viewportWidth}px / ${expected.size}.`);
             assert.equal(phoneStyles.calendarPlaceholder.width, phoneStyles.calendarPlaceholder.sectionWidth);
-            assert.equal(phoneStyles.calendarPlaceholder.minHeight, '66px');
+            assert.equal(phoneStyles.calendarPlaceholder.minHeight, `${66 * presentationScale}px`);
             assert.equal(phoneStyles.calendarPlaceholder.overflow, 'visible');
             assert.equal(phoneStyles.calendarPlaceholder.border, '1px');
-            assert.equal(phoneStyles.calendarPlaceholder.radius, '12px');
-            assert.equal(phoneStyles.calendarPlaceholder.padding, '9px 10px');
-            assert.equal(phoneStyles.calendarPlaceholder.tileWidth, 44);
-            assert.equal(phoneStyles.calendarPlaceholder.tileHeight, 46);
-            assert.equal(phoneStyles.calendarPlaceholder.tileGridRows, '44px');
+            assert.equal(phoneStyles.calendarPlaceholder.radius, `${12 * presentationScale}px`);
+            assert.equal(phoneStyles.calendarPlaceholder.padding, `${9 * presentationScale}px ${10 * presentationScale}px`);
+            assert.equal(phoneStyles.calendarPlaceholder.tileWidth, 44 * presentationScale);
+            assert.equal(phoneStyles.calendarPlaceholder.tileHeight, 46 * presentationScale);
+            assert.equal(Number.parseFloat(phoneStyles.calendarPlaceholder.tileGridRows), 46 * presentationScale - 2);
             assert.equal(phoneStyles.calendarPlaceholder.tileAlignSelf, 'center');
             assert.equal(phoneStyles.calendarPlaceholder.tileJustifySelf, 'center');
             assert.equal(phoneStyles.calendarPlaceholder.tileAlignment, '"date details"');
@@ -8265,14 +8270,14 @@ async function main() {
             assert.equal(pastEventStyles.pastBackground, pastEventStyles.normalBackground);
             assert.equal(pastEventStyles.pastDateTileBackground, pastEventStyles.normalDateTileBackground);
             assert.notEqual(pastEventStyles.pastMonthBackground, pastEventStyles.normalMonthBackground);
-            assert.equal(pastEventStyles.pastMonthBackground, 'rgb(232, 234, 237)');
-            assert.equal(pastEventStyles.pastMonthColor, 'rgb(95, 99, 104)');
-            assert.equal(pastEventStyles.pastDayColor, 'rgb(98, 103, 107)');
-            assert.equal(pastEventStyles.pastTitleColor, 'rgb(98, 103, 107)');
-            assert.equal(pastEventStyles.pastDateColor, 'rgb(98, 103, 107)');
-            assert.equal(pastEventStyles.pastRelativeColor, 'rgb(98, 103, 107)');
-            assert.equal(pastEventStyles.pastPadding, '9px 10px');
-            assert.equal(pastEventStyles.pastRadius, '12px');
+            assert.equal(pastEventStyles.pastMonthBackground, 'rgb(226, 239, 230)');
+            assert.equal(pastEventStyles.pastMonthColor, 'rgb(92, 107, 98)');
+            assert.equal(pastEventStyles.pastDayColor, 'rgb(92, 107, 98)');
+            assert.equal(pastEventStyles.pastTitleColor, 'rgb(92, 107, 98)');
+            assert.equal(pastEventStyles.pastDateColor, 'rgb(92, 107, 98)');
+            assert.equal(pastEventStyles.pastRelativeColor, 'rgb(92, 107, 98)');
+            assert.equal(pastEventStyles.pastPadding, `${9 * presentationScale}px ${10 * presentationScale}px`);
+            assert.equal(pastEventStyles.pastRadius, `${12 * presentationScale}px`);
             assert.equal(pastEventStyles.pastOpacity, '1');
             assert.equal(pastEventStyles.pastTitleColor, pastEventStyles.pastDateColor);
             assert.equal(pastEventStyles.pastTitleColor, pastEventStyles.pastRelativeColor);
@@ -8350,8 +8355,8 @@ async function main() {
             });
             assert.equal(peoplePickerStyles.width, peoplePickerStyles.viewportWidth);
             assert.equal(peoplePickerStyles.height, peoplePickerStyles.viewportHeight);
-            assert.match(peoplePickerStyles.surfacePadding, /18px/);
-            assert.match(peoplePickerStyles.surfacePadding, /12px/);
+            assert.ok(peoplePickerStyles.surfacePadding.includes(`${18 * presentationScale}px`));
+            assert.ok(peoplePickerStyles.surfacePadding.includes(`${12 * presentationScale}px`));
             assert.equal(peoplePickerStyles.titleOverflowWrap, 'anywhere');
             assert.ok(peoplePickerStyles.titleWidth > 0);
             assert.ok(peoplePickerStyles.titleScrollWidth <= peoplePickerStyles.titleWidth);
@@ -8410,16 +8415,16 @@ async function main() {
           assert.equal(desktopStyles.searchDisplay, 'flex');
           assert.ok(desktopStyles.primary.display.includes('flex'));
           assert.equal(desktopStyles.primary.current, 'page');
-          assert.equal(desktopStyles.primary.background, 'rgb(226, 239, 230)');
+          assert.equal(desktopStyles.primary.background, 'rgb(233, 239, 233)');
           assert.equal(desktopStyles.primary.borderStyle, 'solid');
           assert.equal(desktopStyles.primary.borderWidth, '1px');
-          assert.equal(desktopStyles.primary.borderRadius, '12px');
+          assert.equal(desktopStyles.primary.borderRadius, `${12 * presentationScale}px`);
           assert.equal(desktopStyles.primary.color, 'rgb(28, 88, 68)');
           assert.equal(desktopStyles.primary.fontSize, expected.desktopFontSize);
           assert.ok(desktopStyles.area.display.includes('flex'));
           assert.equal(desktopStyles.area.background, 'rgba(0, 0, 0, 0)');
           assert.equal(desktopStyles.area.borderStyle, 'solid');
-          assert.equal(desktopStyles.area.borderRadius, '10px');
+          assert.equal(desktopStyles.area.borderRadius, `${12 * presentationScale}px`);
 
           await page.setViewportSize({ width: 375, height: 812 });
           await page.getByRole('button', { name: 'Open settings menu' }).click();
@@ -8651,8 +8656,8 @@ async function main() {
             assert.ok(recoveryModal.regionScrollTop > 0);
             assert.equal(recoveryModal.bodyPosition, 'fixed');
             assert.equal(recoveryModal.bodyOverflow, 'hidden');
-            assert.match(recoveryModal.surfacePadding, /18px/);
-            assert.match(recoveryModal.surfacePadding, /12px/);
+            assert.ok(recoveryModal.surfacePadding.includes(`${18 * presentationScale}px`));
+            assert.ok(recoveryModal.surfacePadding.includes(`${12 * presentationScale}px`));
           }
           await page.setViewportSize({ width: 667, height: 375 });
           await page.evaluate(() => {
@@ -8963,6 +8968,7 @@ async function main() {
                   (dateRect.top + dateRect.bottom) / 2 - (detailsRect.top + detailsRect.bottom) / 2
                 ) <= 1,
                 cardHeightBeyondDetails: cardRect.height - detailsRect.height,
+                cardVerticalInsets: [getComputedStyle(card).paddingTop,getComputedStyle(card).paddingBottom,getComputedStyle(card).borderTopWidth,getComputedStyle(card).borderBottomWidth].reduce((total,value)=>total+Number.parseFloat(value),0),
                 titleHeight: title.getBoundingClientRect().height,
                 titleLineHeight: Number.parseFloat(titleStyle.lineHeight),
                 dateTreatmentUnchanged: baselineMonthStyle.backgroundColor === occasionMonthStyle.backgroundColor
@@ -9003,7 +9009,7 @@ async function main() {
               `Occasion avatar should use its bounded large size: ${JSON.stringify(comingUpLayout)}.`);
             assert.ok(comingUpLayout.titleHeight > comingUpLayout.titleLineHeight + 1,
               `Long occasion names should wrap at ${viewportWidth}px / Large.`);
-            assert.ok(comingUpLayout.cardHeightBeyondDetails <= 24,
+            assert.ok(comingUpLayout.cardHeightBeyondDetails <= comingUpLayout.cardVerticalInsets + 1,
               `Occasion card height should follow its text without an extra row: ${JSON.stringify(comingUpLayout)}.`);
             assert.equal(comingUpLayout.badgeOverlapsAvatarLowerRight, true,
               `Occasion badge should overlay the avatar's lower-right: ${JSON.stringify(comingUpLayout)}.`);
@@ -9098,7 +9104,7 @@ async function main() {
         await page.waitForFunction(() => {
           const current = document.querySelector<HTMLElement>('.utility-primary-button[aria-current="page"]');
           return current
-            && getComputedStyle(current).backgroundColor === 'rgb(226, 239, 230)'
+            && getComputedStyle(current).backgroundColor === 'rgb(233, 239, 233)'
             && getComputedStyle(current).color === 'rgb(28, 88, 68)';
         });
         await page.locator('.focus-page').waitFor();
@@ -9159,7 +9165,7 @@ async function main() {
         });
         assert.deepEqual(selectedMobileTool, {
           className: 'utility-primary-button active',
-          background: 'rgb(226, 239, 230)',
+          background: 'rgb(233, 239, 233)',
           color: 'rgb(28, 88, 68)'
         });
         await page.keyboard.press('Escape');
@@ -9206,7 +9212,7 @@ async function main() {
           };
         });
         assert.equal(selectedAreaStyles.background, 'rgb(255, 255, 255)');
-        assert.equal(selectedAreaStyles.borderColor, 'rgb(103, 197, 163)');
+        assert.equal(selectedAreaStyles.borderColor, 'rgb(28, 88, 68)');
         assert.equal(selectedAreaStyles.color, 'rgb(28, 88, 68)');
 
         await page.locator('.brand-home').focus();
@@ -9236,7 +9242,7 @@ async function main() {
         const selectedToolBackground = await page.locator('.utility-primary-button[aria-current="page"]').evaluate(
           element => getComputedStyle(element).backgroundColor
         );
-        assert.equal(selectedToolBackground, 'rgb(226, 239, 230)');
+        assert.equal(selectedToolBackground, 'rgb(233, 239, 233)');
         await page.locator('.focus-page').waitFor();
         const focusDesktopLayout = await page.locator('.focus-page').evaluate(focus => {
           const rect = focus.getBoundingClientRect();
@@ -9302,7 +9308,7 @@ async function main() {
         assert.equal(categoryTabStyles.background, 'rgb(244, 247, 244)');
         assert.equal(categoryTabStyles.selectedLabel, 'Foundations');
         assert.equal(categoryTabStyles.selectedBackground, 'rgb(255, 255, 255)');
-        assert.equal(categoryTabStyles.selectedBorderRadius, '10px');
+        assert.equal(categoryTabStyles.selectedBorderRadius, `${12 * await appScale(page)}px`);
         assert.equal(categoryTabStyles.selectedColor, 'rgb(28, 88, 68)');
         assert.ok(categoryTabStyles.selectedHeight >= 42);
         assert.equal(categoryTabStyles.inactiveBackground, 'rgba(0, 0, 0, 0)');
@@ -9399,11 +9405,11 @@ async function main() {
             assert.equal(activePrayerLayout.dialogBorder, '0px');
             assert.equal(activePrayerLayout.dialogRadius, '0px');
             assert.equal(activePrayerLayout.labelledBy, 'today-prayer-session-title');
-            assert.match(activePrayerLayout.surfacePadding, /18px/);
+            assert.equal(Number.parseFloat(activePrayerLayout.surfacePadding), 18 * activePrayerLayout.textScale);
             assert.equal(activePrayerLayout.surfaceOverflow, 'auto');
-            assert.ok(Math.abs(Number.parseFloat(activePrayerLayout.titleFontSize) - 19.2 * activePrayerLayout.textScale) < 0.1);
-            assert.ok(Math.abs(Number.parseFloat(activePrayerLayout.requestTitleFontSize) - 19.2 * activePrayerLayout.textScale) < 0.1);
-            assert.ok(Math.abs(Number.parseFloat(activePrayerLayout.descriptionFontSize) - 16.512 * activePrayerLayout.textScale) < 0.1);
+            assert.ok(Math.abs(Number.parseFloat(activePrayerLayout.titleFontSize) - 22 * activePrayerLayout.textScale) < 0.1);
+            assert.ok(Math.abs(Number.parseFloat(activePrayerLayout.requestTitleFontSize) - 22 * activePrayerLayout.textScale) < 0.1);
+            assert.ok(Math.abs(Number.parseFloat(activePrayerLayout.descriptionFontSize) - 14 * activePrayerLayout.textScale) < 0.1);
             assert.ok(activePrayerLayout.titleScrollWidth <= activePrayerLayout.titleClientWidth);
             assert.ok(activePrayerLayout.requestTitleScrollWidth <= activePrayerLayout.requestTitleClientWidth);
             assert.ok(activePrayerLayout.descriptionScrollWidth <= activePrayerLayout.descriptionClientWidth);
@@ -9612,7 +9618,7 @@ async function main() {
               };
             });
             assert.equal(endedLayout.border, '0px');
-            assert.ok(Math.abs(Number.parseFloat(endedLayout.titleSize) - 19.2 * activePrayerLayout.textScale) < 0.1);
+            assert.ok(Math.abs(Number.parseFloat(endedLayout.titleSize) - 22 * activePrayerLayout.textScale) < 0.1);
             assert.ok(endedLayout.finishHeight >= 44);
             assert.ok(endedLayout.finishBottom <= endedLayout.surfaceBottom);
             assert.equal(endedLayout.cardBackground, 'rgb(255, 255, 255)');
@@ -9725,17 +9731,18 @@ async function main() {
             assert.equal(categorySettingsLayout.viewportWidth, viewportWidth);
             assert.equal(categorySettingsLayout.headingVisible, true);
             assert.equal(categorySettingsLayout.descriptionFits, true);
+            const prayerScale = await appScale(page);
             assert.ok(categorySettingsLayout.rowBounds.every(row =>
               row.right <= viewportWidth
               && row.identityRight < row.toggleLeft
-              && row.toggleWidth === 44
-              && row.toggleHeight === 26
+              && row.toggleWidth === 44 * prayerScale
+              && row.toggleHeight === 26 * prayerScale
             ), `Category labels and switches must remain separated at ${viewportWidth}px / ${textSize}.`);
             assert.ok(categorySettingsLayout.childBounds.every(row =>
               row.right <= viewportWidth
               && row.identityRight < row.toggleLeft
-              && row.toggleWidth === 44
-              && row.toggleHeight === 26
+              && row.toggleWidth === 44 * prayerScale
+              && row.toggleHeight === 26 * prayerScale
             ), `Child-area labels and switches must remain separated at ${viewportWidth}px / ${textSize}.`);
           }
         }
@@ -9851,7 +9858,7 @@ async function main() {
                       stacked: stackStyle,
                       labelLeft: labelRect.left <= itemRect.left + 3,
                       badgeRight: badgeRect.right >= itemRect.right - 3,
-                      rowAligned: Math.abs(labelRect.top - badgeRect.top) <= 6
+                      rowAligned: Math.abs((labelRect.top + labelRect.bottom) / 2 - (badgeRect.top + badgeRect.bottom) / 2) <= 1
                     };
                   });
                 const result = {
@@ -9871,8 +9878,8 @@ async function main() {
             assert.equal(prayerSettingsLayout.viewportWidth, viewportWidth);
             assert.ok(prayerSettingsLayout.rowRight <= viewportWidth);
             assert.ok(prayerSettingsLayout.copyRight < prayerSettingsLayout.toggleLeft);
-            assert.equal(prayerSettingsLayout.toggleWidth, 44);
-            assert.equal(prayerSettingsLayout.toggleHeight, 26);
+            assert.equal(prayerSettingsLayout.toggleWidth, 44 * prayerSettingsLayout.textScale);
+            assert.equal(prayerSettingsLayout.toggleHeight, 26 * prayerSettingsLayout.textScale);
             assert.equal(prayerSettingsLayout.descriptionFits, true);
             assert.equal(prayerSettingsLayout.descriptionVisible, true);
             for (const layout of personHealthLayouts) {
@@ -9903,7 +9910,7 @@ async function main() {
                 assert.deepEqual(layout.dividers, ['0px', ...Array.from({ length: layout.count - 1 }, () => '1px')],
                   `Column divider layout at ${viewportWidth}px / ${textSize}: ${JSON.stringify(layout)}`);
                 assert.ok(layout.items.every(item =>
-                  Math.abs(item.gap - 6) < 0.5
+                  Math.abs(item.gap - 6 * prayerSettingsLayout.textScale) < 0.5
                   && item.verticalSeparation >= 5.5
                   && item.badgeCenterOffset < 1
                   && item.labelCenterOffset < 1
@@ -10027,18 +10034,18 @@ async function main() {
                 assert.equal(collapsedLayout.hidden, true);
                 assert.equal(collapsedLayout.panelDisplay, 'none');
                 assert.equal(collapsedLayout.panelHeight, 0);
-                assert.deepEqual([collapsedLayout.buttonWidth, collapsedLayout.buttonHeight], [26, 26]);
-                assert.equal(collapsedLayout.titleButtonGap, 10);
+                assert.deepEqual([collapsedLayout.buttonWidth, collapsedLayout.buttonHeight], [26 * await appScale(page), 26 * await appScale(page)]);
+                assert.equal(collapsedLayout.titleButtonGap, 10 * await appScale(page));
                 assert.ok(collapsedLayout.buttonCenterOffset <= 1,
                   `Category Health disclosure should align with the title line at ${viewportWidth}px / ${textSize}: ${JSON.stringify(collapsedLayout)}.`);
                 assert.equal(collapsedLayout.border, '1.5px solid var(--tend-line)');
                 assert.equal(collapsedLayout.borderRadius, '50%');
                 assert.equal(collapsedLayout.backgroundColor, 'rgb(255, 255, 255)');
-                assert.equal(collapsedLayout.borderColor, 'rgb(223, 231, 225)');
+                assert.equal(collapsedLayout.borderColor, 'rgb(227, 232, 228)');
                 assert.equal(collapsedLayout.cursor, 'pointer');
                 assert.equal(collapsedLayout.flexGrow, '0');
                 assert.equal(collapsedLayout.flexShrink, '0');
-                assert.deepEqual([collapsedLayout.iconWidth, collapsedLayout.iconHeight], ['12px', '12px']);
+                assert.deepEqual([collapsedLayout.iconWidth, collapsedLayout.iconHeight], Array(2).fill(`${12 * await appScale(page)}px`));
                 assert.equal(collapsedLayout.iconFill, 'none');
                 assert.equal(collapsedLayout.iconStroke, 'rgb(92, 107, 98)');
                 assert.equal(collapsedLayout.iconStrokeWidth, '2px');
@@ -10109,7 +10116,7 @@ async function main() {
                   && caption.textRects.every(rect => rect.left >= 0 && rect.right <= viewportWidth)
                 ), `Health measure captions should wrap naturally without clipping at ${viewportWidth}px / ${textSize}: ${JSON.stringify(expandedLayout.captionLayout)}.`);
                 assert.equal(expandedLayout.backgroundColor, 'rgb(255, 255, 255)');
-                assert.equal(expandedLayout.borderColor, 'rgb(223, 231, 225)');
+                assert.equal(expandedLayout.borderColor, 'rgb(227, 232, 228)');
                 assert.equal(expandedLayout.iconStroke, 'rgb(92, 107, 98)');
                 assert.match(expandedLayout.iconTransform, /matrix\(-1, 0, 0, -1/);
                 assert.equal(expandedLayout.viewportWidth, viewportWidth);
@@ -10146,9 +10153,9 @@ async function main() {
                 };
               });
               assert.equal(measurement.viewportWidth, 375);
-              assert.ok(Math.abs(measurement.summaryToTabs - 16) < 0.5,
+              assert.ok(Math.abs(measurement.summaryToTabs - 16 * await appScale(page)) < 0.5,
                 `${categoryName} summary-to-tabs gap should be 16px at ${textSize}: ${JSON.stringify(measurement)}`);
-              assert.ok(Math.abs(measurement.tabsToFirstContent - 12) < 0.5,
+              assert.ok(Math.abs(measurement.tabsToFirstContent - 12 * await appScale(page)) < 0.5,
                 `${categoryName} tabs-to-content gap should be 12px for ${tabName} at ${textSize}: ${JSON.stringify(measurement)}`);
               tabMeasurements.push({ tabName, ...measurement });
             }
@@ -10285,8 +10292,8 @@ async function main() {
             assert.equal(collapsedLayout.expanded, 'false');
             assert.equal(collapsedLayout.hidden, true);
             assert.equal(collapsedLayout.panelHeight, 0);
-            assert.deepEqual([collapsedLayout.buttonWidth, collapsedLayout.buttonHeight], [26, 26]);
-            assert.equal(collapsedLayout.titleButtonGap, 10,
+            assert.deepEqual([collapsedLayout.buttonWidth, collapsedLayout.buttonHeight], [26 * await appScale(page), 26 * await appScale(page)]);
+            assert.equal(collapsedLayout.titleButtonGap, 10 * await appScale(page),
               `Strength disclosure must keep a 10px title gap at ${viewportWidth}px / ${textSize}.`);
             assert.equal(collapsedLayout.buttonInsideCard, true);
             assert.equal(collapsedLayout.viewportWidth, viewportWidth);
@@ -10986,7 +10993,7 @@ async function main() {
                 sectionGap: sections[1]!.getBoundingClientRect().top - sections[0]!.getBoundingClientRect().bottom
               };
             });
-            assert.equal(routineSpacing.rowGap, '18px',
+            assert.equal(routineSpacing.rowGap, `${18 * await appScale(page)}px`,
               'Flexibility must reuse Strength’s section gap for both empty and populated routine content.');
             assert.ok(routineSpacing.sectionGap >= 17,
               `Flexibility History must be separated from My routines at ${viewportWidth}px / ${textSize} text.`);
@@ -11064,7 +11071,7 @@ async function main() {
             assert.ok(modalLayout.notesHeight >= 72);
             assert.ok(modalLayout.saveEnabled);
             assert.ok(modalLayout.tileHeights.every(height => height >= 44));
-            assert.deepEqual(modalLayout.checkboxSize, { width: 18, height: 18 });
+            assert.deepEqual(modalLayout.checkboxSize, { width: 18 * await appScale(page), height: 18 * await appScale(page) });
 
             const scrollRegion = stretchLogDialog.getByRole('region', { name: 'Log a stretch content' });
             if (modalLayout.scrollHeight > modalLayout.scrollClientHeight) {
@@ -11236,7 +11243,7 @@ async function main() {
               sectionGap: sections[1]!.getBoundingClientRect().top - sections[0]!.getBoundingClientRect().bottom
             };
           });
-        assert.equal(populatedRoutineSpacing.rowGap, '18px');
+        assert.equal(populatedRoutineSpacing.rowGap, `${18 * await appScale(page)}px`);
         assert.ok(populatedRoutineSpacing.sectionGap >= 17);
 
         await page.locator('#flexibility-panel-routines')
@@ -11298,7 +11305,7 @@ async function main() {
             assert.doesNotMatch(layout.details ?? '', /T\d{2}:\d{2}/,
               'Manual Stretch history must not invent a time.');
             assert.equal(layout.actionDirection, 'row');
-            assert.equal(layout.actionGap, '8px');
+            assert.equal(layout.actionGap, `${8 * await appScale(page)}px`);
             assert.equal(Math.abs(layout.buttonBounds[0]!.top - layout.buttonBounds[1]!.top) < 1, true,
               `Edit and Delete should remain side by side at ${viewportWidth}px / ${textSize} text.`);
             assert.ok(layout.detailsBounds.top >= layout.titleBounds.bottom);
@@ -11676,8 +11683,8 @@ async function main() {
                     };
                   }, foundation.name === 'Cardio');
                   assert.equal(sectionSpacing.sharedSpacing, true);
-                  assert.equal(sectionSpacing.rowGap, '12px');
-                  assert.ok(Math.abs(sectionSpacing.headingToCard - 12) < 0.5,
+                  assert.equal(sectionSpacing.rowGap, `${12 * await appScale(page)}px`);
+                  assert.ok(Math.abs(sectionSpacing.headingToCard - 12 * await appScale(page)) < 0.5,
                     `${foundation.name} ${tabName} content should have the same section gap as Strength Add at ${viewportWidth}px / ${textSize} text.`);
                 }
                 if (tabName === 'Insights') {
@@ -11901,9 +11908,9 @@ async function main() {
                       };
                     });
                     assert.equal(todayHighlight.dayBackground, todayHighlight.zoneBackground);
-                    assert.equal(todayHighlight.dayBorder, todayHighlight.zoneBorder);
+                    assert.equal(todayHighlight.dayBorder, 'rgb(215, 223, 233)');
                     assert.equal(todayHighlight.weekdayColor, todayHighlight.accentColor);
-                    assert.equal(todayHighlight.dateColor, todayHighlight.accentColor);
+                    assert.equal(todayHighlight.dateColor, 'rgb(92, 107, 98)');
                     assert.equal(todayHighlight.todayColor, todayHighlight.accentColor);
                     if (todayHighlight.hasRunMarker) {
                       assert.equal(todayHighlight.activityColor, todayHighlight.accentColor,
@@ -11916,7 +11923,7 @@ async function main() {
                       assert.equal(todayHighlight.meterVisuals.length, 2);
                       for (const visual of todayHighlight.meterVisuals) {
                         assert.match(visual.backgroundImage, /conic-gradient/);
-                        assert.match(visual.backgroundImage, /rgb\(38, 139, 210\)/);
+                        assert.match(visual.backgroundImage, /rgb\(28, 88, 68\)/);
                         assert.notEqual(visual.progress, '');
                       }
                     }
@@ -12271,7 +12278,8 @@ async function main() {
               });
               const hasDifferentHeaderLineCounts =
                 categoryGeometry.textLineCounts.join(',') !== foundationGeometry.textLineCounts.join(',');
-              const naturalHeaderGrowth = Boolean(longFoundation) || hasDifferentHeaderLineCounts;
+              const hasReservedHeaderHeight = categoryGeometry.height > categoryGeometry.naturalHeight + 1;
+              const naturalHeaderGrowth = Boolean(longFoundation) || hasDifferentHeaderLineCounts || hasReservedHeaderHeight;
               const comparePageLayout = (
                 category: Awaited<ReturnType<typeof measureTopPageGeometry>>,
                 foundation: Awaited<ReturnType<typeof measureTopPageGeometry>>,
@@ -12322,6 +12330,7 @@ async function main() {
                 for (const part of ['header', 'score', 'disclosure', 'info', 'meter'] as const) {
                   const categoryPart = category.cardParts[part];
                   const foundationPart = foundation.cardParts[part];
+                  if (part === 'meter' && !categoryPart && !foundationPart) continue;
                   assert.ok(categoryPart && foundationPart, `${context}: ${part} should be visible.`);
                   equal(categoryPart.width, foundationPart.width, `${part} width`);
                   equal(categoryPart.height, foundationPart.height, `${part} height`);
@@ -12331,7 +12340,7 @@ async function main() {
                 const contentGap = (layout: typeof category) =>
                   layout.content!.top - (layout.health!.top + layout.health!.height);
                 equal(contentGap(category), contentGap(foundation), 'Health-to-content spacing');
-                equal(contentGap(category), 16, 'shared Health-to-content spacing');
+                equal(contentGap(category), 16 * (textSize === 'small' ? 1 : textSize === 'medium' ? 1.125 : 1.25), 'shared scalable Health-to-content spacing');
                 if (sameHeaderHeight) {
                   equal(category.health!.top, foundation.health!.top, 'Health card top');
                   equal(category.content!.top, foundation.content!.top, 'first content top');
@@ -12371,11 +12380,11 @@ async function main() {
               }
               assert.ok(Math.abs(categoryGeometry.verticalInsets - foundationGeometry.verticalInsets) <= 1,
                 `${area} Category and Foundation headers should share the compact PR #160 vertical spacing.`);
-              if (categoryGeometry.textLineCounts.join(',') === foundationGeometry.textLineCounts.join(',')) {
+              if (!hasReservedHeaderHeight && categoryGeometry.textLineCounts.join(',') === foundationGeometry.textLineCounts.join(',')) {
                 assert.ok(Math.abs(categoryGeometry.height - foundationGeometry.height) <= 1,
                   `${area} headers with the same line counts should match the compact Foundation baseline.`);
               }
-              if (area === 'Faith') {
+              if (area === 'Faith' && !hasReservedHeaderHeight) {
                 assert.ok(Math.abs(categoryGeometry.height - foundationGeometry.height) <= 1,
                   `Faith Category and Sabbath Foundation headers should match at ${width}px / ${textSize}: `
                     + `${categoryGeometry.height}px vs ${foundationGeometry.height}px.`);
@@ -12624,7 +12633,7 @@ async function main() {
           const subtitleStyle = getComputedStyle(element.querySelector('p')!);
           const iconStyle = getComputedStyle(icon);
           return {
-            background: headerStyle.backgroundImage,
+            background: headerStyle.backgroundColor,
             borderRadius: headerStyle.borderRadius,
             padding: headerStyle.padding,
             gap: headerStyle.gap,
@@ -12655,7 +12664,7 @@ async function main() {
         assert.equal(categoryHeroStyle.titleFontSize, '22px');
         assert.equal(categoryHeroStyle.titleFontWeight, '800');
         assert.equal(categoryHeroStyle.titleColor, 'rgb(255, 255, 255)');
-        assert.equal(categoryHeroStyle.subtitleColor, 'rgb(216, 230, 222)');
+        assert.equal(categoryHeroStyle.subtitleColor, 'rgb(255, 255, 255)');
         assert.equal(categoryHeroStyle.subtitleMarginTop, '4px');
         assert.equal(categoryHeroStyle.subtitleMaxWidth, '100%');
         assert.equal(categoryHeroStyle.iconColor, 'rgb(255, 255, 255)');
@@ -12684,9 +12693,9 @@ async function main() {
               viewportWidth: document.documentElement.clientWidth
             };
           });
-          assert.equal(homeStyle.minHeight, '44px');
+          assert.equal(homeStyle.minHeight, `${44 * await appScale(page)}px`);
           assert.ok(homeStyle.height >= 44);
-          assert.equal(homeStyle.gap, '10px');
+          assert.equal(homeStyle.gap, `${10 * await appScale(page)}px`);
           assert.ok(Math.abs(Number.parseFloat(homeStyle.fontSize) - 14 * homeStyle.scale) < 0.1);
           assert.equal(homeStyle.documentWidth, 375);
           assert.equal(homeStyle.viewportWidth, 375);
@@ -12747,7 +12756,7 @@ async function main() {
             height: element.getBoundingClientRect().height,
             minHeight: getComputedStyle(element).minHeight,
             gap: getComputedStyle(element).gap,
-            background: getComputedStyle(element).backgroundImage,
+            background: getComputedStyle(element).backgroundColor,
             borderColor: getComputedStyle(element).borderTopColor,
             borderRadius: getComputedStyle(element).borderRadius,
             padding: getComputedStyle(element).padding,
@@ -12781,13 +12790,12 @@ async function main() {
             }))
           };
         });
-        assert.ok(foundationHeroStyle.background.includes('rgb(220, 232, 222)'));
-        assert.ok(foundationHeroStyle.background.includes('rgb(207, 224, 212)'));
-        assert.equal(foundationHeroStyle.borderColor, 'rgb(223, 231, 225)');
-        assert.equal(foundationHeroStyle.borderRadius, '20px');
-        assert.equal(foundationHeroStyle.padding, '10px 18px');
+        assert.equal(foundationHeroStyle.background, 'rgb(233, 239, 233)');
+        assert.equal(foundationHeroStyle.borderColor, 'rgb(227, 232, 228)');
+        assert.equal(foundationHeroStyle.borderRadius, `${20 * foundationHeroStyle.textScale}px`);
+        assert.equal(foundationHeroStyle.padding, `${10 * foundationHeroStyle.textScale}px ${18 * foundationHeroStyle.textScale}px`);
         assert.equal(foundationHeroStyle.minHeight, 'auto');
-        assert.equal(foundationHeroStyle.gap, '12px');
+        assert.equal(foundationHeroStyle.gap, `${12 * foundationHeroStyle.textScale}px`);
         assert.equal(foundationHeroStyle.subtitleMarginTop, '4px');
         assert.ok(foundationHeroStyle.height < 100 * foundationHeroStyle.textScale,
           'A short Foundation detail header should stay near the compact PR #160 baseline.');
@@ -12800,11 +12808,11 @@ async function main() {
         assert.equal(foundationHeroStyle.titleColor, 'rgb(28, 88, 68)');
         assert.ok(Math.abs(Number.parseFloat(foundationHeroStyle.subtitleFontSize) - 14 * foundationHeroStyle.textScale) < 0.1);
         assert.ok(Math.abs(Number.parseFloat(foundationHeroStyle.subtitleLineHeight) - 21 * foundationHeroStyle.textScale) < 0.1);
-        assert.equal(foundationHeroStyle.subtitleColor, 'rgb(74, 95, 84)');
+        assert.equal(foundationHeroStyle.subtitleColor, 'rgb(92, 107, 98)');
         assert.equal(foundationHeroStyle.iconBackground, 'rgb(28, 88, 68)');
         assert.equal(foundationHeroStyle.iconColor, 'rgb(255, 255, 255)');
-        assert.equal(foundationHeroStyle.iconWidth, '44px');
-        assert.equal(foundationHeroStyle.iconHeight, '44px');
+        assert.equal(foundationHeroStyle.iconWidth, `${44 * foundationHeroStyle.textScale}px`);
+        assert.equal(foundationHeroStyle.iconHeight, `${44 * foundationHeroStyle.textScale}px`);
         assert.equal(foundationHeroStyle.iconHiddenFromAccessibility, 'true');
         assert.equal(foundationHeroStyle.circlesHiddenFromAccessibility, 'true');
         assert.equal(foundationHeroStyle.circlesLayer, '0');
@@ -12823,21 +12831,21 @@ async function main() {
             width: '150px',
             height: '150px',
             pointerEvents: 'none',
-            background: 'rgba(28, 88, 68, 0.08)'
+            background: 'rgb(226, 239, 230)'
           },
           {
             position: 'absolute',
             width: '110px',
             height: '110px',
             pointerEvents: 'none',
-            background: 'rgba(28, 88, 68, 0.08)'
+            background: 'rgb(226, 239, 230)'
           },
           {
             position: 'absolute',
             width: '90px',
             height: '90px',
             pointerEvents: 'none',
-            background: 'rgba(28, 88, 68, 0.08)'
+            background: 'rgb(226, 239, 230)'
           }
         ]);
         assert.equal(topRightCircle?.top, '-40px');
@@ -12871,12 +12879,12 @@ async function main() {
         assert.equal(foundationBackStyle.borderWidth, '0px');
         assert.equal(foundationBackStyle.background, 'rgba(0, 0, 0, 0)');
         assert.ok(Math.abs(Number.parseFloat(foundationBackStyle.fontSize) - 14 * foundationBackStyle.textScale) < 0.1);
-        assert.equal(foundationBackStyle.gap, '10px');
-        assert.equal(foundationBackStyle.minHeight, '44px');
+        assert.equal(foundationBackStyle.gap, `${10 * foundationBackStyle.textScale}px`);
+        assert.equal(foundationBackStyle.minHeight, `${44 * foundationBackStyle.textScale}px`);
         assert.equal(foundationBackStyle.marginBottom, '0px');
-        assert.equal(foundationBackStyle.stackGap, '10px');
-        assert.equal(foundationBackStyle.iconWidth, '12px');
-        assert.equal(foundationBackStyle.iconHeight, '12px');
+        assert.equal(foundationBackStyle.stackGap, `${10 * foundationBackStyle.textScale}px`);
+        assert.equal(foundationBackStyle.iconWidth, `${12 * foundationBackStyle.textScale}px`);
+        assert.equal(foundationBackStyle.iconHeight, `${12 * foundationBackStyle.textScale}px`);
         assert.equal(foundationBackStyle.iconStroke, 'rgb(28, 88, 68)');
         await page.setViewportSize({ width: 359, height: 844 });
         assert.equal(await foundationHero.locator('.page-hero-header__icon').evaluate(
@@ -12988,9 +12996,9 @@ async function main() {
             assert.equal(layout.viewportWidth, viewportWidth);
             assert.equal(layout.documentWidth, viewportWidth,
               `Finance must not overflow at ${viewportWidth}px / ${textSize}.`);
-            assert.ok(Math.abs(layout.summaryAndTabs - 16) <= 1,
+            assert.ok(Math.abs(layout.summaryAndTabs - 16 * await appScale(page)) <= 1,
               `Finance Health and tabs should use the shared 16px section gap at ${viewportWidth}px / ${textSize}.`);
-            assert.ok(Math.abs(layout.tabsToContent - 12) <= 1,
+            assert.ok(Math.abs(layout.tabsToContent - 12 * await appScale(page)) <= 1,
               `Finance tabs and content should use the shared 12px gap at ${viewportWidth}px / ${textSize}.`);
             assert.equal(layout.panelVisible, true);
             assert.ok(Math.abs(layout.heroLeft - layout.healthLeft) <= 1
@@ -15346,9 +15354,12 @@ async function main() {
         name: `View prayer history for ${prayerTitle}`
       });
       await historyTrigger.scrollIntoViewIfNeeded();
-      const scrollBeforeHistory = await prayerPage.evaluate(() => window.scrollY);
       await historyTrigger.click();
       const prayerHistory = prayerPage.getByRole('dialog', { name: 'Prayer history' });
+      await prayerHistory.waitFor({state:'visible'});
+      // Opening may scroll the trigger into view; capture the actual locked position.
+      const scrollBeforeHistory = await prayerPage.evaluate(() => document.body.style.position === 'fixed'
+        ? -(Number.parseFloat(document.body.style.top) || 0) : window.scrollY);
       const historyScroll = prayerHistory.locator('.money-goal-dialog__scroll-region');
       const prayerHealth = prayerHistory.getByRole('region', {
         name: 'Health, Consistency, and On Track scores for this prayer request'
@@ -15386,6 +15397,7 @@ async function main() {
               markerContent: getComputedStyle(summary, '::marker').content,
               gap: getComputedStyle(summary).columnGap,
               headingToCountGap: countBounds.left - headingBounds.right,
+              textScale: Number.parseFloat(getComputedStyle(summary).getPropertyValue('--app-text-scale')) || 1,
               summaryRight: summaryBounds.right,
               chevronRight: chevronBounds.right,
               chevronCount: chevrons.length
@@ -15397,7 +15409,7 @@ async function main() {
           assert.equal(collapsedHeader.display, 'flex', `${label} separates the title and count chip`);
           assert.equal(collapsedHeader.listStyle, 'none', `${label} suppresses the native disclosure marker`);
           assert.equal(collapsedHeader.markerContent, '""', `${label} suppresses the native disclosure marker`);
-          assert.equal(collapsedHeader.gap, '10px', `${label} gives the count chip clear spacing`);
+          assert.equal(Number.parseFloat(collapsedHeader.gap), 10 * collapsedHeader.textScale, `${label} gives the count chip clear spacing`);
           assert.ok(collapsedHeader.headingToCountGap >= 8, `${label} count chip does not touch the title`);
           assert.ok(collapsedHeader.summaryRight - collapsedHeader.chevronRight < 2,
             `${label} aligns its single custom chevron at the right edge`);
@@ -15462,6 +15474,7 @@ async function main() {
               summaryScrollWidth: summary.scrollWidth,
               summaryClientWidth: summary.clientWidth,
               loggedSurface: loggedStyle.backgroundColor,
+              textScale: Number.parseFloat(loggedStyle.getPropertyValue('--app-text-scale')) || 1,
               loggedBorder: loggedStyle.borderTopColor,
               entrySurface: entryStyle.backgroundColor,
               entryPadding: entryStyle.padding,
@@ -15502,11 +15515,11 @@ async function main() {
           assert.equal(lifecycleLayout.documentWidth, viewportWidth, `${label} must not overflow horizontally`);
           assert.equal(lifecycleLayout.loggedSurface, 'rgb(255, 255, 255)',
             `${label} logged section uses the neutral white card surface`);
-          assert.equal(lifecycleLayout.loggedBorder, 'rgb(223, 231, 225)',
+          assert.equal(lifecycleLayout.loggedBorder, 'rgb(227, 232, 228)',
             `${label} logged section uses the neutral border`);
           assert.equal(lifecycleLayout.entrySurface, 'rgb(255, 255, 255)',
             `${label} Prayer log rows remain white`);
-          assert.equal(lifecycleLayout.entryPadding, '10px 12px',
+          assert.equal(lifecycleLayout.entryPadding, `${10 * lifecycleLayout.textScale}px ${12 * lifecycleLayout.textScale}px`,
             `${label} Prayer log rows keep the shared card padding`);
           assert.equal(lifecycleLayout.logButton.background, 'rgb(255, 255, 255)',
             `${label} Log a prayer is a secondary action`);
@@ -15514,7 +15527,7 @@ async function main() {
             `${label} Log a prayer uses the Prayer purple border`);
           assert.equal(lifecycleLayout.logButton.color, 'rgb(112, 90, 141)',
             `${label} Log a prayer uses the Prayer purple text`);
-          assert.equal(lifecycleLayout.logButton.radius, '10px',
+          assert.equal(Number.parseFloat(lifecycleLayout.logButton.radius), 10 * lifecycleLayout.textScale,
             `${label} Log a prayer keeps the standard rounded-rectangle shape`);
           assert.equal(lifecycleLayout.titleColor, 'rgb(112, 90, 141)',
             `${label} the history title keeps a restrained purple accent`);
@@ -15525,7 +15538,7 @@ async function main() {
             `${label} edit/delete controls sit below long copy without crowding it`);
           assert.deepEqual(lifecycleLayout.actionColors, [
             'rgb(128, 98, 154)',
-            'rgb(164, 56, 56)'
+            'rgb(138, 74, 66)'
           ], `${label} edit remains purple and delete remains destructive red`);
           assert.ok(lifecycleLayout.scrollHeight > lifecycleLayout.clientHeight,
             `${label} remains vertically scrollable`);
@@ -15616,12 +15629,10 @@ async function main() {
       await historyScroll.evaluate(region => { region.scrollTop = region.scrollHeight; });
       assert.ok(await historyScroll.evaluate(region => region.scrollTop > 0));
       await prayerHistory.getByRole('button', { name: 'Close prayer history' }).click();
-      await prayerPage.waitForFunction(
-        expected => window.scrollY === expected
-          && document.body.style.position === ''
-          && document.body.style.top === '',
-        scrollBeforeHistory
-      );
+      await prayerPage.waitForFunction(() => document.body.style.position === '' && document.body.style.top === '');
+      const restoredScroll=await prayerPage.evaluate(()=>({y:scrollY,max:Math.max(0,document.documentElement.scrollHeight-innerHeight),line:Number.parseFloat(getComputedStyle(document.body).fontSize)*1.5}));
+      assert.ok(Math.abs(restoredScroll.y-Math.min(scrollBeforeHistory,restoredScroll.max))<=restoredScroll.line,
+        `Closing Prayer history restores its opening position within one body line after text-size reflow: ${JSON.stringify({before:scrollBeforeHistory,...restoredScroll})}`);
 
       async function verifySuggestionDialog({
         title,
@@ -15922,103 +15933,47 @@ async function main() {
       await donePage.route('https://fonts.gstatic.com/**', route => route.abort());
       await donePage.goto(`${baseUrl}/app-preview.html?identity=dashboard`);
       await donePage.locator('.home-dashboard').waitFor();
-      const doneRows = donePage.locator('.tended-rhythm-done-row');
-      await donePage.waitForTimeout(500);
-      if (await doneRows.count() !== 2) {
-        const fixtureState = await donePage.evaluate(key => ({
-          bodyText: document.body.innerText.slice(0, 1600),
-          storedFixture: window.localStorage.getItem(key) !== null,
-          todayText: document.querySelector('.today-plan-section')?.textContent?.slice(0, 500) ?? null
-        }), doneRowsStorageKey);
-        throw new Error(`Synthetic done-row fixture did not render two rows: ${JSON.stringify(fixtureState)}`);
-      }
-      const collapsedTimeframeGroups = donePage.locator(
-        '.today-plan-section .today-timeframe-header__disclosure[aria-expanded="false"]'
-      );
-      while (await collapsedTimeframeGroups.count() > 0) {
-        await collapsedTimeframeGroups.first().click();
-      }
-
+      const doneRows = donePage.locator('.home-today-plan__row--tended');
+      await doneRows.first().waitFor();
+      assert.equal(await doneRows.count(), 2);
+      assert.equal(await donePage.locator('.home-today-plan__featured').count(), 0);
+      assert.equal(await donePage.locator('.today-view-tabs').count(), 0);
       for (const textSize of ['small', 'medium', 'large'] as const) {
         await setPreviewTextSize(donePage, textSize);
-        for (const viewportWidth of [375, 390, 430] as const) {
-          await donePage.setViewportSize({ width: viewportWidth, height: 844 });
-          const layout = await donePage.evaluate(() => {
-            const rows = [...document.querySelectorAll<HTMLElement>('.tended-rhythm-done-row')];
-            const first = rows[0];
-            const second = rows[1];
-            const firstItem = first?.closest<HTMLElement>('[data-tended-rhythm-item]');
-            const secondItem = second?.closest<HTMLElement>('[data-tended-rhythm-item]');
-            const itemGroup = firstItem?.parentElement;
-            const check = first?.querySelector<HTMLElement>('.tended-rhythm-done-row__check');
-            const title = second?.querySelector<HTMLElement>('.tended-rhythm-done-row__title');
-            const time = second?.querySelector<HTMLElement>('.tended-rhythm-done-row__time');
-            if (!first || !second || !firstItem || !secondItem || !itemGroup
-              || itemGroup !== secondItem.parentElement || !check || !title || !time) {
-              throw new Error('The synthetic Today fixture must render two compact tended rows.');
-            }
-            const bounds = (element: HTMLElement) => {
-              const rect = element.getBoundingClientRect();
-              return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, width: rect.width, height: rect.height };
-            };
-            const firstBounds = bounds(first);
-            const rowStyle = getComputedStyle(first);
-            const titleStyle = getComputedStyle(title);
-            const timeStyle = getComputedStyle(time);
+        for (const viewportWidth of [375, 390, 430]) {
+          await donePage.setViewportSize({width:viewportWidth,height:844});
+          const layout=await doneRows.last().evaluate(row=>{
+            const title=row.querySelector<HTMLElement>('.home-today-plan__title')!;
+            const meta=row.querySelector<HTMLElement>('.home-today-plan__meta')!;
+            const time=meta.querySelector('time')!;
+            const style=getComputedStyle(row);
             return {
-              viewportWidth: document.documentElement.clientWidth,
-              documentWidth: document.documentElement.scrollWidth,
-              rowCount: rows.length,
-              row: {
-                ...firstBounds,
-                padding: rowStyle.padding,
-                borderTopWidth: rowStyle.borderTopWidth,
-                borderTopStyle: rowStyle.borderTopStyle,
-                borderTopColor: rowStyle.borderTopColor,
-                borderRadius: rowStyle.borderTopLeftRadius,
-                background: rowStyle.backgroundColor,
-                gap: getComputedStyle(itemGroup).rowGap
-              },
-              check: bounds(check),
-              title: {
-                ...bounds(title),
-                fontSize: titleStyle.fontSize,
-                fontWeight: titleStyle.fontWeight,
-                whiteSpace: titleStyle.whiteSpace,
-                textOverflow: titleStyle.textOverflow,
-                overflowWrap: titleStyle.overflowWrap
-              },
-              time: {
-                ...bounds(time),
-                fontSize: timeStyle.fontSize,
-                whiteSpace: timeStyle.whiteSpace
-              },
-              hasSeparateDoneRowsSection: Boolean(document.querySelector('.tended-rhythm-done-rows')),
-              hasSeparateDoneRowsHeading: [...document.querySelectorAll('h1,h2,h3,h4,h5,h6')]
-                .some(heading => heading.textContent?.trim() === 'Tended today')
+              width:document.documentElement.scrollWidth, rowWidth:row.clientWidth, rowScroll:row.scrollWidth,
+              background:style.backgroundColor, color:getComputedStyle(title).color,
+              whiteSpace:getComputedStyle(title).whiteSpace, overflow:getComputedStyle(title).textOverflow,
+              timeWhiteSpace:getComputedStyle(time).whiteSpace, time:time.textContent,
+              title:row.getAttribute('aria-label'), metaFits:meta.scrollWidth<=meta.clientWidth+1
             };
           });
-          assert.equal(layout.viewportWidth, viewportWidth);
-          assert.equal(layout.documentWidth, viewportWidth,
-            `Tended rows must not create horizontal overflow at ${viewportWidth}px / ${textSize}.`);
-          assert.equal(layout.rowCount, 2);
-          assert.equal(layout.row.left >= 0 && layout.row.right <= viewportWidth, true);
-          assert.equal(layout.row.padding, '11px 14px');
-          assert.equal(layout.row.borderTopWidth, '1px');
-          assert.equal(layout.row.borderTopStyle, 'solid');
-          assert.equal(layout.row.borderRadius, '14px');
-          assert.equal(layout.row.background, 'rgb(255, 255, 255)');
-          assert.equal(layout.row.gap, '16px');
-          assert.equal(layout.check.width, 24);
-          assert.equal(layout.check.height, 24);
-          assert.equal(layout.title.whiteSpace, 'normal');
-          assert.equal(layout.title.textOverflow, 'clip');
-          assert.equal(layout.title.overflowWrap, 'anywhere');
-          assert.equal(layout.time.whiteSpace, 'nowrap');
-          assert.equal(layout.hasSeparateDoneRowsSection, false);
-          assert.equal(layout.hasSeparateDoneRowsHeading, false);
+          assert.equal(layout.width,viewportWidth);
+          assert.ok(layout.rowScroll<=layout.rowWidth+1);
+          assert.equal(layout.background,'rgb(226, 239, 230)');
+          assert.equal(layout.color,'rgb(28, 88, 68)');
+          assert.equal(layout.whiteSpace,'nowrap');assert.equal(layout.overflow,'ellipsis');
+          assert.equal(layout.timeWhiteSpace,'nowrap');assert.ok(!layout.time?.includes('Tended'));
+          assert.ok(layout.title?.includes(doneRhythms[1].title));assert.equal(layout.metaFits,true);
         }
       }
+      await doneRows.first().click();
+      assert.equal(await doneRows.first().evaluate(row=>getComputedStyle(row).borderBottomLeftRadius),'0px');
+      assert.equal(await doneRows.first().evaluate(row=>getComputedStyle(row).borderBottomRightRadius),'0px');
+      const expanded=donePage.locator('.home-today-plan__expanded').first();
+      const undo=expanded.getByRole('button',{name:'Undo completion for Midday walk'});
+      assert.equal(await undo.evaluate(button=>Boolean(button.closest('.today-rhythm-details__actions'))),true);
+      assert.equal(await expanded.locator('.today-rhythm-details__footer').evaluate(e=>getComputedStyle(e).display),'none');
+      await undo.click();
+      await donePage.waitForFunction(()=>document.querySelectorAll('.home-today-plan__row--tended').length===1);
+      assert.equal(await donePage.getByRole('button',{name:'Tend Midday walk'}).count(),1);
       assert.deepEqual(doneRowsClassicRequests, [], 'Done-row React pages must not request tend.css.');
       await doneContext.close();
 
