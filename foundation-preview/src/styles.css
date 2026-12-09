@@ -10332,6 +10332,41 @@ html[data-mobile-text-size="large"] .health-info-contribution-card {
   background: var(--tend-canvas);
 }
 
+.money-goal-dialog.person-spark-dialog:not(.person-spark-dialog--confirm) {
+  border-color: var(--spark-border);
+}
+
+.money-goal-dialog.person-spark-dialog:not(.person-spark-dialog--confirm) > .money-goal-dialog__surface {
+  background: var(--tend-surface);
+}
+
+.person-spark-dialog:not(.person-spark-dialog--confirm) .money-goal-dialog__persistent-header {
+  padding: 12px;
+  border: 1px solid var(--spark-border);
+  border-radius: 12px;
+  background: var(--spark-surface);
+  color: var(--spark-text-primary);
+}
+
+.person-spark-dialog:not(.person-spark-dialog--confirm) .money-goal-dialog__close {
+  border-color: var(--spark-border);
+  background: var(--tend-surface);
+  color: var(--spark-icon-stroke);
+}
+
+.person-spark-form .rhythm-editor__association-checkbox {
+  border: 1px solid var(--spark-border);
+  border-radius: 12px;
+}
+
+.person-spark-form .rhythm-editor__association-checkbox input {
+  accent-color: var(--spark-action-bg);
+}
+
+.person-spark-form .rhythm-editor__association-checkbox input:focus-visible {
+  outline-color: var(--spark-action-bg);
+}
+
 .person-spark-dialog .money-goal-dialog__scroll-region {
   display: block;
   padding: 16px 2px 14px;
@@ -10440,7 +10475,7 @@ html[data-mobile-text-size="large"] .health-info-contribution-card {
   bottom: auto;
   margin: 0;
   padding: 12px 0 max(12px, env(safe-area-inset-bottom, 0px));
-  border-top: 1px solid var(--tend-spark-border);
+  border-top: 1px solid var(--spark-border);
   background: var(--tend-surface);
 }
 

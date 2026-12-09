@@ -34,3 +34,12 @@ MoneyGoalDialog, PeopleAssociationRow and RecoveryActionRow remain shared.
 The previous Rhythm checkbox markup was extracted rather than copied.
 Contract tests and typechecking cover these behaviors; there is no general
 static duplication guarantee or manual assistive-technology audit.
+
+2. Spark editor visual polish (local review)
+Add/Edit Spark uses the existing Spark card's soft-yellow surface/border tokens
+for the header and accents, with white form fields. The checkbox and keyboard
+focus ring use Spark's existing green action color; primary actions stay green.
+Changes are scoped to the Spark editor, preserving Rhythm and confirmation
+styling. Shared dialog/checkbox components and existing tokens remain reused.
+Preview source styles were verified after restarting the local server with
+file polling; final visual review is still through the local browser.
