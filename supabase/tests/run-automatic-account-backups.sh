@@ -384,7 +384,7 @@ SQL
     --file "$(dirname "$0")/protected_restore_rotation_wrapper_assertions.sql"
   # M3 is review-only: exercise it on the disposable, restricted-executor database.
   psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" \
-    --set "backup_migration_executor=$restore_executor_name" \
+    --set "backup_migration_executor=$restore_executor_name" --set "backup_preview_envelope=$preview_envelope" \
     --file "$(dirname "$0")/spark_backup_v66_wrapper_setup.sql"
   if psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" \
     --set "backup_migration_executor=$restore_executor_name" \

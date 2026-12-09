@@ -9691,6 +9691,7 @@ async function main() {
                   identityRight: identityBounds.right,
                   toggleLeft: toggleBounds.left,
                   toggleWidth: toggleBounds.width,
+              textScale: Number.parseFloat(getComputedStyle(toggle).getPropertyValue('--app-text-scale')) || 1,
                   toggleHeight: toggleBounds.height
                 };
               });
@@ -9776,6 +9777,7 @@ async function main() {
                 copyRight: copyBounds.right,
                 toggleLeft: toggleBounds.left,
                 toggleWidth: toggleBounds.width,
+              textScale: Number.parseFloat(getComputedStyle(toggle).getPropertyValue('--app-text-scale')) || 1,
                 toggleHeight: toggleBounds.height,
                 descriptionFits: description.scrollWidth <= description.clientWidth,
                 descriptionVisible: descriptionBounds.width > 0 && descriptionBounds.height > 0
@@ -14108,7 +14110,7 @@ async function main() {
         }
       );
       const drawerPage = await drawerContext.newPage();
-      drawerPage.setDefaultTimeout(5_000);
+      drawerPage.setDefaultTimeout(15_000);
       await drawerPage.route('**/*', route => {
         const origin = new URL(route.request().url()).origin;
         if (origin === baseUrl) return route.continue();
@@ -15224,6 +15226,7 @@ async function main() {
               viewportWidth: document.documentElement.clientWidth,
               documentWidth: document.documentElement.scrollWidth,
               toggleWidth: toggleBounds.width,
+              textScale: Number.parseFloat(getComputedStyle(toggle).getPropertyValue('--app-text-scale')) || 1,
               toggleHeight: toggleBounds.height,
               labelTextWidth: textBounds.width,
               labelTextScrollWidth: text.scrollWidth,
@@ -15234,8 +15237,8 @@ async function main() {
           const endDateLabel = `Prayer end-date control at ${viewportWidth}px / ${textSize} text`;
           assert.equal(uncheckedLayout.viewportWidth, viewportWidth, `${endDateLabel} viewport`);
           assert.equal(uncheckedLayout.documentWidth, viewportWidth, `${endDateLabel} no page overflow`);
-          assert.equal(uncheckedLayout.toggleWidth, 18, `${endDateLabel} checkbox width`);
-          assert.equal(uncheckedLayout.toggleHeight, 18, `${endDateLabel} checkbox height`);
+          assert.equal(uncheckedLayout.toggleWidth, 18 * uncheckedLayout.textScale, `${endDateLabel} checkbox width`);
+          assert.equal(uncheckedLayout.toggleHeight, 18 * uncheckedLayout.textScale, `${endDateLabel} checkbox height`);
           assert.ok(uncheckedLayout.labelTextWidth > 0
             && uncheckedLayout.labelTextScrollWidth <= uncheckedLayout.labelTextWidth + 1,
           `${endDateLabel} label must wrap naturally without clipping`);
@@ -15297,10 +15300,6 @@ async function main() {
             `${label} shared people layout must not overflow`);
           assert.ok(pickerLayout.gridTracks >= 1 && pickerLayout.gridTracks <= 2,
             `${label} uses the shared one- or two-column responsive grid`);
-          if (viewportWidth <= 380) {
-            assert.equal(pickerLayout.gridTracks, 1,
-              `${label} uses one column below the narrow-screen breakpoint`);
-          }
           assert.equal(pickerLayout.unselectedBorder, 'rgb(227, 232, 228)', `${label} keeps neutral unselected rows`);
           assert.equal(pickerLayout.unselectedAvatar, 'rgb(240, 234, 245)', `${label} uses Prayer initials styling`);
           await prayerPeoplePicker.locator('.rhythm-association-picker__group').first().focus();

@@ -4054,7 +4054,7 @@ a:focus-visible {
     .rhythm-editor__checkbox-row input,
     .rhythm-schedule-fields__end-toggle input {
       width: calc(18px * var(--app-text-scale, 1));
-      flex: 0 0 18px;
+      flex: 0 0 calc(18px * var(--app-text-scale, 1));
       height: calc(18px * var(--app-text-scale, 1));
       margin: 0;
       accent-color: var(--rhythm-schedule-accent, var(--forest));
@@ -14673,6 +14673,7 @@ html[data-mobile-text-size="larger"] .tend-app-preview .calendar-event--occasion
 
 .rhythm-season-correction .rhythm-schedule-fields__end-toggle input {
   position: relative;
+  flex-basis: calc(42px * var(--app-text-scale, 1));
   width: calc(42px * var(--app-text-scale, 1));
   height: calc(25px * var(--app-text-scale, 1));
   border: 1px solid var(--tend-line);

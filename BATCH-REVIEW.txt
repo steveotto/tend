@@ -7,8 +7,9 @@ RELEASE BLOCKER: SPARK DOCUMENT FORMAT
 The Spark connection option adds document schema v66. Existing v65 documents
 are read additively and their exact raw source is preserved before upgrade.
 Production backup capture/Restore compatibility for v66 requires separate review.
-See supabase/proposals/spark-connection-v66-review.txt. This batch includes a review-only, separately approved compatibility proposal; no
-executable compatibility migration and must not deploy against v65-only services.
+See supabase/proposals/spark-backup-v66-release-plan.md. The executable SQL is
+review-only and still requires separate exact production approval. Do not
+deploy against the existing v65-only service.
 Existing backups and recovery records must remain intact.
 
 HOME TODAY REDESIGN

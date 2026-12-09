@@ -19,4 +19,12 @@ do $$ declare applied boolean:=current_setting('tend.test.v66_applied')::boolean
    (select count(*) from private.tend_backup_assets),(select count(*) from private.tend_backup_source_versions)) then
   raise exception 'v66 wrapper changed owner, grants, search_path, capacity, or backup records';
  end if;
+ if exists(select 1 from public.tend_test_v66_records b join (values
+  ('labels',(select md5(jsonb_agg(to_jsonb(x) order by id)::text) from private.tend_backup_labels x)),
+  ('payloads',(select md5(jsonb_agg(to_jsonb(x) order by payload_hash)::text) from private.tend_backup_payloads x)),
+  ('assets',(select md5(jsonb_agg(to_jsonb(x) order by sha256)::text) from private.tend_backup_assets x)),
+  ('sources',(select md5(jsonb_agg(to_jsonb(x) order by user_id,revision)::text) from private.tend_backup_source_versions x))
+ ) a(table_name,fingerprint) using(table_name) where b.fingerprint is distinct from a.fingerprint) then
+  raise exception 'M3 changed pre-existing backup/recovery/photo record contents';
+ end if;
 end; $$;
