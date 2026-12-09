@@ -12128,7 +12128,7 @@ html:not([data-health-bar-style="rainbow"]) .preview-score-marker { visibility: 
   max-width: 920px;
   margin-inline: auto;
   padding: 0 calc(24px * var(--app-text-scale, 1)) calc(32px * var(--app-text-scale, 1));
-  background: var(--tend-surface, #ffffff);
+  background: transparent;
 }
 
 .marriage-page--foundation-detail > .marriage-view-panel:not([hidden]) {
@@ -20937,7 +20937,7 @@ button.strength-guided__performance:focus-visible {
   max-width: 920px;
   margin-inline: auto;
   padding: 0 calc(24px * var(--app-text-scale, 1)) calc(32px * var(--app-text-scale, 1));
-  background: var(--tend-surface, #ffffff);
+  background: transparent;
 }
 
 .health-fitness-page--foundation-detail .health-fitness-progress {
