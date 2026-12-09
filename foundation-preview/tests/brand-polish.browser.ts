@@ -43,11 +43,12 @@ try {
       const file=`${state}-${size}-${name}.png`;await page.screenshot({path:path.join(output,file),fullPage:true});manifest.push({state,size,page:name,file,...metrics});
     };
     await capture('today');
-    await page.getByRole('navigation',{name:'Areas'}).getByRole('button',{name:'Faith',exact:true}).click();
+    await page.locator('.home-dashboard').getByRole('button',{name:/^Faith:/}).click();
     await page.locator('.category-header--hero').waitFor();await capture('category');
     await page.getByRole('button',{name:/^Open Scripture/}).first().click();
     await page.getByRole('heading',{name:'Scripture',exact:true}).waitFor();await capture('foundation');
-    await page.getByRole('navigation',{name:'Areas'}).getByRole('button',{name:'Health & Fitness',exact:true}).click();
+    await page.getByRole('button',{name:'Today',exact:true}).click();
+    await page.locator('.home-dashboard').getByRole('button',{name:/^Health & Fitness:/}).click();
     await page.getByRole('button',{name:/^Open Strength/}).first().click();
     await page.locator('.strength-map-card').waitFor();await capture('strength-insights');
     await context.close();
