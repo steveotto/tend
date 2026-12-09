@@ -96,6 +96,7 @@ authenticatedRpcTest('authenticated protected restore integration', () => {
     if (!firstSafetyLabel) throw new Error('The first protected safety copy metadata was unavailable.');
     fireEvent.click(within(firstSafetyRow).getByRole('button', { name: 'View backup' }));
     const safetyDetails = await screen.findByRole('dialog', { name: 'Backup details' });
+    expect(await within(safetyDetails).findByText('Validated read-only. Viewing this backup did not change account data.')).toBeTruthy();
     const technicalDetails = within(safetyDetails).getByText('Technical details').closest('details')!;
     expect(technicalDetails.open).toBe(false);
     fireEvent.click(within(technicalDetails).getByText('Technical details'));
