@@ -10,12 +10,12 @@ export type FeedbackCategory = { label: string; before: number | null; after: nu
 
 const confettiPieces = [
   { left: '9%', delay: '0s', color: '#1c5844', rotation: '150deg' },
-  { left: '24%', delay: '.22s', color: '#7fa389', rotation: '-210deg' },
+  { left: '24%', delay: '.22s', color: '#e2efe6', rotation: '-210deg' },
   { left: '38%', delay: '.1s', color: '#e0a63c', rotation: '260deg' },
-  { left: '53%', delay: '.35s', color: '#f2c98c', rotation: '-170deg' },
+  { left: '53%', delay: '.35s', color: '#f6e8c8', rotation: '-170deg' },
   { left: '67%', delay: '.16s', color: '#1c5844', rotation: '200deg' },
   { left: '81%', delay: '.4s', color: '#e0a63c', rotation: '-250deg' },
-  { left: '92%', delay: '.07s', color: '#7fa389', rotation: '180deg' }
+  { left: '92%', delay: '.07s', color: '#e2efe6', rotation: '180deg' }
 ];
 
 export function ScoringFeedbackBubble({ impact, category, anchor, onDismiss }: {

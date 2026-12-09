@@ -11936,7 +11936,7 @@ html:not([data-health-bar-style="rainbow"]) .preview-score-marker { visibility: 
   display: grid;
   gap: var(--tend-page-section-gap, calc(var(--tend-space-unit, calc(8px * var(--app-text-scale, 1))) * 2));
   min-width: 0;
-  background: var(--tend-surface, #ffffff);
+  background: transparent;
 }
 
 .foundation-detail-header {

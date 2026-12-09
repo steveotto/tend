@@ -149,7 +149,7 @@ export function PersonBadgeList({
     <PersonBadge
       key={`${person.id}-${index}`}
       person={person}
-      displayNameMode={people.length === 1 ? 'first' : 'none'}
+      displayNameMode="none"
       onSelect={onSelect}
     />
   ));

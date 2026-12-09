@@ -542,7 +542,8 @@ describe('shared preview components', () => {
     render(<CatalogApp />);
     const rhythm = screen.getByRole('article', { name: 'Monthly savings transfer' });
     const badge = within(rhythm).getByRole('button', { name: 'Open synthetic profile for Avery Brooks' });
-    expect(badge.querySelector('.person-badge-name')?.textContent).toBe('Avery');
+    expect(badge.querySelector('.person-badge-name')).toBeNull();
+    expect(badge.className).toContain('rhythm-person-badge--avatar-only');
     await user.click(badge);
     expect(screen.getByRole('heading', { name: 'Avery Brooks' })).toBeTruthy();
     expect(screen.getByRole('tab', { name: 'Rhythms' })).toBeTruthy();

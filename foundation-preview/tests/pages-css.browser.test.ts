@@ -129,12 +129,12 @@ async function verifyClassicSparkPalette(browser: Browser): Promise<void> {
     });
     const action = page.locator('#classic-spark-do-it');
     await action.hover();
-    assert.equal(await action.evaluate(button => getComputedStyle(button).backgroundColor), 'rgb(36, 107, 82)');
+    assert.equal(await action.evaluate(button => getComputedStyle(button).backgroundColor), 'rgb(28, 88, 68)');
     const bounds = await action.boundingBox();
     assert.ok(bounds);
     await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
     await page.mouse.down();
-    assert.equal(await action.evaluate(button => getComputedStyle(button).backgroundColor), 'rgb(36, 107, 82)');
+    assert.equal(await action.evaluate(button => getComputedStyle(button).backgroundColor), 'rgb(28, 88, 68)');
     await page.mouse.up();
     await page.locator('#classic-spark-edit').focus();
     await page.keyboard.press('Tab');

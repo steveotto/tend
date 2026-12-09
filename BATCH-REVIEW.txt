@@ -87,3 +87,12 @@ It checks viewport canvas coverage and horizontal overflow, then captures Today,
 Faith, Scripture and Strength Body insights (24 images). The PR workflow saves
 these in brand-polish-screenshots. Local Chromium cannot launch; CI must produce
 and validate the images before claiming visual verification complete.
+
+Final local verification after completed-row fitting: 2257 component/domain tests
+passed, 1 preexisting skip; typecheck, both builds and 12 artifact checks pass.
+The row title stays one line; protected EARLY/time metadata moves below when
+less than 60% of the intrinsic title would fit. Visible times omit Tended.
+Rhythm people now always use photo/initial circles, retaining full accessible
+names and profile navigation; other named chips are unchanged. Focused shared
+badge tests pass. Screenshot review additionally caught the inner foundation
+content wrapper painting white; it is now transparent and explicitly checked.

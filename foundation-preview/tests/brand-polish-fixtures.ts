@@ -10,7 +10,7 @@ export function brandPolishFixture(state: 'empty' | 'populated', size: 'small' |
       for (let i=0;i<4;i++) {
         const id=`user-rhythm-90000000-0000-4000-8000-00000000000${i+1}`;
         const health=i===3;
-        const result=saveRhythmDraft(data.savedRhythms,{...createRhythmDraft([health?'health':'faith']),title:['Daily prayer','Read scripture','Quiet reflection','Strength training'][i]!,timeLabel:'Morning',primaryFoundationId:health?'health-strength':'faith-scripture',...(health ? {healthLogCapability:'workout' as const} : {})},id,'create',{currentDate:addCalendarDays(date,-20),deviceTimeZone:'America/New_York'});
+        const result=saveRhythmDraft(data.savedRhythms,{...createRhythmDraft([health?'health':'faith']),title:['Daily prayer','Read scripture','Quiet reflection','Strength training'][i]!,timeLabel:'Morning',personIds:data.people.slice(0,i===0?1:i===1?2:0).map(person=>person.id),primaryFoundationId:health?'health-strength':'faith-scripture',...(health ? {healthLogCapability:'workout' as const} : {})},id,'create',{currentDate:addCalendarDays(date,-20),deviceTimeZone:'America/New_York'});
         assert.ok(result.savedRhythms,JSON.stringify(result.errors));data.savedRhythms=result.savedRhythms;
         for(let day=1;day<=14;day++) if(i===0||i===3||i===1&&day%2===0) data.datedRhythmCompletions.push({id:`completion-${i}-${day}`,rhythmId:id,effectiveDate:addCalendarDays(date,-day),localTime:'09:00',timeZone:'America/New_York',completedAt:`${addCalendarDays(date,-day)}T14:00:00.000Z`,recordedAt:`${addCalendarDays(date,-day)}T14:00:00.000Z`});
       }
