@@ -5364,7 +5364,7 @@ describe('Tend Today preview', () => {
 
     await user.click(within(screen.getByRole('navigation', { name: 'Tools and navigation' }))
       .getByRole('button', { name: 'People' }));
-    await user.click(screen.getByRole('button', { name: 'Friends' }));
+    expect(screen.getByRole('button', { name: 'Friends' }).getAttribute('aria-pressed')).toBe('true');
     const peopleOpener = screen.getByRole('button', { name: 'Open profile for Avery Brooks' });
     await user.click(peopleOpener);
     let profile = screen.getByRole('main', { name: 'Avery Brooks' });
@@ -5599,7 +5599,7 @@ describe('Tend Today preview', () => {
 
     await user.click(within(screen.getByRole('navigation', { name: 'Tools and navigation' }))
       .getByRole('button', { name: 'People' }));
-    await user.click(screen.getByRole('button', { name: 'Friends' }));
+    expect(screen.getByRole('button', { name: 'Friends' }).getAttribute('aria-pressed')).toBe('true');
     await user.click(screen.getByRole('button', { name: 'Open profile for Avery Brooks' }));
     let profile = screen.getByRole('main', { name: 'Avery Brooks' });
     await user.click(within(profile).getByRole('tab', { name: 'Connections' }));
@@ -5626,7 +5626,7 @@ describe('Tend Today preview', () => {
     render(<App />);
     await user.click(within(screen.getByRole('navigation', { name: 'Tools and navigation' }))
       .getByRole('button', { name: 'People' }));
-    await user.click(screen.getByRole('button', { name: 'Friends' }));
+    expect(screen.getByRole('button', { name: 'Friends' }).getAttribute('aria-pressed')).toBe('true');
     await user.click(screen.getByRole('button', { name: 'Open profile for Avery Brooks' }));
     profile = screen.getByRole('main', { name: 'Avery Brooks' });
     await user.click(within(profile).getByRole('tab', { name: 'Connections' }));
@@ -5740,7 +5740,7 @@ describe('Tend Today preview', () => {
     async function openAveryAndVerify(expectedScore: string) {
       await user.click(within(screen.getByRole('navigation', { name: 'Tools and navigation' }))
         .getByRole('button', { name: 'People' }));
-      await user.click(screen.getByRole('button', { name: 'Friends' }));
+      expect(screen.getByRole('button', { name: 'Friends' }).getAttribute('aria-pressed')).toBe('true');
       await user.click(screen.getByRole('button', { name: 'Open profile for Avery Brooks' }));
       const profile = screen.getByRole('main', { name: 'Avery Brooks' });
       const overall = within(profile).getByRole('region', { name: 'Overall Health summary' });
