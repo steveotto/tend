@@ -13075,9 +13075,9 @@ html:not([data-health-bar-style="rainbow"]) .preview-score-marker { visibility: 
 }
 
 .today-rhythm-details-dialog--inline .rhythm-person-badge--avatar-only .person-badge-avatar {
-  flex-basis: var(--rhythm-people-photo-size);
-  width: var(--rhythm-people-photo-size);
-  height: var(--rhythm-people-photo-size);
+  flex-basis: var(--rhythm-people-photo-size, var(--rhythm-card-badge-height));
+  width: var(--rhythm-people-photo-size, var(--rhythm-card-badge-height));
+  height: var(--rhythm-people-photo-size, var(--rhythm-card-badge-height));
 }
 
 .today-rhythm-details-dialog--inline .today-rhythm-details__association-category-group {

@@ -47,6 +47,9 @@ try {
       const file=`${state}-${size}-${name}.png`;await page.screenshot({path:path.join(output,file),fullPage:true});manifest.push({state,size,page:name,file,...metrics});
     };
     if(state === 'populated') {
+      const avatarSizes=await page.locator('.home-today-plan__featured .rhythm-person-badge--avatar-only .person-badge-avatar').evaluateAll(elements=>elements.map(element=>({width:element.getBoundingClientRect().width,height:element.getBoundingClientRect().height})));
+      assert.equal(avatarSizes.length,3,'one single-person and one two-person assignment');
+      assert.ok(avatarSizes.every(size=>Math.abs(size.width-size.height)<1&&Math.abs(size.width-avatarSizes[0]!.width)<1),'single and multiple person avatars use the same circle size');
       const tended=page.locator('.home-today-plan__row--tended').filter({hasText:'Daily connection'});
       await tended.waitFor();
       await page.waitForFunction(() => document.querySelector('.home-today-plan__row--tended')?.classList.contains('home-today-plan__row--two-lines'));
