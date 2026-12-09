@@ -570,6 +570,21 @@ describe('Pages production artifact', () => {
     assert.deepEqual(undefinedProperties, [], 'all referenced CSS custom properties should be defined');
   });
 
+  it('ships the exact canvas, forest, soft fill and card paints without custom webfonts', () => {
+    const tokens = readFileSync(path.resolve(artifactDirectory, 'brand/tend-tokens.css'), 'utf8');
+    const values = new Map<string, string>();
+    postcss.parse(tokens).walkDecls(declaration => { values.set(declaration.prop, declaration.value); });
+    for (const [name, expected] of Object.entries({
+      '--tend-canvas': '#f4f7f4', '--tend-forest': '#1c5844',
+      '--tend-surface': '#ffffff', '--tend-card-border': '#dfe7e1', '--tend-mist': '#e2efe6'
+    })) assert.equal(values.get(name)?.toLowerCase(), expected, name);
+    assert.equal(values.get('--tend-card-shadow'), '0 4px 14px rgba(18, 63, 48, 0.07)');
+    assert.equal(values.get('--tend-font-ui'), '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif');
+    for (const entry of ['index.html', 'app-preview.html']) {
+      assert.doesNotMatch(readFileSync(path.resolve(artifactDirectory, entry), 'utf8'), /fonts\.(googleapis|gstatic)\.com/);
+    }
+  });
+
   it('keeps React token assets separate from the Classic shell copy', () => {
     const reactTokens = readFileSync(path.resolve(artifactDirectory, 'brand/tend-tokens.css'), 'utf8');
     const classicTokens = readFileSync(path.resolve(artifactDirectory, 'classic/brand/tend-tokens.css'), 'utf8');

@@ -271,9 +271,9 @@ describe('Strength completion recovery', () => {
 });
 
 async function userWaitForTodayView() {
-  fireEvent.click(await screen.findByRole('tab', { name: 'All today' }));
+  await screen.findByRole('region', { name: "Today's plan" });
   await waitFor(() => {
-    for (const button of document.querySelectorAll<HTMLButtonElement>('.today-timeframe-header__disclosure')) {
+    for (const button of document.querySelectorAll<HTMLButtonElement>('.home-today-plan__row:not(.home-today-plan__row--tended)')) {
       if (button.getAttribute('aria-expanded') === 'false') fireEvent.click(button);
     }
   });

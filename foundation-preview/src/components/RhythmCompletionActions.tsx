@@ -28,11 +28,12 @@ export function RhythmCompletionActions({
         ref={tendButtonRef}
         data-rhythm-tend-button={rhythmId}
         type="button"
-        className="rhythm-card__tend"
+        className={`rhythm-card__tend${completed ? ' is-completed' : ''}`}
         aria-label={completed ? `${completedLabel} ${rhythmTitle}` : `${actionAccessibleLabel} ${rhythmTitle}`}
         disabled={completed}
         onClick={onTend}
       >
+        {completed && <svg className="rhythm-card__tend-check" viewBox="0 0 20 20" aria-hidden="true"><path d="m4 10 4 4 8-8" /></svg>}
         <span>{completed ? completedLabel : actionLabel}</span>
       </button>
       <span className="visually-hidden" aria-live="polite" aria-atomic="true">

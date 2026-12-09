@@ -33,7 +33,7 @@ const session: PreviewSession = { user: { id: accountId, email: 'synthetic@examp
 const accountStorageKey = `${PREVIEW_ACCOUNT_STORAGE_PREFIX}:${accountId}`;
 
 function expandAllTodayGroups() {
-  for (const button of document.querySelectorAll<HTMLButtonElement>('.today-timeframe-header__disclosure')) {
+  for (const button of document.querySelectorAll<HTMLButtonElement>('.home-today-plan__row:not(.home-today-plan__row--tended)')) {
     if (button.getAttribute('aria-expanded') === 'false') fireEvent.click(button);
   }
 }
@@ -635,7 +635,7 @@ describe('PreviewIdentityHost', () => {
     expect(screen.queryByText('Account A saved Rhythm')).toBeNull();
     expect(screen.queryByText('Old browser-only Rhythm')).toBeNull();
 
-    await user.click(screen.getByRole('tab', { name: 'All today' }));
+    expandAllTodayGroups();
     expandAllTodayGroups();
     for (const fixture of todayRhythms) expect(screen.queryByText(fixture.title)).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Focus' }));
@@ -705,7 +705,7 @@ describe('PreviewIdentityHost', () => {
 
     act(() => auth.emitEvent('SIGNED_IN', session));
     await screen.findByRole('region', { name: "Today's plan" });
-    await user.click(screen.getByRole('tab', { name: 'All today' }));
+    expandAllTodayGroups();
     expandAllTodayGroups();
     for (const fixture of todayRhythms) expect(screen.queryByText(fixture.title)).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Focus' }));
@@ -825,7 +825,6 @@ describe('PreviewIdentityHost', () => {
     const data = scoredFaithFixture();
     const originalRaw = JSON.stringify(createPreviewEnvelope(data));
     storage.setItem(accountStorageKey, originalRaw);
-    const user = userEvent.setup();
 
     const renderRestoredSession = () => {
       const auth = fakeAuth(session);
@@ -841,7 +840,7 @@ describe('PreviewIdentityHost', () => {
 
     renderRestoredSession();
     await screen.findByRole('button', { name: 'Open settings menu' });
-    await user.click(screen.getByRole('tab', { name: 'All today' }));
+    expandAllTodayGroups();
     expandAllTodayGroups();
     await screen.findByText('Synthetic daily prayer');
     const faithRow = screen.getAllByRole('button', { name: 'Faith' })
@@ -852,7 +851,7 @@ describe('PreviewIdentityHost', () => {
     cleanup();
     renderRestoredSession();
     await screen.findByRole('button', { name: 'Open settings menu' });
-    await user.click(screen.getByRole('tab', { name: 'All today' }));
+    expandAllTodayGroups();
     expandAllTodayGroups();
     await screen.findByText('Synthetic daily prayer');
     expect(screen.getByRole('region', { name: "Today's plan" })).toBeTruthy();
@@ -885,7 +884,6 @@ describe('PreviewIdentityHost', () => {
       expect(migratedOriginal.envelope.data.rhythmHistoryIds).toContain(rhythmId);
     }
     storage.setItem(accountStorageKey, originalRaw);
-    const user = userEvent.setup();
     const auth = fakeAuth(session);
     render(
       <PreviewIdentityHost
@@ -898,7 +896,7 @@ describe('PreviewIdentityHost', () => {
 
     await screen.findByRole('button', { name: 'Open settings menu' });
     expect(storage.getItem(accountStorageKey)).toBe(originalRaw);
-    await user.click(screen.getByRole('tab', { name: 'All today' }));
+    expandAllTodayGroups();
     expandAllTodayGroups();
     await screen.findByText('Synthetic daily prayer');
     expect(storage.getItem(accountStorageKey)).toBe(originalRaw);

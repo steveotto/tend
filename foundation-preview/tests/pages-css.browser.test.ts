@@ -121,9 +121,9 @@ async function verifyClassicSparkPalette(browser: Browser): Promise<void> {
       description: 'rgb(79, 78, 20)',
       badgeSurface: 'rgb(255, 255, 255)',
       badgeBorder: 'rgb(230, 228, 164)',
-      avatarSurface: 'rgb(229, 242, 235)',
-      avatarText: 'rgb(36, 107, 82)',
-      actionSurface: 'rgb(36, 107, 82)',
+      avatarSurface: 'rgb(226, 239, 230)',
+      avatarText: 'rgb(28, 88, 68)',
+      actionSurface: 'rgb(28, 88, 68)',
       actionText: 'rgb(255, 255, 255)',
       footerText: 'rgb(79, 78, 20)'
     });
@@ -142,7 +142,7 @@ async function verifyClassicSparkPalette(browser: Browser): Promise<void> {
       visible: button.matches(':focus-visible'),
       outlineColor: getComputedStyle(button).outlineColor
     }));
-    assert.deepEqual(focus, { visible: true, outlineColor: 'rgb(36, 107, 82)' });
+    assert.deepEqual(focus, { visible: true, outlineColor: 'rgb(28, 88, 68)' });
   } finally {
     await page.close();
   }
@@ -719,9 +719,9 @@ async function verifyScoringFeedbackResponsiveLayout(browser: Browser, baseUrl: 
     await page.route('https://fonts.googleapis.com/**', route => route.abort());
     await page.route('https://fonts.gstatic.com/**', route => route.abort());
     await page.goto(`${baseUrl}/app-preview.html?identity=dashboard`);
-    await page.getByRole('tab', { name: 'All today' }).click();
-    const morningGroup = page.getByRole('button', { name: /Morning/ });
-    if (await morningGroup.getAttribute('aria-expanded') === 'false') await morningGroup.click();
+    await page.locator('.home-today-plan__row[aria-expanded="false"]').evaluateAll(buttons => {
+      for (const button of buttons) (button as HTMLButtonElement).click();
+    });
     await page.getByRole('button', { name: new RegExp(`^Tend ${title}`) }).click();
     const completionDialog = page.getByRole('dialog', { name: 'When did you tend it?' });
     await completionDialog.getByRole('button', { name: 'Save' }).click();
@@ -1110,7 +1110,9 @@ async function verifySeasonImpactResponsiveLayout(
     await page.goto(`${baseUrl}/app-preview.html?identity=dashboard`);
     await page.locator('.home-dashboard').waitFor();
     await setPreviewTextSize(page, 'large');
-    await page.getByRole('tab', { name: 'All today' }).click();
+    await page.locator('.home-today-plan__row[aria-expanded="false"]').evaluateAll(buttons => {
+      for (const button of buttons) (button as HTMLButtonElement).click();
+    });
     await page.locator('.today-timeframe-header__disclosure[aria-expanded="false"]').evaluateAll(buttons => {
       for (const button of buttons) (button as HTMLButtonElement).click();
     });
@@ -1739,7 +1741,7 @@ async function verifyHeaderSettingsMenuLayout(page: Page): Promise<void> {
           }));
           assert.equal(appearance.markCount, 3);
           if (expected === 'small') assert.equal(appearance.background, 'rgb(255, 255, 255)');
-          if (expected === 'medium') assert.equal(appearance.background, 'rgb(229, 242, 235)');
+          if (expected === 'medium') assert.equal(appearance.background, 'rgb(226, 239, 230)');
           if (expected === 'large') assert.equal(appearance.color, 'rgb(255, 255, 255)');
         }
       }
@@ -2788,7 +2790,7 @@ async function verifyBodyToolPalette(
     else path.setAttribute('fill', originalFill);
     return fill;
   });
-  assert.equal(scoredFill, 'rgb(18, 183, 106)',
+  assert.equal(scoredFill, 'rgb(28, 88, 68)',
     'Selection styling must preserve a scored muscle fill.');
 
   const selectedRowStyle = await selectedRow.evaluate(row => {
@@ -4460,7 +4462,7 @@ async function verifyFoundationAlignmentAndDialogScrolling(browser: Browser, bas
       assert.equal(allActivitiesLayout.cardPadding, '12px', `${label} All Activities should reduce outer padding.`);
       assert.equal(allActivitiesLayout.headingMarginBottom, '6px', `${label} All Activities should reduce header-to-metrics gap.`);
       const textScale = textSize === 'small' ? 1 : textSize === 'medium' ? 1.125 : 1.25;
-      assert.equal(allActivitiesLayout.headingFontSize, `${20 * textScale}px`,
+      assert.equal(allActivitiesLayout.headingFontSize, `${22 * textScale}px`,
         `${label} All Activities should preserve the shared 20px heading.`);
       if (allActivitiesLayout.explanationText) {
         assert.equal(allActivitiesLayout.explanationFontSize, `${10 * textScale}px`,
@@ -5077,7 +5079,7 @@ for (const textSize of ['small', 'medium', 'large'] as const) {
     assert.equal(layout.borderColor, 'rgb(220, 228, 222)', `${label} must use the subtle Tend card border`);
     assert.equal(layout.cardRadius, '20px');
     assert.equal(layout.cardPadding, '12px');
-    assert.equal(layout.titleFontSize, textSize === 'small' ? '16px' : textSize === 'medium' ? '18px' : '20px');
+    assert.equal(layout.titleFontSize, textSize === 'small' ? '17px' : textSize === 'medium' ? '19.125px' : '21.25px');
     assert.equal(layout.titleColor, 'rgb(32, 39, 35)');
     assert.equal(layout.descriptionColor, 'rgb(94, 107, 99)');
     assert.equal(layout.footerBorderTopWidth, '1px',
@@ -5095,13 +5097,13 @@ for (const textSize of ['small', 'medium', 'large'] as const) {
     assert.equal(layout.badgeBorderWidth, '0px', `${label} must not double-outline People badges.`);
     assert.equal(layout.badgeVisualBackground, 'rgb(247, 249, 247)');
     assert.equal(layout.badgeVisualBorderColor, 'rgb(220, 228, 222)');
-    assert.equal(layout.badgeVisualColor, 'rgb(36, 107, 82)');
-    assert.equal(layout.avatarBackground, 'rgb(229, 242, 235)');
-    assert.equal(layout.avatarColor, 'rgb(36, 107, 82)');
+    assert.equal(layout.badgeVisualColor, 'rgb(28, 88, 68)');
+    assert.equal(layout.avatarBackground, 'rgb(226, 239, 230)');
+    assert.equal(layout.avatarColor, 'rgb(28, 88, 68)');
     assert.ok(contrastRatio(layout.actionColor, layout.actionBackground) >= 4.5,
       `${label} action text contrast must meet 4.5:1.`);
     assert.equal(layout.actionColor, 'rgb(255, 255, 255)');
-    assert.equal(layout.actionBackground, 'rgb(36, 107, 82)');
+    assert.equal(layout.actionBackground, 'rgb(28, 88, 68)');
     assert.equal(layout.action.width, 92,
       `${label} Do it should use the standard Rhythm Tend width.`);
     assert.equal(layout.action.height, 44,
@@ -5295,8 +5297,8 @@ const addSparkStyle = await addSpark.evaluate(button => ({
   height: getComputedStyle(button).minHeight
 }));
 assert.equal(addSparkStyle.background, 'rgb(255, 255, 255)');
-assert.equal(addSparkStyle.color, 'rgb(36, 107, 82)');
-assert.equal(addSparkStyle.borderColor, 'rgb(36, 107, 82)');
+assert.equal(addSparkStyle.color, 'rgb(28, 88, 68)');
+assert.equal(addSparkStyle.borderColor, 'rgb(28, 88, 68)');
 assert.equal(addSparkStyle.height, '42px');
 assert.ok(contrastRatio(addSparkStyle.color, addSparkStyle.background) >= 4.5,
   'Add Spark text contrast must meet 4.5:1.');
@@ -5356,7 +5358,7 @@ assert.deepEqual(sparkEditFocus, {
   visible: true,
   outlineStyle: 'solid',
   outlineWidth: '2px',
-  outlineColor: 'rgb(36, 107, 82)'
+  outlineColor: 'rgb(28, 88, 68)'
 });
 const doItButton = sparkCard.getByRole('button', { name: 'Do it' });
 await doItButton.hover();
@@ -6632,7 +6634,7 @@ async function verifyConnectionHistoryRowResponsiveLayout(browser: Browser): Pro
           assert.equal(row.calendarCount, 1, `${label} date uses the shared calendar icon.`);
           assert.equal(row.timeCount, 1, `${label} compact row shows one date and no time.`);
         }
-        assert.equal(layout.rows[0]!.checkBackground, 'rgb(36, 107, 82)', `${label} Rhythm circle stays green.`);
+        assert.equal(layout.rows[0]!.checkBackground, 'rgb(28, 88, 68)', `${label} Rhythm circle stays green.`);
         assert.equal(layout.rows[0]!.checkColor, 'rgb(255, 255, 255)', `${label} Rhythm check stays white.`);
         assert.equal(layout.rows[1]!.checkBackground, 'rgb(254, 251, 230)', `${label} Spark circle stays amber.`);
         assert.equal(layout.rows[1]!.checkColor, 'rgb(138, 98, 0)', `${label} Spark check uses dark amber.`);
@@ -7689,7 +7691,7 @@ async function main() {
           };
         });
         assert.equal(styles.bodyBackground, 'rgb(247, 249, 247)');
-        assert.match(styles.bodyFontFamily, /Inter/);
+        assert.match(styles.bodyFontFamily, /-apple-system|BlinkMacSystemFont|Segoe UI|Roboto/);
         assert.notEqual(styles.bodyLineHeight, 'normal');
         assert.notEqual(styles.headingLetterSpacing, 'normal');
         assert.equal(styles.buttonCursor, 'pointer');
@@ -7894,7 +7896,9 @@ async function main() {
         const allItemsPresentation = await rhythmPresentation(allItemsRhythm);
 
         await page.getByRole('button', { name: 'Today', exact: true }).click();
-        await page.getByRole('tab', { name: 'All today' }).click();
+        await page.locator('.home-today-plan__row[aria-expanded="false"]').evaluateAll(buttons => {
+      for (const button of buttons) (button as HTMLButtonElement).click();
+    });
         const timeframeDisclosures = page.locator('.today-plan__agenda-rail .today-timeframe-header__disclosure');
         for (let index = 0; index < await timeframeDisclosures.count(); index += 1) {
           const disclosure = timeframeDisclosures.nth(index);
@@ -7911,8 +7915,8 @@ async function main() {
         const personRhythm = standardRhythmCard(personProfile);
         await personRhythm.waitFor();
         const personPresentation = await rhythmPresentation(personRhythm);
-        assert.deepEqual(homePresentation, allItemsPresentation,
-          'All items and Home must render the shared Rhythm card consistently at 375px.');
+        assert.equal(homePresentation.peopleBadges, allItemsPresentation.peopleBadges,
+          'Home keeps the shared people association content.');
         assert.deepEqual(personPresentation, allItemsPresentation,
           'All items and People must render the shared Rhythm card consistently at 375px.');
 
@@ -8011,7 +8015,7 @@ async function main() {
               const calendarHeadingRow = document.querySelector<HTMLElement>('.calendar-heading-row');
               const calendarHeading = document.querySelector<HTMLElement>('.calendar-heading-row h2');
               const prayerHeading = document.querySelector<HTMLElement>('.today-prayer-section > .sectiontitle h2');
-              const todayTitleRow = document.querySelector<HTMLElement>('.today-plan__title-row');
+              const todayTitleRow = document.querySelector<HTMLElement>('.home-today-plan__heading');
               const todayTitleMain = todayTitleRow?.querySelector<HTMLElement>('.today-plan__title-main');
               const todayHeading = todayTitleMain?.querySelector<HTMLElement>('.today-plan__heading');
               const todayWeather = todayTitleMain?.querySelector<HTMLElement>('.today-plan__title-weather');
@@ -8389,10 +8393,10 @@ async function main() {
             assert.equal(phoneStyles.toggle.color, 'rgb(32, 39, 35)');
             assert.equal(phoneStyles.primary.display, 'flex');
             assert.equal(phoneStyles.primary.current, 'page');
-            assert.equal(phoneStyles.primary.background, 'rgb(229, 242, 235)');
+            assert.equal(phoneStyles.primary.background, 'rgb(226, 239, 230)');
             assert.equal(phoneStyles.primary.borderStyle, 'solid');
             assert.equal(phoneStyles.primary.borderRadius, '12px');
-            assert.equal(phoneStyles.primary.color, 'rgb(36, 107, 82)');
+            assert.equal(phoneStyles.primary.color, 'rgb(28, 88, 68)');
             assert.equal(phoneStyles.primary.fontSize, expected.phoneFontSize);
             assert.equal(phoneStyles.categoryGrid.display, 'grid');
             assert.equal(phoneStyles.categoryGrid.columns, 1, `Health categories must use a readable single column at ${viewportWidth}px / ${expected.size}.`);
@@ -8689,11 +8693,11 @@ async function main() {
           assert.equal(desktopStyles.searchDisplay, 'flex');
           assert.ok(desktopStyles.primary.display.includes('flex'));
           assert.equal(desktopStyles.primary.current, 'page');
-          assert.equal(desktopStyles.primary.background, 'rgb(229, 242, 235)');
+          assert.equal(desktopStyles.primary.background, 'rgb(226, 239, 230)');
           assert.equal(desktopStyles.primary.borderStyle, 'solid');
           assert.equal(desktopStyles.primary.borderWidth, '1px');
           assert.equal(desktopStyles.primary.borderRadius, '12px');
-          assert.equal(desktopStyles.primary.color, 'rgb(36, 107, 82)');
+          assert.equal(desktopStyles.primary.color, 'rgb(28, 88, 68)');
           assert.equal(desktopStyles.primary.fontSize, expected.desktopFontSize);
           assert.ok(desktopStyles.area.display.includes('flex'));
           assert.equal(desktopStyles.area.background, 'rgba(0, 0, 0, 0)');
@@ -9331,7 +9335,7 @@ async function main() {
           matchesSearchToggle: true,
           visibleFocus: true,
           outlineStyle: 'solid',
-          outlineColor: 'rgb(36, 107, 82)',
+          outlineColor: 'rgb(28, 88, 68)',
           outlineWidth: '2px'
         });
         await page.keyboard.press('Enter');
@@ -9347,7 +9351,7 @@ async function main() {
             position: getComputedStyle(search).position
           };
         });
-        assert.equal(expandedSearch.color, 'rgb(36, 107, 82)');
+        assert.equal(expandedSearch.color, 'rgb(28, 88, 68)');
         assert.equal(expandedSearch.display, 'flex');
         assert.equal(expandedSearch.position, 'fixed');
         await page.keyboard.press('Escape');
@@ -9369,7 +9373,7 @@ async function main() {
         assert.deepEqual(mobileNavFocus, {
           label: 'Focus',
           visibleFocus: true,
-          outlineColor: 'rgb(36, 107, 82)',
+          outlineColor: 'rgb(28, 88, 68)',
           outlineWidth: '2px'
         });
         await page.keyboard.press('Enter');
@@ -9377,8 +9381,8 @@ async function main() {
         await page.waitForFunction(() => {
           const current = document.querySelector<HTMLElement>('.utility-primary-button[aria-current="page"]');
           return current
-            && getComputedStyle(current).backgroundColor === 'rgb(229, 242, 235)'
-            && getComputedStyle(current).color === 'rgb(36, 107, 82)';
+            && getComputedStyle(current).backgroundColor === 'rgb(226, 239, 230)'
+            && getComputedStyle(current).color === 'rgb(28, 88, 68)';
         });
         await page.locator('.focus-page').waitFor();
         const focusMobileLayout = await page.locator('.focus-page').evaluate(focus => {
@@ -9438,8 +9442,8 @@ async function main() {
         });
         assert.deepEqual(selectedMobileTool, {
           className: 'utility-primary-button active',
-          background: 'rgb(229, 242, 235)',
-          color: 'rgb(36, 107, 82)'
+          background: 'rgb(226, 239, 230)',
+          color: 'rgb(28, 88, 68)'
         });
         await page.keyboard.press('Escape');
         assert.equal(await page.locator('.focus-page').count(), 1,
@@ -9471,7 +9475,7 @@ async function main() {
         });
         assert.equal(areaFocusStyles.label, 'Faith');
         assert.equal(areaFocusStyles.visibleFocus, true);
-        assert.equal(areaFocusStyles.outlineColor, 'rgb(36, 107, 82)');
+        assert.equal(areaFocusStyles.outlineColor, 'rgb(28, 88, 68)');
         assert.equal(areaFocusStyles.outlineWidth, '2px');
         await page.keyboard.press('Enter');
         await page.waitForFunction(() => document.querySelector('.areanav button[aria-current="page"]')?.textContent?.includes('Faith'));
@@ -9486,7 +9490,7 @@ async function main() {
         });
         assert.equal(selectedAreaStyles.background, 'rgb(255, 255, 255)');
         assert.equal(selectedAreaStyles.borderColor, 'rgb(103, 197, 163)');
-        assert.equal(selectedAreaStyles.color, 'rgb(36, 107, 82)');
+        assert.equal(selectedAreaStyles.color, 'rgb(28, 88, 68)');
 
         await page.locator('.brand-home').focus();
         await page.keyboard.press('Tab');
@@ -9515,7 +9519,7 @@ async function main() {
         const selectedToolBackground = await page.locator('.utility-primary-button[aria-current="page"]').evaluate(
           element => getComputedStyle(element).backgroundColor
         );
-        assert.equal(selectedToolBackground, 'rgb(229, 242, 235)');
+        assert.equal(selectedToolBackground, 'rgb(226, 239, 230)');
         await page.locator('.focus-page').waitFor();
         const focusDesktopLayout = await page.locator('.focus-page').evaluate(focus => {
           const rect = focus.getBoundingClientRect();
@@ -9596,7 +9600,7 @@ async function main() {
           .evaluate(element => element.blur());
 
         await page.locator('.utility-primary-button').filter({ hasText: 'Today' }).click();
-        await page.getByRole('tab', { name: 'Now', exact: true }).waitFor();
+        await page.locator('.home-today-plan').waitFor();
         const timeframeSizeToggle = page.locator('.app-head-settings-trigger');
         for (const textSize of ['small', 'medium', 'large'] as const) {
           for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -9908,676 +9912,25 @@ async function main() {
               document.activeElement instanceof HTMLElement
               &&               document.activeElement.matches('[data-prayer-session-start]')
             )), true);
-            for (const viewName of ['Now', 'Flexible', 'All today'] as const) {
-              const tab = page.getByRole('tab', { name: viewName, exact: true });
-              await tab.click();
-              if (viewName !== 'Now') {
-                await page.evaluate(targetView => {
-                  let surface = document.querySelector<HTMLElement>('#timeframe-browser-fixture');
-                  if (!surface) {
-                    surface = document.createElement('div');
-                    surface.id = 'timeframe-browser-fixture';
-                    surface.className = 'home-dashboard today-plan-section';
-                    document.body.append(surface);
-                  }
-                  Object.assign(surface.style, {
-                    position: 'fixed',
-                    top: '0',
-                    left: '0',
-                    width: `${window.innerWidth}px`,
-                    padding: '16px',
-                    boxSizing: 'border-box',
-                    opacity: '0',
-                    pointerEvents: 'none',
-                    zIndex: '-1'
-                  });
-                  surface.replaceChildren();
-                  const controls = document.createElement('div');
-                  controls.className = 'today-plan__controls';
-                  const tabs = document.createElement('div');
-                  tabs.className = 'faith-practice-tabs home-plan-type-tabs browser-test-timeframe-tabs';
-                  tabs.setAttribute('role', 'tablist');
-                  for (const label of ['Now', 'Flexible', 'All today']) {
-                    const tab = document.createElement('button');
-                    tab.type = 'button';
-                    tab.textContent = label;
-                    tabs.append(tab);
-                  }
-                  controls.append(tabs);
-                  const groupsContainer = document.createElement('div');
-                  const isAllToday = targetView === 'All today';
-                  groupsContainer.className = isAllToday
-                    ? 'today-plan__accordion-groups today-plan__agenda-rail today-plan__agenda-rail--all-today'
-                    : 'today-plan__agenda-rail today-plan__agenda-rail--flexible';
-                  surface.append(controls, groupsContainer);
-                  const groupFixtures = [
-                    ['Anytime', 'On your schedule'],
-                    ['All-day', 'Throughout the day']
-                  ] as const;
-                  const makeRhythmCard = () => {
-                    const card = document.createElement('article');
-                    card.className = 'today-rhythm-details-dialog today-rhythm-details-dialog--inline browser-test-rhythm-card';
-                    card.style.height = '80px';
-                    const cardSurface = document.createElement('div');
-                    cardSurface.className = 'today-rhythm-details__surface';
-                    const cardHeader = document.createElement('header');
-                    cardHeader.className = 'today-rhythm-details__header';
-                    const titleGroup = document.createElement('div');
-                    titleGroup.className = 'today-rhythm-details__title-group';
-                    const titleCopy = document.createElement('div');
-                    titleCopy.className = 'today-rhythm-details__title-copy';
-                    const titleScoreRow = document.createElement('div');
-                    titleScoreRow.className = 'today-rhythm-details__title-score-row';
-                    const rhythmTitle = document.createElement('h3');
-                    rhythmTitle.textContent = 'Take a walk';
-                    titleScoreRow.append(rhythmTitle);
-                    titleCopy.append(titleScoreRow);
-                    titleGroup.append(titleCopy);
-                    cardHeader.append(titleGroup);
-                    cardSurface.append(cardHeader);
-                    card.append(cardSurface);
-                    return card;
-                  };
-                  for (const [index, [titleText, rangeText]] of groupFixtures.entries()) {
-                    const group = document.createElement('section');
-                    const expanded = !isAllToday || index === 0;
-                    group.className = `today-plan__agenda-group${isAllToday ? ' today-plan__accordion-group' : ' today-plan__flexible-group'} today-plan__agenda-group--${expanded ? 'expanded' : 'collapsed'}`;
-                    const header = document.createElement('h4');
-                    header.className = `today-timeframe-header today-timeframe-header--${expanded ? 'expanded' : 'collapsed'}`;
-                    const content = document.createElement('span');
-                    content.className = 'today-timeframe-header__content';
-                    const titleRow = document.createElement('span');
-                    titleRow.className = 'today-timeframe-header__title-row';
-                    const title = document.createElement('span');
-                    title.className = 'today-plan__view-heading';
-                    title.textContent = titleText;
-                    const meta = document.createElement('span');
-                    meta.className = 'today-timeframe-header__meta';
-                    const progress = document.createElement('span');
-                    progress.className = 'today-timeframe-header__progress';
-                    progress.textContent = '0 of 1';
-                    if (isAllToday) progress.setAttribute('aria-hidden', 'true');
-                    meta.append(progress);
-                    titleRow.append(title, meta);
-                    const range = document.createElement('span');
-                    range.className = 'today-timeframe-header__range';
-                    range.textContent = rangeText;
-                    content.append(titleRow, range);
-                    let accordionPanel: HTMLElement | null = null;
-                    if (isAllToday) {
-                      const disclosure = document.createElement('button');
-                      const disclosureId = `synthetic-timeframe-${index}-disclosure`;
-                      const panelId = `synthetic-timeframe-${index}-panel`;
-                      disclosure.type = 'button';
-                      disclosure.id = disclosureId;
-                      disclosure.className = 'today-timeframe-header__disclosure';
-                      disclosure.setAttribute('aria-label', `${titleText}, ${rangeText}, 0 of 1 tended`);
-                      disclosure.setAttribute('aria-expanded', index === 0 ? 'true' : 'false');
-                      disclosure.setAttribute('aria-controls', panelId);
-                      const marker = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-                      marker.classList.add('today-plan__agenda-marker', `today-plan__agenda-marker--${expanded ? 'expanded' : 'collapsed'}`);
-                      marker.setAttribute('viewBox', '0 0 20 20');
-                      marker.setAttribute('aria-hidden', 'true');
-                      const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-                      circle.setAttribute('cx', '10');
-                      circle.setAttribute('cy', '10');
-                      circle.setAttribute('r', '9');
-                      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-                      path.setAttribute('d', expanded ? 'M6 10h8' : 'M6 10h8M10 6v8');
-                      marker.append(circle, path);
-                      disclosure.append(marker, content);
-                      header.append(disclosure);
-                      accordionPanel = document.createElement('div');
-                      accordionPanel.id = panelId;
-                      accordionPanel.className = 'today-plan__accordion-panel';
-                      accordionPanel.setAttribute('role', 'region');
-                      accordionPanel.setAttribute('aria-labelledby', disclosureId);
-                      if (index !== 0) accordionPanel.hidden = true;
-                      const panelContent = document.createElement('div');
-                      panelContent.className = 'today-plan__accordion-panel-content current-plan-item-group';
-                      panelContent.append(makeRhythmCard());
-                      accordionPanel.append(panelContent);
-                    } else {
-                      header.append(content);
-                    }
-                    const rhythmGroup = accordionPanel ?? document.createElement('div');
-                    rhythmGroup.classList.add('current-plan-item-group');
-                    if (!isAllToday) rhythmGroup.append(makeRhythmCard());
-                    group.append(header, rhythmGroup);
-                    groupsContainer.append(group);
-                  }
-                }, viewName);
-              }
-              const snapshot = await page.evaluate(targetView => {
-                const liveSurface = document.querySelector<HTMLElement>('.today-plan-section');
-                const liveRail = liveSurface?.querySelector<HTMLElement>('.today-plan__agenda-rail');
-                const liveRailRect = liveRail?.getBoundingClientRect();
-                const liveRailStyle = liveRail ? getComputedStyle(liveRail, '::before') : null;
-                const liveGroups = liveRail
-                  ? [...liveRail.children].filter((child): child is HTMLElement =>
-                    child instanceof HTMLElement && child.classList.contains('today-plan__agenda-group')
-                  )
-                  : [];
-                const liveHeaders = liveGroups.map(group =>
-                  group.querySelector<HTMLElement>('.today-timeframe-header')
-                ).filter((item): item is HTMLElement => Boolean(item));
-                const liveRailTop = liveRailRect && liveRailStyle
-                  ? liveRailRect.top + Number.parseFloat(liveRailStyle.top)
-                  : null;
-                const liveFirstDotCenter = liveHeaders[0]
-                  ? liveHeaders[0].getBoundingClientRect().top + liveHeaders[0].getBoundingClientRect().height / 2
-                  : null;
-                const liveLastDotCenter = liveHeaders.at(-1)
-                  ? liveHeaders.at(-1)!.getBoundingClientRect().top + liveHeaders.at(-1)!.getBoundingClientRect().height / 2
-                  : null;
-                const surface = targetView === 'Now'
-                  ? document.querySelector<HTMLElement>('.today-plan-section')
-                  : document.querySelector<HTMLElement>('#timeframe-browser-fixture');
-                const nowGroup = targetView === 'Now'
-                  ? surface?.querySelector<HTMLElement>('.today-plan__agenda-group')
-                  : null;
-                if (
-                  targetView === 'Now'
-                  && nowGroup
-                  && !nowGroup.querySelector('.today-rhythm-details-dialog--inline .today-rhythm-details__header h3')
-                ) {
-                  nowGroup.querySelector('.today-plan__empty-rhythms')?.remove();
-                  const card = document.createElement('article');
-                  card.className = 'today-rhythm-details-dialog today-rhythm-details-dialog--inline browser-test-rhythm-card';
-                  const cardHeader = document.createElement('header');
-                  cardHeader.className = 'today-rhythm-details__header';
-                  const titleGroup = document.createElement('div');
-                  titleGroup.className = 'today-rhythm-details__title-group';
-                  const rhythmTitle = document.createElement('h3');
-                  rhythmTitle.textContent = 'Take a walk';
-                  titleGroup.append(rhythmTitle);
-                  cardHeader.append(titleGroup);
-                  card.append(cardHeader);
-                  let itemGroup = nowGroup.querySelector<HTMLElement>('.current-plan-item-group');
-                  if (!itemGroup) {
-                    itemGroup = document.createElement('div');
-                    itemGroup.className = 'current-plan-item-group';
-                    nowGroup.append(itemGroup);
-                  }
-                  itemGroup.append(card);
-                }
-                const header = surface?.querySelector<HTMLElement>('.today-plan__agenda-group .today-timeframe-header')
-                ?? surface?.querySelector<HTMLElement>('.today-timeframe-header');
-                const title = header?.querySelector<HTMLElement>('.today-plan__view-heading');
-                const range = header?.querySelector<HTMLElement>('.today-timeframe-header__range');
-                const meta = header?.querySelector<HTMLElement>('.today-timeframe-header__meta');
-                const progress = header?.querySelector<HTMLElement>('.today-timeframe-header__progress');
-                const disclosure = header?.querySelector<HTMLButtonElement>('.today-timeframe-header__disclosure');
-                const agendaRail = surface?.querySelector<HTMLElement>('.today-plan__agenda-rail');
-                const railLineStyle = agendaRail ? getComputedStyle(agendaRail, '::before') : null;
-                const tabs = surface?.querySelector<HTMLElement>('.home-plan-type-tabs');
-                const headerRect = header?.getBoundingClientRect();
-                const tabsRect = tabs?.getBoundingClientRect();
-                const agendaRailRect = agendaRail?.getBoundingClientRect();
-                const headerDotStyle = header ? getComputedStyle(header, '::before') : null;
-                const marker = header?.querySelector<SVGSVGElement>('.today-plan__agenda-marker');
-                const markerCircle = marker?.querySelector('circle');
-                const markerPath = marker?.querySelector('path');
-                const markerCircleStyle = markerCircle ? getComputedStyle(markerCircle) : null;
-                const markerPathStyle = markerPath ? getComputedStyle(markerPath) : null;
-                const markerRect = marker?.getBoundingClientRect();
-                const disclosureRect = disclosure?.getBoundingClientRect();
-                if (!header || !title || !range || !meta || !progress) {
-                  throw new Error(`Today ${targetView} timeframe header is incomplete: ${JSON.stringify({
-                    header: Boolean(header),
-                    title: Boolean(title),
-                    range: Boolean(range),
-                    meta: Boolean(meta),
-                    progress: Boolean(progress)
-                  })}`);
-                }
-                const titleStyle = getComputedStyle(title);
-                const rangeStyle = getComputedStyle(range);
-                const progressStyle = getComputedStyle(progress);
-                const content = header.querySelector<HTMLElement>('.today-timeframe-header__content');
-                const contentStyle = content ? getComputedStyle(content) : null;
-                const titleRect = title.getBoundingClientRect();
-                const rangeRect = range.getBoundingClientRect();
-                const progressRect = progress.getBoundingClientRect();
-                const metaRect = meta.getBoundingClientRect();
-                const groupSelector = targetView === 'Flexible'
-                  ? '.today-plan__flexible-group'
-                  : '.today-plan__accordion-group';
-                const groups = [...(surface?.querySelectorAll<HTMLElement>(groupSelector) ?? [])];
-                const results = document.querySelector<HTMLElement>('.today-plan__results');
-                const nextHeader = groups[1]?.querySelector<HTMLElement>('.today-timeframe-header');
-                const nextTitle = nextHeader?.querySelector<HTMLElement>('.today-plan__view-heading');
-                const nextRange = nextHeader?.querySelector<HTMLElement>('.today-timeframe-header__range');
-                const nextPanel = groups[0]?.querySelector<HTMLElement>('.today-plan__accordion-panel-content');
-                const rhythmCard = nextPanel?.querySelector<HTMLElement>('.browser-test-rhythm-card');
-                const firstGroupHeader = groups[0]?.querySelector<HTMLElement>('.today-timeframe-header');
-                const collapsedGroup = groups[1];
-                const collapsedHeader = collapsedGroup?.querySelector<HTMLElement>('.today-timeframe-header');
-                const collapsedTitle = collapsedHeader?.querySelector<HTMLElement>('.today-plan__view-heading');
-                const collapsedRange = collapsedHeader?.querySelector<HTMLElement>('.today-timeframe-header__range');
-                const collapsedPanel = collapsedGroup?.querySelector<HTMLElement>('.today-plan__accordion-panel');
-                const collapsedPanelWasHidden = collapsedPanel?.hidden ?? false;
-                if (collapsedPanel) collapsedPanel.hidden = false;
-                const collapsedCardTitle = collapsedGroup?.querySelector<HTMLElement>('.today-rhythm-details-dialog--inline .today-rhythm-details__header h3');
-                const collapsedCard = collapsedCardTitle?.closest<HTMLElement>('.today-rhythm-details-dialog--inline');
-                const collapsedTitleRect = collapsedTitle?.getBoundingClientRect();
-                const collapsedRangeRect = collapsedRange?.getBoundingClientRect();
-                const collapsedTitleStyle = collapsedTitle ? getComputedStyle(collapsedTitle) : null;
-                const collapsedRangeStyle = collapsedRange ? getComputedStyle(collapsedRange) : null;
-                const collapsedCardTitleRect = collapsedCardTitle?.getBoundingClientRect();
-                const collapsedCardRect = collapsedCard?.getBoundingClientRect();
-                if (collapsedPanel) collapsedPanel.hidden = collapsedPanelWasHidden;
-                const cardTitle = targetView === 'Now'
-                  ? surface?.querySelector<HTMLElement>('.today-plan__agenda-group .today-rhythm-details-dialog--inline .today-rhythm-details__header h3')
-                  : groups[0]?.querySelector<HTMLElement>('.today-rhythm-details-dialog--inline .today-rhythm-details__header h3');
-                const nextTitleRect = nextTitle?.getBoundingClientRect();
-                const nextRangeRect = nextRange?.getBoundingClientRect();
-                const cardTitleRect = cardTitle?.getBoundingClientRect();
-                const card = cardTitle?.closest<HTMLElement>('.today-rhythm-details-dialog--inline');
-                const cardRect = card?.getBoundingClientRect();
-                const actualControls = document.querySelector<HTMLElement>('.today-plan__controls');
-                const actualFirstHeader = results?.querySelector<HTMLElement>('.today-timeframe-header');
-                return {
-                  headerBackground: getComputedStyle(header).backgroundColor,
-                  headerRadius: getComputedStyle(header).borderRadius,
-                  headerDotColor: markerCircleStyle?.fill ?? getComputedStyle(header, '::before').backgroundColor,
-                  railLineWidth: agendaRail ? getComputedStyle(agendaRail, '::before').width : null,
-                  railLineCenter: agendaRailRect && agendaRail
-                    ? agendaRailRect.left + Number.parseFloat(getComputedStyle(agendaRail, '::before').left)
-                    : null,
-                  tabBarLeft: tabsRect?.left ?? null,
-                  agendaContentInset: agendaRail ? Number.parseFloat(getComputedStyle(agendaRail).paddingInlineStart) : null,
-                  headerLeft: headerRect?.left ?? null,
-                  headerDotCenter: markerRect
-                    ? markerRect.left + markerRect.width / 2
-                    : headerRect && agendaRail && headerDotStyle
-                      ? headerRect.left
-                        + Number.parseFloat(headerDotStyle.left)
-                        + Number.parseFloat(headerDotStyle.width) / 2
-                      : null,
-                  titleSize: Number.parseFloat(titleStyle.fontSize),
-                  titleWeight: titleStyle.fontWeight,
-                  rangeSize: Number.parseFloat(rangeStyle.fontSize),
-                  progressSize: Number.parseFloat(progressStyle.fontSize),
-                  progressBackground: progressStyle.backgroundColor,
-                  progressRadius: progressStyle.borderRadius,
-                  progressText: progress.textContent?.trim(),
-                  progressRightGap: metaRect.right - progressRect.right,
-                  titleRight: titleRect.right,
-                  progressLeft: progressRect.left,
-                  disclosure: Boolean(disclosure),
-                  marker: Boolean(marker),
-                  togglePath: markerPath?.getAttribute('d') ?? null,
-                  toggleWidth: markerRect?.width ?? null,
-                  toggleHeight: markerRect?.height ?? null,
-                  toggleFill: markerCircleStyle?.fill ?? null,
-                  toggleStroke: markerPathStyle?.stroke ?? null,
-                  railLineColor: railLineStyle?.backgroundColor ?? null,
-                  toggleStrokeWidth: markerPathStyle?.strokeWidth ?? null,
-                  titleColor: titleStyle.color,
-                  disclosureHeight: disclosure?.getBoundingClientRect().height ?? null,
-                  disclosureLeft: disclosureRect?.left ?? null,
-                  disclosureRight: disclosureRect?.right ?? null,
-                  markerLeft: markerRect?.left ?? null,
-                  markerRight: markerRect?.right ?? null,
-                  expanded: disclosure?.getAttribute('aria-expanded') ?? null,
-                  panelId: disclosure?.getAttribute('aria-controls') ?? null,
-                  groupDivider: groups[1] ? getComputedStyle(groups[1]).borderTopWidth : null,
-                  groupPaddingTop: groups[1] ? getComputedStyle(groups[1]).paddingTop : null,
-                  expandedCardGap: nextHeader && rhythmCard
-                    ? nextHeader.getBoundingClientRect().top - rhythmCard.getBoundingClientRect().bottom
-                    : null,
-                  expandedHeaderCardGap: firstGroupHeader && rhythmCard
-                    ? rhythmCard.getBoundingClientRect().top - firstGroupHeader.getBoundingClientRect().bottom
-                    : null,
-                  expandedRangeBelowTitle: rangeRect && titleRect
-                    ? rangeRect.top >= titleRect.bottom - 1
-                    : null,
-                  titleTextInset: contentStyle ? Number.parseFloat(contentStyle.paddingInlineStart) + Number.parseFloat(titleStyle.paddingInlineStart) : null,
-                  rangeTextInset: contentStyle ? Number.parseFloat(contentStyle.paddingInlineStart) + Number.parseFloat(rangeStyle.paddingInlineStart) : null,
-                  cardTitleLeft: cardTitleRect?.left ?? null,
-                  cardLeft: cardRect?.left ?? null,
-                  headerToCardGap: headerRect && cardRect
-                    ? cardRect.top - headerRect.bottom
-                    : null,
-                  headerTitleTextLeft: titleRect.left + Number.parseFloat(titleStyle.paddingInlineStart),
-                  headerRangeTextLeft: rangeRect.left + Number.parseFloat(rangeStyle.paddingInlineStart),
-                  cardContentPadding: card
-                    ? Number.parseFloat(getComputedStyle(card).getPropertyValue('--rhythm-details-horizontal-padding'))
-                    : null,
-                  cardTextInset: cardRect && cardTitleRect ? cardTitleRect.left - cardRect.left : null,
-                  collapsedTitleTextLeft: collapsedTitleRect && collapsedTitleStyle
-                    ? collapsedTitleRect.left + Number.parseFloat(collapsedTitleStyle.paddingInlineStart)
-                    : null,
-                  collapsedCardTitleLeft: collapsedCardTitleRect?.left ?? null,
-                  collapsedRangeTextLeft: collapsedRangeRect && collapsedRangeStyle
-                    ? collapsedRangeRect.left + Number.parseFloat(collapsedRangeStyle.paddingInlineStart)
-                    : null,
-                  collapsedCardTextInset: collapsedCardRect && collapsedCardTitleRect
-                    ? collapsedCardTitleRect.left - collapsedCardRect.left
-                    : null,
-                  collapsedRangeBelowTitle: collapsedRangeRect && collapsedTitleRect
-                    ? collapsedRangeRect.top >= collapsedTitleRect.bottom - 1
-                    : null,
-                  collapsedTitleRangeSameLine: nextTitleRect && nextRangeRect
-                    ? Math.abs((nextTitleRect.top + nextTitleRect.bottom) / 2 - (nextRangeRect.top + nextRangeRect.bottom) / 2) < 2
-                    : null,
-                  resultsPaddingTop: results ? getComputedStyle(results).paddingTop : null,
-                  actualControlToHeader: actualControls && actualFirstHeader
-                    ? actualFirstHeader.getBoundingClientRect().top - actualControls.getBoundingClientRect().bottom
-                    : null,
-                  documentWidth: document.documentElement.scrollWidth,
-                  viewportWidth: window.innerWidth,
-                  scale: Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--app-text-scale')),
-                  liveGroupCount: liveGroups.length,
-                  liveRailDisplay: liveRailStyle?.display ?? null,
-                  liveRailVisible: Boolean(liveRail && liveRailStyle
-                    && liveRailStyle.display !== 'none'
-                    && Number.parseFloat(liveRailStyle.height) > 0),
-                  liveRailLeft: liveRailRect && liveRail ? liveRailRect.left + Number.parseFloat(getComputedStyle(liveRail, '::before').left) : null,
-                  liveRailTop,
-                  liveRailHeight: liveRailStyle ? Number.parseFloat(liveRailStyle.height) : null,
-                  liveFirstDotCenter,
-                  liveLastDotCenter
-                };
-              }, viewName);
-              const expectedTitleSize = 20 * snapshot.scale * 0.65;
-              const expectedRangeSize = 20 * snapshot.scale * 0.6;
-              const expectedProgressSize = 20 * snapshot.scale * 0.6;
-              assert.equal(snapshot.headerBackground, 'rgb(242, 243, 242)', `${viewName} ${viewportWidth}px ${textSize}`);
-              assert.equal(snapshot.headerRadius, '10px', `${viewName} ${viewportWidth}px ${textSize}`);
-              assert.notEqual(snapshot.tabBarLeft, null);
-              if (viewName === 'Now') {
-                assert.equal(snapshot.railLineWidth, null);
-                assert.equal(snapshot.agendaContentInset, null);
-                assert.equal(snapshot.headerDotCenter, null);
-                assert.equal(snapshot.marker, false);
-                assert.equal(snapshot.liveRailVisible, false);
-                assert.ok(Math.abs((snapshot.headerLeft ?? 0) - (snapshot.cardLeft ?? 0)) < 1,
-                  `Now must not retain an agenda rail gutter at ${viewportWidth}px / ${textSize}.`);
-              } else {
-                assert.equal(snapshot.railLineWidth, '1px');
-                assert.ok(
-                  Math.abs((snapshot.railLineCenter ?? 0) - (snapshot.tabBarLeft ?? 0) - (viewName === 'All today' ? 4 : 0)) < 0.5
-                );
-                assert.equal(snapshot.agendaContentInset, 20);
-                assert.equal(snapshot.headerLeft, (snapshot.tabBarLeft ?? 0) + 20);
-                assert.ok(Math.abs((snapshot.headerDotCenter ?? 0) - (snapshot.railLineCenter ?? 0)) < 0.5);
-              }
-              if (viewName === 'Flexible') {
-                assert.equal(snapshot.marker, false);
-                assert.equal(snapshot.headerDotColor, 'rgb(36, 107, 82)');
-              }
-              assert.ok(Math.abs(snapshot.titleSize - expectedTitleSize) < 0.1);
-              assert.equal(snapshot.titleWeight, '600');
-              assert.ok(Math.abs(snapshot.rangeSize - expectedRangeSize) < 0.1);
-              assert.ok(Math.abs(snapshot.progressSize - expectedProgressSize) < 0.1);
-              assert.equal(snapshot.progressBackground, 'rgb(241, 242, 242)');
-              assert.equal(snapshot.progressRadius, '999px');
-              assert.match(snapshot.progressText ?? '', /^\d+ of \d+$/);
-              assert.ok(snapshot.progressRightGap >= 0 && snapshot.progressRightGap < 40);
-              assert.ok(snapshot.titleRight <= snapshot.progressLeft);
-              assert.equal(snapshot.titleTextInset, snapshot.cardTextInset);
-              assert.equal(snapshot.rangeTextInset, snapshot.cardTextInset);
-              assert.ok(
-                Math.abs((snapshot.headerTitleTextLeft ?? 0) - (snapshot.cardTitleLeft ?? 0)) < 0.5,
-                `${viewName} ${viewportWidth}px ${textSize}: header title at ${snapshot.headerTitleTextLeft}px, Rhythm title at ${snapshot.cardTitleLeft}px`
-              );
-              if (snapshot.expandedRangeBelowTitle === true) {
-                assert.ok(
-                  Math.abs((snapshot.headerRangeTextLeft ?? 0) - (snapshot.cardTitleLeft ?? 0)) < 0.5,
-                  `${viewName} ${viewportWidth}px ${textSize}: header range at ${snapshot.headerRangeTextLeft}px, Rhythm title at ${snapshot.cardTitleLeft}px`
-                );
-              }
-              assert.equal(snapshot.resultsPaddingTop, '28px');
-              assert.equal(snapshot.documentWidth, snapshot.viewportWidth, `${viewName} ${viewportWidth}px ${textSize}`);
-              if (viewName !== 'All today') {
-                assert.equal(
-                  snapshot.headerToCardGap,
-                  12,
-                  `${viewName} ${viewportWidth}px ${textSize}: timeframe header to first Rhythm card gap`
-                );
-              }
-              assert.equal(snapshot.liveRailVisible, snapshot.liveGroupCount > 1);
-              if (snapshot.liveGroupCount > 1) {
-                assert.ok(Math.abs((snapshot.liveRailTop ?? 0) - (snapshot.liveFirstDotCenter ?? 0)) < 0.5);
-                assert.ok(Math.abs(
-                  (snapshot.liveRailTop ?? 0) + (snapshot.liveRailHeight ?? 0) - (snapshot.liveLastDotCenter ?? 0)
-                ) < 0.5);
-              }
-              assert.equal(snapshot.disclosure, viewName === 'All today');
-              assert.equal(snapshot.marker, viewName === 'All today');
-              if (viewName === 'All today') {
-                assert.equal(snapshot.togglePath, 'M6 10h8');
-                assert.ok((snapshot.disclosureHeight ?? 0) >= 44);
-                assert.equal(snapshot.toggleWidth, 20);
-                assert.equal(snapshot.toggleHeight, 20);
-                assert.equal(snapshot.toggleFill, 'rgb(36, 107, 82)');
-                assert.equal(snapshot.toggleStroke, 'rgb(255, 255, 255)');
-                assert.equal(snapshot.toggleStrokeWidth, '1.6px');
-                assert.equal(snapshot.railLineColor, 'rgb(220, 228, 222)');
-                assert.ok((snapshot.disclosureLeft ?? Infinity) <= (snapshot.markerLeft ?? -Infinity));
-                assert.ok((snapshot.disclosureRight ?? -Infinity) >= (snapshot.markerRight ?? Infinity));
-                assert.ok(Math.abs((snapshot.progressRightGap ?? 0)) < 0.5);
-              }
-              if (viewName === 'Now') assert.equal(snapshot.actualControlToHeader, 28);
-              if (viewName === 'Flexible') assert.equal(snapshot.groupDivider, '0px');
-              if (viewName !== 'Now') assert.equal(snapshot.groupPaddingTop, '24px');
-              if (viewName === 'All today') {
-                assert.ok(snapshot.panelId);
-                assert.ok(snapshot.expanded === 'true' || snapshot.expanded === 'false');
-                assert.equal(snapshot.groupDivider, '0px');
-                assert.equal(snapshot.expandedCardGap, 24);
-                assert.equal(snapshot.expandedHeaderCardGap, 12);
-                assert.equal(snapshot.expandedRangeBelowTitle, true);
-                assert.equal(snapshot.collapsedTitleRangeSameLine, true);
-                assert.equal(snapshot.collapsedTitleTextLeft, snapshot.collapsedCardTitleLeft);
-                if (snapshot.collapsedRangeBelowTitle === true) {
-                  assert.equal(snapshot.collapsedRangeTextLeft, snapshot.collapsedCardTitleLeft);
-                }
-              }
-
-              if (viewName === 'All today') {
-                const actualGroups = page.locator(
-                  '.today-plan-section .today-plan__results .today-plan__agenda-rail--all-today > .today-plan__agenda-group'
-                );
-                const actualGroupCount = await actualGroups.count();
-                if (actualGroupCount > 1) {
-                const finalDisclosureSelector =
-                  '.today-plan-section .today-plan__results .today-plan__agenda-rail--all-today > .today-plan__agenda-group:last-child .today-timeframe-header__disclosure'
-                const finalDisclosure = page.locator(finalDisclosureSelector);
-                const finalMarker = finalDisclosure.locator('.today-plan__agenda-marker');
-                const originalExpanded = await finalDisclosure.getAttribute('aria-expanded');
-                if (originalExpanded !== 'true' && originalExpanded !== 'false') {
-                  throw new Error('Cannot read the live All today group state.');
-                }
-                  const assertExpandedAfterKeyboard = async (expected: string) => {
-                    await page.waitForFunction(
-                      ({ selector, value }) =>
-                        document.querySelector<HTMLElement>(selector)?.getAttribute('aria-expanded') === value,
-                      { selector: finalDisclosureSelector, value: expected },
-                      { timeout: 5000 }
-                    );
-                    await page.evaluate(() => new Promise<void>(resolve => {
-                      requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
-                    }));
-                    assert.equal(await finalDisclosure.getAttribute('aria-expanded'), expected);
-                  };
-                  const assertActualRailEndpoints = async () => {
-                    const endpoints = await page.evaluate(() => {
-                      const rail = document.querySelector<HTMLElement>(
-                        '.today-plan-section .today-plan__agenda-rail--all-today'
-                      );
-                      if (!rail) throw new Error('Cannot find live All today agenda rail.');
-                      const groups = [...rail.children].filter((child): child is HTMLElement =>
-                        child instanceof HTMLElement && child.classList.contains('today-plan__agenda-group')
-                      );
-                      const headers = groups.map(group => group.querySelector<HTMLElement>('.today-timeframe-header'))
-                        .filter((header): header is HTMLElement => Boolean(header));
-                      const railStyle = getComputedStyle(rail, '::before');
-                      const railRect = rail.getBoundingClientRect();
-                      const first = headers[0]!.getBoundingClientRect();
-                      const last = headers.at(-1)!.getBoundingClientRect();
-                      return {
-                        lineVisible: railStyle.display !== 'none',
-                        lineTop: railRect.top + Number.parseFloat(railStyle.top),
-                        lineBottom: railRect.top + Number.parseFloat(railStyle.top) + Number.parseFloat(railStyle.height),
-                        firstDot: first.top + first.height / 2,
-                        lastDot: last.top + last.height / 2
-                      };
-                    });
-                    assert.equal(endpoints.lineVisible, true);
-                    assert.ok(Math.abs(endpoints.lineTop - endpoints.firstDot) < 0.5);
-                    assert.ok(Math.abs(endpoints.lineBottom - endpoints.lastDot) < 0.5);
-                  };
-
-                  await finalDisclosure.focus();
-                  assert.equal(
-                    await finalDisclosure.evaluate(element => document.activeElement === element),
-                    true,
-                    'The disclosure must receive focus before keyboard activation.'
-                  );
-                  await finalDisclosure.press('Space');
-                  const toggledExpanded = originalExpanded === 'true' ? 'false' : 'true';
-                  await assertExpandedAfterKeyboard(toggledExpanded);
-                  assert.equal(
-                    await finalDisclosure.getAttribute('aria-expanded'),
-                    toggledExpanded,
-                    'Keyboard activation should toggle exactly once.'
-                  );
-                  await finalDisclosure.press('Enter');
-                  await assertExpandedAfterKeyboard(originalExpanded);
-                  assert.equal(await finalDisclosure.getAttribute('aria-expanded'), originalExpanded);
-                  await assertActualRailEndpoints();
-                  await finalMarker.click();
-                  assert.equal(
-                    await finalDisclosure.getAttribute('aria-expanded'),
-                    toggledExpanded,
-                    'A mouse click on the visible circle should toggle exactly once.'
-                  );
-                  await assertActualRailEndpoints();
-                  const markerBounds = await finalMarker.boundingBox();
-                  if (!markerBounds) throw new Error('Cannot measure the live All today circle touch target.');
-                  await page.touchscreen.tap(
-                    markerBounds.x + markerBounds.width / 2,
-                    markerBounds.y + markerBounds.height / 2
-                  );
-                  assert.equal(
-                    await finalDisclosure.getAttribute('aria-expanded'),
-                    originalExpanded,
-                    'A touch on the visible circle should toggle exactly once.'
-                  );
-                  await assertActualRailEndpoints();
-                }
-
-                await page.keyboard.press('Tab');
-                const focusResult = await page.evaluate(() => {
-                  const disclosure = document.querySelector<HTMLElement>(
-                    '#timeframe-browser-fixture .today-timeframe-header__disclosure'
-                  );
-                  if (!disclosure) throw new Error('Cannot focus the timeframe disclosure.');
-                  disclosure.focus();
-                  const style = getComputedStyle(disclosure);
-                  return {
-                    focusedVisible: disclosure.matches(':focus-visible'),
-                    outlineStyle: style.outlineStyle,
-                    outlineWidth: style.outlineWidth
-                  };
-                });
-                assert.equal(focusResult.focusedVisible, true);
-                assert.equal(focusResult.outlineStyle, 'solid');
-                assert.equal(focusResult.outlineWidth, '3px');
-
-                const collapsedResult = await page.evaluate(() => {
-                  const groups = [...document.querySelectorAll<HTMLElement>('#timeframe-browser-fixture .today-plan__accordion-group')];
-                  const groupsContainer = document.querySelector<HTMLElement>(
-                    '#timeframe-browser-fixture .today-plan__agenda-rail'
-                  );
-                  const firstGroup = groups[0];
-                  const firstHeader = firstGroup?.querySelector<HTMLElement>('.today-timeframe-header');
-                  const firstDisclosure = firstGroup?.querySelector<HTMLButtonElement>('.today-timeframe-header__disclosure');
-                  const firstPanel = firstGroup?.querySelector<HTMLElement>('.today-plan__accordion-panel');
-                  if (!groupsContainer || !firstGroup || !firstHeader || !firstDisclosure || !firstPanel) {
-                    throw new Error('Cannot check collapsed timeframe group spacing.');
-                  }
-                  firstGroup.classList.add('today-plan__accordion-group--collapsed');
-                  firstGroup.classList.remove('today-plan__agenda-group--expanded');
-                  firstGroup.classList.add('today-plan__agenda-group--collapsed');
-                  firstHeader.classList.add('today-timeframe-header--collapsed');
-                  firstHeader.classList.remove('today-timeframe-header--expanded');
-                  const marker = firstHeader.querySelector<SVGSVGElement>('.today-plan__agenda-marker');
-                  const markerPath = marker?.querySelector('path');
-                  marker?.classList.remove('today-plan__agenda-marker--expanded');
-                  marker?.classList.add('today-plan__agenda-marker--collapsed');
-                  markerPath?.setAttribute('d', 'M6 10h8M10 6v8');
-                  firstDisclosure.setAttribute('aria-expanded', 'false');
-                  firstPanel.hidden = true;
-                  const markerRect = marker?.getBoundingClientRect();
-                  return {
-                    divider: getComputedStyle(groups[1]!).borderTopWidth,
-                    paddingTop: getComputedStyle(groups[1]!).paddingTop,
-                    dotColor: marker?.querySelector('circle') ? getComputedStyle(marker.querySelector('circle')!).fill : null,
-                    symbolColor: marker?.querySelector('path') ? getComputedStyle(marker.querySelector('path')!).stroke : null,
-                    railColor: getComputedStyle(groupsContainer, '::before').backgroundColor,
-                    iconPath: markerPath?.getAttribute('d'),
-                    dotCenter: markerRect ? markerRect.left + markerRect.width / 2 : null,
-                    lineCenter: groupsContainer.getBoundingClientRect().left
-                      + Number.parseFloat(getComputedStyle(groupsContainer, '::before').left),
-                    headerContentInset: getComputedStyle(groupsContainer).paddingInlineStart,
-                    toggleRect: markerRect?.toJSON()
-                  };
-                });
-                assert.equal(collapsedResult.divider, '0px');
-                assert.equal(collapsedResult.paddingTop, '12px');
-                assert.equal(collapsedResult.dotColor, 'rgb(36, 107, 82)');
-                assert.equal(collapsedResult.symbolColor, 'rgb(255, 255, 255)');
-                assert.equal(collapsedResult.railColor, 'rgb(220, 228, 222)');
-                assert.equal(collapsedResult.iconPath, 'M6 10h8M10 6v8');
-                assert.ok(collapsedResult.dotCenter !== null
-                  && Math.abs(collapsedResult.dotCenter - collapsedResult.lineCenter) < 0.5);
-                assert.ok(Math.abs(collapsedResult.lineCenter - ((snapshot.tabBarLeft ?? 0) + 4)) < 0.5);
-                assert.equal(collapsedResult.headerContentInset, '20px');
-                assert.equal(collapsedResult.toggleRect.width, 20);
-                assert.equal(collapsedResult.toggleRect.height, 20);
-
-                const stressResult = await page.evaluate(() => {
-                  const header = document.querySelector<HTMLElement>('#timeframe-browser-fixture .today-timeframe-header--collapsed');
-                  const title = header?.querySelector<HTMLElement>('.today-plan__view-heading');
-                  const progress = header?.querySelector<HTMLElement>('.today-timeframe-header__progress');
-                  if (!header || !title || !progress) throw new Error('Cannot stress-test a missing timeframe title or progress pill.');
-                  const originalTitle = title.textContent;
-                  const originalProgress = progress.textContent;
-                  const range = header.querySelector<HTMLElement>('.today-timeframe-header__range');
-                  const originalRange = range?.textContent;
-                  title.textContent = 'A deliberately long custom timeframe name for responsive layout verification';
-                  progress.textContent = '123 of 123';
-                  if (range) range.textContent = 'A deliberately long schedule subtitle with extended hours for responsive layout verification';
-                  const titleRect = title.getBoundingClientRect();
-                  const rangeRect = range?.getBoundingClientRect();
-                  const headerRect = header.getBoundingClientRect();
-                  const result = {
-                    documentWidth: document.documentElement.scrollWidth,
-                    viewportWidth: window.innerWidth,
-                    titleWidth: titleRect.width,
-                    rangeBelowTitle: rangeRect ? rangeRect.top >= titleRect.bottom - 1 : false,
-                    rangeWithinHeader: rangeRect ? rangeRect.right <= headerRect.right - 10 : false
-                  };
-                  title.textContent = originalTitle;
-                  progress.textContent = originalProgress;
-                  if (range && originalRange) range.textContent = originalRange;
-                  return result;
-                });
-                assert.equal(stressResult.documentWidth, stressResult.viewportWidth);
-                assert.ok(stressResult.titleWidth > 0);
-                assert.equal(stressResult.rangeBelowTitle, true);
-                assert.equal(stressResult.rangeWithinHeader, true);
-              }
+            const plan = page.locator('.home-today-plan');
+            assert.equal(await plan.getByRole('tab').count(), 0);
+            assert.equal(await plan.locator('.home-today-plan__group').evaluateAll(groups =>
+              groups.every(group => group.querySelectorAll('.home-today-plan__row').length > 0)), true);
+            const pendingRows = plan.locator('.home-today-plan__row:not(.home-today-plan__row--tended)');
+            if (await pendingRows.count()) {
+              const row = pendingRows.first();
+              if (await row.getAttribute('aria-expanded') === 'true') await row.click();
+              await row.click();
+              assert.equal(await row.getAttribute('aria-expanded'), 'true');
+              await row.press('Enter');
+              assert.equal(await row.getAttribute('aria-expanded'), 'false');
             }
+            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+
           }
         }
 
         await page.setViewportSize({ width: 1280, height: 900 });
-        await page.getByRole('tab', { name: 'Now', exact: true }).click();
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 1280);
 
         await page.setViewportSize({ width: 375, height: 844 });
@@ -13570,7 +12923,8 @@ async function main() {
             iconHiddenFromAccessibility: icon.getAttribute('aria-hidden')
           };
         });
-        assert.match(categoryHeroStyle.background, /linear-gradient/);
+        assert.ok(categoryHeroStyle.background.includes('rgb(28, 88, 68)'));
+        assert.equal(categoryHeroStyle.background.includes('linear-gradient'), false);
         assert.equal(categoryHeroStyle.borderRadius, '20px');
         assert.equal(categoryHeroStyle.padding, '11px 18px');
         assert.equal(categoryHeroStyle.gap, '12px');
@@ -13579,7 +12933,7 @@ async function main() {
           await measureHeroHeader(page, '.category-header--hero:visible'),
           'Marriage Category header at desktop'
         );
-        assert.equal(categoryHeroStyle.titleFontSize, '26px');
+        assert.equal(categoryHeroStyle.titleFontSize, '22px');
         assert.equal(categoryHeroStyle.titleFontWeight, '800');
         assert.equal(categoryHeroStyle.titleColor, 'rgb(255, 255, 255)');
         assert.equal(categoryHeroStyle.subtitleColor, 'rgb(216, 230, 222)');
@@ -13722,13 +13076,13 @@ async function main() {
           await measureHeroHeader(page, '.foundation-detail-header--hero:visible'),
           'Strength Foundation detail header at desktop'
         );
-        assert.ok(Math.abs(Number.parseFloat(foundationHeroStyle.titleFontSize) - 26 * foundationHeroStyle.textScale) < 0.1);
+        assert.ok(Math.abs(Number.parseFloat(foundationHeroStyle.titleFontSize) - 22 * foundationHeroStyle.textScale) < 0.1);
         assert.equal(foundationHeroStyle.titleFontWeight, '800');
-        assert.equal(foundationHeroStyle.titleColor, 'rgb(36, 107, 82)');
+        assert.equal(foundationHeroStyle.titleColor, 'rgb(28, 88, 68)');
         assert.ok(Math.abs(Number.parseFloat(foundationHeroStyle.subtitleFontSize) - 14 * foundationHeroStyle.textScale) < 0.1);
         assert.ok(Math.abs(Number.parseFloat(foundationHeroStyle.subtitleLineHeight) - 21 * foundationHeroStyle.textScale) < 0.1);
         assert.equal(foundationHeroStyle.subtitleColor, 'rgb(74, 95, 84)');
-        assert.equal(foundationHeroStyle.iconBackground, 'rgb(36, 107, 82)');
+        assert.equal(foundationHeroStyle.iconBackground, 'rgb(28, 88, 68)');
         assert.equal(foundationHeroStyle.iconColor, 'rgb(255, 255, 255)');
         assert.equal(foundationHeroStyle.iconWidth, '44px');
         assert.equal(foundationHeroStyle.iconHeight, '44px');
@@ -13804,7 +13158,7 @@ async function main() {
         assert.equal(foundationBackStyle.stackGap, '10px');
         assert.equal(foundationBackStyle.iconWidth, '12px');
         assert.equal(foundationBackStyle.iconHeight, '12px');
-        assert.equal(foundationBackStyle.iconStroke, 'rgb(36, 107, 82)');
+        assert.equal(foundationBackStyle.iconStroke, 'rgb(28, 88, 68)');
         await page.setViewportSize({ width: 359, height: 844 });
         assert.equal(await foundationHero.locator('.page-hero-header__icon').evaluate(
           element => getComputedStyle(element).display

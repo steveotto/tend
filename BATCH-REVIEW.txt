@@ -1,45 +1,72 @@
-LOCAL BATCH — DECEMBER 9
-No changes in this batch have been pushed, merged, or deployed.
+DECEMBER 9 UI BATCH — DRAFT REVIEW ONLY
+Includes the existing local batch plus the Home Today redesign at the user's request.
+Do not merge or deploy without explicit approval. No production SQL, account
+Restore, billing change, or account-data operation was performed.
 
-1. Spark connection choice
-Add/Edit Spark now uses the same Also log a connection checkbox as Rhythm.
-It starts checked, preserving existing Spark behavior. Completing a checked
-Spark creates exactly one linked connection for the actual participants and
-feeds the existing Connection Health calculation. Unchecked Sparks complete
-without creating a connection or changing Connection Health. Date, time,
-participants and notes are retained. Undo works without deleting other records.
-Changing the option does not rewrite past completion or connection history.
+RELEASE BLOCKER: SPARK DOCUMENT FORMAT
+The Spark connection option adds document schema v66. Existing v65 documents
+are read additively and their exact raw source is preserved before upgrade.
+Production backup capture/Restore compatibility for v66 requires separate review.
+See supabase/proposals/spark-connection-v66-review.txt. This batch adds no
+executable compatibility migration and must not deploy against v65-only services.
+Existing backups and recovery records must remain intact.
 
-Compatibility / release blocker
-The local document format is v66. v65 data is read without retroactive changes;
-its exact raw source is preserved before upgrade and can be downloaded through
-Troubleshooting. Do not deploy this frontend against the v65-only backup/Restore
-service. See supabase/proposals/spark-connection-v66-review.txt for the separate
-compatibility proposal, verification and rollback requirements. No executable
-migration was added, and no production database change or account Restore ran.
+HOME TODAY REDESIGN
+The Home Today section replaces the Now/Flexible/All today tabs with one list.
+Every pending current-block rhythm is a full card. If that block is empty, one
+upcoming scheduled rhythm is featured, else one flexible rhythm. Other rhythms
+are compact, individually expandable rows grouped by block, with Anytime and
+All-day collected under Flexible. Empty groups and empty top cards are omitted.
+Completion immediately folds to a pale-green row with the stored tended time;
+actual same-day completion before a scheduled block receives an EARLY badge.
+Existing priority markers, chart/history actions, people avatars, targets,
+activity labels, generic Tend/Tended labels, and Undo remain available.
+Time blocks never gate tending. Existing completion dialogs remain unchanged.
+No scoring formulas, eligibility, targets, frequencies, or persisted data changed
+for this redesign. HomeTodayPlan composes the existing RhythmDetailsDialog.
 
-Validation
-Focused Spark/domain/Rhythm/canonical tests, app completion/reload tests, and
-storage/sync/recovery tests cover checked and unchecked scoring, duplicate
-completion refusal, Undo, notes, preservation and v65 migration. Typecheck and
-production build pass. Full batch CI and PostgreSQL 17 compatibility migration
-tests are still required before release. Browser visual automation is unavailable
-in this environment; use the local synthetic preview for visual review.
+Scope proof: Cards, RhythmDetailsDialog, RhythmCompletionActions,
+PersonPrayerPanel and PersonSparkCard were SHA-256 compared against their state
+before the Today task; all unchanged. Preexisting CSS is unchanged, with new
+rules appended under .home-today-plan. Category, foundation and people rhythm
+cards retain the current local design. Home Sparks remains unchanged by Today.
 
-Reuse / duplication review
-ConnectionLoggingOption -> RhythmEditor and PersonSparkEditorDialog.
-ConnectionEditor -> manual connections and both Spark completion modes through
-PersonProfileView; common date/time/participants/notes markup stays shared.
-MoneyGoalDialog, PeopleAssociationRow and RecoveryActionRow remain shared.
-The previous Rhythm checkbox markup was extracted rather than copied.
-Contract tests and typechecking cover these behaviors; there is no general
-static duplication guarantee or manual assistive-technology audit.
+EXISTING BATCH INCLUDED
+- Spark Also log a connection: shared ConnectionLoggingOption for Rhythm/Spark.
+  Checked completion creates one connection for the actual participants and
+  uses existing Connection Health scoring; unchecked completion creates no
+  connection. New and legacy defaults preserve checked behavior. Undo retains
+  unrelated history. Editing the option never rewrites prior history.
+- Spark pale-yellow theme, checkbox, people picker initials/checks, expanded
+  card associations plus bottom-aligned Do it action, and compact footer.
+- Prayer neutral labels with purple controls; shared PeopleAssociationRow
+  across Prayer/Rhythm/Spark; Prayer has no connection toggle.
+- Quiet celebration overlay: centered white panel, green check, actual before/
+  after Rhythm scores, category context, one-shot confetti only on an increase,
+  reduced variant when unchanged/dropped, reduced-motion support, inert page,
+  tap/keyboard dismissal, 200ms fade, restored focus. No automatic timer.
+- Exact brand surfaces, canvas #f4f7f4, forest #1c5844, white cards, neutral
+  borders/shadows, soft-band score chips, solid health bars, and tended checks.
+- Appearance score colors: browser-only continuous color assignments (default
+  red 0–20/yellow 21–70/green 71–100), plus Solid/Rainbow rendering. Existing
+  Text size and Settings navigation remain intact. Domain scoring is unchanged.
+- System font stack, scaled typography hierarchy, tabular numeric rendering,
+  consistent section titles/subtitles, and numeric Overall Health including 0.
 
-2. Spark editor visual polish (local review)
-Add/Edit Spark uses the existing Spark card's soft-yellow surface/border tokens
-for the header and accents, with white form fields. The checkbox and keyboard
-focus ring use Spark's existing green action color; primary actions stay green.
-Changes are scoped to the Spark editor, preserving Rhythm and confirmation
-styling. Shared dialog/checkbox components and existing tokens remain reused.
-Preview source styles were verified after restarting the local server with
-file polling; final visual review is still through the local browser.
+REUSE AND LIMITS
+New HomeTodayPlan uses existing card, priority, schedule and completion-display
+helpers. Its pure selector changes presentation ordering only. Existing shared
+ConnectionEditor, ConnectionLoggingOption, PeopleAssociationRow, score badges,
+meters and dialogs remain reused. ScoreColorSettingsProvider changes visual
+band mapping only; it does not update domain thresholds or account documents.
+No static guarantee against all duplication or manual screen-reader audit.
+Old synthetic sync-fix-review.html/.tsx files remain local and are excluded.
+
+VERIFICATION
+See the draft PR for final test counts and current limitations. Component/domain,
+storage, account isolation, recovery, completion, Undo and appearance tests cover
+the batch. Typecheck, Pages + Classic scoring builds, reader, legacy and artifact
+checks are run. Local Chromium launch fails with EPERM/SIGTRAP, blocking browser
+CSS and recovery-browser checks. Those checks must pass in a working browser
+runtime before release. Local visual preview is synthetic; it is not production
+account/backups verification.

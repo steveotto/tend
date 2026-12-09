@@ -1,3 +1,4 @@
+import { ScoreColorSettings, ScoreColorSettingsProvider } from './components/ScoreColorSettings.tsx';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useCurrentInstantController } from './components/useCurrentInstant.ts';
 import type { MouseEvent } from 'react';
@@ -593,7 +594,11 @@ function maximumDocumentScrollTop() {
   return Math.max(0, contentHeight - viewportHeight);
 }
 
-export function App({
+export function App(props: Parameters<typeof AppContent>[0] = {}) {
+  return <ScoreColorSettingsProvider><AppContent {...props} /></ScoreColorSettingsProvider>;
+}
+
+function AppContent({
   identity = defaultPreviewIdentity,
   authRefreshSequence = 0,
   onSignOut,
@@ -1078,6 +1083,7 @@ function PreviewWorkspace({
   const scoredCompletionIds = useRef(new Set<string>());
   const [scoringFeedbackQueue, setScoringFeedbackQueue] = useState<{
     impact: ScoringFeedbackImpact;
+    category: { label: string; before: number | null; after: number | null };
     identityKey: string;
     anchor: ScoringFeedbackAnchor | null;
   }[]>([]);
@@ -1389,10 +1395,19 @@ function PreviewWorkspace({
       healthRhythms: healthCategoryRhythms
     });
     if (!impact) return;
+    // Presentation snapshot only: category scores come from the existing feedback selector.
+    const categoryEntries = impact.affected.filter(entry => entry.type === 'category');
+    const categoryEntry = categoryEntries.find(entry => entry.before !== null
+      && entry.after !== null && entry.after > entry.before) ?? categoryEntries[0];
+    const rhythm = scoredRhythms.find(item => item.id === completion.rhythmId);
+    const categoryId = categoryEntry?.id ?? rhythm?.categoryIds?.find(id => availableCategoryIds.has(id as CategoryId))
+      ?? (rhythm?.primaryFoundationId ? foundationCategoryId(rhythm.primaryFoundationId) : undefined);
+    const categoryLabel = availableCategories.find(area => area.id === categoryId)?.label ?? 'Rhythm';
     scoredCompletionIds.current.add(completionKey);
     refreshScoringInstant(evaluationInstant);
     setScoringFeedbackQueue(current => [...current, {
       impact,
+      category: { label: categoryLabel, before: categoryEntry?.before ?? null, after: categoryEntry?.after ?? null },
       identityKey: calendarContextKey,
       anchor: origin?.rhythmId === completion.rhythmId ? origin.anchor : null
     }]);
@@ -4897,7 +4912,7 @@ function PreviewWorkspace({
     { title: 'Personalize', items: [
       { detail: 'categories', label: 'Categories', summary: 'Choose what appears across Tend.', icon: 'categories' },
       { detail: 'prayer', label: 'Prayer', summary: 'Show prayer features and include Prayer in Person Health.', icon: 'prayer' },
-      { detail: 'appearance', label: 'Appearance', summary: 'Set your preferred text size.', icon: 'appearance' },
+      { detail: 'appearance', label: 'Appearance', summary: 'Set text size and score colors.', icon: 'appearance' },
       { detail: 'time-blocks', label: 'Time blocks', summary: 'Set the times that shape your day.', icon: 'time-blocks' }
     ] },
     { title: 'Connections', items: [
@@ -5435,6 +5450,7 @@ function PreviewWorkspace({
                       <section className="settings-section" aria-labelledby="appearance-settings-title" hidden={settingsDetail !== 'appearance'}>
                         <h3 id="appearance-settings-title">Appearance</h3>
                         <TextSizeSettings value={textSize} onChange={setTextSizePreference} />
+                        <ScoreColorSettings />
                       </section>
                       <section className="settings-section" aria-labelledby="time-block-settings-title" hidden={settingsDetail !== 'time-blocks'}>
                         <h3 id="time-block-settings-title">Time blocks</h3>
@@ -6236,6 +6252,7 @@ function PreviewWorkspace({
         <ScoringFeedbackBubble
           key={activeScoringFeedback.impact.completionId}
           impact={activeScoringFeedback.impact}
+          category={activeScoringFeedback.category}
           anchor={activeScoringFeedback.anchor}
           onDismiss={() => setScoringFeedbackQueue(current => current.filter(notification =>
             notification.identityKey !== activeScoringFeedback.identityKey

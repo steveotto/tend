@@ -245,6 +245,7 @@ export function PersonSparkEditorDialog({
           {spark && !people.some(person => person.id === spark.ownerId) && (
             <p className="person-spark-form__hint">The Spark’s owner is hidden by current availability settings.</p>
           )}
+          <section className="rhythm-editor__association" aria-label="People and connections">
           <PeopleAssociationRow
             selectedPeople={selectedPeople}
             unavailableIds={unavailableSharedIds}
@@ -256,6 +257,7 @@ export function PersonSparkEditorDialog({
             checked={draft.alsoLogConnection !== false}
             onChange={alsoLogConnection => updateDraft({ alsoLogConnection })}
           />
+          </section>
           {spark?.completed && (
             <div className="person-spark-form__completion">
               <strong>Completed</strong>
@@ -311,7 +313,7 @@ export function PersonSparkEditorDialog({
           titleId={`${titleId}-people-title`}
           labelledBy={`${titleId}-people-title`}
           initialFocusId="rhythm-association-picker-title"
-          dialogClassName="money-goal-dialog--association-picker money-goal-dialog--people-picker"
+          dialogClassName="money-goal-dialog--association-picker money-goal-dialog--people-picker spark-people-picker"
           phoneFullScreen
           scrollableBody
           closeLabel="Close people picker"
@@ -321,6 +323,7 @@ export function PersonSparkEditorDialog({
           onClose={() => closePeoplePicker(false)}
         >
           <PeopleBadgeSelectionPicker
+            theme="spark"
             people={pickerPeople}
             selectedIds={peoplePickerSelection}
             unavailableSelectedIds={unavailablePickerIds}

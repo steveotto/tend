@@ -1888,7 +1888,7 @@ describe('Strength selector and command behavior', () => {
       ?.sets.map(set => set.label)).toEqual(['Forward', 'Reverse']);
   });
 
-  it('round-trips an edited kettlebell workout and completion links in the v65 envelope', () => {
+  it('round-trips an edited kettlebell workout and completion links in the current preview envelope', () => {
     const rhythmId = 'user-rhythm-00000000-0000-4000-8000-000000000099';
     const completion = (id: string, date: string) => ({
       id,
@@ -2017,7 +2017,6 @@ describe('Strength selector and command behavior', () => {
 
     const envelope = createPreviewEnvelope(previewData);
     expect(envelope.schemaVersion).toBe(PREVIEW_SCHEMA_VERSION);
-    expect(envelope.schemaVersion).toBe(65);
     const imported = parsePreviewBackup(JSON.stringify(envelope), '2026-10-22');
     expect(imported, imported.valid ? '' : imported.message).toMatchObject({ valid: true });
     if (!imported.valid) return;

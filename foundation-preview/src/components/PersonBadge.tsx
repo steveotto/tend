@@ -55,7 +55,7 @@ export function PersonBadgeVisual({
 }: {
   person: PersonPreview;
   displayNameMode?: 'first' | 'full' | 'none';
-  theme?: 'prayer';
+  theme?: 'prayer' | 'spark';
 }) {
   return (
     <span className={`person-badge-visual${theme ? ` person-badge-visual--${theme}` : ''}`}>

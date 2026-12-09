@@ -11,7 +11,6 @@ import type { TimeBlockSettings } from '../src/domain/time-blocks.ts';
 import { foundationCatalogue, todayRhythms } from '../src/domain/preview-data.ts';
 import type { RhythmPreview } from '../src/domain/preview-data.ts';
 import type { TodayFocusId, TodayViewId } from '../src/domain/today-plan.ts';
-import { todayFocusContext } from '../src/domain/today-plan.ts';
 import { areas } from '../src/domain/preview-data.ts';
 import type { CalendarSource } from '../src/domain/calendar-sources.ts';
 import type { WeatherCity } from '../src/weather/open-meteo.ts';
@@ -170,34 +169,13 @@ function todayPlan() {
   return screen.getByRole('region', { name: "Today's plan" });
 }
 
-function planTabs(plan: HTMLElement) {
-  return within(plan).getByRole('tablist', { name: 'Today views' });
-}
-
 describe('Today time-frame interaction', () => {
-  it('keeps compact weather beside Today in every view with accessible conditions', async () => {
-    const user = userEvent.setup();
-    renderToday({ weatherController: availableWeather });
+  it('keeps compact accessible weather beside Today in the unified plan', () => {
+    renderToday({weatherController: availableWeather});
     const plan = todayPlan();
-    const titleMain = plan.querySelector<HTMLElement>('.today-plan__title-main')!;
-    expect(within(titleMain).getByRole('heading', { name: 'Today' })).toBeTruthy();
-    expect(within(titleMain).getByRole('img', {
-      name: 'Current conditions: Cloudy, 42 degrees'
-    }).getAttribute('title')).toBe('Cloudy');
-    expect(within(titleMain).getByText('42').parentElement?.querySelector('sup')?.textContent).toBe('°');
-    expect(within(titleMain).getByText('Cloudy', { selector: '.visually-hidden' })).toBeTruthy();
+    expect(within(plan).getByRole('img', {name: 'Current conditions: Cloudy, 42 degrees'})).toBeTruthy();
     expect(plan.querySelectorAll('.today-plan__title-weather')).toHaveLength(1);
-    expect(plan.querySelector<HTMLElement>('.today-timeframe-header .today-plan__weather')).toBeNull();
-    expect(plan.querySelector('.today-plan__title-row .today-plan__title-progress')).toBeTruthy();
-
-    for (const viewName of ['Flexible', 'All today']) {
-      await user.click(within(planTabs(plan)).getByRole('tab', { name: viewName }));
-      expect(plan.querySelectorAll('.today-plan__title-weather')).toHaveLength(1);
-      expect(within(titleMain).getByRole('img', {
-        name: 'Current conditions: Cloudy, 42 degrees'
-      })).toBeTruthy();
-      expect(plan.querySelector('.today-timeframe-header .today-plan__weather')).toBeNull();
-    }
+    expect(plan.querySelector('[role="tab"]')).toBeNull();
   });
 
   it('omits weather for loading, failed, or unconfigured conditions', () => {
@@ -294,429 +272,77 @@ describe('Today time-frame interaction', () => {
       .getAttribute('aria-valuenow')).toBe('0');
   });
 
-  it('defaults to Now and shows only today’s scheduled Rhythms in the current block', () => {
-    const rhythms = [
-      makeRhythm('morning-item', 'Morning item', 'morning'),
-      makeRhythm('afternoon-item', 'Afternoon item', 'afternoon'),
-      makeRhythm('anytime-item', 'Anytime item', 'anytime'),
-      makeRhythm('all-day-item', 'All-day item', 'all-day')
-    ];
-    renderToday({ rhythms, satisfiedRhythmIds: new Set() });
+  it('shows all current-block cards and keeps future/flexible rhythms compact', () => {
+    renderToday({rhythms: [makeRhythm('a','Morning one','morning'), makeRhythm('b','Morning two','morning'), makeRhythm('c','Later','evening'), makeRhythm('d','Flexible','anytime')], satisfiedRhythmIds: new Set()});
     const plan = todayPlan();
-    expect(within(planTabs(plan)).getByRole('tab', { name: 'Now' }).getAttribute('aria-selected')).toBe('true');
-    expect(plan.querySelector('.today-timeframe-header .today-plan__view-heading')?.textContent).toBe('Morning');
-    expect(within(plan).getByText(todayFocusContext(
-      'now', 'scheduled', defaultInstant, defaultTimeBlocks
-    ), { selector: '.today-timeframe-header__range' })).toBeTruthy();
-    expect(within(plan).getByRole('article', { name: 'Morning item' })).toBeTruthy();
-    expect(within(plan).queryByRole('article', { name: 'Afternoon item' })).toBeNull();
-    expect(within(plan).queryByRole('article', { name: 'Anytime item' })).toBeNull();
-    expect(within(plan).queryByRole('article', { name: 'All-day item' })).toBeNull();
-    expect(within(plan).queryByRole('combobox')).toBeNull();
+    expect(within(plan).getAllByRole('article')).toHaveLength(2);
+    expect(within(plan).getAllByText('NOW · MORNING')).toHaveLength(2);
+    expect(within(plan).getByRole('button', {name: /^Later,/}).getAttribute('aria-expanded')).toBe('false');
+    expect(within(plan).getByText('0 of 4 tended')).toBeTruthy();
+    expect(plan.querySelector('[role="tablist"]')).toBeNull();
   });
 
-  it('moves focus and activates tabs with arrows, Home, and End while keeping tab and panel ARIA in sync', async () => {
+  it('expands rows independently, preserves choices on rerender, and supports keyboard collapse', async () => {
     const user = userEvent.setup();
-    renderToday();
-    const plan = todayPlan();
-    const tabList = planTabs(plan);
-    const now = within(tabList).getByRole('tab', { name: 'Now' });
-    const flexible = within(tabList).getByRole('tab', { name: 'Flexible' });
-    const allToday = within(tabList).getByRole('tab', { name: 'All today' });
-    const panel = within(plan).getByRole('tabpanel');
-
-    now.focus();
-    await user.keyboard('{ArrowLeft}');
-    expect(document.activeElement).toBe(allToday);
-    expect(allToday.getAttribute('aria-selected')).toBe('true');
-    expect(allToday.tabIndex).toBe(0);
-    expect(now.tabIndex).toBe(-1);
-    expect(panel.getAttribute('aria-labelledby')).toBe('plan-tab-all-today');
-
-    await user.keyboard('{ArrowRight}');
-    expect(document.activeElement).toBe(now);
-    expect(now.getAttribute('aria-selected')).toBe('true');
-    await user.keyboard('{End}');
-    expect(document.activeElement).toBe(allToday);
-    await user.keyboard('{Home}');
-    expect(document.activeElement).toBe(now);
-    await user.click(flexible);
-    expect(flexible.getAttribute('aria-selected')).toBe('true');
-    expect(panel.getAttribute('aria-labelledby')).toBe('plan-tab-flexible');
-  });
-
-  it('shows Anytime and All-day groups in order on Flexible without scheduled Rhythms', async () => {
-    const user = userEvent.setup();
-    const rhythms = [
-      makeRhythm('morning-item', 'Morning item', 'morning'),
-      makeRhythm('anytime-item', 'Anytime item', 'anytime'),
-      makeRhythm('all-day-item', 'All-day item', 'all-day')
-    ];
-    renderToday({ rhythms, satisfiedRhythmIds: new Set() });
-    const plan = todayPlan();
-    await user.click(within(planTabs(plan)).getByRole('tab', { name: 'Flexible' }));
-    const groupHeadings = [...plan.querySelectorAll('.today-plan__flexible-group .today-plan__view-heading')];
-    expect(groupHeadings.map(heading => heading.textContent)).toEqual(['Anytime', 'All-day']);
-    expect(within(plan).getByText('On your schedule', { selector: '.today-timeframe-header__range' })).toBeTruthy();
-    expect(within(plan).getByText('Throughout the day', { selector: '.today-timeframe-header__range' })).toBeTruthy();
-    expect(within(plan).getByRole('article', { name: 'Anytime item' })).toBeTruthy();
-    expect(within(plan).getByRole('article', { name: 'All-day item' })).toBeTruthy();
-    expect(within(plan).queryByRole('article', { name: 'Morning item' })).toBeNull();
-  });
-
-  it('shows display-only group counts in Now and Flexible without adding collapse controls', async () => {
-    const user = userEvent.setup();
-    const rhythms = [
-      makeRhythm('morning-one', 'Morning one', 'morning'),
-      makeRhythm('morning-two', 'Morning two', 'morning'),
-      makeRhythm('anytime-item', 'Anytime item', 'anytime'),
-      makeRhythm('all-day-item', 'All-day item', 'all-day')
-    ];
-    renderToday({ rhythms, satisfiedRhythmIds: new Set(['morning-one']) });
-    const plan = todayPlan();
-    expect(within(plan).getByText('1 of 2', { selector: '.today-timeframe-header__progress' })).toBeTruthy();
-    expect(plan.querySelector('.today-timeframe-header__disclosure')).toBeNull();
-    expect(plan.querySelector('.today-plan__agenda-marker')).toBeNull();
-    expect(plan.querySelector('.today-plan__agenda-rail')).toBeNull();
-    expect(plan.querySelector('.today-plan__agenda-group--expanded')).toBeTruthy();
-
-    await user.click(within(planTabs(plan)).getByRole('tab', { name: 'Flexible' }));
-    expect(within(plan).getAllByText('0 of 1', { selector: '.today-timeframe-header__progress' })).toHaveLength(2);
-    expect(plan.querySelector('.today-plan__agenda-marker')).toBeNull();
-    expect(plan.querySelector('.today-timeframe-header__disclosure')).toBeNull();
-    expect(plan.querySelectorAll('.today-plan__agenda-group--expanded')).toHaveLength(2);
-  });
-
-  it('offers View all today when Now is empty and keeps completed Rhythms in done rows', async () => {
-    const user = userEvent.setup();
-    const afternoon = makeRhythm('afternoon-item', 'Afternoon item', 'afternoon');
-    renderToday({ rhythms: [afternoon], satisfiedRhythmIds: new Set() });
-    const plan = todayPlan();
-    expect(within(plan).getByRole('status').textContent).toContain('No active Rhythms right now.');
-    await user.click(within(plan).getByRole('button', { name: 'View all today' }));
-    expect(within(planTabs(plan)).getByRole('tab', { name: 'All today' }).getAttribute('aria-selected')).toBe('true');
-
-    cleanup();
-    renderToday({
-      rhythms: [makeRhythm('morning-item', 'Morning item', 'morning')],
-      satisfiedRhythmIds: new Set(['morning-item'])
-    });
-    const completedPlan = todayPlan();
-    const completedRow = within(completedPlan).getByRole('button', {
-      name: 'Morning item, Tended today'
-    });
-    expect(completedRow.getAttribute('aria-expanded')).toBe('false');
-    expect(within(completedPlan).queryByRole('article', { name: 'Morning item' })).toBeNull();
-    expect(within(completedPlan).queryByRole('button', { name: /Show tended|Hide tended/ })).toBeNull();
-  });
-
-  it('updates Now when the time advances and uses configured block labels and hours', () => {
-    const settings = createDefaultTimeBlockSettings();
-    settings.blocks = settings.blocks.map(block => block.id === 'lunch'
-      ? { ...block, name: 'Midday', start: '12:00', end: '13:00' }
-      : block);
-    const rhythms = [
-      makeRhythm('morning-item', 'Morning item', 'morning'),
-      makeRhythm('lunch-item', 'Lunch item', 'lunch')
-    ];
-    const { rerender } = render(<TodayHarness
-      rhythms={rhythms}
-      satisfiedRhythmIds={new Set()}
-      timeBlockSettings={settings}
-      evaluationInstant={new Date(2026, 9, 31, 10, 0)}
-    />);
-    const plan = todayPlan();
-    expect(plan.querySelector('.today-timeframe-header .today-plan__view-heading')?.textContent).toBe('Morning');
-    expect(within(plan).getByRole('article', { name: 'Morning item' })).toBeTruthy();
-
-    rerender(<TodayHarness
-      rhythms={rhythms}
-      satisfiedRhythmIds={new Set()}
-      timeBlockSettings={settings}
-      evaluationInstant={new Date(2026, 9, 31, 12, 15)}
-    />);
-    expect(plan.querySelector('.today-timeframe-header .today-plan__view-heading')?.textContent).toBe('Midday');
-    expect(within(plan).getByText(todayFocusContext(
-      'lunch', 'scheduled', new Date(2026, 9, 31, 12, 15), settings
-    ), { selector: '.today-timeframe-header__range' })).toBeTruthy();
-    expect(within(plan).getByRole('article', { name: 'Lunch item' })).toBeTruthy();
-    expect(within(plan).queryByRole('article', { name: 'Morning item' })).toBeNull();
-  });
-
-  it('keeps All today groups independently expandable and preserves expansion choices', async () => {
-    const user = userEvent.setup();
-    const rhythms = [
-      makeRhythm('morning-item', 'Morning item', 'morning'),
-      makeRhythm('lunch-item', 'Lunch item', 'lunch'),
-      makeRhythm('anytime-item', 'Anytime item', 'anytime'),
-      makeRhythm('all-day-item', 'All-day item', 'all-day')
-    ];
-    const { rerender } = renderToday({ rhythms, satisfiedRhythmIds: new Set() });
-    const plan = todayPlan();
-    await user.click(within(planTabs(plan)).getByRole('tab', { name: 'All today' }));
-    const morning = within(plan).getByRole('button', { name: /^Morning, .*0 of 1 tended$/ });
-    const lunch = within(plan).getByRole('button', { name: /^Lunch/ });
-    const anytime = within(plan).getByRole('button', { name: /^Anytime/ });
-    const morningPanel = document.getElementById(morning.getAttribute('aria-controls')!);
-    expect(morningPanel?.getAttribute('aria-labelledby')).toBe(morning.id);
-    expect(within(morning).getByText('Morning', { selector: '.today-plan__view-heading' })).toBeTruthy();
-    const morningProgress = within(morning).getByText('0 of 1', { selector: '.today-timeframe-header__progress' });
-    expect(morningProgress.parentElement?.classList.contains('today-timeframe-header__meta')).toBe(true);
-    expect(morningProgress.getAttribute('aria-hidden')).toBe('true');
-    expect(morningProgress.textContent).not.toContain('tended');
-    expect(within(morning).getByText(/9:00am/, { selector: '.today-timeframe-header__range' })).toBeTruthy();
-    expect(morning.textContent).not.toContain('Rhythm');
-    expect(morning.getAttribute('aria-expanded')).toBe('true');
-    expect(lunch.getAttribute('aria-expanded')).toBe('false');
-    expect(morning.querySelector('.today-plan__agenda-marker path')?.getAttribute('d')).toBe('M6 10h8');
-    expect(lunch.querySelector('.today-plan__agenda-marker path')?.getAttribute('d')).toBe('M6 10h8M10 6v8');
-    expect(morning.querySelector('.today-plan__agenda-marker')?.getAttribute('aria-hidden')).toBe('true');
-    expect(morning.querySelector('.today-plan__agenda-marker')?.closest('button')).toBe(morning);
-    expect(morning.querySelector('button button')).toBeNull();
-    expect(morning.closest('.today-timeframe-header')?.classList.contains('today-timeframe-header--collapsed')).toBe(false);
-    expect(lunch.closest('.today-timeframe-header')?.classList.contains('today-timeframe-header--collapsed')).toBe(true);
-    expect(anytime.getAttribute('aria-expanded')).toBe('false');
-    expect(within(anytime).getByText('On your schedule', { selector: '.today-timeframe-header__range' })).toBeTruthy();
-    const allDay = within(plan).getByRole('button', { name: /^All-day/ });
-    expect(within(allDay).getByText('Throughout the day', { selector: '.today-timeframe-header__range' })).toBeTruthy();
-    expect(within(anytime).getByText('0 of 1', { selector: '.today-timeframe-header__progress' })).toBeTruthy();
-    expect(within(plan).getByRole('button', { name: /^Morning, .*0 of 1 tended$/ })).toBeTruthy();
-    expect(within(plan).queryByRole('button', { name: /Expand all|Collapse all/ })).toBeNull();
-
-    const morningMarker = morning.querySelector<SVGSVGElement>('.today-plan__agenda-marker');
-    expect(morningMarker).toBeTruthy();
-    await user.click(morningMarker!);
-    expect(morning.getAttribute('aria-expanded')).toBe('false');
-    expect(morning.querySelector('.today-plan__agenda-marker path')?.getAttribute('d')).toBe('M6 10h8M10 6v8');
-
-    await user.pointer({ target: morningMarker!, keys: '[TouchA]' });
-    expect(morning.getAttribute('aria-expanded')).toBe('true');
-    expect(morning.querySelector('.today-plan__agenda-marker path')?.getAttribute('d')).toBe('M6 10h8');
-
-    morning.focus();
-    await user.keyboard('{Enter}');
-    expect(morning.getAttribute('aria-expanded')).toBe('false');
-    expect(morning.querySelector('.today-plan__agenda-marker path')?.getAttribute('d')).toBe('M6 10h8M10 6v8');
-    expect(morning.closest('.today-timeframe-header')?.classList.contains('today-timeframe-header--collapsed')).toBe(true);
-    await user.keyboard(' ');
-    expect(morning.getAttribute('aria-expanded')).toBe('true');
-    expect(morning.querySelector('.today-plan__agenda-marker path')?.getAttribute('d')).toBe('M6 10h8');
-    expect(morning.closest('.today-timeframe-header')?.classList.contains('today-timeframe-header--collapsed')).toBe(false);
-    await user.click(lunch);
-    await user.click(morning);
-    expect(morning.getAttribute('aria-expanded')).toBe('false');
-    expect(lunch.getAttribute('aria-expanded')).toBe('true');
-    await user.click(morning);
-    expect(morning.getAttribute('aria-expanded')).toBe('true');
-    expect(lunch.getAttribute('aria-expanded')).toBe('true');
-    expect(plan.querySelectorAll('.today-timeframe-header__disclosure[aria-expanded="true"]')).toHaveLength(2);
-
-    await user.click(within(planTabs(plan)).getByRole('tab', { name: 'Flexible' }));
-    await user.click(within(planTabs(plan)).getByRole('tab', { name: 'All today' }));
-    expect(plan.querySelectorAll('.today-timeframe-header__disclosure[aria-expanded="true"]')).toHaveLength(2);
+    const rhythms = [makeRhythm('a','Morning','morning'),makeRhythm('b','Evening','evening'),makeRhythm('c','Flexible','anytime')];
+    const {rerender} = renderToday({rhythms, satisfiedRhythmIds: new Set()});
+    const evening = within(todayPlan()).getByRole('button', {name: /^Evening,/});
+    const flexible = within(todayPlan()).getByRole('button', {name: /^Flexible,/});
+    await user.click(evening); await user.click(flexible);
     rerender(<TodayHarness rhythms={rhythms} satisfiedRhythmIds={new Set()} />);
-    expect(plan.querySelectorAll('.today-timeframe-header__disclosure[aria-expanded="true"]')).toHaveLength(2);
+    expect(evening.getAttribute('aria-expanded')).toBe('true');
+    expect(flexible.getAttribute('aria-expanded')).toBe('true');
+    evening.focus(); await user.keyboard('{Enter}');
+    expect(evening.getAttribute('aria-expanded')).toBe('false');
+    expect(flexible.getAttribute('aria-expanded')).toBe('true');
   });
 
-  it('opens the current timeframe on entry and adds new defaults across time transitions without resetting choices', async () => {
+  it('promotes the upcoming scheduled item before flexible when the current block is empty', () => {
+    renderToday({rhythms: [makeRhythm('a','Evening','evening'),makeRhythm('b','Flexible','anytime')], satisfiedRhythmIds: new Set()});
+    expect(within(todayPlan()).getByText('UP NEXT · EVENING')).toBeTruthy();
+    expect(within(todayPlan()).getByRole('article',{name:'Evening'})).toBeTruthy();
+    expect(within(todayPlan()).getByRole('button',{name:/^Flexible,/})).toBeTruthy();
+  });
+
+  it('uses configured block labels and reevaluates when time advances', () => {
+    const settings = {...defaultTimeBlocks, blocks: defaultTimeBlocks.blocks.map(block => block.id === 'lunch' ? {...block,name:'Midday',start:'12:00'} : block)};
+    const rhythms = [makeRhythm('a','Morning','morning'),makeRhythm('b','Lunch','lunch')];
+    const {rerender} = renderToday({rhythms,satisfiedRhythmIds:new Set(),timeBlockSettings:settings});
+    expect(within(todayPlan()).getByText('NOW · MORNING')).toBeTruthy();
+    rerender(<TodayHarness rhythms={rhythms} satisfiedRhythmIds={new Set()} timeBlockSettings={settings} evaluationInstant={new Date(2026,9,31,12,15)} />);
+    expect(within(todayPlan()).getByText('NOW · MIDDAY')).toBeTruthy();
+    expect(within(todayPlan()).getByRole('button',{name:/^Morning,/})).toBeTruthy();
+  });
+
+  it('folds completion immediately, retains Undo, and returns the rhythm to its current block', async () => {
     const user = userEvent.setup();
-    const timeBlockSettings = {
-      ...defaultTimeBlocks,
-      blocks: defaultTimeBlocks.blocks.map(block => {
-        if (block.id === 'lunch') return { ...block, start: '12:00' };
-        if (block.id === 'afternoon') return { ...block, start: '13:00' };
-        if (block.id === 'evening') return { ...block, start: '17:00' };
-        return block;
-      })
-    };
-    const rhythms = [
-      makeRhythm('morning-item', 'Morning item', 'morning'),
-      makeRhythm('lunch-item', 'Lunch item', 'lunch'),
-      makeRhythm('afternoon-item', 'Afternoon item', 'afternoon'),
-      makeRhythm('anytime-item', 'Anytime item', 'anytime'),
-      makeRhythm('all-day-item', 'All-day item', 'all-day')
-    ];
-    const { rerender } = renderToday({
-      rhythms,
-      satisfiedRhythmIds: new Set(),
-      timeBlockSettings,
-      evaluationInstant: new Date(2026, 9, 31, 10, 0)
-    });
-    const plan = todayPlan();
-    await user.click(within(planTabs(plan)).getByRole('tab', { name: 'All today' }));
-    const group = (name: string) => within(plan).getByRole('button', { name: new RegExp(`^${name}`) });
-    const morning = group('Morning');
-    const lunch = group('Lunch');
-    const afternoon = group('Afternoon');
-    const anytime = group('Anytime');
-    const allDay = group('All-day');
-
-    expect(morning.getAttribute('aria-expanded')).toBe('true');
-    expect(lunch.getAttribute('aria-expanded')).toBe('false');
-    expect(afternoon.getAttribute('aria-expanded')).toBe('false');
-    expect(anytime.getAttribute('aria-expanded')).toBe('false');
-    expect(allDay.getAttribute('aria-expanded')).toBe('false');
-
-    await user.click(morning);
-    await user.click(anytime);
-    rerender(<TodayHarness
-      rhythms={rhythms}
-      satisfiedRhythmIds={new Set()}
-      timeBlockSettings={timeBlockSettings}
-      evaluationInstant={new Date(2026, 9, 31, 12, 30)}
-    />);
-    expect(morning.getAttribute('aria-expanded')).toBe('false');
-    expect(lunch.getAttribute('aria-expanded')).toBe('true');
-    expect(anytime.getAttribute('aria-expanded')).toBe('true');
-    expect(afternoon.getAttribute('aria-expanded')).toBe('false');
-
-    await user.click(lunch);
-    rerender(<TodayHarness
-      rhythms={rhythms}
-      satisfiedRhythmIds={new Set()}
-      timeBlockSettings={timeBlockSettings}
-      evaluationInstant={new Date(2026, 9, 31, 14, 0)}
-    />);
-    expect(lunch.getAttribute('aria-expanded')).toBe('false');
-    expect(afternoon.getAttribute('aria-expanded')).toBe('true');
-    expect(morning.getAttribute('aria-expanded')).toBe('false');
-    expect(anytime.getAttribute('aria-expanded')).toBe('true');
-
-    rerender(<TodayHarness
-      rhythms={rhythms}
-      satisfiedRhythmIds={new Set()}
-      timeBlockSettings={timeBlockSettings}
-      evaluationInstant={new Date(2026, 10, 1, 10, 0)}
-      localDate="2026-11-01"
-    />);
-    expect(morning.getAttribute('aria-expanded')).toBe('false');
-    expect(afternoon.getAttribute('aria-expanded')).toBe('true');
-    expect(anytime.getAttribute('aria-expanded')).toBe('true');
-  });
-
-  it('omits empty timeframe groups and does not expand the first visible group when the current one is empty', () => {
-    const rhythms = [makeRhythm('morning-item', 'Morning item', 'morning')];
-    renderToday({
-      rhythms,
-      satisfiedRhythmIds: new Set(),
-      initialView: 'all-today',
-      evaluationInstant: new Date(2026, 9, 31, 12, 30)
-    });
-    const plan = todayPlan();
-    expect(within(plan).getByRole('button', { name: /^Morning/ }).getAttribute('aria-expanded')).toBe('false');
-    expect(within(plan).queryByRole('button', { name: /^Lunch/ })).toBeNull();
-    expect(plan.querySelectorAll('.today-timeframe-header__disclosure[aria-expanded="true"]')).toHaveLength(0);
-  });
-
-  it('keeps tended Rhythms in their time group and restores their position through Undo', async () => {
-    const user = userEvent.setup();
-    const rhythms = [
-      makeRhythm('morning-one', 'Morning one', 'morning'),
-      makeRhythm('morning-two', 'Morning two', 'morning'),
-      makeRhythm('lunch-one', 'Lunch one', 'lunch')
-    ];
-    renderToday({ rhythms, satisfiedRhythmIds: new Set() });
-    const plan = todayPlan();
-    expect(within(plan).queryByRole('button', { name: /Show tended|Hide tended/ })).toBeNull();
-
-    await user.click(within(planTabs(plan)).getByRole('tab', { name: 'All today' }));
-    const morning = within(plan).getByRole('button', { name: /^Morning,/ });
-    const morningPanelId = morning.getAttribute('aria-controls')!;
-    const morningPanel = plan.querySelector<HTMLElement>(`#${morningPanelId}`)!;
-    expect(morning.getAttribute('aria-expanded')).toBe('true');
-    const morningOrder = () => [...morningPanel.querySelectorAll<HTMLElement>('[data-tended-rhythm-item]')]
-      .map(item => item.dataset.tendedRhythmItem);
-    const lunch = within(plan).getByRole('button', { name: /^Lunch,/ });
-    const lunchPanel = plan.querySelector<HTMLElement>(`#${lunch.getAttribute('aria-controls')!}`)!;
-    const lunchOrder = () => [...lunchPanel.querySelectorAll<HTMLElement>('[data-tended-rhythm-item]')]
-      .map(item => item.dataset.tendedRhythmItem);
-    expect(morningOrder()).toEqual(['morning-one', 'morning-two']);
-    expect(lunchOrder()).toEqual(['lunch-one']);
-    expect(morning.querySelector('.today-timeframe-header__progress')?.textContent).toBe('0 of 2');
-
-    await user.click(within(morningPanel).getByRole('button', { name: 'Tend Morning one' }));
-    const row = within(morningPanel).getByRole('button', { name: 'Morning one, Tended today' });
-    expect(morningOrder()).toEqual(['morning-two', 'morning-one']);
+    renderToday({rhythms:[makeRhythm('a','Morning','morning'),makeRhythm('b','Lunch','lunch')],satisfiedRhythmIds:new Set()});
+    await user.click(within(todayPlan()).getByRole('button',{name:'Tend Morning'}));
+    const row = within(todayPlan()).getByRole('button',{name:'Morning, Tended today'});
     expect(row.getAttribute('aria-expanded')).toBe('false');
     expect(document.activeElement).toBe(row);
-    expect(lunchOrder()).toEqual(['lunch-one']);
-    expect(morning.querySelector('.today-timeframe-header__progress')?.textContent).toBe('1 of 2');
-    expect(plan.querySelector('.today-plan__title-progress')?.textContent).toContain('1 of 3 tended');
-    expect(within(morningPanel).getByRole('article', { name: 'Morning two' })).toBeTruthy();
-    expect(within(morningPanel).queryByRole('heading', { name: 'Tended today' })).toBeNull();
-
+    expect(within(todayPlan()).getByText('UP NEXT · LUNCH')).toBeTruthy();
     await user.click(row);
-    expect(row.getAttribute('aria-expanded')).toBe('true');
-    expect(within(morningPanel).getByRole('article', { name: 'Morning one' })).toBeTruthy();
-    expect(morningOrder()).toEqual(['morning-two', 'morning-one']);
-    await user.click(row);
-    expect(row.getAttribute('aria-expanded')).toBe('false');
-    expect(within(morningPanel).queryByRole('article', { name: 'Morning one' })).toBeNull();
-    expect(morningOrder()).toEqual(['morning-two', 'morning-one']);
-
-    await user.click(row);
-    const tendedItem = row.closest<HTMLElement>('[data-tended-rhythm-item]')!;
-    await user.click(within(tendedItem).getByRole('button', { name: /Undo/ }));
-    expect(within(morningPanel).getByRole('article', { name: 'Morning one' })).toBeTruthy();
-    expect(morningOrder()).toEqual(['morning-one', 'morning-two']);
-    expect(document.activeElement).toBe(within(morningPanel).getByRole('button', { name: 'Tend Morning one' }));
-    expect(morning.querySelector('.today-timeframe-header__progress')?.textContent).toBe('0 of 2');
-    expect(plan.querySelector('.today-plan__title-progress')?.textContent).toContain('0 of 3 tended');
-
-    await user.click(morning);
-    expect(morning.getAttribute('aria-expanded')).toBe('false');
-    expect(morningPanel.hidden).toBe(true);
-    expect(morning.querySelector('.today-timeframe-header__progress')?.textContent).toBe('0 of 2');
+    await user.click(within(todayPlan()).getByRole('button',{name:'Undo completion for Morning'}));
+    expect(within(todayPlan()).getByRole('button',{name:'Tend Morning'})).toBe(document.activeElement);
+    expect(within(todayPlan()).getByText('0 of 2 tended')).toBeTruthy();
   });
 
-  it('renders 20-plus Rhythms without losing group counts or progress', async () => {
-    const user = userEvent.setup();
-    const rhythms = Array.from({ length: 24 }, (_, index) =>
-      makeRhythm(`item-${index}`, `Rhythm ${index + 1}`, index < 20 ? 'morning' : 'lunch'));
-    renderToday({ rhythms, satisfiedRhythmIds: new Set() });
-    const plan = todayPlan();
-    await user.click(within(planTabs(plan)).getByRole('tab', { name: 'All today' }));
-    const morning = within(plan).getByRole('button', { name: /^Morning, .*0 of 20 tended$/ });
-    const lunch = within(plan).getByRole('button', { name: /^Lunch, .*0 of 4 tended$/ });
-    expect(within(morning).getByText('0 of 20', { selector: '.today-timeframe-header__progress' })).toBeTruthy();
-    expect(within(lunch).getByText('0 of 4', { selector: '.today-timeframe-header__progress' })).toBeTruthy();
-    expect(within(plan).getAllByRole('article')).toHaveLength(20);
-    await user.click(lunch);
-    expect(within(plan).getAllByRole('article')).toHaveLength(24);
+  it('renders every current card with 20-plus rhythms and no empty group headers', () => {
+    const rhythms=Array.from({length:24},(_,i)=>makeRhythm('item-'+i,'Rhythm '+i,i<20?'morning':'evening'));
+    renderToday({rhythms,satisfiedRhythmIds:new Set()});
+    expect(within(todayPlan()).getAllByRole('article')).toHaveLength(20);
+    expect(within(todayPlan()).getByText('0 of 24 tended')).toBeTruthy();
+    expect(todayPlan().querySelectorAll('.home-today-plan__group')).toHaveLength(1);
+    expect(todayPlan().querySelector('.home-today-plan__group h3')?.textContent).toBe('EVENING 0 of 4');
   });
 
-  it('leaves sections collapsed when there is no current eligible scheduled group', async () => {
-    const user = userEvent.setup();
-    renderToday({
-      rhythms: [makeRhythm('morning-item', 'Morning item', 'morning')],
-      satisfiedRhythmIds: new Set(),
-      evaluationInstant: new Date(2026, 9, 31, 3, 0)
-    });
-    const plan = todayPlan();
-    expect(plan.querySelector('.today-timeframe-header .today-plan__view-heading')?.textContent).toBe('Now');
-    const emptyState = within(plan).getByRole('status');
-    expect(emptyState.textContent).toContain('No active Rhythms right now.');
-    await user.click(within(emptyState).getByRole('button', { name: 'View all today' }));
-    expect(within(planTabs(plan)).getByRole('tab', { name: 'All today' }).getAttribute('aria-selected'))
-      .toBe('true');
-    expect(plan.querySelectorAll('.today-timeframe-header__disclosure[aria-expanded="true"]')).toHaveLength(0);
-  });
-
-  it('keeps empty messages consistent across Now, Flexible, and All today', async () => {
-    const user = userEvent.setup();
-    renderToday({ rhythms: [] });
-    const plan = todayPlan();
-
-    expect(within(plan).getByText('No active Rhythms right now.')).toBeTruthy();
-    expect(within(plan).getByRole('button', { name: 'View all today' })).toBeTruthy();
-
-    await user.click(within(planTabs(plan)).getByRole('tab', { name: 'Flexible' }));
-    expect(within(plan).getByText('No flexible Rhythms due today.')).toBeTruthy();
-    expect(within(plan).queryByRole('button', { name: 'View all today' })).toBeNull();
-
-    await user.click(within(planTabs(plan)).getByRole('tab', { name: 'All today' }));
-    expect(within(plan).getByText('No Rhythms due today.')).toBeTruthy();
-    expect(within(plan).queryByRole('button', { name: 'View all today' })).toBeNull();
+  it('shows no counter, empty-state box, or group headings when nothing is due', () => {
+    renderToday({rhythms:[],satisfiedRhythmIds:new Set()});
+    expect(within(todayPlan()).queryByRole('status')).toBeNull();
+    expect(todayPlan().querySelector('.home-today-plan__progress')).toBeNull();
+    expect(todayPlan().querySelector('.home-today-plan__group')).toBeNull();
+    expect(todayPlan().querySelector('.home-today-plan__featured')).toBeNull();
   });
 
   it('shows the local-reader scope for configured calendar sources without a settings shortcut', () => {

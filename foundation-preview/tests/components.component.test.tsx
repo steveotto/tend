@@ -6,7 +6,7 @@ import { AreaIcon } from '../src/components/AreaIcon.tsx';
 import { CategoryHeader } from '../src/components/CategoryHeader.tsx';
 import marriageCategorySvg from '../src/assets/tend-approved-icons/categories/marriage.svg?raw';
 import healthFlexibilitySvg from '../src/assets/tend-approved-icons/foundations/health-flexibility.svg?raw';
-import { CategoryHealthBadge, FoundationCard, FoundationProgress, GoalCard, RhythmCard, ScoreMeter } from '../src/components/Cards.tsx';
+import { CategoryHealthBadge, FoundationCard, FoundationProgress, GoalCard, OverallHealthValue, RhythmCard, ScoreMeter } from '../src/components/Cards.tsx';
 import { FoundationIcon } from '../src/components/FoundationIcon.tsx';
 import { FoundationDetailHeader } from '../src/components/FoundationDetailHeader.tsx';
 import { MarriageIcon } from '../src/components/MarriageIcon.tsx';
@@ -517,7 +517,7 @@ describe('shared preview components', () => {
     const completed = screen.getByRole('button', { name: 'Tended Pray together' });
     expect(completed.matches(':disabled')).toBe(true);
     expect(screen.getByText('Pray together marked tended.').getAttribute('aria-live')).toBe('polite');
-    expect(completed.querySelector('svg')).toBeNull();
+    expect(completed.querySelector('svg.rhythm-card__tend-check')?.getAttribute('aria-hidden')).toBe('true');
     await user.click(completed);
     expect(onTend).toHaveBeenCalledOnce();
 
@@ -1534,11 +1534,22 @@ describe('shared preview components', () => {
     expect(within(finance).queryByRole('button', { name: /Mark milestone complete/ })).toBeNull();
   });
 
+  it.each([0, 45, 100])('shows the existing Overall health value %s rather than a placeholder', score => {
+    const { container } = render(<OverallHealthValue score={score} />);
+    expect(container.querySelector('.ov-score.is-scored')?.textContent).toBe(String(score));
+  });
+  it('keeps Overall health unscored when no numeric data exists', () => {
+    const { container } = render(<OverallHealthValue score={null} />);
+    expect(container.querySelector('.ov-score.neutral')?.textContent).toBe('—');
+  });
+
   it('clamps shared score-meter markers to endpoints and omits the marker when unavailable', () => {
     const { rerender, container } = render(<ScoreMeter label="Synthetic score" score={0} markerPlacement="below" />);
     let meter = screen.getByRole('meter', { name: 'Synthetic score' });
     let marker = container.querySelector<HTMLElement>('.preview-score-marker');
     expect(meter.getAttribute('aria-valuenow')).toBe('0');
+    expect(meter.classList.contains('red')).toBe(true);
+    expect(meter.style.getPropertyValue('--score')).toBe('0%');
     expect(marker?.style.getPropertyValue('--score')).toBe('0%');
     expect(meter.classList.contains('preview-score-meter--marker-below')).toBe(true);
 

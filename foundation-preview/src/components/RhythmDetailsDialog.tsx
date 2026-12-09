@@ -26,7 +26,7 @@ import type { Destination } from './AppNavigation.tsx';
 import { RhythmAssociationRows } from './RhythmAssociationRows.tsx';
 import { rhythmTimeLabel } from '../domain/rhythm-schedule.ts';
 import { useRhythmTimeOptions } from './TimeBlocksContext.tsx';
-import { scoreTone } from '../domain/score-tone.ts';
+import { useScoreTone } from './ScoreColorSettings.tsx';
 import { rhythmHealthScore } from '../domain/rhythm-scoring.ts';
 import { isRhythmPriorityActiveOnDate } from '../domain/rhythm-priority.ts';
 import type { RhythmScoreResult } from '../domain/rhythm-scoring.ts';
@@ -126,6 +126,7 @@ export function RhythmDetailsDialog({
   headingId,
   onClose
 }: RhythmDetailsDialogProps) {
+  const scoreTone = useScoreTone();
   const timeOptions = useRhythmTimeOptions();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);

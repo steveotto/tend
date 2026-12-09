@@ -1,3 +1,4 @@
+import type { ScoreTone } from '../domain/score-tone.ts';
 import type {
   FoundationCapabilities,
   FoundationLifecycle
@@ -31,7 +32,7 @@ import { RhythmMetadataIcon } from './RhythmMetadataIcon.tsx';
 import { RhythmCompletionActions } from './RhythmCompletionActions.tsx';
 import { RecordCardFrame } from './RecordCardFrame.tsx';
 import { TimelineChart } from './TimelineChart.tsx';
-import { scoreTone } from '../domain/score-tone.ts';
+import { useScoreTone } from './ScoreColorSettings.tsx';
 import { RhythmPriorityIndicator } from './RhythmPriorityStar.tsx';
 import { formatScore } from '../domain/score-display.ts';
 import type { Destination } from './AppNavigation.tsx';
@@ -143,6 +144,7 @@ export function FoundationCard({
   reserveDescriptionSpace = false,
   children
 }: FoundationCardProps) {
+  const scoreTone = useScoreTone();
   const completable = foundation.capabilities.completion !== 'ongoing';
   const isCompleted = lifecycle === 'completed';
   const resolvedHeadingId = headingId ?? `foundation-${foundation.id}`;
@@ -267,14 +269,15 @@ export function FoundationCard({
 export function FoundationProgress({
   label,
   score,
-  tone = scoreTone(score),
+  tone,
   decorative = false
 }: {
   label: string;
   score: number | null;
-  tone?: ReturnType<typeof scoreTone>;
+  tone?: ScoreTone;
   decorative?: boolean;
 }) {
+  const scoreTone = useScoreTone();
   const clampedScore = score !== null && Number.isFinite(score)
     ? Math.max(0, Math.min(100, score))
     : null;
@@ -292,12 +295,17 @@ export function FoundationProgress({
       {...(!decorative && clampedScore === null ? { 'aria-valuetext': 'Score unavailable' } : {})}
     >
       <span
-        className={`foundation-progress__fill ${tone}`}
+        className={`foundation-progress__fill ${tone ?? scoreTone(score)}`}
         style={{ width: `${clampedScore ?? 0}%` }}
         aria-hidden="true"
       />
     </span>
   );
+}
+
+/** Render the supplied Overall health result without substituting a placeholder for zero. */
+export function OverallHealthValue({ score }: { score: number | null }) {
+  return <span className={`ov-score ${score === null ? 'neutral' : 'is-scored'}`} aria-hidden="true">{formatScore(score)}</span>;
 }
 
 export function CategoryHealthBadge({
@@ -315,6 +323,7 @@ export function CategoryHealthBadge({
   variant?: 'default' | 'neutral-labeled';
   appearance?: 'standard' | 'rounded';
 }) {
+  const scoreTone = useScoreTone();
   const formattedScore = formatScore(displayScore);
   const unavailable = formattedScore === '—';
   return (
@@ -586,12 +595,14 @@ export function ScoreMeter({
   compact?: boolean;
   markerPlacement?: 'above' | 'below';
 }) {
+  const scoreTone = useScoreTone();
   const clampedScore = score !== null && Number.isFinite(score)
     ? Math.max(0, Math.min(100, score))
     : null;
   return (
     <div
-      className={`category-health-meter preview-score-meter${compact ? ' preview-score-meter--compact' : ''}${markerPlacement === 'below' ? ' preview-score-meter--marker-below' : ''}`}
+      className={`category-health-meter preview-score-meter ${scoreTone(clampedScore)}${compact ? ' preview-score-meter--compact' : ''}${markerPlacement === 'below' ? ' preview-score-meter--marker-below' : ''}`}
+      style={{ '--score': `${clampedScore ?? 0}%` } as CSSProperties}
       role="meter"
       aria-label={label}
       aria-valuemin={0}
