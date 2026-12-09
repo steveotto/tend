@@ -6,10 +6,6 @@ declare
   v_worker oid := 'tend_backup_worker'::regrole;
   v_executor_is_superuser boolean;
 begin
-  if current_setting('server_version_num')::integer < 160000 then
-    raise exception 'Restore migrations require PostgreSQL 16 role membership options';
-  end if;
-
   select role.rolsuper
     into v_executor_is_superuser
     from pg_catalog.pg_roles role
@@ -31,6 +27,10 @@ begin
 
   if v_executor_is_superuser then
     return;
+  end if;
+
+  if current_setting('server_version_num')::integer < 160000 then
+    raise exception 'Restore migrations require PostgreSQL 16 role membership options';
   end if;
 
   if (

@@ -10,11 +10,13 @@ database_created=0
 test_database_created=0
 capacity_database_created=0
 wrapper_database_created=0
+restore_grantor_role_created=0
 worker_role_existed_before="$(psql --tuples-only --no-align --dbname postgres \
   --command="select exists (select 1 from pg_catalog.pg_roles where rolname = 'tend_backup_worker')")"
 capacity_database_name="tend_backup_retention_capacity_$$"
 wrapper_database_name="tend_backup_retention_wrapper_$$"
 wrapper_executor_name="backup_retention_executor_$$"
+restore_executor_name="historical_restore_executor_$$"
 reapply_log="/tmp/tend-backup-migration-reapply-$$.log"
 wrapper_log="/tmp/tend-backup-wrapper-$$.log"
 if [ "$#" -eq 1 ]; then
@@ -61,6 +63,24 @@ begin
 end;
 $$;
 drop role if exists :"backup_migration_executor";
+SQL
+  fi
+  if [ "$(psql --tuples-only --no-align --dbname postgres \
+    --command="select exists (select 1 from pg_catalog.pg_roles where rolname = '$restore_executor_name')")" = "t" ]; then
+    psql --set ON_ERROR_STOP=1 --dbname postgres \
+      --command="revoke tend_backup_worker from $restore_executor_name; drop role $restore_executor_name"
+  fi
+  if [ "$restore_grantor_role_created" -eq 1 ]; then
+    psql --set ON_ERROR_STOP=1 --dbname postgres <<'SQL'
+do $$
+begin
+  if to_regrole('tend_backup_worker') is not null
+    and to_regrole('supabase_admin') is not null then
+    execute 'revoke tend_backup_worker from supabase_admin';
+  end if;
+end;
+$$;
+drop role if exists supabase_admin;
 SQL
   fi
   if [ "$capacity_database_created" -eq 1 ]; then
@@ -146,7 +166,9 @@ update private.tend_backup_capacity
  where singleton;
 SQL
 
-if [ "$test_database_created" -eq 1 ]; then
+if [ "$test_database_created" -eq 1 ] \
+  && [ "$(psql --tuples-only --no-align --dbname postgres \
+    --command='show server_version_num' | tr -d ' ')" -ge 160000 ]; then
   dropdb "$database_name"
   database_created=0
   psql --set ON_ERROR_STOP=1 --dbname postgres \
@@ -221,12 +243,24 @@ SQL
   psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" \
     --file "$(dirname "$0")/../ops/historical-backup-restore-readonly-checks.sql"
 
+  if [ "$(psql --tuples-only --no-align --dbname postgres \
+    --command="select exists (select 1 from pg_catalog.pg_roles where rolname = 'supabase_admin')")" = "f" ]; then
+    psql --set ON_ERROR_STOP=1 --dbname postgres \
+      --command="create role supabase_admin nologin noinherit nosuperuser nobypassrls"
+    restore_grantor_role_created=1
+  fi
+  psql --set ON_ERROR_STOP=1 --dbname postgres <<SQL
+grant tend_backup_worker to supabase_admin
+  with admin true, inherit false, set false;
+SQL
+  psql --set ON_ERROR_STOP=1 --dbname postgres \
+    --command="create role $restore_executor_name nologin noinherit nosuperuser nobypassrls"
   psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" \
-    --set "backup_migration_executor=$wrapper_executor_name" \
+    --set "backup_migration_executor=$restore_executor_name" \
     --file "$(dirname "$0")/historical_backup_restore_wrapper_setup.sql"
 
   if psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" \
-    --set "backup_migration_executor=$wrapper_executor_name" \
+    --set "backup_migration_executor=$restore_executor_name" \
     --file "$(dirname "$0")/historical_backup_restore_wrapper_execute.sql" \
     >"$wrapper_log" 2>&1; then
     echo "The injected restore wrapper failure unexpectedly allowed migration application" >&2
@@ -239,6 +273,7 @@ SQL
   fi
 
   psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" \
+    --set "backup_migration_executor=$restore_executor_name" \
     --file "$(dirname "$0")/historical_backup_restore_wrapper_rollback_assertions.sql"
   psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" <<'SQL'
 drop event trigger tend_test_reject_restore_context;
@@ -246,10 +281,10 @@ drop function public.tend_test_reject_restore_context();
 SQL
 
   psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" \
-    --set "backup_migration_executor=$wrapper_executor_name" \
+    --set "backup_migration_executor=$restore_executor_name" \
     --file "$(dirname "$0")/historical_backup_restore_wrapper_execute.sql"
   psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" \
-    --set "backup_migration_executor=$wrapper_executor_name" \
+    --set "backup_migration_executor=$restore_executor_name" \
     --file "$(dirname "$0")/historical_backup_restore_wrapper_assertions.sql"
   psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" <<'SQL'
 insert into supabase_migrations.schema_migrations (version) values ('202612080001');
@@ -268,7 +303,7 @@ SQL
     --file "$(dirname "$0")/../ops/historical-backup-restore-readonly-checks.sql"
 
   if psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" \
-    --set "backup_migration_executor=$wrapper_executor_name" \
+    --set "backup_migration_executor=$restore_executor_name" \
     --file "$(dirname "$0")/historical_backup_restore_wrapper_execute.sql" \
     >"$wrapper_log" 2>&1; then
     echo "The already-applied wrapped restore migration unexpectedly ran a second time" >&2
@@ -281,15 +316,15 @@ SQL
     exit 1
   fi
   psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" \
-    --set "backup_migration_executor=$wrapper_executor_name" \
+    --set "backup_migration_executor=$restore_executor_name" \
     --file "$(dirname "$0")/historical_backup_restore_wrapper_assertions.sql"
 
   psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" \
-    --set "backup_migration_executor=$wrapper_executor_name" \
+    --set "backup_migration_executor=$restore_executor_name" \
     --file "$(dirname "$0")/protected_restore_rotation_wrapper_setup.sql"
 
   if psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" \
-    --set "backup_migration_executor=$wrapper_executor_name" \
+    --set "backup_migration_executor=$restore_executor_name" \
     --file "$(dirname "$0")/protected_restore_rotation_wrapper_execute.sql" \
     >"$wrapper_log" 2>&1; then
     echo "The injected protected-rotation wrapper failure unexpectedly allowed migration application" >&2
@@ -302,6 +337,7 @@ SQL
   fi
 
   psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" \
+    --set "backup_migration_executor=$restore_executor_name" \
     --file "$(dirname "$0")/protected_restore_rotation_wrapper_rollback_assertions.sql"
   psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" <<'SQL'
 drop event trigger tend_test_reject_protected_rotation_index;
@@ -309,10 +345,10 @@ drop function public.tend_test_reject_protected_rotation_index();
 SQL
 
   psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" \
-    --set "backup_migration_executor=$wrapper_executor_name" \
+    --set "backup_migration_executor=$restore_executor_name" \
     --file "$(dirname "$0")/protected_restore_rotation_wrapper_execute.sql"
   psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" \
-    --set "backup_migration_executor=$wrapper_executor_name" \
+    --set "backup_migration_executor=$restore_executor_name" \
     --file "$(dirname "$0")/protected_restore_rotation_wrapper_assertions.sql"
   psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" <<'SQL'
 insert into supabase_migrations.schema_migrations (version) values ('202612080002');
@@ -327,7 +363,7 @@ $$;
 SQL
 
   if psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" \
-    --set "backup_migration_executor=$wrapper_executor_name" \
+    --set "backup_migration_executor=$restore_executor_name" \
     --file "$(dirname "$0")/protected_restore_rotation_wrapper_execute.sql" \
     >"$wrapper_log" 2>&1; then
     echo "The already-applied protected-rotation migration unexpectedly ran a second time" >&2
@@ -340,7 +376,7 @@ SQL
     exit 1
   fi
   psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" \
-    --set "backup_migration_executor=$wrapper_executor_name" \
+    --set "backup_migration_executor=$restore_executor_name" \
     --file "$(dirname "$0")/protected_restore_rotation_wrapper_assertions.sql"
 else
   echo "Skipping separate-database wrapper checks for a caller-supplied database."

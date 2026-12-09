@@ -1,5 +1,10 @@
 \set ON_ERROR_STOP on
 
+set session authorization supabase_admin;
+grant tend_backup_worker to :"backup_migration_executor"
+  with admin true, inherit false, set false;
+reset session authorization;
+
 alter table public.tend_user_state owner to :"backup_migration_executor";
 alter table private.tend_backup_labels owner to :"backup_migration_executor";
 alter function private.tend_backup_resolve_capture_gaps()
