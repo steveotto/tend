@@ -163,6 +163,8 @@ describe('category availability component behavior', () => {
     expect(within(filters).getByRole('button', { name: 'Parenting' })).toBeTruthy();
     expect(within(filters).getByRole('button', { name: 'Friends' })).toBeTruthy();
     expect(within(filters).queryByRole('button', { name: 'Dating' })).toBeNull();
+    expect(screen.getAllByRole('article')).toHaveLength(3);
+    await user.click(within(filters).getByRole('button', { name: 'Parenting' }));
     expect(screen.getAllByRole('article')).toHaveLength(2);
     await user.click(within(filters).getByRole('button', { name: 'Parenting' }));
     expect(screen.getAllByRole('article')).toHaveLength(3);

@@ -9967,6 +9967,9 @@ describe('Tend Today preview', () => {
 
     await user.click(within(navigation).getByRole('button', { name: 'People' }));
     const peopleFilters = screen.getByRole('group', { name: 'Filter People by classification' });
+    for (const name of ['Marriage', 'Parenting', 'Friends']) {
+      expect(within(peopleFilters).getByRole('button', { name }).getAttribute('aria-pressed')).toBe('true');
+    }
     await user.click(within(peopleFilters).getByRole('button', { name: 'Friends' }));
     await user.click(screen.getByRole('button', { name: 'Open settings menu' }));
     await user.click(within(screen.getByRole('dialog', { name: 'Settings' }))
@@ -9976,7 +9979,7 @@ describe('Tend Today preview', () => {
     await user.click(screen.getByRole('button', { name: 'Close settings' }));
 
     expect(within(screen.getByRole('group', { name: 'Filter People by classification' }))
-      .getByRole('button', { name: 'Friends' }).getAttribute('aria-pressed')).toBe('true');
+      .getByRole('button', { name: 'Friends' }).getAttribute('aria-pressed')).toBe('false');
     expect(within(navigation).getByRole('button', { name: 'People' }).getAttribute('aria-current')).toBe('page');
   });
 

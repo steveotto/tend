@@ -50,7 +50,7 @@ import type { PreviewAccountBackupApi } from './storage/preview-account-backup.t
 import { PersonProfileView } from './components/PersonProfileView.tsx';
 import type { PersonProfileNavigationRequest, ProfileTab } from './components/PersonProfileView.tsx';
 import { PersonDetailsEditor } from './components/PersonDetailsEditor.tsx';
-import { PeopleView } from './components/PeopleView.tsx';
+import { defaultPeopleFilters, PeopleView } from './components/PeopleView.tsx';
 import { RhythmEditor } from './components/RhythmEditor.tsx';
 import { TodayView } from './components/TodayView.tsx';
 import { FocusView } from './components/FocusView.tsx';
@@ -787,7 +787,7 @@ function PreviewWorkspace({
   const [weeklyReviewScope, setWeeklyReviewScope] = useState<SurveyReviewScope>('week');
   const [weeklyReviewOccurrenceTab, setWeeklyReviewOccurrenceTab] =
     useState<'tended' | 'missed'>('missed');
-  const [peopleSelectedGroups, setPeopleSelectedGroups] = useState<readonly PersonPickerGroupId[]>(['marriage']);
+  const [peopleSelectedGroups, setPeopleSelectedGroups] = useState<readonly PersonPickerGroupId[]>(defaultPeopleFilters);
   const [moreSettingsOpen, setMoreSettingsOpen] = useState(false);
   const [settingsDetail, setSettingsDetail] = useState<SettingsDetail | null>(null);
   const [settingsReturnTo, setSettingsReturnTo] = useState<SettingsDetail | null>(null);

@@ -160,6 +160,8 @@ describe('PeopleView', () => {
 
     const filters = screen.getByRole('group', { name: 'Filter People by classification' });
     await user.click(within(filters).getByRole('button', { name: 'Marriage' }));
+    await user.click(within(filters).getByRole('button', { name: 'Parenting' }));
+    await user.click(within(filters).getByRole('button', { name: 'Friends' }));
     expect(within(filters).getByRole('button', { name: 'Marriage' }).getAttribute('aria-pressed')).toBe('false');
     expect(screen.queryAllByRole('button', { name: /^Open profile for/ })).toHaveLength(0);
     expect(screen.getByText('Select a group to show people.')).toBeTruthy();
