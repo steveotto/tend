@@ -31604,8 +31604,64 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
   overflow-wrap: anywhere;
 }
 
-.automatic-account-backups__history li button {
+.automatic-account-backups__history-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
   flex: 0 0 auto;
+}
+
+.automatic-account-backups__history-actions button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.automatic-account-backups__restore-body {
+  display: grid;
+  gap: 14px;
+}
+
+.automatic-account-backups__restore-details {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+}
+
+.automatic-account-backups__restore-details > div {
+  display: grid;
+  grid-template-columns: minmax(9rem, 0.8fr) minmax(0, 1.2fr);
+  gap: 8px;
+}
+
+.automatic-account-backups__restore-details dt {
+  color: var(--ink-soft);
+  font-weight: 600;
+}
+
+.automatic-account-backups__restore-details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.automatic-account-backups__restore-warning {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, var(--tend-danger, #a23c32) 45%, var(--tend-line));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--tend-danger, #a23c32) 6%, var(--tend-surface));
+}
+
+.automatic-account-backups__restore-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 22px 18px;
+}
+
+.automatic-account-backups__restore-actions button {
+  white-space: normal;
 }
 
 @media (max-width: 520px) {
@@ -31615,6 +31671,31 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
 
   .preview-account-sync__retry {
     margin-left: calc(38px * var(--app-text-scale, 1) + 12px);
+  }
+
+  .automatic-account-backups__history li {
+    flex-direction: column;
+  }
+
+  .automatic-account-backups__history-actions {
+    width: 100%;
+  }
+
+  .automatic-account-backups__history-actions button {
+    flex: 1 1 7rem;
+  }
+
+  .automatic-account-backups__restore-details > div {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+
+  .automatic-account-backups__restore-actions {
+    padding-inline: 16px;
+  }
+
+  .automatic-account-backups__restore-actions button {
+    flex: 1 1 8rem;
   }
 }
 

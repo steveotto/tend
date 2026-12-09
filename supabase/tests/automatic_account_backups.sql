@@ -166,6 +166,8 @@ select function.oid, function.proacl, function.proowner
 \ir ../migrations/202612060001_backup_preview_contract.sql
 \ir ../migrations/202612060001_backup_preview_contract.sql
 \ir ../migrations/202612070002_backup_boundary_retention_proposal.sql
+\ir ../migrations/202612080001_historical_backup_restore.sql
+\ir ../migrations/202612080002_protected_restore_rotation.sql
 
 do $$
 begin
@@ -1505,6 +1507,9 @@ begin
 end;
 $$;
 reset role;
+
+\ir historical_backup_restore.sql
+\ir protected_restore_retention_capacity.sql
 
 select 'automatic account backup SQL integration assertions passed' as result;
 revoke tend_backup_worker from :"migration_executor";

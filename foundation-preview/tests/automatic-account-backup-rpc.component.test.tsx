@@ -31,10 +31,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-authenticatedRpcTest('authenticated backup history to preview integration', () => {
-  it('previews a synthetic checkpoint through PostgREST and the real panel', async () => {
+authenticatedRpcTest('authenticated protected restore integration', () => {
+  it('previews and restores a ready safety copy through PostgREST and the real panel', async () => {
     let previewResponse: unknown;
     let previewCalls = 0;
+    let restoreCalls = 0;
     const client = {
       rpc: async (functionName: string, parameters: Record<string, unknown>) => {
         const response = await fetch(`${rpcUrl}/rpc/${functionName}`, {
@@ -50,6 +51,7 @@ authenticatedRpcTest('authenticated backup history to preview integration', () =
           previewResponse = data;
           previewCalls += 1;
         }
+        if (functionName === 'tend_restore_account_backup') restoreCalls += 1;
         return response.ok
           ? { data, error: null }
           : { data: null, error: data };
@@ -68,25 +70,53 @@ authenticatedRpcTest('authenticated backup history to preview integration', () =
         setupError=""
         setupBusy={false}
         onRetrySetup={() => {}}
+        restoreReady
+        localRaw="synthetic-local-state"
+        restoreGuard={expected => expected === 'synthetic-local-state'}
       />
     );
 
-    const labels = await screen.findAllByText('Daily history');
-    const label = labels[0];
-    if (!label) throw new Error('The synthetic backup history did not contain a ready label.');
-    const row = label.closest('li');
-    if (!row) throw new Error('The synthetic backup label was not rendered in history.');
-    fireEvent.click(within(row).getByRole('button', { name: 'Preview' }));
-
+    const dailyLabel = (await screen.findAllByText('Daily history'))[0];
+    if (!dailyLabel) throw new Error('The synthetic backup history did not contain a ready daily label.');
+    const dailyRow = dailyLabel.closest('li');
+    if (!dailyRow) throw new Error('The synthetic daily checkpoint was not rendered in history.');
+    fireEvent.click(within(dailyRow).getByRole('button', { name: 'Preview' }));
     expect(await screen.findByText(/^Validated read-only preview for revision \d+:/)).toBeTruthy();
+    fireEvent.click(within(dailyRow).getByRole('button', { name: 'Restore' }));
+    await screen.findByRole('heading', { name: 'Restore this historical checkpoint?' });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm restore' }));
+    expect(await screen.findByText(/^Account data was restored from revision \d+ as revision \d+/)).toBeTruthy();
+
+    const firstSafety = (await screen.findAllByText('Pre-restore safety copy'))[0];
+    if (!firstSafety) throw new Error('The first protected safety copy was not listed.');
+    const firstSafetyRow = firstSafety.closest('li');
+    if (!firstSafetyRow) throw new Error('The first protected safety copy was not rendered in history.');
+    const firstSafetyLabel = (await api.list()).labels.find(label =>
+      label.kind === 'pre-restore' && label.protected && label.status === 'ready'
+    );
+    if (!firstSafetyLabel) throw new Error('The first protected safety copy metadata was unavailable.');
+    fireEvent.click(within(firstSafetyRow).getByRole('button', { name: 'Preview' }));
+    expect(await screen.findByText(/^Validated read-only preview for revision \d+:/)).toBeTruthy();
+    fireEvent.click(within(firstSafetyRow).getByRole('button', { name: 'Restore' }));
+    expect(await screen.findByText(/Prior restore lineage/)).toBeTruthy();
+    expect(screen.getByText(/This safety copy was saved before restoring checkpoint revision/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm restore' }));
+    expect(await screen.findByText(/^Account data was restored from revision \d+ as revision \d+/)).toBeTruthy();
+
+    const safetyCopies = (await api.list()).labels.filter(label =>
+      label.kind === 'pre-restore' && label.protected && label.status === 'ready'
+    );
+    expect(safetyCopies).toHaveLength(2);
+    expect(safetyCopies.some(label => label.restoreSourceLabelId === firstSafetyLabel.id)).toBe(true);
+    expect(restoreCalls).toBe(2);
+    expect(previewCalls).toBe(4);
     expect(screen.queryByText(/An automatic backup history entry is invalid/)).toBeNull();
-    expect(previewCalls).toBe(1);
 
     const result = isRecord(previewResponse) ? previewResponse : null;
     expect(result).toMatchObject({
       status: 'ready',
       unavailableReason: null,
-      protected: false
+      protected: true
     });
     const sourceState = result && isRecord(result.sourceState) ? result.sourceState : null;
     const envelope = sourceState && isRecord(sourceState.tend2AuthenticatedEnvelope)

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AutomaticAccountBackupPanel } from '../src/components/AutomaticAccountBackupPanel.tsx';
 import { createEmptyPreviewData, createPreviewEnvelope } from '../src/domain/preview-state.ts';
@@ -13,11 +13,24 @@ import {
 
 const accountId = 'a0000000-0000-4000-8000-000000000001';
 const backupId = 'b0000000-0000-4000-8000-000000000002';
+const safetyBackupId = 'c0000000-0000-4000-8000-000000000003';
+const secondSafetyBackupId = 'c0000000-0000-4000-8000-000000000004';
+const thirdSafetyBackupId = 'c0000000-0000-4000-8000-000000000005';
+const payloadHash = 'a'.repeat(64);
 
 afterEach(cleanup);
 
 function automaticBackupApi() {
   let timeZone = 'America/Los_Angeles';
+  let latestRevision = 7;
+  const restoreResults: Array<{
+    requestId: string;
+    labelId: string;
+    sourceRevision: number;
+    sourcePayloadHash: string;
+    restoredRevision: number;
+    safetyLabelId: string;
+  }> = [];
   const sourceState = {
     people: [],
     prayers: [],
@@ -54,48 +67,91 @@ function automaticBackupApi() {
             lastSuccessAt: '2026-12-05T12:00:00Z',
             lastBoundaryAt: '2026-12-05T12:00:00Z',
             lastErrorCode: null,
-            latestAccountRevision: 7,
+            latestAccountRevision: latestRevision,
             latestSourceRevision: 7,
             latestCaptureGapErrorCode: null,
             hasUnresolvedCaptureGap: false
           },
-          labels: [{
-            id: backupId,
-            kind: 'daily',
-            localDate: '2026-12-04',
-            blockId: null,
-            timeZone,
-            boundaryAt: '2026-12-05T08:00:00Z',
-            sourceRevision: 7,
-            sourceSchemaVersion: 1,
-            archiveFormatVersion: 1,
-            status: 'ready',
-            unavailableReason: null,
-            protected: false
-          }]
+          labels: [
+            {
+              id: backupId,
+              kind: 'daily',
+              localDate: '2026-12-04',
+              blockId: null,
+              timeZone,
+              boundaryAt: '2026-12-05T08:00:00Z',
+              sourceRevision: 7,
+              sourceSchemaVersion: 65,
+              archiveFormatVersion: 1,
+              status: 'ready',
+              unavailableReason: null,
+              protected: false
+            },
+            ...restoreResults.map((restoreResult, index) => {
+              const rotated = index === 0 && restoreResults.length >= 3;
+              return {
+              id: restoreResult.safetyLabelId,
+              kind: 'pre-restore',
+              localDate: '2026-12-05',
+              blockId: null,
+              timeZone,
+              boundaryAt: '2026-12-05T12:05:00Z',
+              sourceRevision: rotated ? null : 7,
+              sourceSchemaVersion: 65,
+              archiveFormatVersion: 1,
+              status: rotated ? 'unavailable' : 'ready',
+              unavailableReason: rotated ? 'retention-rotation' : null,
+              protected: !rotated,
+              restoreRequestId: restoreResult.requestId,
+              restoreSourceLabelId: restoreResult.labelId,
+              restoreSourceRevision: restoreResult.sourceRevision,
+              restoredRevision: restoreResult.restoredRevision
+              };
+            })
+          ]
         },
         error: null
       };
     }
     if (functionName === 'tend_preview_account_backup') {
+      const labelId = String(parameters.p_label_id);
+      const safetyLabel = restoreResults.find(result => result.safetyLabelId === labelId);
       return {
         data: {
-          id: backupId,
-          kind: 'daily',
-          localDate: '2026-12-04',
+          id: labelId,
+          kind: safetyLabel ? 'pre-restore' : 'daily',
+          localDate: safetyLabel ? '2026-12-05' : '2026-12-04',
           blockId: null,
           timeZone,
           boundaryAt: '2026-12-05T08:00:00Z',
           sourceRevision: 7,
+          sourcePayloadHash: payloadHash,
           sourceSchemaVersion: 1,
           archiveFormatVersion: 1,
           status: 'ready',
           unavailableReason: null,
-          protected: false,
+          protected: Boolean(safetyLabel),
           sourceState
         },
         error: null
       };
+    }
+    if (functionName === 'tend_restore_account_backup') {
+      latestRevision += 1;
+      const restoreResult = {
+        requestId: String(parameters.p_request_id),
+        labelId: String(parameters.p_label_id),
+        sourceRevision: Number(parameters.p_expected_source_revision),
+        sourcePayloadHash: String(parameters.p_expected_payload_hash),
+        restoredRevision: latestRevision,
+        safetyLabelId: [
+          safetyBackupId,
+          secondSafetyBackupId,
+          thirdSafetyBackupId
+        ][restoreResults.length]!
+      };
+      restoreResults.push(restoreResult);
+      return { data: restoreResult, error: null };
     }
     throw new Error(`Unexpected automatic backup RPC ${functionName}`);
   });
@@ -195,7 +251,7 @@ describe('automatic account backup recovery page', () => {
     expect(await screen.findByText('Daily history')).toBeTruthy();
     expect(screen.getByText('Automatic account backups are active.')).toBeTruthy();
     expect(screen.getByLabelText('Backup time zone')).toHaveProperty('value', 'America/Los_Angeles');
-    expect(screen.queryByRole('button', { name: /restore/i })).toBeNull();
+    expect((screen.getByRole('button', { name: 'Restore' }) as HTMLButtonElement).disabled).toBe(true);
 
     fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
     expect(await screen.findByText(
@@ -205,6 +261,7 @@ describe('automatic account backup recovery page', () => {
     fireEvent.change(screen.getByLabelText('Backup time zone'), {
       target: { value: 'Europe/Paris' }
     });
+
     fireEvent.click(screen.getByRole('button', { name: 'Save time zone' }));
     await waitFor(() => {
       expect(screen.getByLabelText('Backup time zone')).toHaveProperty('value', 'Europe/Paris');
@@ -218,6 +275,249 @@ describe('automatic account backup recovery page', () => {
       'tend_set_backup_time_zone',
       'tend_list_account_backups'
     ]);
+  });
+
+  it('restores a ready protected copy after preview while preserving its prior lineage', async () => {
+    const { api, rpc } = automaticBackupApi();
+    const onRestoreLockChange = vi.fn();
+    render(
+      <AutomaticAccountBackupPanel
+        api={api}
+        accountId={accountId}
+        authRefreshSequence={0}
+        refreshSequence={0}
+        currentDate="2026-12-05"
+        isIdentityCurrent={() => true}
+        setupError=""
+        setupBusy={false}
+        onRetrySetup={() => {}}
+        restoreReady
+        localRaw="synthetic-local-state"
+        restoreGuard={expected => expected === 'synthetic-local-state'}
+        onRestoreLockChange={onRestoreLockChange}
+      />
+    );
+
+    expect(await screen.findByText('Daily history')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Restore' }));
+    expect(await screen.findByRole('heading', { name: 'Restore this historical checkpoint?' })).toBeTruthy();
+    expect(screen.getByText(/This replaces your account data with this backup/)).toBeTruthy();
+    expect(rpc.mock.calls.some(([name]) => name === 'tend_restore_account_backup')).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(await screen.findByText('Restore cancelled. No account data was changed.')).toBeTruthy();
+    expect(rpc.mock.calls.some(([name]) => name === 'tend_restore_account_backup')).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Restore' }));
+    await screen.findByRole('heading', { name: 'Restore this historical checkpoint?' });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm restore' }));
+    expect(await screen.findByText(/Account data was restored from revision 7 as revision 8/)).toBeTruthy();
+    expect(await screen.findByText('Pre-restore safety copy')).toBeTruthy();
+    expect(screen.getByText(/Created before restoring checkpoint revision 7; account revision 8 followed/)).toBeTruthy();
+    const safetyRow = screen.getByText('Pre-restore safety copy').closest('li');
+    expect(safetyRow).toBeTruthy();
+    expect(within(safetyRow!).getByText(
+      /Created before restoring checkpoint revision 7; account revision 8 followed/
+    )).toBeTruthy();
+    expect((within(safetyRow!).getByRole('button', { name: 'Restore' }) as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(within(safetyRow!).getByRole('button', { name: 'Preview' }));
+    expect(await screen.findByText(
+      'Validated read-only preview for revision 7: 0 Rhythms, 0 completion records, and 0 workouts.'
+    )).toBeTruthy();
+    fireEvent.click(within(safetyRow!).getByRole('button', { name: 'Restore' }));
+    expect(await screen.findByText(
+      /This safety copy was saved before restoring checkpoint revision 7; that restore advanced the account to revision 8/
+    )).toBeTruthy();
+    expect(screen.getByText(/only the oldest eligible protected copy is rotated/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm restore' }));
+    expect(await screen.findByText(/Account data was restored from revision 7 as revision 9/)).toBeTruthy();
+    expect(rpc.mock.calls.filter(([name]) => name === 'tend_restore_account_backup')).toHaveLength(2);
+    expect(rpc.mock.calls.filter(([name]) => name === 'tend_restore_account_backup')[1]?.[1])
+      .toMatchObject({
+        p_label_id: safetyBackupId,
+        p_expected_revision: 8,
+        p_expected_source_revision: 7,
+        p_expected_payload_hash: payloadHash
+      });
+    const oldestSafetyRow = screen.getByText(/account revision 8 followed/).closest('li');
+    expect(oldestSafetyRow).toBeTruthy();
+    fireEvent.click(within(oldestSafetyRow!).getByRole('button', { name: 'Restore' }));
+    await screen.findByRole('heading', { name: 'Restore this historical checkpoint?' });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm restore' }));
+    expect(await screen.findByText(/Account data was restored from revision 7 as revision 10/)).toBeTruthy();
+    const rotatedSafetyRow = screen.getByText(/account revision 8 followed/).closest('li');
+    expect(rotatedSafetyRow).toBeTruthy();
+    expect(within(rotatedSafetyRow!).getByText('Unavailable backup')).toBeTruthy();
+    expect((within(rotatedSafetyRow!).getByRole('button', { name: 'Restore' }) as HTMLButtonElement).disabled).toBe(true);
+    const restoreCalls = rpc.mock.calls.filter(([name]) => name === 'tend_restore_account_backup');
+    expect(restoreCalls).toHaveLength(3);
+    expect(restoreCalls[0]?.[1])
+      .toMatchObject({
+        p_expected_source_revision: 7,
+        p_expected_payload_hash: payloadHash
+      });
+    expect(restoreCalls[2]?.[1]).toMatchObject({
+      p_label_id: safetyBackupId,
+      p_expected_revision: 9,
+      p_expected_source_revision: 7,
+      p_expected_payload_hash: payloadHash
+    });
+    expect(onRestoreLockChange.mock.calls).toEqual([
+      [true], [false], [true], [false], [true], [false], [true], [false]
+    ]);
+  });
+
+  it('traps keyboard focus in the restore dialog and restores focus on Escape', async () => {
+    const { api, rpc } = automaticBackupApi();
+    render(
+      <AutomaticAccountBackupPanel
+        api={api}
+        accountId={accountId}
+        authRefreshSequence={0}
+        refreshSequence={0}
+        currentDate="2026-12-05"
+        isIdentityCurrent={() => true}
+        setupError=""
+        setupBusy={false}
+        onRetrySetup={() => {}}
+        restoreReady
+        localRaw="synthetic-local-state"
+        restoreGuard={expected => expected === 'synthetic-local-state'}
+      />
+    );
+
+    expect(await screen.findByText('Daily history')).toBeTruthy();
+    const trigger = screen.getByRole('button', { name: 'Restore' });
+    trigger.focus();
+    fireEvent.click(trigger);
+    const heading = await screen.findByRole('heading', {
+      name: 'Restore this historical checkpoint?'
+    });
+    const dialog = screen.getByRole('dialog');
+    expect(document.activeElement).toBe(heading);
+
+    const first = dialog.querySelector<HTMLElement>('button:not([disabled])');
+    const last = screen.getByRole('button', { name: 'Confirm restore' });
+    expect(first).toBeTruthy();
+    first!.focus();
+    fireEvent.keyDown(first!, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(last);
+    fireEvent.keyDown(last, { key: 'Tab' });
+    expect(document.activeElement).toBe(first);
+
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(document.activeElement).toBe(trigger);
+    });
+    expect(rpc.mock.calls.some(([name]) => name === 'tend_restore_account_backup')).toBe(false);
+  });
+
+  it('reconciles an ambiguous restore response from history without repeating the RPC', async () => {
+    const baseApi = automaticBackupApi().api;
+    const restore = vi.fn(async (
+      labelId: string,
+      expectedRevision: number,
+      expectedSourceRevision: number,
+      expectedPayloadHash: string,
+      requestId: string
+    ) => {
+      await baseApi.restore(
+        labelId,
+        expectedRevision,
+        expectedSourceRevision,
+        expectedPayloadHash,
+        requestId
+      );
+      throw new PreviewAccountBackupError(
+        'request',
+        'The restore response was lost.',
+        undefined,
+        { category: 'network' }
+      );
+    });
+    const api: AutomaticAccountBackupApi = { ...baseApi, restore };
+    render(
+      <AutomaticAccountBackupPanel
+        api={api}
+        accountId={accountId}
+        authRefreshSequence={0}
+        refreshSequence={0}
+        currentDate="2026-12-05"
+        isIdentityCurrent={() => true}
+        setupError=""
+        setupBusy={false}
+        onRetrySetup={() => {}}
+        restoreReady
+        localRaw="synthetic-local-state"
+        restoreGuard={expected => expected === 'synthetic-local-state'}
+      />
+    );
+
+    expect(await screen.findByText('Daily history')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Restore' }));
+    await screen.findByRole('heading', { name: 'Restore this historical checkpoint?' });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm restore' }));
+
+    expect(await screen.findByText(/Account data was restored from revision 7 as revision 8/)).toBeTruthy();
+    expect(restore).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('Pre-restore safety copy')).toBeTruthy();
+  });
+
+  it('blocks restore when local state is unsaved and rechecks it before confirmation', async () => {
+    const { api, rpc } = automaticBackupApi();
+    const firstView = render(
+      <AutomaticAccountBackupPanel
+        api={api}
+        accountId={accountId}
+        authRefreshSequence={0}
+        refreshSequence={0}
+        currentDate="2026-12-05"
+        isIdentityCurrent={() => true}
+        setupError=""
+        setupBusy={false}
+        onRetrySetup={() => {}}
+        restoreReady
+        localRaw="synthetic-local-state"
+        restoreGuard={() => false}
+      />
+    );
+
+    expect(await screen.findByText('Daily history')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Restore' }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/Save this device and resolve any sync conflict/);
+    expect(screen.queryByRole('heading', { name: 'Restore this historical checkpoint?' })).toBeNull();
+    expect(rpc.mock.calls.some(([name]) => name === 'tend_preview_account_backup')).toBe(false);
+    expect(rpc.mock.calls.some(([name]) => name === 'tend_restore_account_backup')).toBe(false);
+    firstView.unmount();
+
+    let guardChecks = 0;
+    const recheckedApi = automaticBackupApi().api;
+    const restore = vi.spyOn(recheckedApi, 'restore');
+    const view = render(
+      <AutomaticAccountBackupPanel
+        api={recheckedApi}
+        accountId={accountId}
+        authRefreshSequence={1}
+        refreshSequence={1}
+        currentDate="2026-12-05"
+        isIdentityCurrent={() => true}
+        setupError=""
+        setupBusy={false}
+        onRetrySetup={() => {}}
+        restoreReady
+        localRaw="synthetic-local-state"
+        restoreGuard={() => ++guardChecks < 3}
+      />
+    );
+    expect(await screen.findByText('Daily history')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Restore' }));
+    await screen.findByRole('heading', { name: 'Restore this historical checkpoint?' });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm restore' }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/device changed after review/i);
+    expect(guardChecks).toBe(3);
+    expect(restore).not.toHaveBeenCalled();
+    view.unmount();
   });
 
   it('reports an invalid preview response through the actual history-to-preview API path', async () => {
@@ -346,6 +646,7 @@ describe('automatic account backup recovery page', () => {
               sourceRevision: 7,
               sourceSchemaVersion: 1,
               archiveFormatVersion: 1,
+              sourcePayloadHash: payloadHash,
               sourceState: { private: 'synthetic-only' }
             },
         error: null

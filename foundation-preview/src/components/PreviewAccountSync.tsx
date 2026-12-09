@@ -1736,6 +1736,35 @@ export function PreviewAccountSync({
                       ? status.message
                         : '';
 
+  function restoreLocalStateIsSafe(expectedRaw: string | null): boolean {
+    if (!enabled
+      || !localSaveConfirmed
+      || localSaveStatus !== 'saved'
+      || localRaw !== expectedRaw
+      || conflict
+      || conflictResolutionInFlight.current
+      || conflictReadOnlyCheckInFlight.current
+      || statusRef.current.kind === 'checking'
+      || statusRef.current.kind === 'saving'
+      || statusRef.current.kind === 'pending'
+      || statusRef.current.kind === 'conflict'
+      || statusRef.current.kind === 'offline'
+      || statusRef.current.kind === 'attention') return false;
+    try {
+      const local = readLocalSnapshot(data, localRaw, currentDate);
+      const metadata = parseMetadata(storage, accountId, currentDate);
+      if (!metadata || metadata.syncedEnvelope === null) return false;
+      return previewEnvelopesEqual(local.envelope, metadata.syncedEnvelope);
+    } catch {
+      return false;
+    }
+  }
+
+  const restoreReady = !manualOperationLocked
+    && !manualBusy
+    && !conflict
+    && restoreLocalStateIsSafe(localRaw);
+
   return (
     <>
       {createPortal((
@@ -1903,6 +1932,13 @@ export function PreviewAccountSync({
             setupIncident={automaticBackupSetupIncident}
             setupBusy={automaticBackupSetupBusy}
             onRetrySetup={() => setAutomaticBackupRetrySequence(sequence => sequence + 1)}
+            restoreReady={restoreReady}
+            localRaw={localRaw}
+            restoreGuard={restoreLocalStateIsSafe}
+            onRestoreLockChange={locked => {
+              setManualBusy(locked);
+              onManualOperationLockChange(locked);
+            }}
           />
           <details className="preview-account-backup__technical">
             <summary>Advanced recovery</summary>
