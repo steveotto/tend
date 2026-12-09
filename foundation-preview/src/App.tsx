@@ -2915,7 +2915,7 @@ function PreviewWorkspace({
     }, 'Spark completion');
   }
 
-  function completeSparkWithConnection(
+  function completeSpark(
     sparkId: string,
     connection: FriendshipConnection
   ): string | null {
@@ -2930,7 +2930,7 @@ function PreviewWorkspace({
       ...previewData,
       personSparks: result.value.sparks,
       friendships: result.value.friendships
-    }, 'Spark connection');
+    }, 'Spark completion');
   }
 
   function savePersonConnection(connection: FriendshipConnection): string | null {
@@ -6190,7 +6190,7 @@ function PreviewWorkspace({
           onArchivePersonSpark={archivePersonSpark}
           onDeletePersonSpark={removePersonSpark}
           onUndoPersonSparkCompletion={undoSparkCompletion}
-          onCompletePersonSpark={completeSparkWithConnection}
+          onCompletePersonSpark={completeSpark}
           onSaveConnection={savePersonConnection}
           onDeleteConnection={removePersonConnection}
           onCreatePersonNote={savePersonNote}

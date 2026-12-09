@@ -181,6 +181,9 @@ describe('shared Spark cards and Home library', () => {
     await user.click(add);
     const addDialog = screen.getByRole('dialog', { name: 'Add Spark' });
     await user.type(within(addDialog).getByLabelText('Title'), 'Send a postcard');
+    const logConnection = within(addDialog).getByRole('checkbox', { name: /Also log a connection/ });
+    expect((logConnection as HTMLInputElement).checked).toBe(true);
+    await user.click(logConnection);
     await user.click(within(addDialog).getByRole('button', { name: 'Create Spark' }));
     expect(screen.queryByRole('dialog', { name: 'Add Spark' })).toBeNull();
     expect(screen.queryByRole('dialog', { name: 'Sparks' })).toBeNull();
@@ -189,6 +192,7 @@ describe('shared Spark cards and Home library', () => {
     await user.click(within(card).getByRole('button', { name: 'Expand Spark Send a postcard' }));
     await user.click(within(card).getByRole('button', { name: 'Edit Spark' }));
     const editDialog = screen.getByRole('dialog', { name: 'Edit Spark' });
+    expect((within(editDialog).getByRole('checkbox', { name: /Also log a connection/ }) as HTMLInputElement).checked).toBe(false);
     await user.clear(within(editDialog).getByLabelText('Title'));
     await user.type(within(editDialog).getByLabelText('Title'), 'Send a thank-you postcard');
     await user.click(within(editDialog).getByRole('button', { name: 'Save changes' }));

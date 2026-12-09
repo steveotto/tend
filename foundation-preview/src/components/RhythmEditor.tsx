@@ -1,3 +1,4 @@
+import { ConnectionLoggingOption } from './ConnectionLoggingOption.tsx';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { FormEvent, ReactNode, RefObject } from 'react';
 import {
@@ -991,24 +992,13 @@ export function RhythmEditor({
             onChoose={() => openPicker('people')}
           />
           {draft.personIds.length > 0 && (
-            <label className="rhythm-editor__association-checkbox">
-              <input
-                type="checkbox"
-                checked={draft.alsoLogConnection ?? false}
-                onChange={event => {
-                  const checked = event.currentTarget.checked;
-                  setDraft(previous => ({
-                    ...previous,
-                    alsoLogConnection: checked,
-                    alsoLogConnectionExplicit: true
-                  }));
-                }}
-              />
-              <span>
-                <strong>Also log a connection</strong>
-                <small>When you Tend this Rhythm, record a connection with the people selected.</small>
-              </span>
-            </label>
+            <ConnectionLoggingOption
+              source="Rhythm"
+              checked={draft.alsoLogConnection ?? false}
+              onChange={checked => setDraft(previous => ({
+                ...previous, alsoLogConnection: checked, alsoLogConnectionExplicit: true
+              }))}
+            />
           )}
           <div className={`rhythm-editor__category-field${categoryValidationMessage
             ? ' rhythm-editor__category-field--invalid'

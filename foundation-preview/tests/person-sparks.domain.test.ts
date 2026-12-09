@@ -1,3 +1,4 @@
+import { selectPersonConnectionHealth } from '../src/domain/person-connection-health.ts';
 import { describe, expect, it } from 'vitest';
 import { analyzeLegacyTendImport } from '../src/domain/legacy-import.ts';
 import {
@@ -47,6 +48,58 @@ function pendingSpark(overrides: Partial<PersonSpark> = {}): PersonSpark {
 }
 
 describe('person Sparks', () => {
+  it.each([true, false])('completes with connection logging %s, scores only real connections, and undoes cleanly', logConnection => {
+    const spark = pendingSpark({ alsoLogConnection: logConnection });
+    const initial = { ...createFriendshipData(), cadenceSettings: [
+      { personId: ownerId, cadence: 'daily' as const, setOn: '2026-10-01' },
+      { personId: sharedId, cadence: 'daily' as const, setOn: '2026-10-01' }
+    ] };
+    const completed = completePersonSpark([spark], initial, spark.id, connection);
+    expect(completed.ok).toBe(true);
+    if (!completed.ok) return;
+    expect(completed.value.sparks[0]?.completed).toBe(true);
+    expect(validatePersonSparkConnectionLinks(completed.value.sparks, completed.value.friendships)).toBe(true);
+    expect(completed.value.friendships.connections).toHaveLength(logConnection ? 1 : 0);
+    for (const personId of [ownerId, sharedId]) {
+      const score = selectPersonConnectionHealth(completed.value.friendships, personId, connection.date);
+      expect(score.eligibleConnectionCount).toBe(logConnection ? 1 : 0);
+      expect(score.score).toBe(logConnection ? 100 : null);
+    }
+    const data = createSamplePreviewData();
+    data.personSparks = completed.value.sparks;
+    data.friendships = completed.value.friendships;
+    const reloaded = parsePreviewBackup(JSON.stringify(createPreviewEnvelope(data)), connection.date);
+    expect(reloaded.valid).toBe(true);
+    if (!reloaded.valid) return;
+    expect(reloaded.envelope.data.personSparks[0]?.alsoLogConnection).toBe(logConnection);
+    expect(reloaded.envelope.data.personSparks[0]?.completionHistory[0]?.source)
+      .toBe(logConnection ? 'connection' : 'spark');
+    expect(completePersonSpark(completed.value.sparks, completed.value.friendships, spark.id, connection).ok).toBe(false);
+    const undone = undoPersonSparkCompletion(completed.value.sparks, completed.value.friendships, spark.id);
+    expect(undone.ok).toBe(true);
+    if (!undone.ok) return;
+    expect(undone.value.sparks[0]?.completed).toBe(false);
+    expect(undone.value.friendships.connections).toEqual(initial.connections);
+  });
+
+  it('upgrades v65 Sparks without changing their existing completion or connection score', () => {
+    const spark = pendingSpark();
+    const result = completePersonSpark([spark], createFriendshipData(), spark.id, connection);
+    if (!result.ok) throw Error(result.error);
+    const data = createSamplePreviewData();
+    data.personSparks = result.value.sparks; data.friendships = result.value.friendships;
+    const envelope = { ...createPreviewEnvelope(data), schemaVersion: 65 };
+    const parsed = parsePreviewBackup(JSON.stringify(envelope), connection.date);
+    expect(parsed.valid).toBe(true);
+    if (!parsed.valid) return;
+    expect(parsed.envelope.schemaVersion).toBe(66);
+    expect(parsed.envelope.data.personSparks).toEqual(data.personSparks);
+    expect(parsed.envelope.data.friendships).toEqual(data.friendships);
+    const oldVersionWithNewField = { ...envelope, data: { ...data,
+      personSparks: [pendingSpark({ alsoLogConnection: false })] } };
+    expect(parsePreviewBackup(JSON.stringify(oldVersionWithNewField), connection.date).valid).toBe(false);
+  });
+
   it('loads prior Spark connections without inventing historical source titles', () => {
     const data = createSamplePreviewData();
     const spark = pendingSpark({
@@ -121,7 +174,7 @@ describe('person Sparks', () => {
     expect(imported.envelope.data.personSparks[0]?.dueDate).toBe('2026-11-01');
 
     const legacyData = createSamplePreviewData();
-    legacyData.personSparks = created.value.map(({ dueDate: _dueDate, ...spark }) => spark);
+    legacyData.personSparks = created.value.map(({ dueDate: _dueDate, alsoLogConnection: _connectionChoice, ...spark }) => spark);
     const currentLegacyEnvelope = createPreviewEnvelope(legacyData);
     const { surveyTab: _surveyTab, ...preferenceLegacyData } = currentLegacyEnvelope.data;
     const legacyEnvelope = {

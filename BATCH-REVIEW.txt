@@ -1,0 +1,36 @@
+LOCAL BATCH — DECEMBER 9
+No changes in this batch have been pushed, merged, or deployed.
+
+1. Spark connection choice
+Add/Edit Spark now uses the same Also log a connection checkbox as Rhythm.
+It starts checked, preserving existing Spark behavior. Completing a checked
+Spark creates exactly one linked connection for the actual participants and
+feeds the existing Connection Health calculation. Unchecked Sparks complete
+without creating a connection or changing Connection Health. Date, time,
+participants and notes are retained. Undo works without deleting other records.
+Changing the option does not rewrite past completion or connection history.
+
+Compatibility / release blocker
+The local document format is v66. v65 data is read without retroactive changes;
+its exact raw source is preserved before upgrade and can be downloaded through
+Troubleshooting. Do not deploy this frontend against the v65-only backup/Restore
+service. See supabase/proposals/spark-connection-v66-review.txt for the separate
+compatibility proposal, verification and rollback requirements. No executable
+migration was added, and no production database change or account Restore ran.
+
+Validation
+Focused Spark/domain/Rhythm/canonical tests, app completion/reload tests, and
+storage/sync/recovery tests cover checked and unchecked scoring, duplicate
+completion refusal, Undo, notes, preservation and v65 migration. Typecheck and
+production build pass. Full batch CI and PostgreSQL 17 compatibility migration
+tests are still required before release. Browser visual automation is unavailable
+in this environment; use the local synthetic preview for visual review.
+
+Reuse / duplication review
+ConnectionLoggingOption -> RhythmEditor and PersonSparkEditorDialog.
+ConnectionEditor -> manual connections and both Spark completion modes through
+PersonProfileView; common date/time/participants/notes markup stays shared.
+MoneyGoalDialog, PeopleAssociationRow and RecoveryActionRow remain shared.
+The previous Rhythm checkbox markup was extracted rather than copied.
+Contract tests and typechecking cover these behaviors; there is no general
+static duplication guarantee or manual assistive-technology audit.

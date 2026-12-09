@@ -104,6 +104,9 @@ export function migratePreviewToProposedV4(
     || parsed.sourceSchemaVersion === 60
     || parsed.sourceSchemaVersion === 61
     || parsed.sourceSchemaVersion === 62
+    || parsed.sourceSchemaVersion === 63
+    || parsed.sourceSchemaVersion === 64
+    || parsed.sourceSchemaVersion === 65
     || parsed.sourceSchemaVersion === PREVIEW_SCHEMA_VERSION) {
     return { valid: true, envelope: parsed.envelope, sourceSchemaVersion: parsed.sourceSchemaVersion, ...warningField };
   }

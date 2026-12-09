@@ -488,6 +488,22 @@ function setDownloadMocks() {
 }
 
 describe('synthetic preview storage adapter and envelope', () => {
+  it('preserves exact v65 bytes before saving Spark connection choices in v66', () => {
+    const data = createSamplePreviewData();
+    const oldRaw = JSON.stringify({ ...createPreviewEnvelope(data), schemaVersion: 65 }, null, 2);
+    const { storage, values } = storageFixture({ [PREVIEW_STORAGE_KEY]: oldRaw });
+    data.personSparks = [{ id: 'local-only-spark', ownerId: data.people[0]!.id, title: 'Read the note',
+      sharedWith: [], alsoLogConnection: false, archived: false, completed: false, completionHistory: [] }];
+    const saved = writePreview(storage, data, oldRaw, { currentDate: '2026-12-09' });
+    expect(saved.kind).toBe('saved');
+    expect(values.get(PREVIEW_STORAGE_KEY + ':v65-recovery')).toBe(oldRaw);
+    const loaded = loadPreview(storage, '2026-12-09');
+    expect(loaded.kind).toBe('loaded');
+    if (loaded.kind !== 'loaded') return;
+    expect(JSON.parse(loaded.raw).schemaVersion).toBe(66);
+    expect(loaded.data.personSparks[0]?.alsoLogConnection).toBe(false);
+  });
+
   it('reloads a date-only Spark unchanged and preserves the exact v55 recovery copy', () => {
     const data = createSamplePreviewData();
     data.personSparks = [{

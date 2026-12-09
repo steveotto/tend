@@ -117,7 +117,7 @@ import type { CategoryPreferences, FoundationPreferences } from './category-avai
 import type { DiagnosticAffectedRecord } from './diagnostics.ts';
 
 export const PREVIEW_BACKUP_FORMAT = 'tend.synthetic-preview';
-export const PREVIEW_SCHEMA_VERSION = 65;
+export const PREVIEW_SCHEMA_VERSION = 66;
 export type SurveyTabPreference = 'review' | 'ahead';
 export type PreviewTextSize = 'small' | 'medium' | 'large';
 
@@ -164,7 +164,7 @@ export type PreviewEnvelope = {
 };
 
 export type PreviewEnvelopeV4 = PreviewEnvelope;
-export type PreviewSchemaVersion = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 39 | 40 | 41 | 42 | 43 | 44 | 45 | 46 | 47 | 48 | 49 | 50 | 51 | 52 | 53 | 54 | 55 | 56 | 57 | 58 | 59 | 60 | 61 | 62 | 63 | 64 | 65;
+export type PreviewSchemaVersion = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 39 | 40 | 41 | 42 | 43 | 44 | 45 | 46 | 47 | 48 | 49 | 50 | 51 | 52 | 53 | 54 | 55 | 56 | 57 | 58 | 59 | 60 | 61 | 62 | 63 | 64 | 65 | 66;
 
 type PreviewEnvelopeV1 = {
   format: typeof PREVIEW_BACKUP_FORMAT;
@@ -959,6 +959,7 @@ function validatePreviewEnvelopeInternal(
       && value.schemaVersion !== 62
       && value.schemaVersion !== 63
       && value.schemaVersion !== 64
+      && value.schemaVersion !== 65
       && value.schemaVersion !== PREVIEW_SCHEMA_VERSION)) {
     return { valid: false, kind: 'unsupported', message: 'This preview backup format or schema version is not supported.' };
   }
@@ -993,7 +994,8 @@ function validatePreviewEnvelopeInternal(
   const isV29 = value.schemaVersion === 29;
   const isV30 = value.schemaVersion === 30;
   const isV31 = value.schemaVersion === 31;
-  const isV65 = value.schemaVersion === PREVIEW_SCHEMA_VERSION;
+  const isV66 = value.schemaVersion === PREVIEW_SCHEMA_VERSION;
+  const isV65 = value.schemaVersion === 65 || isV66;
   const isV64 = value.schemaVersion === 64 || isV65;
   const isV63 = value.schemaVersion === 63 || isV64;
   const isV62 = value.schemaVersion === 62 || isV63;
@@ -1591,7 +1593,7 @@ function validatePreviewEnvelopeInternal(
     return { valid: false, kind: 'invalid', message: 'Prayer requests contain invalid fields, history, or unresolved Person IDs.' };
   }
   const personSparks = isV51 ? value.data.personSparks as PersonSpark[] : [];
-  if (!validatePersonSparksCollection(personSparks, people.map(person => person.id))) {
+  if (!validatePersonSparksCollection(personSparks, people.map(person => person.id), isV66)) {
     return { valid: false, kind: 'invalid', message: 'Sparks contain invalid fields, completion history, or unresolved Person IDs.' };
   }
   if (!validatePersonSparkConnectionLinks(personSparks, friendships)) {

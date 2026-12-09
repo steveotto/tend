@@ -1,0 +1,64 @@
+LOCAL REVIEW PROPOSAL — NOT APPROVED FOR PRODUCTION EXECUTION
+
+Reason
+Spark's new Also log a connection choice needs a persistent boolean and a
+first-class non-connection completion. The local frontend uses document v66.
+Existing v65 Sparks keep their completion/connection records unchanged and
+continue to log connections by default. New unchecked completions are tagged
+spark, not falsely marked as imported legacy events.
+
+Release gate
+Do not deploy this batch against the current v65-only backup service.
+Do not apply old PR #276's capture-only migration: current historical Restore
+also needs compatibility. This proposal does not merge or modify that PR.
+No production SQL, data writes, account Restore, role changes, or billing
+changes are authorized by this local implementation.
+
+Exact proposed database scope
+Prepare a NEW forward-only migration after 202612080002; do not edit either
+installed Restore migration. Change only these function version predicates:
+
+1. private.tend_backup_capture_source(uuid,bigint,integer,timestamptz,text,jsonb)
+   Baseline: definition from 202612070002_backup_boundary_retention_proposal.sql.
+   Replace:
+     or v_envelope -> 'schemaVersion' is distinct from '65'::jsonb
+   With:
+     or (v_envelope -> 'schemaVersion' is distinct from '65'::jsonb
+         and v_envelope -> 'schemaVersion' is distinct from '66'::jsonb)
+   This deliberately continues rejecting missing/non-numeric versions.
+
+2. public.tend_restore_account_backup(uuid,bigint,bigint,text,uuid)
+   Baseline: definition from 202612080002_protected_restore_rotation.sql.
+   Replace:
+     or v_payload.source_schema_version <> 65
+   With:
+     or v_payload.source_schema_version not in (65, 66)
+   Replace:
+     or v_envelope_schema_version <> 65
+   With:
+     or v_envelope_schema_version not in (65, 66)
+   Preserve the preceding IS DISTINCT FROM payload/envelope equality check.
+
+Use the already-reviewed transaction-scoped executor wrapper; assert the
+installed definitions, prerequisite history, original membership, owners,
+authenticated-only RPC grants, empty search_path, worker restrictions and
+unchanged caps. Revoke only the temporary self-membership and verify cleanup
+before commit. No table/label/payload deletion, rotation, or account Restore
+belongs in this migration. The outer canonical schema remains 1, archive
+format remains 1, and the two-copy policy, limits and scoring formula stay as-is.
+
+Verification required before approval
+Disposable PostgreSQL 17.11: v65 and v66 capture/preview/Restore, mixed-version
+wrong-checkpoint recovery with the two-copy bound, photos/hash pin validation,
+quota refusal, stale revision and idempotent retry, injected rollback and role
+cleanup. Confirm invalid/missing/unknown formats still fail closed. Test old
+v65 clients cannot overwrite a v66 account, and preserve the exact original
+v65 browser source before upgrading. No real account Restore for testing.
+Run full app/backup integration and browser checks on the final batch head.
+Only then produce exact SQL, hashes, pre/postchecks and seek release approval.
+
+Rollback
+Before any v66 writes, an approved rollback may restore the pinned prior
+function definitions and frontend. After v66 writes, do not downgrade the
+frontend or database guards blindly: retain v65/v66 support and use a reviewed
+forward fix. Do not restore accounts or discard recovery copies as a rollback.

@@ -5847,6 +5847,36 @@ describe('Tend Today preview', () => {
     });
   });
 
+  it('completes an unchecked Spark without adding a connection and retains its notes after reload', async () => {
+    const user = userEvent.setup(); const storage = installMemoryStorage();
+    const data = createSamplePreviewData();
+    data.personSparks = [{ id: 'no-connection-spark', ownerId: 'sample-person-avery', title: 'Read the letter',
+      sharedWith: [], alsoLogConnection: false, archived: false, completed: false, completionHistory: [] }];
+    storage.setItem(PREVIEW_STORAGE_KEY, JSON.stringify(createPreviewEnvelope(data)));
+    render(<App />);
+    await user.click(within(screen.getByRole('navigation', { name: 'Tools and navigation' }))
+      .getByRole('button', { name: 'People' }));
+    await user.click(screen.getByRole('button', { name: 'Open profile for Avery Brooks' }));
+    const profile = screen.getByRole('main', { name: 'Avery Brooks' });
+    await user.click(within(profile).getByRole('tab', { name: 'Connections' }));
+    const card = within(profile).getByRole('article', { name: 'Read the letter' });
+    await user.click(within(card).getByRole('button', { name: 'Expand Spark Read the letter' }));
+    await user.click(within(card).getByRole('button', { name: 'Do it' }));
+    const dialog = screen.getByRole('dialog', { name: 'Complete this Spark' });
+    await user.type(within(dialog).getByLabelText('Notes (optional)'), 'A thoughtful letter.');
+    await user.click(within(dialog).getByRole('button', { name: 'Complete Spark' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Complete this Spark' })).toBeNull());
+    const saved = parsePreviewBackup(storage.getItem(PREVIEW_STORAGE_KEY)!, localDateString(new Date()));
+    expect(saved.valid).toBe(true); if (!saved.valid) return;
+    expect(saved.envelope.data.friendships.connections).toEqual(data.friendships.connections);
+    expect(saved.envelope.data.personSparks[0]?.completed).toBe(true);
+    expect(saved.envelope.data.personSparks[0]?.completionHistory[0]).toMatchObject({
+      source: 'spark', notes: 'A thoughtful letter.', participantIds: ['sample-person-avery'] });
+    cleanup(); render(<App />);
+    const loaded = parsePreviewBackup(storage.getItem(PREVIEW_STORAGE_KEY)!, localDateString(new Date()));
+    expect(loaded.valid && loaded.envelope.data.personSparks[0]?.completed).toBe(true);
+  });
+
   it('saves a Spark Connection once after storage retry and removes only that record on Undo', async () => {
     const user = userEvent.setup();
     const storage = installMemoryStorage();

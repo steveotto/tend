@@ -201,6 +201,7 @@ export function ConnectionEditor({
   initialType,
   initialDate,
   sparkTitle,
+  logSparkConnection = true,
   today,
   onSave,
   onDelete,
@@ -213,6 +214,7 @@ export function ConnectionEditor({
   initialType?: ConnectionType;
   initialDate?: string;
   sparkTitle?: string;
+  logSparkConnection?: boolean;
   today: string;
   onSave: (record: FriendshipConnection) => string | null;
   onDelete?: (connectionId: string) => string | null;
@@ -397,11 +399,13 @@ export function ConnectionEditor({
   return (
     <>
     <MoneyGoalDialog
-      title={sparkTitle ? 'Log a connection for this Spark' : record ? 'Connection details' : 'Log connection'}
+      title={sparkTitle ? logSparkConnection ? 'Log a connection for this Spark' : 'Complete this Spark' : record ? 'Connection details' : 'Log connection'}
       titleId="friendship-connection-title"
       labelledBy="friendship-connection-title"
       {...(sparkTitle
-        ? { intro: `Completing “${sparkTitle}” will save one Spark connection. Confirm the actual date and participants before saving.` }
+        ? { intro: logSparkConnection
+          ? `Completing “${sparkTitle}” will save one Spark connection. Confirm the actual date and participants before saving.`
+          : `Complete “${sparkTitle}” without logging a connection. This will not change Connection Health.` }
         : {})}
       initialFocusId={sparkTitle ? 'friendship-connection-date' : 'friendship-connection-type'}
       closeLabel="Close connection editor"
@@ -500,7 +504,7 @@ export function ConnectionEditor({
         {error && <p className="friendships-form-error" role="alert">{error}</p>}
         <div className="money-goal-dialog__actions">
           <button type="submit" className="btn mini" disabled={busy}>
-            {record ? 'Save changes' : 'Save connection'}
+            {record ? 'Save changes' : sparkTitle && !logSparkConnection ? 'Complete Spark' : 'Save connection'}
           </button>
           <button type="button" className="btn mini ghost" onClick={onClose}>Cancel</button>
         </div>
