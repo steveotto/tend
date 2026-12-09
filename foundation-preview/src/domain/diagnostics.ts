@@ -20,6 +20,7 @@ export type DiagnosticOperation =
   | 'backup-capture'
   | 'backup-history'
   | 'backup-restore'
+  | 'data-validation'
   | 'unknown';
 
 export type DiagnosticSaveOutcome = 'saved' | 'pending' | 'rejected' | 'unknown' | 'not-attempted';

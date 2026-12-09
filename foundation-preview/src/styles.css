@@ -31216,6 +31216,11 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
   color: #59615b;
 }
 
+.preview-account-sync__status-row--newer-account .preview-account-sync__icon {
+  background: #edf2fb;
+  color: #395a8a;
+}
+
 .preview-account-sync__status-copy {
   flex: 1 1 auto;
   min-width: 0;
@@ -31232,6 +31237,53 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
 
 .preview-account-sync__saved-at {
   font-size: calc(0.8125rem * var(--app-text-scale, 1));
+}
+
+.preview-account-sync__comparison {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.preview-account-sync__copy-card {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--tend-line);
+  border-radius: 12px;
+  background: var(--tend-surface);
+}
+
+.preview-account-sync__copy-card h4,
+.preview-account-sync__copy-card p {
+  margin: 0;
+}
+
+.preview-account-sync__copy-card h4 {
+  font-size: calc(0.95rem * var(--app-text-scale, 1));
+}
+
+.preview-account-sync__copy-status {
+  font-weight: 700;
+}
+
+.preview-account-sync__copy-card p:not(.preview-account-sync__copy-status) {
+  color: var(--ink-soft);
+  font-size: calc(0.8125rem * var(--app-text-scale, 1));
+  overflow-wrap: anywhere;
+}
+
+.preview-account-sync__email {
+  font-weight: 600;
+}
+
+.preview-account-sync__explanation {
+  margin: 10px 0 0;
+  color: var(--ink-soft);
+  font-size: calc(0.875rem * var(--app-text-scale, 1));
 }
 
 .preview-account-sync__retry {
@@ -31413,6 +31465,89 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
   overflow-wrap: anywhere;
 }
 
+.preview-account-backup__health,
+.preview-account-backup__health-heading {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.preview-account-backup__health {
+  padding-block: 12px;
+  border-bottom: 1px solid var(--tend-line);
+}
+
+.preview-account-backup__health-heading h3,
+.preview-account-backup__health-heading p,
+.preview-account-backup__health-result p,
+.preview-account-backup__troubleshooting > p {
+  margin: 0;
+}
+
+.preview-account-backup__health-heading h3,
+.preview-account-backup__troubleshooting h3 {
+  font-size: calc(0.95rem * var(--app-text-scale, 1));
+}
+
+.preview-account-backup__health-heading p,
+.preview-account-backup__troubleshooting > p {
+  color: var(--ink-soft);
+  font-size: calc(0.8125rem * var(--app-text-scale, 1));
+  overflow-wrap: anywhere;
+}
+
+.preview-account-backup__health-action {
+  justify-self: start;
+  min-height: 2.75rem;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.preview-account-backup__health-result {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--tend-line);
+  border-radius: 10px;
+}
+
+.preview-account-backup__health-result > span {
+  flex: 0 0 auto;
+  font-weight: 800;
+}
+
+.preview-account-backup__health-result p {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.preview-account-backup__health-result.is-success {
+  border-color: color-mix(in srgb, #39704d 45%, var(--tend-line));
+  background: color-mix(in srgb, #39704d 8%, var(--tend-surface));
+  color: #285a3b;
+}
+
+.preview-account-backup__health-result.is-warning {
+  border-color: color-mix(in srgb, #a86d1f 45%, var(--tend-line));
+  background: color-mix(in srgb, #a86d1f 8%, var(--tend-surface));
+  color: #744910;
+}
+
+.preview-account-backup__health-result.is-error {
+  border-color: color-mix(in srgb, var(--tend-danger, #a23c32) 45%, var(--tend-line));
+  background: color-mix(in srgb, var(--tend-danger, #a23c32) 7%, var(--tend-surface));
+  color: var(--tend-danger, #8b2f27);
+}
+
+.preview-account-backup__troubleshooting {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
 .preview-account-backup__recovery-files {
   padding-top: 12px;
   border-top: 1px solid var(--tend-line);
@@ -31552,6 +31687,25 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
   color: var(--tend-danger, #9f3c35);
 }
 
+.automatic-account-backups__warning {
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, #a86d1f 45%, var(--tend-line));
+  border-radius: 10px;
+  background: color-mix(in srgb, #a86d1f 8%, var(--tend-surface));
+}
+
+.automatic-account-backups__coverage {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  padding: 10px 0;
+}
+
+.automatic-account-backups__coverage p:not(:first-child) {
+  color: var(--ink-soft);
+  font-size: calc(0.8125rem * var(--app-text-scale, 1));
+}
+
 .automatic-account-backups__timezone,
 .automatic-account-backups__history {
   display: grid;
@@ -31573,6 +31727,27 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
   min-width: 0;
 }
 
+.automatic-account-backups__timezone-current p {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.automatic-account-backups__timezone-dialog input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 2.75rem;
+  margin-top: 8px;
+}
+
+.automatic-account-backups__detail-body {
+  display: grid;
+  gap: 14px;
+}
+
+.automatic-account-backups__detail-dialog {
+  max-width: min(620px, calc(100vw - 24px));
+}
+
 .automatic-account-backups__timezone > p,
 .automatic-account-backups__history li span {
   color: var(--ink-soft);
@@ -31585,6 +31760,24 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.automatic-account-backups__unavailable {
+  padding-top: 8px;
+  border-top: 1px solid var(--tend-line);
+}
+
+.automatic-account-backups__unavailable > summary {
+  min-height: 2.75rem;
+  align-content: center;
+  cursor: pointer;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.automatic-account-backups__unavailable > summary:focus-visible {
+  outline: 3px solid var(--tend-focus, #39704d);
+  outline-offset: 3px;
 }
 
 .automatic-account-backups__history li {
@@ -31667,6 +31860,10 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
 @media (max-width: 520px) {
   .preview-account-sync__status-row {
     flex-wrap: wrap;
+  }
+
+  .preview-account-sync__comparison {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .preview-account-sync__retry {

@@ -110,6 +110,7 @@ type SyncStatus =
   | { kind: 'device' }
   | { kind: 'pending' }
   | { kind: 'saving' }
+  | { kind: 'newer-account'; revision: number; updatedAt: string | null }
   | { kind: 'account'; savedAt: string | null }
   | { kind: 'offline' }
   | { kind: 'attention'; message: string; diagnostic?: DiagnosticIncident; retryable?: boolean }
@@ -555,6 +556,7 @@ export function PreviewAccountSync({
     accountId: string;
     status: VerifiedAccountStatus;
   } | null>(null);
+  const [lastAccountCheckedAt, setLastAccountCheckedAt] = useState<string | null>(null);
   const [conflict, setConflictState] = useState<SyncConflict | null>(null);
   const [syncMessage, setSyncMessage] = useState('');
   const [manualBusy, setManualBusy] = useState(false);
@@ -607,6 +609,8 @@ export function PreviewAccountSync({
     setRestoreFailure(null);
     if (previousAccountId.current === accountId) return;
     previousAccountId.current = accountId;
+    setLastAccountCheckedAt(null);
+    setVerifiedAccountStatus(null);
     const nextStatus: SyncStatus = { kind: 'device' };
     statusRef.current = nextStatus;
     setStatus(nextStatus);
@@ -911,6 +915,7 @@ export function PreviewAccountSync({
         setStatus({ kind: 'checking' });
         const cloud = await api.read();
         if (!current()) return;
+        setLastAccountCheckedAt(new Date().toISOString());
         if (latest.current.manualOperationLocked) {
           refreshRequested = true;
           return;
@@ -979,6 +984,11 @@ export function PreviewAccountSync({
         if (metadata === null) {
           if (local.raw === null || latest.current.localIsPristine) {
             failureStage = 'apply-downloaded-data';
+            setStatus({
+              kind: 'newer-account',
+              revision: cloud.revision,
+              updatedAt: cloud.updatedAt
+            });
             await applyCloud(local, cloud, cloudValidated);
           } else {
             presentConflict(local, cloud);
@@ -995,6 +1005,11 @@ export function PreviewAccountSync({
 
         if (!localChanged && cloudChanged) {
           failureStage = 'apply-downloaded-data';
+          setStatus({
+            kind: 'newer-account',
+            revision: cloud.revision,
+            updatedAt: cloud.updatedAt
+          });
           await applyCloud(local, cloud, cloudValidated, false);
           return;
         }
@@ -1691,50 +1706,88 @@ export function PreviewAccountSync({
 
   if (!visible || !portalTarget) return null;
 
-  const statusText = !api
-    ? 'Needs attention'
-    : localSaveStatus === 'saving' || status.kind === 'saving'
-      ? 'Saving…'
-      : !localSaveConfirmed
-      ? 'Needs attention'
-      : !autoSyncEnabled || status.kind === 'checking'
-        ? 'Saved on this device'
-        : status.kind === 'device' || status.kind === 'pending'
-          ? 'Saved on this device'
-          : status.kind === 'account'
-            ? 'Saved to your account'
-            : status.kind === 'offline'
-              ? 'Saved on this device — waiting for connection'
-              : 'Needs attention';
-  const formattedSavedAt = status.kind === 'account' ? formatTime(status.savedAt) : null;
-  const fullSavedAt = status.kind === 'account' && status.savedAt
-    ? new Date(status.savedAt).toLocaleString()
-    : null;
-  const statusDescription = !api
-    ? 'Account saving is unavailable. Check your connection or account setup.'
-    : localSaveStatus === 'saving'
-      ? 'Saving your changes on this device.'
-    : !localSaveConfirmed
-      ? 'Your latest changes are not confirmed saved on this device.'
-      : !autoSyncEnabled
-        ? 'Automatic account sync is off.'
-        : status.kind === 'checking'
-          ? 'Checking this device against your account.'
-          : status.kind === 'device'
-            ? 'An account copy has not been confirmed for this device yet.'
+  const localSaveFailed = localSaveStatus === 'error'
+    || localSaveStatus === 'corrupt'
+    || localSaveStatus === 'unsupported'
+    || localSaveStatus === 'conflict';
+  const statusText = status.kind === 'conflict'
+    ? 'Both copies have changes'
+    : status.kind === 'offline'
+      ? 'Offline'
+      : localSaveFailed || status.kind === 'attention'
+        ? 'Couldn’t confirm sync'
+        : status.kind === 'saving' || status.kind === 'checking'
+          ? 'Syncing'
+          : status.kind === 'newer-account'
+            ? 'Newer account changes available'
             : status.kind === 'pending'
-              ? 'Waiting to sync.'
-              : status.kind === 'offline'
-                ? 'Your saved data will sync when a connection is available.'
-                : status.kind === 'saving'
-                  ? 'Saving your changes to your account.'
+            ? 'Changes waiting to sync'
+              : status.kind === 'account' && autoSyncEnabled
+                ? 'In sync'
+                : 'Status unknown or not recently checked';
+  const statusDescription = status.kind === 'attention'
+    ? 'An issue prevented Tend from confirming the account sync. Review the details before retrying.'
+    : status.kind === 'conflict'
+      ? 'Automatic sync is paused until you choose which copy to keep.'
+      : status.kind === 'offline'
+        ? 'This browser’s saved data will sync when a connection is available.'
+        : status.kind === 'newer-account'
+          ? 'The account has newer saved changes and this browser has no local changes. Tend is applying them safely.'
+          : status.kind === 'pending'
+            ? 'Changes saved on this browser are waiting for normal sync.'
+            : status.kind === 'checking'
+            ? 'Checking saved copies and pending changes before syncing.'
+              : status.kind === 'saving'
+                ? 'Saving the confirmed browser copy to your account.'
+              : !localSaveConfirmed
+                ? 'This browser’s latest changes are not confirmed saved locally.'
+                : !autoSyncEnabled
+                  ? 'Automatic account sync is off; account status may be out of date.'
                   : status.kind === 'account'
-                    ? 'Your latest changes were confirmed in your account.'
-                    : status.kind === 'conflict'
-                      ? 'Your device and account copies differ. Choose which copy to keep.'
-                      : status.kind === 'attention'
-                      ? status.message
-                        : '';
+                    ? 'The saved browser copy matches the confirmed account copy.'
+                    : 'An account copy has not been confirmed for this browser.';
+  const localCopyStatus = localSaveStatus === 'saving'
+    ? 'Saving on this browser…'
+    : localSaveConfirmed
+      ? status.kind === 'pending'
+        ? 'Saved here; waiting to sync'
+        : 'Saved on this browser'
+      : localSaveStatus === 'error' || localSaveStatus === 'corrupt'
+        || localSaveStatus === 'unsupported' || localSaveStatus === 'conflict'
+        ? 'Save failed or needs attention'
+        : 'Save status not confirmed';
+  const currentVerifiedStatus = verifiedAccountStatus?.accountId === accountId
+    ? verifiedAccountStatus.status
+    : null;
+  const accountUpdatedAt = currentVerifiedStatus?.kind === 'available'
+    ? currentVerifiedStatus.updatedAt
+    : status.kind === 'account' ? status.savedAt : null;
+  const accountCopyStatus = status.kind === 'conflict'
+    ? 'Both copies have changes'
+    : status.kind === 'offline'
+      ? 'Offline; account status may be out of date'
+      : status.kind === 'newer-account'
+        ? 'Newer changes are being applied'
+        : status.kind === 'checking' || status.kind === 'saving'
+          ? 'Checking account…'
+          : status.kind === 'attention'
+            ? 'Could not confirm account status'
+            : status.kind === 'account'
+                ? localSaveConfirmed && autoSyncEnabled
+                  ? 'Saved to your account'
+                  : 'Last confirmed account copy'
+              : currentVerifiedStatus?.kind === 'available'
+                ? 'Account copy available'
+                : currentVerifiedStatus?.kind === 'empty'
+                  ? 'No account copy is available'
+                  : 'Status unknown or not recently checked';
+  const canSyncNow = Boolean(
+    api && autoSyncEnabled && enabled && localSaveConfirmed
+    && !manualBusy && !manualOperationLocked
+    && status.kind !== 'checking' && status.kind !== 'saving'
+    && status.kind !== 'newer-account' && status.kind !== 'conflict'
+    && status.kind !== 'offline'
+  );
 
   function restoreLocalStateIsSafe(expectedRaw: string | null): boolean {
     if (!enabled
@@ -1789,30 +1842,49 @@ export function PreviewAccountSync({
             <div className="preview-account-sync__status-copy">
               <p className="preview-account-sync__status" role="status">{statusText}</p>
               <p className="preview-account-sync__description">{statusDescription}</p>
-              {formattedSavedAt && status.kind === 'account' && (
-                <p className="preview-account-sync__saved-at">
-                  <time dateTime={status.savedAt ?? undefined}
-                    aria-label={fullSavedAt ? `Last confirmed account sync: ${fullSavedAt}` : undefined}
-                    title={fullSavedAt ?? undefined}>
-                    Last synced {formattedSavedAt}
-                  </time>
+            </div>
+          {canSyncNow && (
+            <button
+              type="button"
+              className="btn mini ghost preview-account-sync__retry"
+              onClick={() => controlRef.current?.refresh()}
+            >
+              {status.kind === 'pending' ? 'Sync now' : 'Check again'}
+            </button>
+          )}
+          </div>
+          <div className="preview-account-sync__comparison" aria-label="Browser and account status">
+            <section className="preview-account-sync__copy-card" aria-labelledby="preview-account-sync-browser-title">
+              <h4 id="preview-account-sync-browser-title">This browser</h4>
+              <p className="preview-account-sync__copy-status">{localCopyStatus}</p>
+              {!localSaveConfirmed && <p>The latest browser changes are not confirmed saved.</p>}
+            </section>
+            <section className="preview-account-sync__copy-card" aria-labelledby="preview-account-sync-account-title">
+              <h4 id="preview-account-sync-account-title">Your account</h4>
+              <p className="preview-account-sync__copy-status">{accountCopyStatus}</p>
+              {accountUpdatedAt && (
+                <p>
+                  Account data saved:{' '}
+                  <time dateTime={accountUpdatedAt}>{formatTime(accountUpdatedAt) ?? 'Time unavailable'}</time>
                 </p>
               )}
-            </div>
-            {status.kind === 'attention' && status.retryable && api && autoSyncEnabled && localSaveConfirmed && !conflict && (
-              <button
-                type="button"
-                className="btn mini ghost preview-account-sync__retry"
-                disabled={manualBusy || manualOperationLocked}
-                onClick={() => {
-                  setStatus({ kind: 'checking' });
-                  controlRef.current?.refresh();
-                }}
-              >
-                Try again
-              </button>
-            )}
+              <p>
+                Last successful check:{' '}
+                {lastAccountCheckedAt
+                  ? <time dateTime={lastAccountCheckedAt}>{formatTime(lastAccountCheckedAt) ?? 'Time unavailable'}</time>
+                  : 'Not checked in this session.'}
+              </p>
+              {email && <p className="preview-account-sync__email">Signed in as {email}</p>}
+            </section>
           </div>
+          <details className="preview-account-backup__technical">
+            <summary>About timestamps and devices</summary>
+            <p>This browser’s original save time is not recorded.</p>
+            <p>A successful check compares this browser with your account. Other devices are not individually checked.</p>
+          </details>
+          <p className="preview-account-sync__explanation">
+            Sync keeps your current data up to date across devices.
+          </p>
           {!localSaveConfirmed && (
             <button
               type="button"
@@ -1825,7 +1897,7 @@ export function PreviewAccountSync({
           )}
           {(status.kind === 'attention' || !localSaveConfirmed) && (
             <details className="preview-account-backup__technical">
-              <summary>Technical details</summary>
+              <summary>Sync diagnostics</summary>
               {status.kind === 'attention' && <p role="alert">{status.message}</p>}
               {!localSaveConfirmed && restoreFailure && <p role="alert">{restoreFailure}</p>}
               {status.kind === 'attention' && status.diagnostic && (
@@ -1905,12 +1977,6 @@ export function PreviewAccountSync({
               </div>
             </div>
           )}
-          {email && (
-            <div className="preview-account-sync__account">
-              <span>Account</span>
-              <span>{email}</span>
-            </div>
-          )}
           <button type="button" className="settings-link preview-account-sync__recovery-link" onClick={onOpenRecovery}>
             <span>Backup &amp; recovery</span>
             <span aria-hidden="true">›</span>
@@ -1919,7 +1985,15 @@ export function PreviewAccountSync({
       ), portalTarget)}
       {recoveryPortalTarget && createPortal((
         <section className="settings-section preview-account-recovery" aria-label="Account recovery tools">
-          {children}
+          {children && (
+            <section className="preview-account-recovery__files" aria-labelledby="preview-account-recovery-files-title">
+              <h3 id="preview-account-recovery-files-title">Files</h3>
+              <p>
+                Export downloads this browser’s current data. Import replaces this browser’s data after validation and confirmation; it does not update your account.
+              </p>
+              {children}
+            </section>
+          )}
           <AutomaticAccountBackupPanel
             key={accountId}
             api={api?.automaticBackups ?? null}
@@ -1940,57 +2014,55 @@ export function PreviewAccountSync({
               onManualOperationLockChange(locked);
             }}
           />
-          <details className="preview-account-backup__technical">
-            <summary>Advanced recovery</summary>
-            <PreviewAccountBackupControls
-              api={api}
-              accountId={accountId}
-              storage={storage}
-              data={data}
-              currentDate={currentDate}
-              localRaw={localRaw}
-              importRecoveryRaw={importRecoveryRaw}
-              importRecoverySourceRaw={importRecoverySourceRaw}
-              importRecoveryArchiveRaw={importRecoveryArchiveRaw}
-              importRecoveryError={importRecoveryError}
-              localRecoveryRaw={localRecoveryRaw}
-              localRecoveryError={localRecoveryError}
-              repairRecoveryRaw={repairRecoveryRaw}
-              repairRecoveryError={repairRecoveryError}
-              cloudRecoveryRaw={cloudRecoveryRaw}
-              cloudRecoveryError={cloudRecoveryError}
-              deviceRecoveryRaw={deviceRecoveryRaw}
-              deviceRecoveryError={deviceRecoveryError}
-              recoveryReviewReadOnly={recoveryReviewReadOnly}
-              autoSyncEnabled={autoSyncEnabled}
-              restoreInvalidDeviceAvailable={
-                !localSaveConfirmed
-                && localRaw !== null
-                && (localSaveStatus === 'corrupt' || localSaveStatus === 'unsupported')
-              }
-              enabled={enabled && !manualBusy && (!autoSyncEnabled || (status.kind !== 'saving' && status.kind !== 'checking'))}
-              localSaveConfirmed={localSaveConfirmed}
-              localSavePending={localSaveStatus === 'loading' || localSaveStatus === 'saving'}
-              recoveryOperationLocked={manualBusy || manualOperationLocked}
-              syncBusy={autoSyncEnabled && (status.kind === 'saving' || status.kind === 'checking')}
-              syncStatus={status.kind}
-              verifiedAccountStatus={verifiedAccountStatus?.accountId === accountId
-                ? verifiedAccountStatus.status
-                : null}
-              isIdentityCurrent={isIdentityCurrent}
-              onRestore={onRestore}
-              onRestoreFailure={setRestoreFailure}
-              onRepair={onRepair}
-              onRepairRecoveryChanged={onRepairRecoveryChanged}
-              {...(onRecoveryArchiveChanged ? { onRecoveryArchiveChanged } : {})}
-              onRecoveryChanged={() => {}}
-              onExclusiveChange={locked => {
-                setManualBusy(locked);
-                onManualOperationLockChange(locked);
-              }}
-              onOperationFinished={() => controlRef.current?.refresh()}
-            />
-          </details>
+          <PreviewAccountBackupControls
+            api={api}
+            accountId={accountId}
+            storage={storage}
+            data={data}
+            currentDate={currentDate}
+            localRaw={localRaw}
+            importRecoveryRaw={importRecoveryRaw}
+            importRecoverySourceRaw={importRecoverySourceRaw}
+            importRecoveryArchiveRaw={importRecoveryArchiveRaw}
+            importRecoveryError={importRecoveryError}
+            localRecoveryRaw={localRecoveryRaw}
+            localRecoveryError={localRecoveryError}
+            repairRecoveryRaw={repairRecoveryRaw}
+            repairRecoveryError={repairRecoveryError}
+            cloudRecoveryRaw={cloudRecoveryRaw}
+            cloudRecoveryError={cloudRecoveryError}
+            deviceRecoveryRaw={deviceRecoveryRaw}
+            deviceRecoveryError={deviceRecoveryError}
+            recoveryReviewReadOnly={recoveryReviewReadOnly}
+            autoSyncEnabled={autoSyncEnabled}
+            healthCheckInParent
+            restoreInvalidDeviceAvailable={
+              !localSaveConfirmed
+              && localRaw !== null
+              && (localSaveStatus === 'corrupt' || localSaveStatus === 'unsupported')
+            }
+            enabled={enabled && !manualBusy && (!autoSyncEnabled || (status.kind !== 'saving' && status.kind !== 'checking'))}
+            localSaveConfirmed={localSaveConfirmed}
+            localSavePending={localSaveStatus === 'loading' || localSaveStatus === 'saving'}
+            recoveryOperationLocked={manualBusy || manualOperationLocked}
+            syncBusy={autoSyncEnabled && (status.kind === 'saving' || status.kind === 'checking' || status.kind === 'newer-account')}
+            syncStatus={status.kind}
+            verifiedAccountStatus={verifiedAccountStatus?.accountId === accountId
+              ? verifiedAccountStatus.status
+              : null}
+            isIdentityCurrent={isIdentityCurrent}
+            onRestore={onRestore}
+            onRestoreFailure={setRestoreFailure}
+            onRepair={onRepair}
+            onRepairRecoveryChanged={onRepairRecoveryChanged}
+            {...(onRecoveryArchiveChanged ? { onRecoveryArchiveChanged } : {})}
+            onRecoveryChanged={() => {}}
+            onExclusiveChange={locked => {
+              setManualBusy(locked);
+              onManualOperationLockChange(locked);
+            }}
+            onOperationFinished={() => controlRef.current?.refresh()}
+          />
         </section>
       ), recoveryPortalTarget)}
     </>

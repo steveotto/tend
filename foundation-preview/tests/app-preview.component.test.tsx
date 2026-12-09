@@ -1785,9 +1785,7 @@ describe('Tend Today preview', () => {
     const firstView = testingRender(<App identity={identity} accountBackupApi={accountBackupApi} />);
     expect(await screen.findByText(/Saved data is displayed read-only because of unresolved Strength workout links/)).toBeTruthy();
     await openPreviewSettings(user, 'backup-recovery');
-    const advancedRecovery = screen.getByText('Advanced recovery');
-    if (!advancedRecovery.closest('details')?.open) await user.click(advancedRecovery);
-    await user.click(await screen.findByRole('button', { name: /Account recovery/ }));
+    await user.click(await screen.findByRole('button', { name: /Troubleshooting/ }));
     const restoreButton = await screen.findByRole('button', {
       name: /Replace this device’s data with account copy/
     });
@@ -2129,6 +2127,7 @@ describe('Tend Today preview', () => {
     await user.click(within(panel).getByRole('button', { name: /^Save & sync/ }));
 
     expect(screen.getByRole('heading', { name: 'Save & sync' })).toBeTruthy();
+    expect(screen.getByText(/Signed in as synthetic@example\.test/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Backup & recovery' })).toBeTruthy();
     expect(screen.getAllByRole('heading', { name: 'Save & sync' })).toHaveLength(1);
     await user.click(screen.getByRole('button', { name: 'Backup & recovery' }));
@@ -2145,7 +2144,6 @@ describe('Tend Today preview', () => {
     expect(within(dataSection).getByRole('button', { name: /Backup & recovery/ })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Save & sync/ })).toBeNull();
     expect(screen.getByRole('heading', { name: 'Settings' })).toBeTruthy();
-    expect(screen.getAllByText('synthetic@example.test')).toHaveLength(1);
   });
 
   it('opens a linked Foundation directly from a Today card and restores Marriage return context', async () => {

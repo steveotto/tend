@@ -68,6 +68,7 @@ type PreviewAccountBackupControlsProps = {
   deviceRecoveryError?: string | null;
   autoSyncEnabled?: boolean;
   recoveryReviewReadOnly?: boolean;
+  healthCheckInParent?: boolean;
   enabled: boolean;
   restoreInvalidDeviceAvailable?: boolean;
   localSaveConfirmed: boolean;
@@ -100,6 +101,7 @@ export type PreviewAccountSyncState =
   | 'device'
   | 'pending'
   | 'saving'
+  | 'newer-account'
   | 'account'
   | 'offline'
   | 'attention'
@@ -111,12 +113,56 @@ type AccountBackupStatus =
   | VerifiedAccountStatus
   | { kind: 'unavailable'; message: string };
 
+type DataHealthState =
+  | { kind: 'idle' }
+  | { kind: 'checking' }
+  | { kind: 'success'; message: string }
+  | { kind: 'warning'; message: string }
+  | { kind: 'error'; message: string };
+
 type MissingCompletionInspection = {
   workoutId: string;
   workoutName: string;
   date: string;
   matchingCompletionExists: boolean;
 };
+
+function DataHealthFeedback({
+  pending,
+  state,
+  inspection,
+  incident
+}: {
+  pending: boolean;
+  state: DataHealthState;
+  inspection: MissingCompletionInspection | null;
+  incident: DiagnosticIncident | null;
+}) {
+  if (pending) return null;
+  return (
+    <>
+      {state.kind === 'checking' && (
+        <p className="preview-account-backup__health-result" role="status" aria-live="polite">
+          Checking this browser’s loaded data…
+        </p>
+      )}
+      {state.kind !== 'idle' && state.kind !== 'checking' && (
+        <div className={`preview-account-backup__health-result is-${state.kind}`} role={state.kind === 'error' ? 'alert' : 'status'} aria-live="polite">
+          <span aria-hidden="true">
+            {state.kind === 'success' ? '✓' : state.kind === 'error' ? '✕' : '△'}
+          </span>
+          <p>{state.message}</p>
+        </div>
+      )}
+      {inspection && (
+        <p className="preview-account-backup__status" role="status">
+          Affected workout: {inspection.workoutName} · {inspection.date}.
+        </p>
+      )}
+      {incident && <DiagnosticReportDisclosure incident={incident} />}
+    </>
+  );
+}
 
 const repairWorkoutName = 'Lower Body';
 const repairWorkoutDate = '2026-10-19';
@@ -317,6 +363,7 @@ export function PreviewAccountBackupControls({
   deviceRecoveryError = null,
   autoSyncEnabled = true,
   recoveryReviewReadOnly = false,
+  healthCheckInParent = false,
   enabled,
   restoreInvalidDeviceAvailable = false,
   localSaveConfirmed,
@@ -346,6 +393,8 @@ export function PreviewAccountBackupControls({
   const [message, setMessage] = useState('');
   const [error, setErrorState] = useState('');
   const [errorIncident, setErrorIncident] = useState<DiagnosticIncident | null>(null);
+  const [healthCheckState, setHealthCheckState] = useState<DataHealthState>({ kind: 'idle' });
+  const [healthIncident, setHealthIncident] = useState<DiagnosticIncident | null>(null);
   const [missingCompletionInspection, setMissingCompletionInspection] =
     useState<MissingCompletionInspection | null>(null);
   const [repairSyncOutcome, setRepairSyncOutcome] =
@@ -396,6 +445,12 @@ export function PreviewAccountBackupControls({
     setRemoteRecoveryLoading(false);
   }, [accountId]);
 
+  useEffect(() => {
+    setHealthCheckState({ kind: 'idle' });
+    setHealthIncident(null);
+    setMissingCompletionInspection(null);
+  }, [data, localRaw]);
+
   function setExclusiveLocked(locked: boolean) {
     if (exclusiveHeld.current === locked) return;
     exclusiveHeld.current = locked;
@@ -425,24 +480,50 @@ export function PreviewAccountBackupControls({
     }
   }, [repairSyncOutcome, repairSyncPending, syncStatus]);
 
-  function checkDeviceData() {
+  async function checkDeviceData() {
+    if (healthCheckState.kind === 'checking') return;
     setMessage('');
     setError('');
+    setHealthIncident(null);
+    setHealthCheckState({ kind: 'checking' });
     onRestoreFailure?.(null);
     setMissingCompletionInspection(null);
     setRepairSyncOutcome(null);
     setRepairSyncPending(false);
+    await new Promise<void>(resolve => window.setTimeout(resolve, 0));
     try {
       createValidatedPreviewAccountDocument(data, currentDate);
-      setMessage('This device’s data passed backup validation. No storage or account data was changed.');
+      setHealthCheckState({
+        kind: localSaveConfirmed ? 'success' : 'warning',
+        message: localSaveConfirmed
+          ? 'Structural validation passed for this browser’s loaded data. This does not prove completeness, account synchronization, or historical backup recoverability. No storage or account data was changed.'
+          : 'Structural validation passed for the loaded data, but its local save is not confirmed. This does not prove completeness, account synchronization, or historical backup recoverability. No storage or account data was changed.'
+      });
     } catch (validationError) {
+      const missingCompletionError = validationError instanceof PreviewAccountBackupError
+        && validationError.diagnostic?.code === 'preview.strength.completion-link.invalid';
+      let missingCompletion: MissingCompletionInspection | null = null;
       if (validationError instanceof PreviewAccountBackupError
-        && validationError.diagnostic?.code === 'preview.strength.completion-link.invalid') {
-        setMissingCompletionInspection(inspectSingleMissingCompletion(data, validationError.diagnostic));
+        && missingCompletionError) {
+        missingCompletion = inspectSingleMissingCompletion(data, validationError.diagnostic);
       }
-      setError(validationError instanceof PreviewAccountBackupError
-        ? validationError.message
-        : 'This device’s data could not be validated. No storage or account data was changed.');
+      setMissingCompletionInspection(missingCompletion);
+      const affectedWorkoutCount = validationError instanceof PreviewAccountBackupError
+        ? validationError.diagnostic?.affectedRecordUniqueCount ?? 0
+        : 0;
+      const message = missingCompletionError
+        ? missingCompletion
+          ? 'One workout has a missing completion link. Your data was not changed.'
+          : affectedWorkoutCount > 1
+            ? `${affectedWorkoutCount} workouts have missing completion links. Your data was not changed.`
+            : 'A workout has a missing completion link. Your data was not changed.'
+        : 'This browser’s data could not be validated. Your data was not changed.';
+      setHealthCheckState({ kind: 'error', message });
+      setHealthIncident(createBackupDiagnosticIncident(
+        validationError,
+        'data-validation',
+        'data-validation'
+      ));
     }
   }
 
@@ -792,6 +873,8 @@ export function PreviewAccountBackupControls({
     if (pending.kind === 'restore') {
       onRestoreFailure?.(null);
       setMissingCompletionInspection(null);
+      setHealthCheckState({ kind: 'idle' });
+      setHealthIncident(null);
       setRepairSyncOutcome(null);
       setRepairSyncPending(false);
     }
@@ -1058,32 +1141,54 @@ export function PreviewAccountBackupControls({
   const downloadActionDisabled = (!enabled && !restoreInvalidDeviceAvailable) || syncBusy || !api || busy;
   const recoveryDisabledMessage = !localSaveConfirmed
     ? localSavePending
-      ? 'This device’s local save is still in progress. Close Account recovery to view Save & sync; closing will not cancel an operation already started.'
+      ? 'This device’s local save is still in progress. Close Troubleshooting to view Save & sync; closing will not cancel an operation already started.'
       : restoreInvalidDeviceAvailable
         ? 'This device’s saved copy could not be validated. Account sync is paused; the validated account copy can replace it after you confirm and the exact device source is preserved.'
-      : 'This device’s local save is not confirmed. Close Account recovery to review Save & sync before retrying; account sync will not start until the local save succeeds.'
+      : 'This device’s local save is not confirmed. Close Troubleshooting to review Save & sync before retrying; account sync will not start until the local save succeeds.'
     : syncBusy
-      ? `This device’s local save is confirmed. Account sync is ${syncStatus === 'checking' ? 'checking' : 'saving'}; close Account recovery to view Save & sync. Closing will not cancel a confirmed operation.`
+      ? `This device’s local save is confirmed. Account sync is ${syncStatus === 'checking' ? 'checking' : 'saving'}; close Troubleshooting to view Save & sync. Closing will not cancel a confirmed operation.`
       : recoveryOperationLocked
-        ? 'A recovery operation is in progress. Close Account recovery to view Save & sync; closing will not cancel a confirmed operation.'
+        ? 'A recovery operation is in progress. Close Troubleshooting to view Save & sync; closing will not cancel a confirmed operation.'
         : 'Account recovery is temporarily unavailable.';
 
   return (
     <>
+      {healthCheckInParent && (
+        <section className="preview-account-backup__health" aria-labelledby="preview-account-health-title">
+          <div className="preview-account-backup__health-heading">
+            <h3 id="preview-account-health-title">Data health</h3>
+            <p>Structural checks do not prove completeness, account synchronization, or historical backup recoverability.</p>
+          </div>
+          <button
+            type="button"
+            className="btn mini ghost preview-account-backup__health-action"
+            onClick={() => void checkDeviceData()}
+            disabled={healthCheckState.kind === 'checking'}
+          >
+            {healthCheckState.kind === 'checking' ? 'Checking…' : 'Check this browser’s data'}
+          </button>
+          <DataHealthFeedback
+            pending={pending !== null}
+            state={healthCheckState}
+            inspection={missingCompletionInspection}
+            incident={healthIncident}
+          />
+        </section>
+      )}
       <button
         type="button"
         className="preview-account-backup__entry"
         onClick={openRecovery}
       >
         <span className="preview-account-backup__row-copy">
-          <span className="preview-account-backup__row-title">Account recovery</span>
-          <span className="preview-account-backup__row-description">Manual account backup and restore.</span>
+          <span className="preview-account-backup__row-title">Troubleshooting</span>
+          <span className="preview-account-backup__row-description">Resolve a sync problem or access recovery files.</span>
         </span>
         <span className="preview-account-backup__row-action" aria-hidden="true">›</span>
       </button>
       {advancedOpen && (
         <MoneyGoalDialog
-          title="Account recovery"
+          title="Troubleshooting"
           titleId="preview-account-backup-dialog-title"
           labelledBy="preview-account-backup-dialog-title"
           intro={recoveryReviewReadOnly
@@ -1091,7 +1196,7 @@ export function PreviewAccountBackupControls({
             : 'Account-copy tools for this signed-in account. Replacing a copy is not a merge.'}
           phoneFullScreen
           dialogClassName="preview-account-backup-dialog"
-          closeLabel="Close Account recovery"
+          closeLabel="Close Troubleshooting"
           closeButtonId="preview-account-backup-close"
           initialFocusId="preview-account-backup-close"
           scrollableBody
@@ -1112,13 +1217,26 @@ export function PreviewAccountBackupControls({
                 Account recovery is not configured in this Preview.
               </p>
             )}
-            <div className="preview-account-backup__rows">
-              <RecoveryActionRow
-                title="Check data"
-                description="Validate this device’s saved copy only. No account access or changes."
-                disabled={busy}
-                onClick={checkDeviceData}
-              />
+            {!healthCheckInParent && (
+              <>
+                <RecoveryActionRow
+                  title="Check this browser’s data"
+                  description="Run a structural check of loaded data only. It does not prove completeness, account sync, or historical backup recoverability."
+                  disabled={healthCheckState.kind === 'checking'}
+                  onClick={() => void checkDeviceData()}
+                />
+                <DataHealthFeedback
+                  pending={pending !== null}
+                  state={healthCheckState}
+                  inspection={missingCompletionInspection}
+                  incident={healthIncident}
+                />
+              </>
+            )}
+            <section className="preview-account-backup__troubleshooting">
+              <h3>Resolve a sync problem</h3>
+              <p>These are exceptional replacement actions, not ordinary sync. Review the source, destination, and scope before continuing.</p>
+              <div className="preview-account-backup__rows">
               {repairCandidate
                 && repairCandidate.workoutId === missingCompletionInspection?.workoutId
                 && (
@@ -1150,7 +1268,8 @@ export function PreviewAccountBackupControls({
                 busy={activeOperation === 'download'}
                 onClick={() => void downloadAccountBackup()}
               />
-            </div>
+              </div>
+            </section>
             {!enabled && (
               <p className="preview-account-backup__note">
                 {recoveryDisabledMessage}
@@ -1160,7 +1279,10 @@ export function PreviewAccountBackupControls({
               || importRecoveryArchiveRaw !== null || localRecoveryRaw !== null || repairRecoveryRaw !== null
               || cloudRecoveryRaw !== null || deviceRecoveryRaw !== null
               || remoteRecoveryArchives.length > 0 || remoteRecoveryLoading || remoteRecoveryError !== '') && (
-              <div className="preview-account-backup__rows preview-account-backup__recovery-files">
+              <section className="preview-account-backup__troubleshooting">
+                <h3>Recovery files</h3>
+                <p>Download preserved sources and safety copies. Downloads do not change account or device data.</p>
+                <div className="preview-account-backup__rows preview-account-backup__recovery-files">
                 {localRaw !== null && (
                   <RecoveryActionRow
                     title="Download exact saved source"
@@ -1236,7 +1358,7 @@ export function PreviewAccountBackupControls({
                   .map(archive => (
                     <RecoveryActionRow
                       key={archive.revision}
-                      title={`Download preserved account copy · revision ${archive.revision}`}
+                      title="Download preserved account copy"
                       description={`Preserved before replacement; account copy last updated ${formatBackupDate(archive.updatedAt)}.`}
                       onClick={() => {
                         try {
@@ -1264,7 +1386,8 @@ export function PreviewAccountBackupControls({
                     )}
                   />
                 )}
-              </div>
+                </div>
+              </section>
             )}
             {remoteRecoveryLoading && (
               <p className="preview-account-backup__note">Loading preserved account copies…</p>
@@ -1293,7 +1416,7 @@ export function PreviewAccountBackupControls({
                 {errorIncident && <DiagnosticReportDisclosure incident={errorIncident} />}
               </>
             )}
-            {missingCompletionInspection && (
+            {missingCompletionInspection && !healthCheckInParent && !pending && (
               <p className="preview-account-backup__status" role="status">
                 Workout: {missingCompletionInspection.workoutName}. Date: {missingCompletionInspection.date}.
                 {' '}Matching completion for the same Rhythm/date:{' '}
@@ -1301,7 +1424,7 @@ export function PreviewAccountBackupControls({
               </p>
             )}
             <details className="preview-account-backup__technical">
-              <summary>Technical details</summary>
+              <summary>Account-copy technical details</summary>
               <p
                 className={backupStatus.kind === 'unavailable' ? 'preview-account-backup__error' : 'preview-account-backup__status'}
                 role="status"
@@ -1326,7 +1449,7 @@ export function PreviewAccountBackupControls({
               titleId="preview-account-backup-confirm-title"
               labelledBy="preview-account-backup-confirm-title"
               intro="These copies differ. This replaces the account copy with this device’s saved data; this device will not change."
-              closeLabel="Close Account recovery"
+              closeLabel="Close Troubleshooting"
               closeButtonId="preview-account-backup-confirm-close"
               initialFocusId="preview-account-backup-confirm-close"
               scrollableBody
@@ -1348,7 +1471,7 @@ export function PreviewAccountBackupControls({
               titleId="preview-account-backup-confirm-title"
               labelledBy="preview-account-backup-confirm-title"
               intro="This replaces local data with the account copy; it does not merge them. The current device data is preserved as a recovery copy before replacement."
-              closeLabel="Close Account recovery"
+              closeLabel="Close Troubleshooting"
               closeButtonId="preview-account-backup-confirm-close"
               initialFocusId="preview-account-backup-confirm-close"
               scrollableBody
@@ -1370,7 +1493,7 @@ export function PreviewAccountBackupControls({
               titleId="preview-account-backup-confirm-title"
               labelledBy="preview-account-backup-confirm-title"
               intro={`The ${repairWorkoutName} workout from ${repairWorkoutDate} will stay intact in History. Only its broken Rhythm association (rhythmId, rhythmOccurrence, completionId) will be removed. The original saved data will be preserved byte-for-byte before writing, and normal sync may upload the repaired document to the signed-in account.`}
-              closeLabel="Close Account recovery"
+              closeLabel="Close Troubleshooting"
               closeButtonId="preview-account-backup-confirm-close"
               initialFocusId="preview-account-backup-confirm-close"
               scrollableBody

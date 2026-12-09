@@ -194,7 +194,7 @@ function renderControls(
     />
   );
   if (openRecovery) {
-    fireEvent.click(screen.getByRole('button', { name: /Account recovery/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Troubleshooting/ }));
   }
   return view;
 }
@@ -220,7 +220,7 @@ function missingCompletionData(): PreviewData {
 }
 
 describe('manual Preview account backup and restore', () => {
-  it('keeps technical account status collapsed inside account recovery', async () => {
+  it('keeps technical account status collapsed inside Troubleshooting', async () => {
     const backend = memoryBackend();
     const data = fitnessData('Status');
     const local = accountStorage(data);
@@ -228,14 +228,14 @@ describe('manual Preview account backup and restore', () => {
 
     renderControls(backend.apiFor(accountA), local.storage, data, local.raw);
 
-    const details = screen.getByText('Technical details').closest('details');
+    const details = screen.getByText('Account-copy technical details').closest('details');
     expect(details?.hasAttribute('open')).toBe(false);
-    fireEvent.click(screen.getByText('Technical details'));
+    fireEvent.click(screen.getByText('Account-copy technical details'));
     expect(await screen.findByText(/Last updated .*revision 3\./)).toBeTruthy();
     expect(screen.queryByText(/Signed-in account ending in/)).toBeNull();
   });
 
-  it('keeps Account recovery closeable with a keyboard-accessible scroll region and restores focus', async () => {
+  it('keeps Troubleshooting closeable with a keyboard-accessible scroll region and restores focus', async () => {
     const user = userEvent.setup();
     const data = fitnessData('Scrollable recovery');
     const local = accountStorage(data);
@@ -245,12 +245,12 @@ describe('manual Preview account backup and restore', () => {
     };
 
     renderControls(api, local.storage, data, local.raw, undefined, () => true, accountA, false);
-    const opener = screen.getByRole('button', { name: /Account recovery/ });
+    const opener = screen.getByRole('button', { name: /Troubleshooting/ });
     await user.click(opener);
 
-    const dialog = await screen.findByRole('dialog', { name: 'Account recovery' });
-    const close = within(dialog).getByRole('button', { name: 'Close Account recovery' });
-    const scrollRegion = within(dialog).getByRole('region', { name: 'Account recovery content' });
+    const dialog = await screen.findByRole('dialog', { name: 'Troubleshooting' });
+    const close = within(dialog).getByRole('button', { name: 'Close Troubleshooting' });
+    const scrollRegion = within(dialog).getByRole('region', { name: 'Troubleshooting content' });
     expect(dialog.classList.contains('money-goal-dialog--scrollable-body')).toBe(true);
     expect(close.closest('.money-goal-dialog__persistent-header')).toBeTruthy();
     expect(scrollRegion.tabIndex).toBe(0);
@@ -258,7 +258,7 @@ describe('manual Preview account backup and restore', () => {
     expect(document.body.style.position).toBe('fixed');
 
     await user.click(close);
-    expect(await screen.queryByRole('dialog', { name: 'Account recovery' })).toBeNull();
+    expect(await screen.queryByRole('dialog', { name: 'Troubleshooting' })).toBeNull();
     await waitFor(() => expect(document.activeElement).toBe(opener));
     expect(document.body.style.position).not.toBe('fixed');
   });
@@ -281,10 +281,10 @@ describe('manual Preview account backup and restore', () => {
     await user.click(within(confirmation).getByRole('button', { name: 'Replace account copy' }));
     await waitFor(() => expect(api.save).toHaveBeenCalledTimes(1));
 
-    const close = within(confirmation).getByRole('button', { name: 'Close Account recovery' });
+    const close = within(confirmation).getByRole('button', { name: 'Close Troubleshooting' });
     expect(close.hasAttribute('disabled')).toBe(false);
     await user.click(close);
-    expect(screen.queryByRole('dialog', { name: 'Account recovery' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Troubleshooting' })).toBeNull();
     expect(screen.queryByRole('dialog', { name: 'Replace account copy?' })).toBeNull();
     expect(document.body.style.position).not.toBe('fixed');
     expect(api.save).toHaveBeenCalledTimes(1);
@@ -293,7 +293,7 @@ describe('manual Preview account backup and restore', () => {
       if (!completeSave) throw new Error('Synthetic account save did not start.');
       completeSave(4);
     });
-    const opener = screen.getByRole('button', { name: /Account recovery/ });
+    const opener = screen.getByRole('button', { name: /Troubleshooting/ });
     await user.click(opener);
     expect(await screen.findByText('The account copy was updated.')).toBeTruthy();
     expect(api.save).toHaveBeenCalledTimes(1);
@@ -349,9 +349,9 @@ describe('manual Preview account backup and restore', () => {
     renderControls(api, local.storage, data, local.raw, undefined, () => true, accountA, true, false);
     const getItem = vi.spyOn(local.storage, 'getItem');
     const setItem = vi.spyOn(local.storage, 'setItem');
-    await user.click(screen.getByRole('button', { name: /Check data/ }));
+    await user.click(screen.getByRole('button', { name: /Check this browser’s data/ }));
 
-    expect((await screen.findByText(/passed backup validation/i)).textContent)
+    expect((await screen.findByText(/Structural validation passed/i)).textContent)
       .toContain('No storage or account data was changed.');
     expect(api.read).not.toHaveBeenCalled();
     expect(api.save).not.toHaveBeenCalled();
@@ -382,20 +382,26 @@ describe('manual Preview account backup and restore', () => {
     renderControls(api, local.storage, data, local.raw, undefined, () => true, accountA, true, false);
     const getItem = vi.spyOn(local.storage, 'getItem');
     const setItem = vi.spyOn(local.storage, 'setItem');
-    await user.click(screen.getByRole('button', { name: /Check data/ }));
+    await user.click(screen.getByRole('button', { name: /Check this browser’s data/ }));
 
     const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toContain('preview.strength.completion-link.invalid');
-    expect(alert.textContent).toContain('data.strength.workouts[*].completionId');
-    expect(alert.textContent).toContain('2 total, 0 linked, 1 unlinked, 1 invalid');
-    expect(alert.textContent).toContain('missing completion 1');
+    expect(alert.textContent).toContain('One workout has a missing completion link. Your data was not changed.');
+    expect(alert.textContent).not.toContain('preview.strength.completion-link.invalid');
+    expect(alert.textContent).not.toContain('data.strength.workouts');
     expect(alert.textContent).not.toContain('Synthetic invalid check');
     expect(alert.textContent).not.toContain('synthetic-missing-completion');
-    const inspection = await screen.findByText(/Workout: Synthetic flagged workout/);
-    expect(inspection.textContent).toContain(`Date: ${currentDate}`);
-    expect(inspection.textContent).toContain('Matching completion for the same Rhythm/date: yes');
+    const inspection = await screen.findByText(/Affected workout: Synthetic flagged workout/);
+    expect(inspection.textContent).toContain(currentDate);
     expect(inspection.textContent).not.toContain('Do not display');
     expect(inspection.textContent).not.toContain('Synthetic unrelated workout');
+    const reportButton = screen.getByRole('button', { name: 'Copy diagnostic report' });
+    const diagnosticDisclosure = reportButton.closest('details');
+    expect(diagnosticDisclosure?.open).toBe(false);
+    await user.click(within(diagnosticDisclosure!).getByText('Copy diagnostic report', { selector: 'summary' }));
+    const report = screen.getByRole('textbox', { name: 'Diagnostic report preview' }) as HTMLTextAreaElement;
+    expect(report.value).toContain('"code": "preview.strength.completion-link.invalid"');
+    expect(report.value).not.toContain('Do not display this workout note.');
+    expect(report.value).not.toContain('Do not display unrelated details.');
     expect(JSON.stringify(data)).toBe(originalData);
     expect(api.read).not.toHaveBeenCalled();
     expect(api.save).not.toHaveBeenCalled();
@@ -419,11 +425,10 @@ describe('manual Preview account backup and restore', () => {
     renderControls(api, local.storage, data, local.raw, undefined, () => true, accountA, true, false);
     const getItem = vi.spyOn(local.storage, 'getItem');
     const setItem = vi.spyOn(local.storage, 'setItem');
-    await user.click(screen.getByRole('button', { name: /Check data/ }));
+    await user.click(screen.getByRole('button', { name: /Check this browser’s data/ }));
 
-    const inspection = await screen.findByText(/Workout: Synthetic unmatched workout/);
-    expect(inspection.textContent).toContain(`Date: ${currentDate}`);
-    expect(inspection.textContent).toContain('Matching completion for the same Rhythm/date: no');
+    const inspection = await screen.findByText(/Affected workout: Synthetic unmatched workout/);
+    expect(inspection.textContent).toContain(currentDate);
     expect(api.read).not.toHaveBeenCalled();
     expect(api.save).not.toHaveBeenCalled();
     expect(getItem).not.toHaveBeenCalled();
@@ -444,8 +449,8 @@ describe('manual Preview account backup and restore', () => {
     };
 
     renderControls(api, local.storage, data, local.raw);
-    await user.click(screen.getByRole('button', { name: /Check data/ }));
-    expect(await screen.findByText(/Workout: Lower Body/)).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: /Check this browser’s data/ }));
+    expect(await screen.findByText(/Affected workout: Lower Body/)).toBeTruthy();
     const repairAction = await screen.findByRole('button', { name: /Repair this workout’s broken Rhythm link/ });
     await user.click(repairAction);
 
@@ -496,7 +501,7 @@ describe('manual Preview account backup and restore', () => {
     };
 
     renderControls(api, local.storage, data, local.raw);
-    await user.click(screen.getByRole('button', { name: /Check data/ }));
+    await user.click(screen.getByRole('button', { name: /Check this browser’s data/ }));
     await user.click(await screen.findByRole('button', { name: /Repair this workout’s broken Rhythm link/ }));
     const confirmation = await screen.findByRole('dialog', { name: 'Repair this workout’s Rhythm link?' });
     await user.click(within(confirmation).getByRole('button', { name: 'Repair this workout' }));
@@ -535,12 +540,12 @@ describe('manual Preview account backup and restore', () => {
       'account',
       onRepair
     );
-    await user.click(screen.getByRole('button', { name: /Check data/ }));
+    await user.click(screen.getByRole('button', { name: /Check this browser’s data/ }));
     await user.click(await screen.findByRole('button', { name: /Repair this workout’s broken Rhythm link/ }));
     const confirmation = await screen.findByRole('dialog', { name: 'Repair this workout’s Rhythm link?' });
     await user.click(within(confirmation).getByRole('button', { name: 'Repair this workout' }));
 
-    const error = await screen.findByRole('alert');
+    const error = await screen.findByText(/repair-specific recovery archive already contains different data/i);
     expect(error.textContent).toMatch(/repair-specific recovery archive already contains different data/i);
     expect(error.textContent).toMatch(/no workout repair was written/i);
     expect(local.storage.getItem(PREVIEW_STORAGE_KEY)).toBe(local.raw);
@@ -589,12 +594,12 @@ describe('manual Preview account backup and restore', () => {
       'account',
       onRepair
     );
-    await user.click(screen.getByRole('button', { name: /Check data/ }));
+    await user.click(screen.getByRole('button', { name: /Check this browser’s data/ }));
     await user.click(await screen.findByRole('button', { name: /Repair this workout’s broken Rhythm link/ }));
     const confirmation = await screen.findByRole('dialog', { name: 'Repair this workout’s Rhythm link?' });
     await user.click(within(confirmation).getByRole('button', { name: 'Repair this workout' }));
 
-    const error = await screen.findByRole('alert');
+    const error = await screen.findByText(/repair save was not confirmed/i);
     expect(error.textContent).toMatch(/repair save was not confirmed/i);
     expect(error.textContent).toMatch(/exact source is preserved in the repair-specific archive/i);
     expect(error.textContent).toMatch(/account sync was not started/i);
@@ -616,15 +621,15 @@ describe('manual Preview account backup and restore', () => {
     };
 
     renderControls(api, local.storage, data, local.raw, undefined, () => true, accountA, true, true, 'account', onRepair);
-    await user.click(screen.getByRole('button', { name: /Check data/ }));
+    await user.click(screen.getByRole('button', { name: /Check this browser’s data/ }));
     await user.click(await screen.findByRole('button', { name: /Repair this workout’s broken Rhythm link/ }));
     const confirmation = await screen.findByRole('dialog', { name: 'Repair this workout’s Rhythm link?' });
     await user.click(within(confirmation).getByRole('button', { name: 'Repair this workout' }));
 
-    const dialog = screen.getByRole('dialog', { name: 'Account recovery' });
-    const error = await within(dialog).findByRole('alert');
-    const close = within(dialog).getByRole('button', { name: 'Close Account recovery' });
-    const scrollRegion = within(dialog).getByRole('region', { name: 'Account recovery content' });
+    const dialog = screen.getByRole('dialog', { name: 'Troubleshooting' });
+    const error = await within(dialog).findByText(/Synthetic repair diagnostic/);
+    const close = within(dialog).getByRole('button', { name: 'Close Troubleshooting' });
+    const scrollRegion = within(dialog).getByRole('region', { name: 'Troubleshooting content' });
     expect(error.textContent).toContain(longDiagnostic);
     expect(scrollRegion.contains(error)).toBe(true);
     expect(close.closest('.money-goal-dialog__persistent-header')).toBeTruthy();
@@ -650,13 +655,13 @@ describe('manual Preview account backup and restore', () => {
     };
 
     renderControls(api, failingStorage, data, local.raw);
-    await user.click(screen.getByRole('button', { name: /Check data/ }));
+    await user.click(screen.getByRole('button', { name: /Check this browser’s data/ }));
     await user.click(await screen.findByRole('button', { name: /Repair this workout’s broken Rhythm link/ }));
     const confirmation = await screen.findByRole('dialog', { name: 'Repair this workout’s Rhythm link?' });
     await user.click(within(confirmation).getByRole('button', { name: 'Repair this workout' }));
 
-    expect((await screen.findByRole('alert')).textContent).toMatch(/repair recovery copy could not be verified/i);
-    expect(screen.getByRole('alert').textContent).toMatch(/no workout repair was written/i);
+    expect((await screen.findByText(/repair recovery copy could not be verified/i)).textContent)
+      .toMatch(/no workout repair was written/i);
     expect(local.storage.getItem(PREVIEW_STORAGE_KEY)).toBe(local.raw);
     expect(local.storage.getItem(PREVIEW_CLOUD_RESTORE_RECOVERY_KEY)).toBeNull();
     expect(local.storage.getItem(PREVIEW_STRENGTH_REPAIR_RECOVERY_KEY)).toBeNull();
@@ -674,13 +679,13 @@ describe('manual Preview account backup and restore', () => {
     };
 
     renderControls(api, local.storage, data, local.raw);
-    await user.click(screen.getByRole('button', { name: /Check data/ }));
+    await user.click(screen.getByRole('button', { name: /Check this browser’s data/ }));
     await user.click(await screen.findByRole('button', { name: /Repair this workout’s broken Rhythm link/ }));
     const confirmation = await screen.findByRole('dialog', { name: 'Repair this workout’s Rhythm link?' });
     local.values.set(PREVIEW_STORAGE_KEY, changedRaw);
     await user.click(within(confirmation).getByRole('button', { name: 'Repair this workout' }));
 
-    expect((await screen.findByRole('alert')).textContent).toMatch(/saved device data changed/i);
+    expect((await screen.findByText(/saved device data changed/i)).textContent).toMatch(/no repair was made/i);
     expect(local.storage.getItem(PREVIEW_STORAGE_KEY)).toBe(changedRaw);
     expect(local.storage.getItem(PREVIEW_CLOUD_RESTORE_RECOVERY_KEY)).toBeNull();
     expect(local.storage.getItem(PREVIEW_STRENGTH_REPAIR_RECOVERY_KEY)).toBeNull();
@@ -698,13 +703,13 @@ describe('manual Preview account backup and restore', () => {
     };
 
     renderControls(api, local.storage, data, local.raw, undefined, () => accountIsCurrent);
-    await user.click(screen.getByRole('button', { name: /Check data/ }));
+    await user.click(screen.getByRole('button', { name: /Check this browser’s data/ }));
     await user.click(await screen.findByRole('button', { name: /Repair this workout’s broken Rhythm link/ }));
     const confirmation = await screen.findByRole('dialog', { name: 'Repair this workout’s Rhythm link?' });
     accountIsCurrent = false;
     await user.click(within(confirmation).getByRole('button', { name: 'Repair this workout' }));
 
-    expect((await screen.findByRole('alert')).textContent).toMatch(/signed-in account changed/i);
+    expect((await screen.findByText(/signed-in account changed/i)).textContent).toMatch(/no repair was made/i);
     expect(local.storage.getItem(PREVIEW_STORAGE_KEY)).toBe(local.raw);
     expect(local.storage.getItem(PREVIEW_CLOUD_RESTORE_RECOVERY_KEY)).toBeNull();
     expect(local.storage.getItem(PREVIEW_STRENGTH_REPAIR_RECOVERY_KEY)).toBeNull();
@@ -726,7 +731,7 @@ describe('manual Preview account backup and restore', () => {
     };
 
     renderControls(api, local.storage, data, local.raw);
-    await user.click(screen.getByRole('button', { name: /Check data/ }));
+    await user.click(screen.getByRole('button', { name: /Check this browser’s data/ }));
 
     expect(screen.queryByRole('button', { name: /Repair this workout’s broken Rhythm link/ })).toBeNull();
     expect(local.storage.getItem(PREVIEW_STORAGE_KEY)).toBe(local.raw);
@@ -1038,7 +1043,7 @@ describe('manual Preview account backup and restore', () => {
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
 
     renderControls(api, local.storage, localData, local.raw);
-    fireEvent.click(screen.getByText('Technical details'));
+    fireEvent.click(screen.getByText('Account-copy technical details'));
     await screen.findByText(/Last updated .*revision 7\./);
     read.mockClear();
     await user.click(screen.getByRole('button', { name: /Download account copy/ }));
@@ -1133,9 +1138,9 @@ describe('manual Preview account backup and restore', () => {
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
 
     renderControls(api, local.storage, localData, local.raw, undefined, () => true, accountA, false);
-    await user.click(screen.getByRole('button', { name: /Account recovery/ }));
+    await user.click(screen.getByRole('button', { name: /Troubleshooting/ }));
     const download = await screen.findByRole('button', {
-      name: /Download preserved account copy · revision 3/
+      name: /Download preserved account copy/
     });
     await user.click(download);
 
@@ -1290,7 +1295,7 @@ describe('manual Preview account backup and restore', () => {
       await Promise.resolve();
     });
     expect(screen.queryByRole('dialog', { name: 'Replace this device’s data?' })).toBeNull();
-    expect(screen.getByRole('dialog', { name: 'Account recovery' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'Troubleshooting' })).toBeTruthy();
     expect((await screen.findByRole('alert')).textContent)
       .toMatch(/Restore stopped during account identity check/);
     expect(local.storage.getItem(PREVIEW_STORAGE_KEY)).toBe(local.raw);

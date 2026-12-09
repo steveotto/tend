@@ -796,7 +796,7 @@ describe('PreviewIdentityHost', () => {
     await user.click(screen.getByRole('button', { name: 'Open settings menu' }));
     await user.click(screen.getByRole('button', { name: 'Save & sync' }));
     expect(await screen.findByRole('heading', { name: 'Save & sync' })).toBeTruthy();
-    expect(await screen.findByText('synthetic@example.test')).toBeTruthy();
+    expect(await screen.findByText(/Signed in as synthetic@example\.test/)).toBeTruthy();
     expect(screen.queryByLabelText('Import preview backup')).toBeNull();
     expect(screen.queryByLabelText('Dry-run Classic Tend import')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Reset sample data' })).toBeNull();
@@ -809,8 +809,7 @@ describe('PreviewIdentityHost', () => {
     expect(screen.queryByRole('link', { name: 'Component catalogue' })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Backup & recovery' }));
     expect(screen.getByLabelText('Import backup')).toBeTruthy();
-    await user.click(screen.getByText('Advanced recovery'));
-    await user.click(screen.getByRole('button', { name: /Account recovery/ }));
+    await user.click(screen.getByRole('button', { name: /Troubleshooting/ }));
     await user.click(screen.getByRole('button', { name: /Save this device’s copy to account/ }));
     await screen.findByText('This device’s data was saved to your account.');
     expect(auth.from).toHaveBeenCalledWith('tend_user_state');

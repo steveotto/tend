@@ -359,12 +359,11 @@ describe('account-isolated Preview storage', () => {
     const exported = parsePreviewBackup(await downloadBlobs[0]!.text(), '2026-11-01');
     expect(exported.valid).toBe(true);
     if (exported.valid) expect(exported.envelope.data.people[0]?.displayName).toBe('Account A');
-    await user.click(screen.getByText('Advanced recovery'));
-    await user.click(screen.getByRole('button', { name: /Account recovery/ }));
+    await user.click(screen.getByRole('button', { name: /Troubleshooting/ }));
     await user.click(screen.getByRole('button', { name: /Download exact saved source/ }));
     expect(downloadBlobs).toHaveLength(2);
     expect(await downloadBlobs[1]!.text()).toBe(savedAccountARaw);
-    await user.click(screen.getByRole('button', { name: 'Close Account recovery' }));
+    await user.click(screen.getByRole('button', { name: 'Close Troubleshooting' }));
 
     const importedData = createPreviewEnvelope(accountData('Imported A'));
     await user.upload(
