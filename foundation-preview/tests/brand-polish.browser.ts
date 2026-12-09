@@ -54,12 +54,12 @@ try {
       assert.equal(fit.width,fit.scroll);assert.equal(fit.titleWrap,'nowrap');assert.ok(!fit.meta?.includes('Tended'));
     }
     await capture('today');
-    await page.locator('.home-dashboard').getByRole('button',{name:/^Faith\b/}).click();
+    await page.getByRole('navigation',{name:'Today categories'}).getByRole('button',{name:'Faith',exact:true}).click();
     await page.locator('.category-header--hero').waitFor();await capture('category');
     await page.getByRole('button',{name:/^Open Scripture/}).first().click();
     await page.getByRole('heading',{name:'Scripture',exact:true}).waitFor();await capture('foundation');
     await page.getByRole('button',{name:'Today',exact:true}).click();
-    await page.locator('.home-dashboard').getByRole('button',{name:/^Health & Fitness\b/}).click();
+    await page.getByRole('navigation',{name:'Today categories'}).getByRole('button',{name:'Health & Fitness',exact:true}).click();
     await page.getByRole('button',{name:/^Open Strength/}).first().click();
     await page.locator('.strength-map-card:not(.flexibility-map-card):visible').waitFor();await capture('strength-insights');
     await context.close();
