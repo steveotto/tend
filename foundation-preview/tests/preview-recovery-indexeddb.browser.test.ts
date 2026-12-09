@@ -128,6 +128,30 @@ async function main(): Promise<void> {
       activeRawChangedByConflict: true,
       archivedBytesChangedByConflict: false
     });
+    const syncResult = await page.evaluate(async () => {
+      const { IndexedDbPreviewImmutableRecoveryArchive } = await import(
+        new URL('/src/storage/preview-recovery-indexeddb.ts', location.origin).href);
+      const { preserveSyncRecovery, syncRecoveryPrefix } = await import(
+        new URL('/src/storage/sync-recovery.ts', location.origin).href);
+      const first = new IndexedDbPreviewImmutableRecoveryArchive();
+      const second = new IndexedDbPreviewImmutableRecoveryArchive();
+      const results = await Promise.allSettled([
+        preserveSyncRecovery(first, 'synthetic-sync', 1, 'exact first', (raw: string) => raw === 'exact first'),
+        preserveSyncRecovery(second, 'synthetic-sync', 1, 'competing copy', (raw: string) => raw === 'competing copy')
+      ]);
+      const winner = await first.get(syncRecoveryPrefix('synthetic-sync') + '1');
+      await preserveSyncRecovery(first, 'synthetic-sync', 2, 'exact second', (raw: string) => raw === 'exact second');
+      await preserveSyncRecovery(first, 'synthetic-other', 1, 'other', (raw: string) => raw === 'other');
+      const reloaded = new IndexedDbPreviewImmutableRecoveryArchive();
+      const copies = await reloaded.getAll(syncRecoveryPrefix('synthetic-sync'));
+      return { successfulWriters: results.filter(r => r.status === 'fulfilled').length,
+        winnerUnchanged: copies.find((copy: { key: string; raw: string }) => copy.key.endsWith(':1'))?.raw === winner,
+        revisions: copies.length, secondExact: copies.some((copy: { key: string; raw: string }) => copy.raw === 'exact second'),
+        accountIsolated: copies.every((copy: { key: string; raw: string }) => !copy.key.includes('synthetic-other')) };
+    });
+    assert.deepEqual(syncResult, { successfulWriters: 1, winnerUnchanged: true,
+      revisions: 2, secondExact: true, accountIsolated: true });
+    console.log('IndexedDB sync recovery passed: concurrent writers, reload, multiple revisions, and account isolation.');
     console.log('IndexedDB recovery browser contract passed: exact-byte archive, account isolation, and conflict protection.');
   } finally {
     await browser?.close();

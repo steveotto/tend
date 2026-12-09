@@ -1,3 +1,4 @@
+import { IndexedDbPreviewImmutableRecoveryArchive } from '../src/storage/preview-recovery-indexeddb.ts';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
@@ -1309,7 +1310,7 @@ describe('Preview account sync', () => {
     fireEvent.click(within(view.container).getByRole('button', { name: 'Check conflict state (read-only)' }));
 
     expect(await screen.findByText(
-      'Read-only conflict check — phase: recovery-archive; error code: archive-mismatch; revision match: match; archive match: mismatch.'
+      'Read-only conflict check — phase: recovery-archive; error code: storage-unavailable; revision match: match; archive match: unavailable.'
     )).toBeTruthy();
     expect([...storage.values.entries()]).toEqual([...before.entries()]);
     expect(service.saveCalls).toBe(0);
@@ -1748,11 +1749,57 @@ describe('Preview account sync', () => {
     fireEvent.click(within(view.container).getByRole('button', { name: 'Keep this device’s copy' }));
 
     expect((await openTechnicalAlert()).textContent).toContain(
-      'A different account recovery copy already exists. It was left unchanged; no account write was attempted.'
+      'The new account recovery copy could not be verified. Existing recovery copies were kept; no account write was attempted.'
     );
     expect(service.saveCalls).toBe(0);
     expect(service.record?.revision).toBe(3);
     expect(storage.values.get(recoveryKey)).toBe(priorRecovery);
+    view.unmount();
+  });
+
+  it.each(['success', 'quota', 'mismatched readback', 'lost save response', 'stale save'])('preserves old and new sync copies with %s', async mode => {
+    const { cloudData, storage } = makeImportedConflictFixture();
+    const cloud = cloudRecord(cloudData, 3);
+    const service = backend(cloud);
+    const recoveryKey = `${PREVIEW_STORAGE_KEY}:account-sync-cloud-recovery`;
+    const oldRaw = JSON.stringify({ accountId, revision: 2,
+      document: createPreviewEnvelope(createEmptyPreviewData()), updatedAt: cloud.updatedAt });
+    storage.values.set(recoveryKey, oldRaw);
+    const immutable = new Map<string, string>([['account:other:sync-recovery:1', 'other account copy']]);
+    vi.spyOn(IndexedDbPreviewImmutableRecoveryArchive.prototype, 'getAll').mockImplementation(async prefix =>
+      [...immutable].filter(([key]) => key.startsWith(prefix)).map(([key, raw]) => ({ key, raw })));
+    vi.spyOn(IndexedDbPreviewImmutableRecoveryArchive.prototype, 'addIfAbsent').mockImplementation(async (key, raw) => {
+      if (mode === 'quota') throw new DOMException('synthetic quota', 'QuotaExceededError');
+      if (immutable.has(key)) return 'exists';
+      immutable.set(key, raw);
+      return 'added';
+    });
+    vi.spyOn(IndexedDbPreviewImmutableRecoveryArchive.prototype, 'get').mockImplementation(async key =>
+      mode === 'mismatched readback' ? oldRaw : immutable.get(key) ?? null);
+    const backendSave = service.api.save;
+    const saveSpy = vi.spyOn(service.api, 'save').mockImplementation(async (document, revision) => {
+      expect(storage.values.get(recoveryKey)).toBe(oldRaw);
+      expect([...immutable.values()].some(raw => raw.includes('"revision":3'))).toBe(true);
+      if (mode === 'stale save') throw new PreviewAccountBackupError('stale', 'synthetic stale');
+      const result = await backendSave(document, revision);
+      if (mode === 'lost save response') throw new Error('synthetic lost response');
+      return result;
+    });
+    const view = render(<Browser api={service.api} storage={storage.storage} />);
+    await screen.findByRole('heading', { name: 'This device and your account have different copies' });
+    fireEvent.click(within(view.container).getByRole('button', { name: 'Keep this device’s copy' }));
+    if (mode === 'success' || mode === 'lost save response') {
+      expect(await screen.findByText('Saved to your account')).toBeTruthy();
+      expect(service.record?.revision).toBe(4);
+      expect(saveSpy).toHaveBeenCalledTimes(1);
+    } else {
+      await openTechnicalAlert();
+      expect(service.record?.revision).toBe(3);
+      if (mode !== 'stale save') expect(saveSpy).not.toHaveBeenCalled();
+    }
+    expect(storage.values.get(recoveryKey)).toBe(oldRaw);
+    expect(immutable.get('account:other:sync-recovery:1')).toBe('other account copy');
+    if (mode !== 'quota') expect(immutable.has(`account:${accountId}:sync-recovery:3`)).toBe(true);
     view.unmount();
   });
 
