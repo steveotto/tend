@@ -36454,3 +36454,8 @@ body, #root, .wrap.tend-app-preview { min-height: 100vh; min-height: 100dvh; }
 .home-today-plan__row--two-lines .home-today-plan__title { flex: none; width: 100%; }
 .home-today-plan__row--two-lines .home-today-plan__meta { align-self: flex-start; }
 .home-today-plan__row--tended .home-today-plan__priority { vertical-align: -.125em; margin-inline-end: .3em; }
+@media (max-width: 720px) {
+  /* Let the tagline use its available width as controls scale; never paint under them. */
+  .brand-copy { flex: 1; min-width: 0; }
+  .brand-tagline { white-space: normal; overflow-wrap: break-word; }
+}
