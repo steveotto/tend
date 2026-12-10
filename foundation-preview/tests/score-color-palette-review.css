@@ -103,33 +103,40 @@
   }
 }
 
-html[data-score-palette] #root .tend-app-preview .score-color-palette-preview__palette[data-palette^="bright"] .dashboard-overall-heading .ov-score.is-scored {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: calc(3px * var(--app-text-scale, 1)) calc(6px * var(--app-text-scale, 1));
-  --score-number-badge-inline-padding: calc(12px * var(--app-text-scale, 1));
-  border-radius: calc(7px * var(--app-text-scale, 1));
-  color: var(--score-bright-ink);
-  line-height: 1;
+html[data-score-palette] #root .tend-app-preview .score-color-palette-preview__palette .score-presentation--plain {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
-html[data-score-palette] #root .tend-app-preview .score-color-palette-preview__palette[data-palette^="bright"] .dashboard-overall-heading .ov-score.is-scored.red {
-  background: var(--score-red);
+html[data-score-palette] #root .tend-app-preview .score-color-palette-preview__palette[data-palette="soft"] .score-presentation--plain.red {
+  color: var(--score-red-text);
 }
 
-html[data-score-palette] #root .tend-app-preview .score-color-palette-preview__palette[data-palette^="bright"] .dashboard-overall-heading .ov-score.is-scored.yellow {
-  background: var(--score-yellow);
+html[data-score-palette] #root .tend-app-preview .score-color-palette-preview__palette[data-palette="soft"] .score-presentation--plain.yellow {
+  color: var(--score-yellow-text);
 }
 
-html[data-score-palette] #root .tend-app-preview .score-color-palette-preview__palette[data-palette^="bright"] .dashboard-overall-heading .ov-score.is-scored.green {
-  background: var(--score-green);
+html[data-score-palette] #root .tend-app-preview .score-color-palette-preview__palette[data-palette="soft"] .score-presentation--plain.green {
+  color: var(--score-green-text);
+}
+
+html[data-score-palette] #root .tend-app-preview .score-color-palette-preview__palette[data-palette^="bright"] .score-presentation--plain.red {
+  color: var(--score-red);
+}
+
+html[data-score-palette] #root .tend-app-preview .score-color-palette-preview__palette[data-palette^="bright"] .score-presentation--plain.yellow {
+  color: var(--score-yellow);
+}
+
+html[data-score-palette] #root .tend-app-preview .score-color-palette-preview__palette[data-palette^="bright"] .score-presentation--plain.green {
+  color: var(--score-green);
 }
 
 html[data-score-palette] #root .tend-app-preview .score-color-palette-preview__palette[data-palette="bright"] :is(
-  .dashboard-overall-heading .ov-score.is-scored.red,
-  .dashboard-overall-heading .ov-score.is-scored.yellow,
-  .dashboard-overall-heading .ov-score.is-scored.green,
   .rhythm-score-circle.red .rhythm-score-circle__value,
   .rhythm-score-circle.yellow .rhythm-score-circle__value,
   .rhythm-score-circle.green .rhythm-score-circle__value,
@@ -166,7 +173,6 @@ html[data-score-palette] #root .tend-app-preview .score-color-palette-preview__p
 }
 
 html[data-score-palette] #root .tend-app-preview .score-color-palette-preview__palette[data-palette="bright-white"] :is(
-  .dashboard-overall-heading .ov-score.is-scored,
   .rhythm-score-circle.red .rhythm-score-circle__value,
   .rhythm-score-circle.yellow .rhythm-score-circle__value,
   .rhythm-score-circle.green .rhythm-score-circle__value,

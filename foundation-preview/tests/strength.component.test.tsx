@@ -201,7 +201,8 @@ function renderExerciseProgress(
 function renderStatefulStrength(
   initialData = createStrengthData(),
   rhythmSettings?: readonly StrengthRhythmSetting[],
-  datedRhythmCompletions: readonly DatedRhythmCompletion[] = []
+  datedRhythmCompletions: readonly DatedRhythmCompletion[] = [],
+  historyAfterLoad?: readonly StrengthWorkoutLog[]
 ) {
   const changes: StrengthData[] = [];
   const rhythm = {
@@ -216,17 +217,24 @@ function renderStatefulStrength(
   function StatefulStrength() {
     const [data, setData] = useState(initialData);
     return (
-      <StrengthView
-        data={data}
-        rhythms={rhythmSettings ?? [{ rhythm, mode: 'recommended' }]}
-        datedRhythmCompletions={datedRhythmCompletions}
-        evaluationDate="2026-10-22"
-        onChange={next => {
-          changes.push(next);
-          setData(next);
-          return null;
-        }}
-      />
+      <>
+        {historyAfterLoad && (
+          <button type="button" onClick={() => setData(current => ({ ...current, workouts: [...historyAfterLoad] }))}>
+            Load workout history
+          </button>
+        )}
+        <StrengthView
+          data={data}
+          rhythms={rhythmSettings ?? [{ rhythm, mode: 'recommended' }]}
+          datedRhythmCompletions={datedRhythmCompletions}
+          evaluationDate="2026-10-22"
+          onChange={next => {
+            changes.push(next);
+            setData(next);
+            return null;
+          }}
+        />
+      </>
     );
   }
   return { ...render(<StatefulStrength />), changes };
@@ -270,6 +278,28 @@ function guidedCopyFixtureData(previousSets?: StrengthWorkoutSets) {
       sets: previousSets
     }]
   }] : [];
+  return data;
+}
+
+function configureGuidedCopyTargets(
+  data: StrengthData,
+  pairs: readonly { weight: number | null; reps: number }[]
+) {
+  const template = data.savedWorkouts[0]!;
+  const exercise = template.exercises![0]!;
+  data.savedWorkouts[0] = {
+    ...template,
+    exercises: [{
+      ...exercise,
+      sets: pairs.map((pair, index) => ({
+        id: `guided-copy-set-${index + 1}`,
+        targetReps: pair.reps,
+        targetLoad: pair.weight === null
+          ? { kind: 'bodyweight' as const }
+          : { kind: 'external' as const, meaning: 'total' as const, value: pair.weight, unit: 'lb' as const }
+      }))
+    }]
+  };
   return data;
 }
 
@@ -1638,7 +1668,7 @@ describe('Strength preview presentation', () => {
     await user.click(within(fallback).getByRole('button', { name: 'Cancel' }));
   });
 
-  it('shows the shared duration on saved cards and before starting a guided workout', async () => {
+  it('shows estimated duration before a workout but omits it from the active session', async () => {
     const user = userEvent.setup();
     const data = createStrengthData();
     data.savedWorkouts = [{
@@ -1672,7 +1702,7 @@ describe('Strength preview presentation', () => {
     expect(within(choice).getByText('Estimated duration: 19 minutes')).toBeTruthy();
     await user.click(within(choice).getByRole('button', { name: /Full workout/ }));
     const guided = screen.getByRole('dialog', { name: 'Duration card workout' });
-    expect(within(guided).getByText('Estimated duration: 19 minutes')).toBeTruthy();
+    expect(within(guided).queryByText(/Estimated duration/)).toBeNull();
     expect(within(guided).getByRole('region', { name: 'Warmup timer' })).toBeTruthy();
     expect(within(guided).queryByRole('button', { name: 'Log set 1' })).toBeNull();
   });
@@ -3704,26 +3734,25 @@ describe('Strength preview presentation', () => {
     const session = screen.getByRole('dialog', { name: 'Power Abs' });
     await user.click(within(session).getByRole('button', { name: 'Skip warmup' }));
     expect(within(session).getByText('2 of 3')).toBeTruthy();
-    expect(session.querySelector('.strength-guided__superset-context')?.textContent?.replace(/\s+/g, ' '))
-      .toContain('Superset · Round 1 of 3 · Next: Roman Chair Leg Raise');
-    const dateTimeFields = session.querySelector('#strength-guided-date-time-fields') as HTMLDivElement;
-    expect(dateTimeFields.hidden).toBe(true);
-    const dateTimeToggle = within(session).getByRole('button', { name: 'Edit date and time' });
-    expect(dateTimeToggle.getAttribute('aria-expanded')).toBe('false');
-    await user.click(dateTimeToggle);
-    expect(dateTimeToggle.getAttribute('aria-expanded')).toBe('true');
-    expect(dateTimeFields.hidden).toBe(false);
-    expect(within(dateTimeFields).getByLabelText('Workout date')).toBeTruthy();
-    expect(dateTimeFields.textContent).toMatch(/Start time \(.+\)/);
-    await user.click(within(session).getByRole('button', { name: 'Done' }));
-    expect(dateTimeFields.hidden).toBe(true);
+    expect(within(session).queryByRole('button', { name: 'Edit date and time' })).toBeNull();
+    expect(within(session).queryByText(/Estimated duration/)).toBeNull();
+    const supersetInfo = within(session).getByLabelText('Superset');
+    await user.click(supersetInfo);
+    expect((supersetInfo.closest('details') as HTMLDetailsElement).open).toBe(true);
+    expect(within(session).getByText('Round 1 of 3 · Next: Roman Chair Leg Raise')).toBeTruthy();
+    await user.click(supersetInfo);
+    expect((supersetInfo.closest('details') as HTMLDetailsElement).open).toBe(false);
     await user.click(within(session).getByRole('button', { name: 'Log set 1' }));
     expect(within(session).getByRole('heading', { name: 'Roman Chair Leg Raise' })).toBeTruthy();
-    expect(session.querySelector('.strength-guided__superset-context')?.textContent?.replace(/\s+/g, ' '))
-      .toContain('Superset · Round 1 of 3 · Next: Weighted Decline Sit-Up');
+    const partnerInfo = within(session).getByLabelText('Superset');
+    await user.click(partnerInfo);
+    expect(within(session).getByText('Round 1 of 3 · Next: Weighted Decline Sit-Up')).toBeTruthy();
+    await user.click(partnerInfo);
     expect(within(session).getByText('Tap to start')).toBeTruthy();
     await user.click(within(session).getByRole('button', { name: 'Log set 1' }));
-    expect(within(session).getByText(/Superset · Round 2 of 3/)).toBeTruthy();
+    const nextRoundInfo = within(session).getByLabelText('Superset');
+    await user.click(nextRoundInfo);
+    expect(within(session).getByText(/Round 2 of 3/)).toBeTruthy();
     expect(within(session).getByText(/Resting · Tap to pause/)).toBeTruthy();
     expect(changes.at(-1)?.workouts).toEqual([]);
     expect(changes.at(-1)?.guidedSessionDraft?.exercises.flatMap(item => item.sets)
@@ -3740,6 +3769,17 @@ describe('Strength preview presentation', () => {
       ...saved.exercises!.map(item => item.id),
       ...saved.exercises!.flatMap(item => item.sets.map(set => set.id))
     ]).size).toBe(10);
+
+    await user.click(within(session).getByRole('button', { name: '2 of 3' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Finish & review' }));
+    const review = within(session).getByRole('heading', { name: 'Session summary' })
+      .closest('.strength-guided__review') as HTMLElement;
+    const workoutDate = within(review).getByLabelText('Workout date') as HTMLInputElement;
+    const startTime = within(review).getByLabelText('Start time') as HTMLInputElement;
+    expect(workoutDate.value).toBeTruthy();
+    expect(startTime.value).toBeTruthy();
+    fireEvent.change(workoutDate, { target: { value: '2026-10-25' } });
+    expect(changes.at(-1)?.guidedSessionDraft?.date).toBe('2026-10-25');
   });
 
   it('edits the Plank time target and resumes explicit early-duration logging', async () => {
@@ -4247,12 +4287,15 @@ describe('Strength preview presentation', () => {
 
     expect((within(dialog).getByRole('spinbutton', { name: 'Weight (lb)' }) as HTMLInputElement).value).toBe('100');
     expect((within(dialog).getByRole('spinbutton', { name: 'Reps' }) as HTMLInputElement).value).toBe('8');
+    expect(within(dialog).getByText('Copied')).toBeTruthy();
     expect(changes).toHaveLength(changeCount);
     expect(changes.at(-1)?.guidedSessionDraft?.exercises[0]?.sets.map(set => set.status))
       .toEqual(['performed', 'pending']);
     expect(within(dialog).getByRole('heading', { name: 'Bench Press' })).toBeTruthy();
     expect(data.workouts).toEqual(historyBefore);
-    expect(within(restTimer).getByRole('button', { name: restActionName })).toBeTruthy();
+    await user.click(within(restTimer).getByRole('button', { name: restActionName }));
+    expect((within(dialog).getByRole('spinbutton', { name: 'Weight (lb)' }) as HTMLInputElement).value).toBe('100');
+    expect((within(dialog).getByRole('spinbutton', { name: 'Reps' }) as HTMLInputElement).value).toBe('8');
   });
 
   it('copies the exact previous workout set and preserves a valid zero load', async () => {
@@ -4292,12 +4335,13 @@ describe('Strength preview presentation', () => {
 
     expect((within(dialog).getByRole('spinbutton', { name: 'Weight (lb)' }) as HTMLInputElement).value).toBe('0');
     expect((within(dialog).getByRole('spinbutton', { name: 'Reps' }) as HTMLInputElement).value).toBe('9');
+    expect(within(dialog).getByText('Copied')).toBeTruthy();
     expect(changes).toHaveLength(changeCount);
     expect(changes.at(-1)?.guidedSessionDraft?.exercises[0]?.sets[1]?.status).toBe('pending');
     expect(data.workouts).toEqual(historyBefore);
   });
 
-  it('copies usable reps without replacing weight with an incompatible or missing load', async () => {
+  it('keeps reference tiles informational when the previous load is incompatible or missing', async () => {
     const user = userEvent.setup();
     const data = guidedCopyFixtureData([{
       id: 'guided-copy-history-set-1',
@@ -4318,13 +4362,35 @@ describe('Strength preview presentation', () => {
     renderStatefulStrength(data);
     startGuidedWorkoutFromChoice();
     const dialog = screen.getByRole('dialog', { name: 'Copy test workout' });
+    expect(within(dialog).queryByRole('button', {
+      name: 'Copy values from last workout, set 1 for Bench Press, to the current set'
+    })).toBeNull();
     await user.click(within(dialog).getByRole('button', { name: 'Set 2, pending' }));
-    await user.click(within(dialog).getByRole('button', {
+    expect(within(dialog).getByText('6 reps')).toBeTruthy();
+    expect(within(dialog).queryByRole('button', {
       name: 'Copy values from last workout, set 2 for Bench Press, to the current set'
-    }));
+    })).toBeNull();
+  });
 
-    expect((within(dialog).getByRole('spinbutton', { name: 'Weight (lb)' }) as HTMLInputElement).value).toBe('110');
-    expect((within(dialog).getByRole('spinbutton', { name: 'Reps' }) as HTMLInputElement).value).toBe('6');
+  it('does not offer a previous-workout shortcut when equipment differs', async () => {
+    const data = guidedCopyFixtureData([{
+      id: 'guided-copy-history-equipment-set',
+      targetReps: 8,
+      targetLoad: { kind: 'external', meaning: 'total', value: 100, unit: 'lb' },
+      status: 'performed',
+      actualReps: 8,
+      actualLoad: { kind: 'external', meaning: 'total', value: 90, unit: 'lb' },
+      confirmedAt: '2026-10-20T10:10:00.000Z'
+    }]);
+    data.workouts[0]!.exercises![0]!.equipment = 'Dumbbells';
+    renderStatefulStrength(data);
+    startGuidedWorkoutFromChoice();
+    const dialog = screen.getByRole('dialog', { name: 'Copy test workout' });
+
+    expect(within(dialog).getByText('90 lb × 8 reps')).toBeTruthy();
+    expect(within(dialog).queryByRole('button', {
+      name: 'Copy values from last workout, set 1 for Bench Press, to the current set'
+    })).toBeNull();
   });
 
   it('keeps reference tiles inactive when no usable performance is available', async () => {
@@ -4334,6 +4400,8 @@ describe('Strength preview presentation', () => {
 
     expect(within(dialog).getByText('No previous set')).toBeTruthy();
     expect(within(dialog).getByText('No previous performance')).toBeTruthy();
+    expect(within(dialog).queryByText(/Estimated duration/)).toBeNull();
+    expect(within(dialog).queryByText('Edit date and time')).toBeNull();
     expect(within(dialog).queryByRole('button', { name: /Copy values from this workout/ })).toBeNull();
     expect(within(dialog).queryByRole('button', { name: /Copy values from last workout/ })).toBeNull();
   });
@@ -4406,9 +4474,10 @@ describe('Strength preview presentation', () => {
     startGuidedWorkoutFromChoice(startButton);
 
     let dialog = screen.getByRole('dialog', { name: 'Upper body' });
-    expect(within(dialog).getByText(/Previous matching workout/)).toBeTruthy();
+    expect(within(dialog).queryByText(/Previous matching workout/)).toBeNull();
     expect(within(dialog).getByText('Last workout · Set 1')).toBeTruthy();
-    expect(within(dialog).getByText('120 lb total × 8 reps')).toBeTruthy();
+    expect(within(dialog).getByText('120 lb × 8 reps')).toBeTruthy();
+    expect(within(dialog).queryByText(/Oct 20, 2026/)).toBeNull();
     const exerciseChoice = within(dialog).getByRole('button', { name: '2 of 3' });
     expect(exerciseChoice).toBeTruthy();
     await user.click(exerciseChoice);
@@ -4442,21 +4511,21 @@ describe('Strength preview presentation', () => {
     expect(firstSet.getAttribute('aria-current')).toBe('step');
     expect(firstSet.textContent).toBe('1');
     await user.click(within(dialog).getByRole('button', { name: 'Increase weight by 5 lb' }));
-    expect((within(dialog).getByRole('spinbutton', { name: 'Weight (lb)' }) as HTMLInputElement).value).toBe('125');
+    expect((within(dialog).getByRole('spinbutton', { name: 'Weight (lb)' }) as HTMLInputElement).value).toBe('140');
     await user.clear(within(dialog).getByRole('spinbutton', { name: 'Weight (lb)' }));
     await user.type(within(dialog).getByRole('spinbutton', { name: 'Weight (lb)' }), '140');
     await user.clear(within(dialog).getByRole('spinbutton', { name: 'Reps' }));
     await user.type(within(dialog).getByRole('spinbutton', { name: 'Reps' }), '8');
     await user.click(within(dialog).getByRole('button', { name: 'Log set 1' }));
-    expect(within(dialog).getByText('140 lb total × 8 reps')).toBeTruthy();
-    expect(within(dialog).getByText('This workout · Last set')).toBeTruthy();
+    expect(within(dialog).getByText('140 lb × 8 reps')).toBeTruthy();
+    expect(within(dialog).getByText('Previous set')).toBeTruthy();
     expect(within(progress).getByRole('button', { name: /Set 1, performed/ }).textContent).toBe('✓');
     expect(changes.at(-1)?.guidedSessionDraft?.exercises[0]?.sets[0]).toMatchObject({
       status: 'performed',
       actualReps: 8,
       actualLoad: { value: 140, unit: 'lb', meaning: 'total' }
     });
-    expect((within(dialog).getByRole('spinbutton', { name: 'Weight (lb)' }) as HTMLInputElement).value).toBe('140');
+    expect((within(dialog).getByRole('spinbutton', { name: 'Weight (lb)' }) as HTMLInputElement).value).toBe('155');
     await user.clear(within(dialog).getByRole('spinbutton', { name: 'Weight (lb)' }));
     await user.type(within(dialog).getByRole('spinbutton', { name: 'Weight (lb)' }), '145');
     await user.click(within(progress).getByRole('button', { name: 'Set 1, performed, 140 lb total × 8 reps' }));
@@ -4476,6 +4545,9 @@ describe('Strength preview presentation', () => {
     expect(within(dialog).getByRole('button', { name: 'Set 2, skipped' }).textContent).toBe('×');
     await user.click(within(dialog).getByRole('button', { name: 'Next exercise' }));
     expect(within(dialog).getByRole('heading', { name: 'Tricep Extensions' })).toBeTruthy();
+    expect(dialog.querySelector('.strength-guided__performance-context')?.textContent?.replace(/\s+/g, ' ').trim())
+      .toBe('Bench Press · Barbell · total · lb');
+    expect(within(dialog).getByText('140 lb × 8 reps')).toBeTruthy();
     expect((within(dialog).getByRole('spinbutton', { name: 'Weight (lb)' }) as HTMLInputElement).value).toBe('40');
     await user.click(within(dialog).getByRole('button', { name: 'Set 3, pending' }));
     await user.click(within(dialog).getByRole('button', { name: 'Add set' }));
@@ -4563,6 +4635,8 @@ describe('Strength preview presentation', () => {
     let dialog = screen.getByRole('dialog', { name: 'Extra set resume' });
     await user.click(within(dialog).getByRole('button', { name: 'Log set 1' }));
     expect(within(dialog).getByRole('button', { name: 'Add set' })).toBeTruthy();
+    expect(within(dialog).getByText('Tap to start')).toBeTruthy();
+    expect(changes.at(-1)?.guidedSessionDraft?.restTimer?.status).toBe('idle');
     await user.click(within(dialog).getByRole('button', { name: 'Add set' }));
     expect(within(dialog).getByRole('button', { name: 'Set 2, pending' })).toBeTruthy();
     expect(changes.at(-1)?.savedWorkouts[0]?.exercises?.[0]?.sets).toHaveLength(1);
@@ -4575,6 +4649,9 @@ describe('Strength preview presentation', () => {
     expect(within(dialog).getByRole('button', { name: 'Set 2, pending' })).toBeTruthy();
     expect(within(dialog).getByRole('button', { name: 'Add set' })).toBeTruthy();
     await user.click(within(dialog).getByRole('button', { name: 'Log set 2' }));
+    expect(changes.at(-1)?.guidedSessionDraft?.restTimer?.status).toBe('idle');
+    expect(changes.at(-1)?.workouts).toHaveLength(0);
+    expect(within(dialog).getByRole('button', { name: 'Finish & review' })).toBeTruthy();
     await user.click(within(dialog).getByRole('button', { name: 'Finish & review' }));
     await user.click(within(dialog).getByRole('button', { name: 'Finish & save' }));
     await acknowledgeWorkoutOnly(user);
@@ -4585,7 +4662,7 @@ describe('Strength preview presentation', () => {
     expect(finished.savedWorkouts[0]?.exercises?.[0]?.sets).toEqual(template.exercises?.[0]?.sets);
   });
 
-  it('prefers the matching prior-workout set over a newer current-workout set and converts its unit', async () => {
+  it('prefers the latest same-exercise set today over previous-workout defaults', async () => {
     const data = createStrengthData();
     data.settings.weightUnit = 'kg';
     const template: StrengthSavedWorkout = {
@@ -4671,10 +4748,175 @@ describe('Strength preview presentation', () => {
     await userEvent.setup().click(screen.getByRole('button', { name: 'Resume' }));
     const dialog = screen.getByRole('dialog', { name: 'Prefill priority' });
     expect(Number((within(dialog).getByRole('spinbutton', { name: 'Weight (kg)' }) as HTMLInputElement).value))
-      .toBeCloseTo(54.4310844, 6);
+      .toBeCloseTo(68.0388555, 6);
   });
 
-  it('carries current-session weight as an editable gray value and reviews precise exercise volume by set', async () => {
+  it.each([
+    {
+      label: 'a higher planned weight over more reps at a lower weight',
+      completed: { weight: 50, reps: 12 },
+      planned: { weight: 65, reps: 10 },
+      expected: { weight: '65', reps: '10' }
+    },
+    {
+      label: 'a higher completed weight together with its reps',
+      completed: { weight: 65, reps: 8 },
+      planned: { weight: 50, reps: 10 },
+      expected: { weight: '65', reps: '8' }
+    },
+    {
+      label: 'more planned reps when weights match',
+      completed: { weight: 65, reps: 10 },
+      planned: { weight: 65, reps: 12 },
+      expected: { weight: '65', reps: '12' }
+    }
+  ])('chooses one complete automatic pair: $label', async ({ completed, planned, expected }) => {
+    const user = userEvent.setup();
+    const data = configureGuidedCopyTargets(guidedCopyFixtureData(), [completed, planned]);
+    renderStatefulStrength(data);
+    startGuidedWorkoutFromChoice();
+    const dialog = screen.getByRole('dialog', { name: 'Copy test workout' });
+
+    await user.click(within(dialog).getByRole('button', { name: 'Log set 1' }));
+
+    expect((within(dialog).getByRole('spinbutton', { name: 'Weight (lb)' }) as HTMLInputElement).value)
+      .toBe(expected.weight);
+    expect((within(dialog).getByRole('spinbutton', { name: 'Reps' }) as HTMLInputElement).value)
+      .toBe(expected.reps);
+  });
+
+  it('uses planned values instead of previous-workout values when no set is completed today', async () => {
+    const data = guidedCopyFixtureData([{
+      id: 'guided-copy-history-set-1',
+      targetReps: 8,
+      targetLoad: { kind: 'external', meaning: 'total', value: 77, unit: 'lb' },
+      status: 'performed',
+      actualReps: 5,
+      actualLoad: { kind: 'external', meaning: 'total', value: 60, unit: 'lb' },
+      confirmedAt: '2026-10-20T10:10:00.000Z'
+    }]);
+    renderStatefulStrength(data);
+    startGuidedWorkoutFromChoice();
+    const dialog = screen.getByRole('dialog', { name: 'Copy test workout' });
+
+    expect((within(dialog).getByRole('spinbutton', { name: 'Weight (lb)' }) as HTMLInputElement).value).toBe('100');
+    expect((within(dialog).getByRole('spinbutton', { name: 'Reps' }) as HTMLInputElement).value).toBe('8');
+  });
+
+  it('ranks bodyweight sets by reps and keeps the inputs weight-free', async () => {
+    const user = userEvent.setup();
+    const data = configureGuidedCopyTargets(guidedCopyFixtureData(), [
+      { weight: null, reps: 12 },
+      { weight: null, reps: 8 }
+    ]);
+    const template = data.savedWorkouts[0]!;
+    data.savedWorkouts[0] = {
+      ...template,
+      exercises: template.exercises!.map(exercise => ({
+        ...exercise,
+        equipment: 'Bodyweight',
+        loadMeaning: 'bodyweight'
+      }))
+    };
+    renderStatefulStrength(data);
+    startGuidedWorkoutFromChoice();
+    const dialog = screen.getByRole('dialog', { name: 'Copy test workout' });
+    expect(within(dialog).queryByRole('spinbutton', { name: /Weight/ })).toBeNull();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Log set 1' }));
+
+    expect((within(dialog).getByRole('spinbutton', { name: 'Reps' }) as HTMLInputElement).value).toBe('12');
+  });
+
+  it('uses the completed pair for added-weight exercises when its load is higher', async () => {
+    const user = userEvent.setup();
+    const data = configureGuidedCopyTargets(guidedCopyFixtureData(), [
+      { weight: 65, reps: 8 },
+      { weight: 50, reps: 10 }
+    ]);
+    const template = data.savedWorkouts[0]!;
+    data.savedWorkouts[0] = {
+      ...template,
+      exercises: template.exercises!.map(exercise => ({
+        ...exercise,
+        name: 'Weighted Pull-Up',
+        equipment: 'Pull-up bar'
+      }))
+    };
+    renderStatefulStrength(data);
+    startGuidedWorkoutFromChoice();
+    const dialog = screen.getByRole('dialog', { name: 'Copy test workout' });
+
+    await user.click(within(dialog).getByRole('button', { name: 'Log set 1' }));
+
+    expect((within(dialog).getByRole('spinbutton', { name: 'Added weight (lb)' }) as HTMLInputElement).value).toBe('65');
+    expect((within(dialog).getByRole('spinbutton', { name: 'Reps' }) as HTMLInputElement).value).toBe('8');
+  });
+
+  it('uses same-exercise results only and keeps another exercise reference informational', async () => {
+    const user = userEvent.setup();
+    const data = guidedCopyFixtureData();
+    const template = data.savedWorkouts[0]!;
+    const bench = template.exercises![0]!;
+    data.savedWorkouts[0] = {
+      ...template,
+      exercises: [
+        { ...bench, sets: [{ id: 'guided-copy-bench-set', targetReps: 8, targetLoad: { kind: 'external', meaning: 'total', value: 100, unit: 'lb' } }] },
+        {
+          ...bench,
+          id: 'guided-copy-row',
+          name: 'Cable Row',
+          equipment: 'Cable',
+          sets: [{ id: 'guided-copy-row-set', targetReps: 10, targetLoad: { kind: 'external', meaning: 'total', value: 20, unit: 'lb' } }]
+        }
+      ]
+    };
+    renderStatefulStrength(data);
+    startGuidedWorkoutFromChoice();
+    const dialog = screen.getByRole('dialog', { name: 'Copy test workout' });
+    await user.click(within(dialog).getByRole('button', { name: 'Log set 1' }));
+
+    expect(within(dialog).getByRole('heading', { name: 'Cable Row' })).toBeTruthy();
+    expect((within(dialog).getByRole('spinbutton', { name: 'Weight (lb)' }) as HTMLInputElement).value).toBe('20');
+    expect(dialog.querySelector('.strength-guided__performance-context')?.textContent).toContain('Bench Press');
+    expect(within(dialog).queryByRole('button', {
+      name: "Copy values from this workout's last set, Bench Press, to the current set"
+    })).toBeNull();
+  });
+
+  it('preserves manual values through history loading and timer updates', async () => {
+    const user = userEvent.setup();
+    const data = guidedCopyFixtureData();
+    const loadedHistory = guidedCopyFixtureData([{
+      id: 'loaded-history-set',
+      targetReps: 8,
+      targetLoad: { kind: 'external', meaning: 'total', value: 100, unit: 'lb' },
+      status: 'performed',
+      actualReps: 12,
+      actualLoad: { kind: 'external', meaning: 'total', value: 150, unit: 'lb' },
+      confirmedAt: '2026-10-20T10:10:00.000Z'
+    }]).workouts;
+    renderStatefulStrength(data, undefined, [], loadedHistory);
+    startGuidedWorkoutFromChoice();
+    const dialog = screen.getByRole('dialog', { name: 'Copy test workout' });
+    const weight = within(dialog).getByRole('spinbutton', { name: 'Weight (lb)' });
+    const reps = within(dialog).getByRole('spinbutton', { name: 'Reps' });
+    await user.clear(weight);
+    await user.type(weight, '77');
+    await user.clear(reps);
+    await user.type(reps, '7');
+
+    await user.click(screen.getByRole('button', { name: 'Load workout history' }));
+
+    expect((weight as HTMLInputElement).value).toBe('77');
+    expect((reps as HTMLInputElement).value).toBe('7');
+    const timer = within(dialog).getByRole('region', { name: 'Rest timer' });
+    await user.click(within(timer).getByRole('button', { name: 'Start rest timer' }));
+    expect((weight as HTMLInputElement).value).toBe('77');
+    expect((reps as HTMLInputElement).value).toBe('7');
+  });
+
+  it('keeps planned values above lower current-session results and reviews precise exercise volume by set', async () => {
     const data = createStrengthData();
     data.savedWorkouts = [{
       id: 'volume-review-template',
@@ -4704,18 +4946,18 @@ describe('Strength preview presentation', () => {
 
     await user.click(within(dialog).getByRole('button', { name: 'Log set 1' }));
     const carriedWeight = within(dialog).getByRole('spinbutton', { name: 'Weight (lb)' }) as HTMLInputElement;
-    expect(carriedWeight.value).toBe('135');
-    expect(carriedWeight.classList.contains('strength-guided__weight-input--carried')).toBe(true);
+    expect(carriedWeight.value).toBe('145');
+    expect(carriedWeight.classList.contains('strength-guided__weight-input--carried')).toBe(false);
     const resumedData = changes.at(-1)!;
     cleanup();
     ({ changes } = renderStatefulStrength(resumedData));
     await user.click(screen.getByRole('button', { name: 'Resume' }));
     dialog = screen.getByRole('dialog', { name: 'Volume review' });
     const resumedWeight = within(dialog).getByRole('spinbutton', { name: 'Weight (lb)' }) as HTMLInputElement;
-    expect(resumedWeight.value).toBe('135');
-    expect(resumedWeight.classList.contains('strength-guided__weight-input--carried')).toBe(true);
+    expect(resumedWeight.value).toBe('145');
+    expect(resumedWeight.classList.contains('strength-guided__weight-input--carried')).toBe(false);
     await user.click(within(dialog).getByRole('button', { name: 'Increase weight by 5 lb' }));
-    expect(resumedWeight.value).toBe('140');
+    expect(resumedWeight.value).toBe('150');
     expect(resumedWeight.classList.contains('strength-guided__weight-input--carried')).toBe(false);
     await user.clear(resumedWeight);
     await user.type(resumedWeight, '145');
@@ -4723,8 +4965,8 @@ describe('Strength preview presentation', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Log set 2' }));
 
     const carriedThird = within(dialog).getByRole('spinbutton', { name: 'Weight (lb)' }) as HTMLInputElement;
-    expect(carriedThird.value).toBe('145');
-    expect(carriedThird.classList.contains('strength-guided__weight-input--carried')).toBe(true);
+    expect(carriedThird.value).toBe('155');
+    expect(carriedThird.classList.contains('strength-guided__weight-input--carried')).toBe(false);
     await user.clear(carriedThird);
     await user.type(carriedThird, '155');
     await user.click(within(dialog).getByRole('button', { name: 'Log set 3' }));

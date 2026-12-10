@@ -189,6 +189,7 @@ export function FitnessScoreSummary({
         consistency={{ score: consistency }}
         onTrack={{ score: onTrack }}
         measureDisclosure
+        scorePresentation="plain"
         headingAction={infoButton}
         showMeasures={showMeasures}
       />

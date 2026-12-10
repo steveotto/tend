@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import {
   formatCalendarRangeLabel,
   getCalendarRangeWindow,
@@ -20,6 +20,8 @@ import {
   CalendarWeekIcon
 } from './CalendarRangeIcons.tsx';
 import { CalendarEventRow } from './CalendarEventRow.tsx';
+import { HealthScoreInfoButton } from './HealthScoreBreakdown.tsx';
+import { MoneyGoalDialog } from './MoneyGoalDialog.tsx';
 
 type CalendarReaderState = {
   kind: 'idle' | 'loading' | 'ready' | 'error';
@@ -355,6 +357,7 @@ export function CalendarAgendaSection({
   onEventsChange?: (events: readonly CalendarEvent[]) => void;
 }) {
   const [retryCount, setRetryCount] = useState(0);
+  const [calendarErrorDetailsOpen, setCalendarErrorDetailsOpen] = useState(false);
   const [selectedRange, setSelectedRange] = useState<CalendarRange>('today');
   const [state, setState] = useState<CalendarReaderState>({
     kind: 'idle',
@@ -364,6 +367,7 @@ export function CalendarAgendaSection({
   });
   const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(null);
   const now = useCurrentInstant().getTime();
+  const calendarErrorDetailsId = useId();
   const enabledSources = useMemo(
     () => sources.filter(source => source.enabled !== false),
     [sources]
@@ -618,9 +622,21 @@ export function CalendarAgendaSection({
             <span className="calendar-event__details">
               {busy
                 ? <span className="calendar-event__loading-label">{statusContent.title}</span>
-                : <strong>{statusContent.title}</strong>}
-              {statusContent.description && (
+                : state.kind === 'error' ? null : <strong>{statusContent.title}</strong>}
+              {statusContent.description && state.kind !== 'error' && (
                 <span className="calendar-event__date-time">{statusContent.description}</span>
+              )}
+              {state.kind === 'error' && state.failures[0] && (
+                <span className="calendar-event__status-heading">
+                  <strong>{statusContent.title}</strong>
+                  <HealthScoreInfoButton
+                    label="Calendar error details"
+                    expanded={calendarErrorDetailsOpen}
+                    controls={calendarErrorDetailsId}
+                    className="calendar-error-details-trigger"
+                    onClick={() => setCalendarErrorDetailsOpen(true)}
+                  />
+                </span>
               )}
               {'action' in statusContent && onOpenSetup && (
                 <button
@@ -630,11 +646,6 @@ export function CalendarAgendaSection({
                 >
                   {statusContent.action}
                 </button>
-              )}
-              {state.kind === 'error' && state.failures[0] && (
-                <span className="calendar-feed-diagnostic">
-                  {failureDiagnostic(state.failures[0])}
-                </span>
               )}
               {state.kind === 'error' && (
                 <button
@@ -647,6 +658,13 @@ export function CalendarAgendaSection({
               )}
             </span>
           </div>
+        )}
+        {calendarErrorDetailsOpen && state.kind === 'error' && state.failures[0] && (
+          <CalendarErrorDetailsDialog
+            id={calendarErrorDetailsId}
+            failure={state.failures[0]}
+            onClose={() => setCalendarErrorDetailsOpen(false)}
+          />
         )}
         {busy && visibleEvents.length > 0 && (
           <p className="calendar-updating" role="status" aria-live="polite">
@@ -690,5 +708,60 @@ export function CalendarAgendaSection({
         )}
       </div>
     </section>
+  );
+}
+
+function CalendarErrorDetailsDialog({
+  id,
+  failure,
+  onClose
+}: {
+  id: string;
+  failure: CalendarReaderState['failures'][number];
+  onClose: () => void;
+}) {
+  const titleId = `${id}-title`;
+  return (
+    <MoneyGoalDialog
+      title="Calendar error details"
+      labelledBy={titleId}
+      titleId={titleId}
+      dialogId={id}
+      initialFocusId={titleId}
+      closeLabel="Close Calendar error details"
+      closeOnEscape
+      stopEscapePropagation
+      trapFocus
+      portalToBody
+      dialogClassName="calendar-error-details-dialog"
+      bodyClassName="calendar-error-details"
+      onClose={onClose}
+    >
+      <p>{failureDescription(failure.code)}</p>
+      <dl className="calendar-error-details__diagnostics">
+        <div>
+          <dt>Error code</dt>
+          <dd>{failure.code}</dd>
+        </div>
+        {failure.httpStatus !== undefined && (
+          <div>
+            <dt>HTTP status</dt>
+            <dd>{failure.httpStatus}</dd>
+          </div>
+        )}
+        {failure.cloudflareRayId && (
+          <div>
+            <dt>Cloudflare Ray ID</dt>
+            <dd>{failure.cloudflareRayId}</dd>
+          </div>
+        )}
+        {failure.requestId && (
+          <div>
+            <dt>Request ID</dt>
+            <dd>{failure.requestId}</dd>
+          </div>
+        )}
+      </dl>
+    </MoneyGoalDialog>
   );
 }

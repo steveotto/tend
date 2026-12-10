@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CalendarAgendaSection } from '../src/components/CalendarAgendaSection.tsx';
@@ -75,8 +75,30 @@ function expectNoCalendarSettingsInstructions() {
   expect(screen.queryByText('More → Settings → Calendar.')).toBeNull();
 }
 
-function expectDiagnostic(prefix: string) {
-  expect(screen.getByText(content => content === prefix || content.startsWith(`${prefix} · Request ID: `))).toBeTruthy();
+function expectDiagnostic(prefix: string, explanation?: string) {
+  const infoButton = screen.getByRole('button', { name: 'Calendar error details' });
+  fireEvent.click(infoButton);
+  const dialog = screen.getByRole('dialog', { name: 'Calendar error details' });
+  const detailText = dialog.textContent?.replace(/\s+/g, ' ') ?? '';
+  for (const detail of prefix.split(' · ')) {
+    const [label, value] = detail.split(': ');
+    if (label === 'Code') {
+      expect(detailText).toContain('Error code');
+      expect(detailText).toContain(value);
+    } else if (label === 'HTTP') {
+      expect(detailText).toContain('HTTP status');
+      expect(detailText).toContain(value);
+    } else if (label === 'Ray ID') {
+      expect(detailText).toContain('Cloudflare Ray ID');
+      expect(detailText).toContain(value);
+    } else if (label === 'Request ID') {
+      expect(detailText).toContain(label);
+      expect(detailText).toContain(value);
+    }
+  }
+  if (explanation) expect(dialog.textContent).toContain(explanation);
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Close Calendar error details' }));
+  expect(screen.queryByRole('dialog', { name: 'Calendar error details' })).toBeNull();
 }
 
 function expectNoCalendarOuterCard() {
@@ -622,8 +644,8 @@ describe('upcoming calendar agenda', () => {
     renderCalendar([{ id: 'home', name: 'Home', url: 'https://p.icloud.com/private' }]);
 
     expect(await screen.findByText('Calendar events could not be loaded.')).toBeTruthy();
-    expect(screen.getByText(message)).toBeTruthy();
-    expectDiagnostic(`Code: ${code} · HTTP 422`);
+    expect(screen.queryByText(message)).toBeNull();
+    expectDiagnostic(`Code: ${code} · HTTP 422`, message);
     expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
     expect(screen.queryByRole('group', { name: 'Coming Up date range' })).toBeTruthy();
     expectNoCalendarSettingsInstructions();
@@ -637,8 +659,9 @@ describe('upcoming calendar agenda', () => {
     renderCalendar([{ id: 'home', name: 'Home', url: 'https://p.icloud.com/private' }]);
 
     expect(await screen.findByText('Calendar events could not be loaded.')).toBeTruthy();
-    expect(screen.getByText('The browser could not connect to the Calendar reader.')).toBeTruthy();
-    expectDiagnostic('Code: reader-network-failed');
+    expect(screen.queryByText('The browser could not connect to the Calendar reader.')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Calendar error details' })).toBeTruthy();
+    expectDiagnostic('Code: reader-network-failed', 'The browser could not connect to the Calendar reader.');
     expectNoCalendarSettingsInstructions();
   });
 
@@ -656,8 +679,9 @@ describe('upcoming calendar agenda', () => {
     renderCalendar([{ id: 'home', name: 'Home', url: 'https://p.icloud.com/private' }]);
 
     expect(await screen.findByText('Calendar events could not be loaded.')).toBeTruthy();
-    expect(screen.getByText('The Calendar reader returned an unsuccessful response.')).toBeTruthy();
-    expectDiagnostic('Code: reader-http-failed · HTTP 503 · Ray ID: a5b065bcd9fadc42-EWR');
+    expect(screen.queryByText('The Calendar reader returned an unsuccessful response.')).toBeNull();
+    expectDiagnostic('Code: reader-http-failed · HTTP 503 · Ray ID: a5b065bcd9fadc42-EWR',
+      'The Calendar reader returned an unsuccessful response.');
     expect(screen.queryByText(/upstream response/)).toBeNull();
   });
 
@@ -676,7 +700,7 @@ describe('upcoming calendar agenda', () => {
     expect(new Headers(init.headers).get('x-tend-calendar-request-id')).toMatch(
       /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
     );
-    expect(screen.getByText(`Code: reader-http-failed · HTTP 503 · Request ID: ${requestId}`)).toBeTruthy();
+    expectDiagnostic(`Code: reader-http-failed · HTTP 503 · Request ID: ${requestId}`);
   });
 
   it('omits malformed Cloudflare ray identifiers from diagnostics', async () => {
@@ -700,8 +724,9 @@ describe('upcoming calendar agenda', () => {
     renderCalendar([{ id: 'home', name: 'Home', url: 'https://p.icloud.com/private' }]);
 
     expect(await screen.findByText('Calendar events could not be loaded.')).toBeTruthy();
-    expect(screen.getByText('The Calendar reader returned an invalid response.')).toBeTruthy();
-    expectDiagnostic('Code: reader-response-invalid · HTTP 200');
+    expect(screen.queryByText('The Calendar reader returned an invalid response.')).toBeNull();
+    expectDiagnostic('Code: reader-response-invalid · HTTP 200',
+      'The Calendar reader returned an invalid response.');
     expect(screen.queryByText(/unexpected response/)).toBeNull();
   });
 
@@ -713,8 +738,9 @@ describe('upcoming calendar agenda', () => {
     renderCalendar([{ id: 'home', name: 'Home', url: 'https://p.icloud.com/private' }]);
 
     expect(await screen.findByText('Calendar events could not be loaded.')).toBeTruthy();
-    expect(screen.getByText('The Calendar reader returned an unsuccessful response.')).toBeTruthy();
-    expectDiagnostic('Code: reader-http-failed · HTTP 503');
+    expect(screen.queryByText('The Calendar reader returned an unsuccessful response.')).toBeNull();
+    expectDiagnostic('Code: reader-http-failed · HTTP 503',
+      'The Calendar reader returned an unsuccessful response.');
   });
 
   it('reports a malformed successful payload as a reader response error', async () => {
@@ -722,8 +748,9 @@ describe('upcoming calendar agenda', () => {
     renderCalendar([{ id: 'home', name: 'Home', url: 'https://p.icloud.com/private' }]);
 
     expect(await screen.findByText('Calendar events could not be loaded.')).toBeTruthy();
-    expect(screen.getByText('The Calendar reader returned an invalid response.')).toBeTruthy();
-    expectDiagnostic('Code: reader-response-invalid · HTTP 200');
+    expect(screen.queryByText('The Calendar reader returned an invalid response.')).toBeNull();
+    expectDiagnostic('Code: reader-response-invalid · HTTP 200',
+      'The Calendar reader returned an invalid response.');
   });
 
   it('reports a browser-side request timeout with a code and no invented HTTP status', async () => {
@@ -737,8 +764,8 @@ describe('upcoming calendar agenda', () => {
       await vi.advanceTimersByTimeAsync(20_000);
     });
 
-    expect(screen.getByText('The Calendar reader request timed out.')).toBeTruthy();
-    expectDiagnostic('Code: reader-timeout');
+    expect(screen.queryByText('The Calendar reader request timed out.')).toBeNull();
+    expectDiagnostic('Code: reader-timeout', 'The Calendar reader request timed out.');
   });
 
   it('shows only safe byte-count metadata for an oversized feed', async () => {
@@ -751,7 +778,9 @@ describe('upcoming calendar agenda', () => {
     renderCalendar([{ id: 'home', name: 'Home', url: 'https://p.icloud.com/private' }]);
 
     expect(await screen.findByText('Calendar events could not be loaded.')).toBeTruthy();
-    expect(screen.getByText('The calendar feed exceeded the reader size limit.')).toBeTruthy();
+    expect(screen.queryByText('The calendar feed exceeded the reader size limit.')).toBeNull();
+    expectDiagnostic('Code: feed-too-large · HTTP 502', 'The calendar feed exceeded the reader size limit.');
+    expect(screen.queryByText(/5,242,881|5,242,880/)).toBeNull();
   });
 
   it('removes a source’s events from view when that source is disabled', async () => {

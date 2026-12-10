@@ -88,6 +88,37 @@ describe('shared Health score breakdown', () => {
     expect(screen.queryByRole('meter', { name: 'On Track score' })).toBeNull();
   });
 
+  it('keeps plain Health scores separate from the default filled presentation', () => {
+    const { container } = render(
+      <>
+        <HealthScoreBreakdown
+          title="Category Health"
+          score={45}
+          consistency={{ score: 45 }}
+          onTrack={{ score: 45 }}
+          showMeasures={false}
+          scorePresentation="plain"
+        />
+        <HealthScoreBreakdown
+          title="Other Health"
+          score={45}
+          consistency={{ score: 45 }}
+          onTrack={{ score: 45 }}
+          showMeasures={false}
+        />
+      </>
+    );
+    const [plainSummary, filledSummary] = [...container.querySelectorAll('.health-score-breakdown')];
+    const plainScore = plainSummary?.querySelector('.health-score-breakdown__header > span');
+    const filledScore = filledSummary?.querySelector('.health-score-breakdown__header > span');
+    expect(plainSummary?.classList.contains('score-presentation--plain')).toBe(true);
+    expect(plainScore?.classList.contains('score-presentation--plain')).toBe(true);
+    expect(plainScore?.classList.contains('score-number-badge')).toBe(false);
+    expect(filledSummary?.classList.contains('score-presentation--filled')).toBe(true);
+    expect(filledScore?.classList.contains('score-presentation--filled')).toBe(true);
+    expect(filledScore?.classList.contains('score-number-badge')).toBe(true);
+  });
+
   it('opts compact Fitness summaries into independent accessible measure disclosures', async () => {
     const user = userEvent.setup();
     render(

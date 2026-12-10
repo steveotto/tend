@@ -104,6 +104,7 @@ export function CategoryHealthSummary({
       showMeasures
       measureDisclosure
       measureDisclosureLabel={contextTitle}
+      scorePresentation="plain"
       consistency={consistencyMetric}
       onTrack={onTrackMetric}
       headingAction={(

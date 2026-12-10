@@ -1907,26 +1907,37 @@ export function confirmStrengthSessionSet(
   if (!found) return { valid: false, error: 'The selected exercise set is unavailable.' };
   if (alreadyResolved) return { valid: false, error: 'Only a pending set can be confirmed.' };
   const timer = session.restTimer;
-  const next: StrengthGuidedSessionDraft = {
-    ...session,
-    exercises,
-    ...(isStrengthSupersetRoundComplete(session, exercises, exerciseId, setId) && session.autoStartRest
+  const selectedExercise = session.exercises.find(item => item.id === exerciseId)!;
+  const hasPendingSets = exercises.some(item => item.sets.some(set => set.status === 'pending'));
+  const completesPair = isStrengthSupersetRoundComplete(session, exercises, exerciseId, setId);
+  const isSuperset = session.supersetGroups?.some(group => group.exerciseIds.includes(exerciseId)) ?? false;
+  const restTimerUpdate: Pick<StrengthGuidedSessionDraft, 'restTimer'> = !hasPendingSets
+    ? {
+        restTimer: {
+          status: 'idle',
+          durationSeconds: timer?.durationSeconds ?? selectedExercise.restDurationSeconds
+        }
+      }
+    : completesPair && session.autoStartRest
       ? {
           restTimer: createRunningRestTimer(
             session.supersetGroups?.find(group => group.exerciseIds.includes(exerciseId))?.restDurationSeconds
-              ?? timer?.durationSeconds ?? session.exercises.find(item => item.id === exerciseId)!.restDurationSeconds,
+              ?? timer?.durationSeconds ?? selectedExercise.restDurationSeconds,
             confirmedAt
           )
         }
-      : !session.supersetGroups?.some(group => group.exerciseIds.includes(exerciseId))
-        && (session.autoStartRest || timer?.status === 'running')
-      ? {
-          restTimer: createRunningRestTimer(
-            timer?.durationSeconds ?? session.exercises.find(item => item.id === exerciseId)!.restDurationSeconds,
-            confirmedAt
-          )
-        }
-      : {})
+      : !isSuperset && (session.autoStartRest || timer?.status === 'running')
+        ? {
+            restTimer: createRunningRestTimer(
+              timer?.durationSeconds ?? selectedExercise.restDurationSeconds,
+              confirmedAt
+            )
+          }
+        : {};
+  const next: StrengthGuidedSessionDraft = {
+    ...session,
+    exercises,
+    ...restTimerUpdate
   };
   return validateStrengthGuidedSessionDraft(next)
     ? { valid: true, session: next }
@@ -1984,14 +1995,15 @@ export function confirmStrengthSessionDuration(
   const completesPair = isStrengthSupersetRoundComplete(session, exercises, exerciseId, setId);
   const group = session.supersetGroups?.find(item => item.exerciseIds.includes(exerciseId));
   const timer = session.restTimer;
-  const next: StrengthGuidedSessionDraft = {
-    ...session,
-    exercises,
-    ...(session.exerciseTimer !== undefined && session.exerciseTimer.status !== 'idle'
-      && session.exerciseTimer.exerciseId === exerciseId && session.exerciseTimer.setId === setId
-      ? { exerciseTimer: { status: 'idle' as const, elapsedMilliseconds: 0 } }
-      : {}),
-    ...(completesPair && session.autoStartRest
+  const hasPendingSets = exercises.some(item => item.sets.some(set => set.status === 'pending'));
+  const restTimerUpdate: Pick<StrengthGuidedSessionDraft, 'restTimer'> = !hasPendingSets
+    ? {
+        restTimer: {
+          status: 'idle',
+          durationSeconds: timer?.durationSeconds ?? selectedExercise!.restDurationSeconds
+        }
+      }
+    : completesPair && session.autoStartRest
       ? { restTimer: createRunningRestTimer(group!.restDurationSeconds, confirmedAt) }
       : !group && (session.autoStartRest || timer?.status === 'running')
         ? {
@@ -2000,7 +2012,15 @@ export function confirmStrengthSessionDuration(
               confirmedAt
             )
           }
-        : {})
+        : {};
+  const next: StrengthGuidedSessionDraft = {
+    ...session,
+    exercises,
+    ...(session.exerciseTimer !== undefined && session.exerciseTimer.status !== 'idle'
+      && session.exerciseTimer.exerciseId === exerciseId && session.exerciseTimer.setId === setId
+      ? { exerciseTimer: { status: 'idle' as const, elapsedMilliseconds: 0 } }
+      : {}),
+    ...restTimerUpdate
   };
   return validateStrengthGuidedSessionDraft(next)
     ? { valid: true, session: next }
