@@ -31,24 +31,49 @@
   --tend-type-body: calc(14px * var(--app-text-scale, 1));
   --tend-type-metadata: calc(12px * var(--app-text-scale, 1));
   --tend-type-today-heading: var(--tend-type-page-heading);
-  --score-green: #1c5844;
+  --score-soft-green: #1c5844;
+  --score-soft-yellow: #e0a63c;
+  --score-soft-red: #c0736a;
+  --score-soft-green-text: #1c5844;
+  --score-soft-yellow-text: #765719;
+  --score-soft-red-text: #8a4a42;
+  --score-soft-green-tint: #e2efe6;
+  --score-soft-yellow-tint: #f6e8c8;
+  --score-soft-red-tint: #f5e4e1;
+  --score-bright-green: #12B76A;
+  --score-bright-yellow: #FFC133;
+  --score-bright-red: #FF5A45;
+  --score-bright-ink: #1f2a24;
+  --score-green: var(--score-soft-green);
   --completion-green: #1c5844;
-  --score-yellow: #e0a63c;
-  --score-red: #c0736a;
+  --score-yellow: var(--score-soft-yellow);
+  --score-red: var(--score-soft-red);
   --score-neutral: #5c6b62;
-  --score-green-text: #1c5844;
-  --score-yellow-text: #8a6a24;
-  --score-red-text: #8a4a42;
+  --score-green-text: var(--score-soft-green-text);
+  --score-yellow-text: var(--score-soft-yellow-text);
+  --score-red-text: var(--score-soft-red-text);
   --score-neutral-text: #5c6b62;
   --score-neutral-badge: #5c6b62;
-  --score-green-tint: #e2efe6;
-  --score-yellow-tint: #f6e8c8;
-  --score-red-tint: #f5e4e1;
-  --health-meter-rainbow: linear-gradient(90deg, var(--score-red) 0%, var(--score-yellow) 50%, var(--score-green) 100%);
+  --score-green-tint: var(--score-soft-green-tint);
+  --score-yellow-tint: var(--score-soft-yellow-tint);
+  --score-red-tint: var(--score-soft-red-tint);
+  --health-meter-rainbow: linear-gradient(90deg, var(--score-bright-red) 0%, var(--score-bright-yellow) 50%, var(--score-bright-green) 100%);
   --score-track: #e9efe9;
   --score-label: #1f2a24;
   --rhythm-person-badge-height: calc(34px * var(--app-text-scale, 1));
   --rhythm-category-badge-radius: calc(8px * var(--app-text-scale, 1));
+}
+
+html[data-score-palette^="bright"] {
+  --score-green: var(--score-bright-green);
+  --score-yellow: var(--score-bright-yellow);
+  --score-red: var(--score-bright-red);
+  --score-green-text: var(--score-bright-ink);
+  --score-yellow-text: var(--score-bright-ink);
+  --score-red-text: var(--score-bright-ink);
+  --score-green-tint: var(--score-bright-green);
+  --score-yellow-tint: var(--score-bright-yellow);
+  --score-red-tint: var(--score-bright-red);
 }
 
 html[data-mobile-text-size="large"] {
@@ -2044,7 +2069,6 @@ a:focus-visible {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-
 .tended-rhythm-done-row--carry-over .tended-rhythm-done-row__check {
   background: #1c5844;
 }
@@ -8770,15 +8794,15 @@ html:not([data-health-bar-style="rainbow"]) .preview-score-marker { visibility: 
 }
 
 .person-health-component-score.red .person-health-component-score__value {
-  color: var(--score-red);
+  color: var(--score-red-text);
 }
 
 .person-health-component-score.yellow .person-health-component-score__value {
-  color: var(--score-yellow);
+  color: var(--score-yellow-text);
 }
 
 .person-health-component-score.green .person-health-component-score__value {
-  color: var(--score-green);
+  color: var(--score-green-text);
 }
 
 .person-health-component-score.neutral .person-health-component-score__value {
@@ -11896,7 +11920,6 @@ html:not([data-health-bar-style="rainbow"]) .preview-score-marker { visibility: 
 
 .foundation-card__score {
   align-self: start;
-  min-width: 2ch;
   color: var(--ink);
   font-size: calc(1.25rem * var(--app-text-scale, 1));
   font-weight: 700;
@@ -11906,15 +11929,15 @@ html:not([data-health-bar-style="rainbow"]) .preview-score-marker { visibility: 
 }
 
 .foundation-card__score.green {
-  color: var(--score-green);
+  color: var(--score-green-text);
 }
 
 .foundation-card__score.yellow {
-  color: var(--score-yellow);
+  color: var(--score-yellow-text);
 }
 
 .foundation-card__score.red {
-  color: var(--score-red);
+  color: var(--score-red-text);
 }
 
 .foundation-card__score.neutral {
@@ -13787,7 +13810,6 @@ html[data-mobile-text-size="larger"] .tend-app-preview .calendar-event--occasion
 }
 
 .today-rhythm-details__history-score {
-  min-width: 2ch;
   text-align: left;
   font-variant-numeric: tabular-nums;
 }
@@ -14937,18 +14959,22 @@ html[data-mobile-text-size="larger"] .tend-app-preview .calendar-event--occasion
 
 .rhythm-score-circle.green {
   --rhythm-score-color: var(--score-green);
+  --rhythm-score-text-color: var(--score-green-text);
 }
 
 .rhythm-score-circle.yellow {
   --rhythm-score-color: var(--score-yellow);
+  --rhythm-score-text-color: var(--score-yellow-text);
 }
 
 .rhythm-score-circle.red {
   --rhythm-score-color: var(--score-red);
+  --rhythm-score-text-color: var(--score-red-text);
 }
 
 .rhythm-score-circle.neutral {
   --rhythm-score-color: var(--score-neutral);
+  --rhythm-score-text-color: var(--score-neutral-text);
 }
 
 .rhythm-score-circle__ring {
@@ -14977,6 +15003,7 @@ html[data-mobile-text-size="larger"] .tend-app-preview .calendar-event--occasion
 
 .rhythm-score-circle__value {
   z-index: 1;
+  color: var(--rhythm-score-text-color);
   font-size: clamp(calc(1.1875rem * var(--app-text-scale, 1)), 6cqw, calc(1.5rem * var(--app-text-scale, 1)));
   font-weight: 750;
   line-height: 1;
@@ -16065,7 +16092,7 @@ html[data-mobile-text-size="larger"] .tend-app-preview .calendar-event--occasion
 
 .strength-rest-timer__eyebrow {
   margin-bottom: 3px !important;
-  color: #8a6a24;
+  color: #9c4c0f;
   font-size: calc(.75rem * var(--app-text-scale, 1));
   font-weight: 700;
   letter-spacing: .08em;
@@ -16115,8 +16142,8 @@ html[data-mobile-text-size="larger"] .tend-app-preview .calendar-event--occasion
   padding: calc(10px * var(--app-text-scale, 1)) calc(16px * var(--app-text-scale, 1));
   border: 0;
   border-radius: calc(15px * var(--app-text-scale, 1));
-  background: #1f2a24;
-  color: #e9efe9;
+  background: #111915;
+  color: #e3e9e4;
   cursor: pointer;
   font: inherit;
   text-align: left;
@@ -16146,7 +16173,7 @@ html[data-mobile-text-size="larger"] .tend-app-preview .calendar-event--occasion
 
 .strength-rest-timer__clock-action:focus-visible,
 .strength-rest-timer__options-trigger:focus-visible {
-  outline: 3px solid #e0a63c;
+  outline: 3px solid #ff9d42;
   outline-offset: 3px;
 }
 
@@ -16159,10 +16186,10 @@ html[data-mobile-text-size="larger"] .tend-app-preview .calendar-event--occasion
   min-height: calc(44px * var(--app-text-scale, 1));
   padding: 0;
   place-items: center;
-  border: 1px solid #5c6b62;
+  border: 1px solid #47544c;
   border-radius: 50%;
-  background: #1f2a24;
-  color: #e9efe9;
+  background: #202a24;
+  color: #e3e9e4;
   cursor: pointer;
 }
 
@@ -16341,7 +16368,7 @@ html[data-mobile-text-size="larger"] .tend-app-preview .calendar-event--occasion
   padding: 0;
   border: 0;
   background: transparent;
-  color: #8a6a24;
+  color: #ff9d42;
   font-family: var(--tend-font-ui);
   font-size: clamp(calc(1.9rem * var(--app-text-scale, 1)), 7vw, calc(2.7rem * var(--app-text-scale, 1)));
   font-variant-numeric: tabular-nums;
@@ -16353,13 +16380,13 @@ html[data-mobile-text-size="larger"] .tend-app-preview .calendar-event--occasion
 .strength-rest-timer__clock-status,
 .strength-rest-timer__message {
   margin: 0;
-  color: #e9efe9;
+  color: #e3e9e4;
   font-size: calc(.76rem * var(--app-text-scale, 1));
   line-height: 1.4;
 }
 
 .strength-rest-timer__clock-status {
-  color: #8a6a24;
+  color: #ff9d42;
   text-align: right;
 }
 
@@ -16942,7 +16969,6 @@ button.strength-guided__performance:focus-visible {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-
 .strength-guided__exercise-menu-trigger span {
   color: var(--tend-secondary);
   font-size: calc(1rem * var(--app-text-scale, 1));
@@ -18270,15 +18296,15 @@ button.strength-guided__performance:focus-visible {
 }
 
 .strength-muscle-row__status--current {
-  background: var(--score-green);
+  background: var(--score-soft-green);
 }
 
 .strength-muscle-row__status--due {
-  background: var(--score-yellow);
+  background: var(--score-soft-yellow);
 }
 
 .strength-muscle-row__status--overdue {
-  background: var(--score-red);
+  background: var(--score-soft-red);
 }
 
 .strength-muscle-row__status--unavailable {
@@ -19388,7 +19414,7 @@ button.strength-guided__performance:focus-visible {
 
 .strength-form-error {
   margin: 0;
-  color: var(--score-red-text);
+  color: var(--score-soft-red-text);
   font-weight: 600;
 }
 
@@ -19644,7 +19670,7 @@ button.strength-guided__performance:focus-visible {
 .strength-exercise-editor__set-row [aria-invalid="true"],
 .strength-exercise-editor__rest [aria-invalid="true"],
 .strength-form-field [aria-invalid="true"] {
-  border-color: var(--score-red-text);
+  border-color: var(--score-soft-red-text);
 }
 
 @media (max-width: 420px) {
@@ -20689,7 +20715,7 @@ button.strength-guided__performance:focus-visible {
 
 .strength-exercise-editor__table input[aria-invalid="true"],
 .strength-exercise-editor__group [aria-invalid="true"] {
-  border-color: var(--score-red-text);
+  border-color: var(--score-soft-red-text);
 }
 
 .strength-exercise-editor__table .strength-form-error {
@@ -24475,8 +24501,8 @@ html[data-mobile-text-size="larger"] .cardio-activity-comparison__deltas {
   gap: calc(9px * var(--app-text-scale, 1));
   padding: calc(14px * var(--app-text-scale, 1));
   border-radius: calc(16px * var(--app-text-scale, 1));
-  background: #1f2a24;
-  color: #e9efe9;
+  background: #111915;
+  color: #e3e9e4;
 }
 
 .strength-guided__exercise-timer > p {
@@ -24486,7 +24512,7 @@ html[data-mobile-text-size="larger"] .cardio-activity-comparison__deltas {
 }
 
 .strength-guided__exercise-timer > strong {
-  color: #8a6a24;
+  color: #ff9d42;
   font-family: var(--tend-font-ui);
   font-size: clamp(calc(2.1rem * var(--app-text-scale, 1)), 8vw, calc(3.2rem * var(--app-text-scale, 1)));
   font-variant-numeric: tabular-nums;
@@ -24501,9 +24527,9 @@ html[data-mobile-text-size="larger"] .cardio-activity-comparison__deltas {
 }
 
 .strength-guided__timer-actions .btn {
-  border-color: #5c6b62;
+  border-color: #536157;
   background: transparent;
-  color: #e9efe9;
+  color: #f7faf7;
 }
 
 .strength-guided__duration-entry {
@@ -24513,7 +24539,7 @@ html[data-mobile-text-size="larger"] .cardio-activity-comparison__deltas {
 }
 
 .strength-guided__duration-entry .strength-form-field {
-  color: #e9efe9;
+  color: #e3e9e4;
 }
 
 .strength-guided__duration-entry input {
@@ -24521,16 +24547,16 @@ html[data-mobile-text-size="larger"] .cardio-activity-comparison__deltas {
   min-width: 0;
   min-height: calc(42px * var(--app-text-scale, 1));
   padding: calc(8px * var(--app-text-scale, 1));
-  border: 1px solid #5c6b62;
+  border: 1px solid #536157;
   border-radius: calc(9px * var(--app-text-scale, 1));
-  background: #1f2a24;
+  background: #19231d;
   color: #ffffff;
   font: inherit;
   font-variant-numeric: tabular-nums;
 }
 
 .strength-guided__timer-note {
-  color: #5c6b62;
+  color: #cbd6ce;
 }
 
 @media (max-width: 360px) {
@@ -26789,60 +26815,6 @@ html[data-mobile-text-size-level="large"] .today-plan-section .today-plan__empty
     }
 }
 
-.strength-guided__exercise-timer {
-  display: grid;
-  min-width: 0;
-  gap: calc(9px * var(--app-text-scale, 1));
-  padding: calc(14px * var(--app-text-scale, 1));
-  border-radius: calc(16px * var(--app-text-scale, 1));
-  background: #1f2a24;
-  color: #e9efe9;
-}
-
-.strength-guided__exercise-timer > p {
-  margin: 0;
-  font-size: calc(.82rem * var(--app-text-scale, 1));
-  line-height: 1.4;
-}
-
-.strength-guided__exercise-timer > strong {
-  color: #8a6a24;
-  font-family: var(--tend-font-ui);
-  font-size: clamp(calc(2.1rem * var(--app-text-scale, 1)), 8vw, calc(3.2rem * var(--app-text-scale, 1)));
-  font-variant-numeric: tabular-nums;
-  letter-spacing: .08em;
-  line-height: 1.05;
-}
-
-.strength-guided__duration-entry {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: calc(8px * var(--app-text-scale, 1));
-}
-
-.strength-guided__duration-entry .strength-form-field {
-  color: #e9efe9;
-}
-
-.strength-guided__duration-entry input {
-  width: 100%;
-  min-width: 0;
-  min-height: calc(42px * var(--app-text-scale, 1));
-  padding: calc(8px * var(--app-text-scale, 1));
-  border: 1px solid #5c6b62;
-  border-radius: calc(9px * var(--app-text-scale, 1));
-  background: #1f2a24;
-  color: #ffffff;
-  font: inherit;
-  font-variant-numeric: tabular-nums;
-}
-
-@media (max-width: 360px) {
-  .strength-guided__duration-entry {
-      grid-template-columns: minmax(0, 1fr);
-    }
-}
-
 .health-aggregate-evidence--person-rhythm .health-aggregate-evidence__heading {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
@@ -27158,7 +27130,7 @@ html[data-mobile-text-size-level="large"] .today-plan-section .today-plan__empty
 }
 
 .flexibility-routine-editor .strength-form-field [aria-invalid="true"] {
-  border-color: var(--score-red-text);
+  border-color: var(--score-soft-red-text);
 }
 
 .flexibility-routine-editor__select .rhythm-select__trigger {
@@ -27335,7 +27307,7 @@ html[data-mobile-text-size-level="large"] .today-plan-section .today-plan__empty
 
 .flexibility-routine-editor__field-error {
   margin: -4px 0 0;
-  color: var(--score-red-text);
+  color: var(--score-soft-red-text);
   font-size: calc(.78rem * var(--app-text-scale, 1));
 }
 
@@ -27689,15 +27661,15 @@ button.person-health-component-score:focus-visible {
 }
 
 .today-rhythm-details-dialog--inline .today-rhythm-details__history-button[data-score-tone="green"] {
-  --rhythm-card-score-color: var(--score-green);
+  --rhythm-card-score-color: var(--score-green-text);
 }
 
 .today-rhythm-details-dialog--inline .today-rhythm-details__history-button[data-score-tone="yellow"] {
-  --rhythm-card-score-color: var(--score-yellow);
+  --rhythm-card-score-color: var(--score-yellow-text);
 }
 
 .today-rhythm-details-dialog--inline .today-rhythm-details__history-button[data-score-tone="red"] {
-  --rhythm-card-score-color: var(--score-red);
+  --rhythm-card-score-color: var(--score-red-text);
 }
 
 .rhythm-card__history-content .rhythm-metadata-icon--history {
@@ -31121,10 +31093,11 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
   margin-bottom: 0;
 }
 
-.tend-app-preview .rhythm-history-view__score-section > .rhythm-history-view__score-card {
+#root .tend-app-preview .rhythm-history-view__score-section > .rhythm-history-view__score-card {
   border: 0;
   border-radius: 0;
   background: transparent;
+  box-shadow: none;
   padding: 0;
 }
 
@@ -35609,7 +35582,6 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
 .weekly-review__foundation-score {
   grid-column: 2;
   justify-self: center;
-  min-width: 48px;
   font-size: calc(.875rem * var(--app-text-scale, 1));
   font-weight: 800;
   line-height: 1.2;
@@ -36177,7 +36149,7 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
 .preview-score-meter[aria-valuetext="Score unavailable"],
 .health-score-meter.neutral,
 .foundation-progress:has(.foundation-progress__fill.neutral) { display: none; }
-.rhythm-score-circle__value { color: var(--rhythm-score-color); }
+.rhythm-score-circle__value { color: var(--rhythm-score-text-color); }
 .category-health-badge.neutral,
 .home-dashboard .menu-area .ma-score.neutral {
   background: transparent;
@@ -36203,11 +36175,11 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
 }
 
 .dashboard-overall-heading .ov-score.green,
-.health-score-breakdown__header > .green { color: var(--score-green); }
+.health-score-breakdown__header > .green { color: var(--score-green-text); }
 .dashboard-overall-heading .ov-score.yellow,
-.health-score-breakdown__header > .yellow { color: var(--score-yellow); }
+.health-score-breakdown__header > .yellow { color: var(--score-yellow-text); }
 .dashboard-overall-heading .ov-score.red,
-.health-score-breakdown__header > .red { color: var(--score-red); }
+.health-score-breakdown__header > .red { color: var(--score-red-text); }
 .dashboard-overall-heading .ov-score.neutral,
 .health-score-breakdown__header > .is-unavailable { color: var(--score-neutral-text); }
 
@@ -36222,7 +36194,9 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
 .score-color-settings__band.green { background: var(--score-green-tint); color: var(--score-green-text); }
 .score-color-settings input, .score-color-settings select { min-height: calc(44px * var(--app-text-scale, 1)); padding: calc(8px * var(--app-text-scale, 1)) calc(10px * var(--app-text-scale, 1)); border: 1px solid var(--tend-line); border-radius: calc(10px * var(--app-text-scale, 1)); background: var(--tend-surface); color: var(--tend-ink); font: inherit; }
 .score-color-settings input { width: 5rem; }
-.score-color-settings__bar-style { display: grid; gap: calc(6px * var(--app-text-scale, 1)); margin-top: 8px; }
+.score-color-settings__bar-style,
+.score-color-settings__palette { display: grid; gap: calc(6px * var(--app-text-scale, 1)); margin-top: 8px; }
+.score-color-settings small { color: var(--tend-secondary); font-size: calc(.78rem * var(--app-text-scale, 1)); line-height: 1.4; }
 .score-color-settings__actions { display: flex; justify-content: space-between; flex-wrap: wrap; gap: calc(10px * var(--app-text-scale, 1)); }
 
 /* Exact brand paints: shared geometry, fonts, score bands and handlers stay intact. */
@@ -36361,7 +36335,7 @@ html, body, #root, .wrap.tend-app-preview { background-color: #f4f7f4; }
 .home-today-plan__title { min-width: 0; flex: 1; font-size: calc(14px * var(--app-text-scale, 1)); font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
 .home-today-plan__time { flex: none; max-width: 47%; color: var(--tend-secondary); font-size: calc(11.5px * var(--app-text-scale, 1)); font-variant-numeric: tabular-nums; text-align: right; }
 .home-today-plan__chevron { flex: none; color: var(--tend-secondary); font-size: calc(24px * var(--app-text-scale, 1)); line-height: 1; }
-.home-today-plan__flexible, .home-today-plan__early { flex: none; padding: calc(3px * var(--app-text-scale, 1)) calc(6px * var(--app-text-scale, 1)); border-radius: 999px; background: var(--score-yellow-tint); color: var(--score-yellow-text); font-size: calc(10px * var(--app-text-scale, 1)); font-weight: 700; }
+.home-today-plan__flexible, .home-today-plan__early { flex: none; padding: calc(3px * var(--app-text-scale, 1)) calc(6px * var(--app-text-scale, 1)); border-radius: 999px; background: var(--score-soft-yellow-tint); color: var(--score-soft-yellow-text); font-size: calc(10px * var(--app-text-scale, 1)); font-weight: 700; }
 .home-today-plan__expanded { padding: calc(12px * var(--app-text-scale, 1)) calc(16px * var(--app-text-scale, 1)) calc(16px * var(--app-text-scale, 1)); border-top: 1px solid #dfe7e1; }
 .home-today-plan__row:focus-visible { outline: 2px solid #1c5844; outline-offset: 3px; }
 #root .home-today-plan .today-rhythm-details-dialog--inline { padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
@@ -36424,8 +36398,11 @@ body, #root, .wrap.tend-app-preview { min-height: 100vh; min-height: 100dvh; }
   .home-today-plan__flexible, .home-today-plan__group > h3,
   .strength-muscle-row__timing, .strength-muscle-row__last-workout,
   .calendar-range-label, .today-plan__title-progress
-) { font-size: var(--tend-type-body); color: var(--tend-secondary); }
-#root .tend-app-preview :is(.home-today-plan__early, .home-today-plan__flexible) { color: var(--score-yellow-text); }
+):not(.strength-rest-timer *):not(.strength-guided__exercise-timer *):not(.category-header--hero *) {
+  font-size: var(--tend-type-body);
+  color: var(--tend-secondary);
+}
+#root .tend-app-preview :is(.home-today-plan__early, .home-today-plan__flexible) { color: var(--score-soft-yellow-text); }
 #root .tend-app-preview :is(
   .card, .rhythm-card, .goal-card, .people-card, .person-profile__identity-card,
   .foundation-card, .overall-card, .foundation-health-card, .health-info-contribution-card,
@@ -36441,8 +36418,8 @@ body, #root, .wrap.tend-app-preview { min-height: 100vh; min-height: 100dvh; }
 .tool-zone .strength-map-toolbar button { background: var(--tend-card); color: var(--tend-secondary); }
 .tool-zone .strength-map-toolbar button[aria-pressed="true"] { background: var(--tend-tool-zone-selection); color: var(--tend-tool-zone-accent); }
 .strength-muscle-row:has(.strength-muscle-row__status--overdue) { background: var(--tend-alert-soft); }
-.strength-muscle-row:has(.strength-muscle-row__status--overdue) .strength-muscle-row__timing { color: var(--score-red-text); }
-.strength-muscle-row__status--overdue { background: var(--score-red); }
+.strength-muscle-row:has(.strength-muscle-row__status--overdue) .strength-muscle-row__timing { color: var(--score-soft-red-text); }
+.strength-muscle-row__status--overdue { background: var(--score-soft-red); }
 @media (max-width: 720px) {
   .money-goal-dialog.dialog--phone-fullscreen, .money-goal-dialog.dialog--phone-fullscreen > .money-goal-dialog__surface { background: var(--tend-canvas); }
 }
@@ -36463,9 +36440,9 @@ body, #root, .wrap.tend-app-preview { min-height: 100vh; min-height: 100dvh; }
   .brand-copy { flex: 1; min-width: 0; }
   .brand-tagline { white-space: normal; overflow-wrap: break-word; }
 }
-.dashboard-overall-heading .ov-score.is-scored.green { color: var(--score-green); }
-.dashboard-overall-heading .ov-score.is-scored.yellow { color: var(--score-yellow); }
-.dashboard-overall-heading .ov-score.is-scored.red { color: var(--score-red); }
+.dashboard-overall-heading .ov-score.is-scored.green { color: var(--score-green-text); }
+.dashboard-overall-heading .ov-score.is-scored.yellow { color: var(--score-yellow-text); }
+.dashboard-overall-heading .ov-score.is-scored.red { color: var(--score-red-text); }
 /* Whisper heading: block names and progress counts have separate type roles. */
 #root .home-today-plan .home-today-plan__group > h3 {
   display: flex;
@@ -36563,3 +36540,171 @@ body, #root, .wrap.tend-app-preview { min-height: 100vh; min-height: 100dvh; }
 #root .tend-app-preview .strength-workout-section > .strength-section-heading,
 #root .tend-app-preview .strength-rhythms-panel .strength-section-heading { margin-block: 0; }
 .tend-app-preview .person-spark-card__footer .person-spark-card__edit { width: calc(44px * var(--app-text-scale, 1)); }
+
+html[data-score-palette^="bright"] #root .tend-app-preview :is(
+  .dashboard-overall-heading .ov-score.is-scored,
+  .health-score-breakdown__header > .red,
+  .health-score-breakdown__header > .yellow,
+  .health-score-breakdown__header > .green,
+  .person-profile-overall-score[data-score-tone="red"],
+  .person-profile-overall-score[data-score-tone="yellow"],
+  .person-profile-overall-score[data-score-tone="green"],
+  .foundation-card__score.red,
+  .foundation-card__score.yellow,
+  .foundation-card__score.green,
+  .weekly-review__foundation-score.red,
+  .weekly-review__foundation-score.yellow,
+  .weekly-review__foundation-score.green
+) {
+  display: inline-flex;
+  box-sizing: border-box;
+  align-items: center;
+  justify-content: center;
+  padding: calc(3px * var(--app-text-scale, 1)) calc(6px * var(--app-text-scale, 1));
+  --score-number-badge-inline-padding: calc(12px * var(--app-text-scale, 1));
+  border-radius: calc(7px * var(--app-text-scale, 1));
+  color: var(--score-bright-ink);
+  line-height: 1;
+}
+
+html[data-score-palette^="bright"] #root .tend-app-preview :is(
+  .dashboard-overall-heading .ov-score.is-scored.red,
+  .health-score-breakdown__header > .red,
+  .person-profile-overall-score[data-score-tone="red"],
+  .foundation-card__score.red,
+  .weekly-review__foundation-score.red
+) {
+  background: var(--score-red);
+}
+
+html[data-score-palette^="bright"] #root .tend-app-preview :is(
+  .dashboard-overall-heading .ov-score.is-scored.yellow,
+  .health-score-breakdown__header > .yellow,
+  .person-profile-overall-score[data-score-tone="yellow"],
+  .foundation-card__score.yellow,
+  .weekly-review__foundation-score.yellow
+) {
+  background: var(--score-yellow);
+}
+
+html[data-score-palette^="bright"] #root .tend-app-preview :is(
+  .dashboard-overall-heading .ov-score.is-scored.green,
+  .health-score-breakdown__header > .green,
+  .person-profile-overall-score[data-score-tone="green"],
+  .foundation-card__score.green,
+  .weekly-review__foundation-score.green
+) {
+  background: var(--score-green);
+}
+
+html[data-score-palette^="bright"] #root .tend-app-preview :is(
+  .person-health-component-score.red .person-health-component-score__value,
+  .person-health-component-score.yellow .person-health-component-score__value,
+  .person-health-component-score.green .person-health-component-score__value
+) {
+  display: inline-flex;
+  box-sizing: border-box;
+  min-width: calc(2rem * var(--app-text-scale, 1));
+  align-items: center;
+  justify-content: center;
+  padding: calc(2px * var(--app-text-scale, 1)) calc(5px * var(--app-text-scale, 1));
+  --score-number-badge-inline-padding: calc(10px * var(--app-text-scale, 1));
+  border-radius: calc(6px * var(--app-text-scale, 1));
+  color: var(--score-bright-ink);
+  line-height: 1.15;
+}
+
+html[data-score-palette^="bright"] #root .tend-app-preview .person-health-component-score.red .person-health-component-score__value {
+  background: var(--score-red);
+}
+
+html[data-score-palette^="bright"] #root .tend-app-preview .person-health-component-score.yellow .person-health-component-score__value {
+  background: var(--score-yellow);
+}
+
+html[data-score-palette^="bright"] #root .tend-app-preview .person-health-component-score.green .person-health-component-score__value {
+  background: var(--score-green);
+}
+
+html[data-score-palette^="bright"] #root .tend-app-preview .rhythm-score-circle__value {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(3px * var(--app-text-scale, 1)) calc(6px * var(--app-text-scale, 1));
+  --score-number-badge-inline-padding: calc(12px * var(--app-text-scale, 1));
+  border-radius: calc(6px * var(--app-text-scale, 1));
+  background: var(--rhythm-score-color);
+  color: var(--score-bright-ink);
+}
+
+html[data-score-palette^="bright"] #root .tend-app-preview .today-rhythm-details-dialog--inline .today-rhythm-details__history-button[data-score-tone] {
+  color: var(--score-bright-ink);
+}
+
+html[data-score-palette^="bright"] #root .tend-app-preview .today-rhythm-details__history-button[data-score-tone="red"] .today-rhythm-details__history-score {
+  background: var(--score-red);
+  color: var(--score-bright-ink);
+}
+
+html[data-score-palette^="bright"] #root .tend-app-preview .today-rhythm-details__history-button[data-score-tone="yellow"] .today-rhythm-details__history-score {
+  background: var(--score-yellow);
+  color: var(--score-bright-ink);
+}
+
+html[data-score-palette^="bright"] #root .tend-app-preview .today-rhythm-details__history-button[data-score-tone="green"] .today-rhythm-details__history-score {
+  background: var(--score-green);
+  color: var(--score-bright-ink);
+}
+
+html[data-score-palette^="bright"] #root .tend-app-preview .today-rhythm-details__history-score {
+  display: inline-block;
+  padding: calc(2px * var(--app-text-scale, 1)) calc(5px * var(--app-text-scale, 1));
+  --score-number-badge-inline-padding: calc(10px * var(--app-text-scale, 1));
+  border-radius: calc(5px * var(--app-text-scale, 1));
+}
+
+html[data-score-palette="bright-white"] #root .tend-app-preview :is(
+  .dashboard-overall-heading .ov-score.is-scored.red,
+  .dashboard-overall-heading .ov-score.is-scored.yellow,
+  .dashboard-overall-heading .ov-score.is-scored.green,
+  .health-score-breakdown__header > .red,
+  .health-score-breakdown__header > .yellow,
+  .health-score-breakdown__header > .green,
+  .person-profile-overall-score[data-score-tone="red"],
+  .person-profile-overall-score[data-score-tone="yellow"],
+  .person-profile-overall-score[data-score-tone="green"],
+  .foundation-card__score.red,
+  .foundation-card__score.yellow,
+  .foundation-card__score.green,
+  .weekly-review__foundation-score.red,
+  .weekly-review__foundation-score.yellow,
+  .weekly-review__foundation-score.green,
+  .person-health-component-score.red .person-health-component-score__value,
+  .person-health-component-score.yellow .person-health-component-score__value,
+  .person-health-component-score.green .person-health-component-score__value,
+  .score-color-settings__band.red,
+  .score-color-settings__band.yellow,
+  .score-color-settings__band.green,
+  .rhythm-score-circle.red .rhythm-score-circle__value,
+  .rhythm-score-circle.yellow .rhythm-score-circle__value,
+  .rhythm-score-circle.green .rhythm-score-circle__value,
+  .category-health-badge.red,
+  .category-health-badge.yellow,
+  .category-health-badge.green,
+  .today-rhythm-details__history-button[data-score-tone="red"] .today-rhythm-details__history-score,
+  .today-rhythm-details__history-button[data-score-tone="yellow"] .today-rhythm-details__history-score,
+  .today-rhythm-details__history-button[data-score-tone="green"] .today-rhythm-details__history-score
+) {
+  color: #ffffff;
+}
+
+#root .tend-app-preview .score-number-badge {
+  box-sizing: border-box;
+  display: inline-flex;
+  min-inline-size: calc(3ch + var(--score-number-badge-inline-padding, 0px));
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

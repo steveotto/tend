@@ -1,0 +1,66 @@
+import { CategoryHealthBadge, FoundationProgress, OverallHealthValue, ScoreMeter } from '../src/components/Cards.tsx';
+import { RhythmScoreCircle } from '../src/components/RhythmScoreCircle.tsx';
+import { useScoreColorRanges } from '../src/components/ScoreColorSettings.tsx';
+
+const palettes = [
+  { id: 'soft', label: 'Soft' },
+  { id: 'bright', label: 'Bright · Dark text' },
+  { id: 'bright-white', label: 'Bright · White text' }
+] as const;
+
+export function ScoreColorPalettePreview() {
+  const { redMax, yellowMax } = useScoreColorRanges();
+  const samples = [
+    { label: 'Low', score: Math.floor(redMax / 2) },
+    { label: 'Middle', score: Math.floor((redMax + 1 + yellowMax) / 2) },
+    { label: 'High', score: Math.floor((yellowMax + 1 + 100) / 2) }
+  ];
+
+  return (
+    <section className="score-color-palette-preview" aria-labelledby="score-color-preview-title">
+      <h4 id="score-color-preview-title">Preview</h4>
+      <p>Examples use your current score ranges. Unscored values stay neutral.</p>
+      <div className="score-color-palette-preview__palettes">
+        {palettes.map(palette => (
+          <section
+            className="score-color-palette-preview__palette"
+            data-palette={palette.id}
+            aria-label={`${palette.label} score colors`}
+            key={palette.id}
+          >
+            <h5>{palette.label}</h5>
+            <div className="score-color-palette-preview__samples">
+              {samples.map(sample => (
+                <article className="score-color-palette-preview__sample" key={sample.label}>
+                  <div className="dashboard-overall-heading">
+                    <h3>{sample.label}</h3>
+                    <OverallHealthValue score={sample.score} />
+                  </div>
+                  <RhythmScoreCircle
+                    label={`${sample.label} score`}
+                    score={sample.score}
+                    state="scored"
+                  />
+                  <CategoryHealthBadge
+                    score={sample.score}
+                    accessibleLabel={`${sample.label} score badge: ${sample.score}`}
+                    appearance="rounded"
+                  />
+                  <FoundationProgress
+                    label={`${sample.label} score progress`}
+                    score={sample.score}
+                    decorative
+                  />
+                </article>
+              ))}
+            </div>
+          </section>
+        ))}
+      </div>
+      <div className="score-color-palette-preview__rainbow">
+        <h5>Rainbow · fixed vivid gradient</h5>
+        <ScoreMeter score={58} label="Rainbow score bar preview" />
+      </div>
+    </section>
+  );
+}

@@ -260,7 +260,11 @@ export function RhythmDetailsDialog({
     >
       <span className="rhythm-card__history-content">
         <RhythmMetadataIcon kind="history" />
-        {inline && <span className="today-rhythm-details__history-score">{formatScore(currentHealthScore)}</span>}
+        {inline && (
+          <span className={`today-rhythm-details__history-score${currentHealthScore !== null && Number.isFinite(currentHealthScore) ? ' score-number-badge' : ''}`}>
+            {formatScore(currentHealthScore)}
+          </span>
+        )}
       </span>
     </button>
   );

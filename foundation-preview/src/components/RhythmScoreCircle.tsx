@@ -50,7 +50,7 @@ export function RhythmScoreCircle({
             />
           )}
         </svg>
-        <span className="rhythm-score-circle__value" aria-hidden="true">
+        <span className={`rhythm-score-circle__value${available && Number.isFinite(score) && displayScore !== '—' ? ' score-number-badge' : ''}`} aria-hidden="true">
           {displayScore ?? '—'}
         </span>
     </span>

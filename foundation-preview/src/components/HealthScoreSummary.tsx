@@ -10,6 +10,7 @@ import {
 import { formatScore } from '../domain/score-display.ts';
 import { HealthScoreDetailsDialog } from './HealthScoreDetailsDialog.tsx';
 import { HealthScoreDetailsContent } from './HealthScoreDetailsContent.tsx';
+import { useScoreTone } from './ScoreColorSettings.tsx';
 
 type HealthScoreSummaryProps = {
   title: string;
@@ -203,13 +204,15 @@ function HealthSummaryValue({
   className: string;
   decorative?: boolean;
 }) {
+  const scoreTone = useScoreTone();
   const usableScore = score !== null && Number.isFinite(score)
     ? Math.max(0, Math.min(100, score))
     : null;
+  const tone = usableScore === null ? 'neutral' : scoreTone(usableScore);
 
   if (decorative) {
     return (
-      <span className={`${className}${usableScore === null ? ' neutral' : ''}`} aria-hidden="true">
+      <span className={`${className}${usableScore === null ? ' neutral' : ' score-number-badge'}`} data-score-tone={tone} aria-hidden="true">
         {formatScore(usableScore)}
       </span>
     );
@@ -217,7 +220,8 @@ function HealthSummaryValue({
 
   return (
     <span
-      className={`${className}${usableScore === null ? ' neutral' : ''}`}
+      className={`${className}${usableScore === null ? ' neutral' : ' score-number-badge'}`}
+      data-score-tone={tone}
       role="meter"
       aria-label={label}
       aria-valuemin={0}

@@ -1,5 +1,9 @@
 # Tend 2 Foundation handoff
 
+## Current release workspace (2026-12-10)
+
+For the approved style and score-palette release batch, the authoritative checkout is `/Users/ice/dev/copilot-worktrees/steveotto_tend/gh59-echoblocks-ideal-pancake`, branch `gh59-echoblocks-tend-release-setup`, based on `origin/main` at `97cc5ac67cba1cae84db589d11047f63dfbf5d73`. Preserve its existing local changes and continue release work here. Older checkout paths in the historical notes below may be stale; do not move or recreate this batch there.
+
 # Protected restore retention follow-up (local proposal)
 
 **Base and release boundary:** Prepared on `gh14-echoblocks-protected-restore-rotation`, based exactly on PR #282 head `b5d6b36434f191998d9b580837729fce119fa272` (`gh9-echoblocks-congenial-journey`). This proposal depends on PR #282's `202612080001_historical_backup_restore.sql`; migration `202612080002_protected_restore_rotation.sql` is forward-only and must be reviewed and integrated after #282, never independently ahead of it. Keep both PRs unmerged and undeployed until the policy proposal and integration order are reviewed. No production database, account, deployment, permission, capacity, billing, or infrastructure action was performed.

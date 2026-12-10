@@ -233,7 +233,7 @@ function CategoryScoreGrid({
                           <span>{foundation.name}</span>
                         </span>
                         <span
-                          className={`weekly-review__foundation-score ${scoreTone(result)}`}
+                          className={`weekly-review__foundation-score ${scoreTone(result)}${result !== null && Number.isFinite(result) ? ' score-number-badge' : ''}`}
                           role={result === null ? 'img' : undefined}
                           aria-label={result === null ? `${foundation.name}: Unavailable` : `${foundation.name}: ${resultLabel}`}
                         >
