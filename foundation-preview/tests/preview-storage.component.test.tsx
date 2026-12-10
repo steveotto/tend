@@ -134,7 +134,7 @@ function render(ui: Parameters<typeof testingRender>[0]) {
 }
 
 function expandAllTodayGroups() {
-  for (const button of document.querySelectorAll<HTMLButtonElement>('.today-timeframe-header__disclosure')) {
+  for (const button of document.querySelectorAll<HTMLButtonElement>('.home-today-plan__row:not(.home-today-plan__row--tended)')) {
     if (button.getAttribute('aria-expanded') === 'false') fireEvent.click(button);
   }
 }
@@ -488,6 +488,22 @@ function setDownloadMocks() {
 }
 
 describe('synthetic preview storage adapter and envelope', () => {
+  it('preserves exact v65 bytes before saving Spark connection choices in v66', () => {
+    const data = createSamplePreviewData();
+    const oldRaw = JSON.stringify({ ...createPreviewEnvelope(data), schemaVersion: 65 }, null, 2);
+    const { storage, values } = storageFixture({ [PREVIEW_STORAGE_KEY]: oldRaw });
+    data.personSparks = [{ id: 'local-only-spark', ownerId: data.people[0]!.id, title: 'Read the note',
+      sharedWith: [], alsoLogConnection: false, archived: false, completed: false, completionHistory: [] }];
+    const saved = writePreview(storage, data, oldRaw, { currentDate: '2026-12-09' });
+    expect(saved.kind).toBe('saved');
+    expect(values.get(PREVIEW_STORAGE_KEY + ':v65-recovery')).toBe(oldRaw);
+    const loaded = loadPreview(storage, '2026-12-09');
+    expect(loaded.kind).toBe('loaded');
+    if (loaded.kind !== 'loaded') return;
+    expect(JSON.parse(loaded.raw).schemaVersion).toBe(66);
+    expect(loaded.data.personSparks[0]?.alsoLogConnection).toBe(false);
+  });
+
   it('reloads a date-only Spark unchanged and preserves the exact v55 recovery copy', () => {
     const data = createSamplePreviewData();
     data.personSparks = [{
@@ -4079,7 +4095,7 @@ describe('preview backup controls', () => {
     };
     render(<App />);
     await screen.findByText('Preview data saved in this browser.');
-    await user.click(screen.getByRole('tab', { name: 'All today' }));
+    expandAllTodayGroups();
     expandAllTodayGroups();
     await user.click(screen.getByRole('button', { name: 'Tend Pray together' }));
     const completionDialog = await screen.findByRole('dialog', { name: 'When did you tend it?' });
@@ -4133,7 +4149,7 @@ describe('preview backup controls', () => {
     const { createObjectURL } = setDownloadMocks();
     render(<App />);
     await screen.findByText('Preview data saved in this browser.');
-    await user.click(screen.getByRole('tab', { name: 'All today' }));
+    expandAllTodayGroups();
     expandAllTodayGroups();
 
     const card = screen.getByRole('article', { name: 'Take a walk' });
@@ -4174,7 +4190,7 @@ describe('preview backup controls', () => {
     cleanup();
     render(<App />);
     await screen.findByText('Preview data saved in this browser.');
-    await user.click(screen.getByRole('tab', { name: 'All today' }));
+    expandAllTodayGroups();
     expandAllTodayGroups();
     const reloadedCard = await screen.findByRole('article', { name: 'Take a walk' });
     expect(within(reloadedCard).getByRole('button', { name: 'Tend Take a walk' })).toBeTruthy();

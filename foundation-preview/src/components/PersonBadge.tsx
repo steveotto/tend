@@ -55,7 +55,7 @@ export function PersonBadgeVisual({
 }: {
   person: PersonPreview;
   displayNameMode?: 'first' | 'full' | 'none';
-  theme?: 'prayer';
+  theme?: 'prayer' | 'spark';
 }) {
   return (
     <span className={`person-badge-visual${theme ? ` person-badge-visual--${theme}` : ''}`}>
@@ -149,7 +149,7 @@ export function PersonBadgeList({
     <PersonBadge
       key={`${person.id}-${index}`}
       person={person}
-      displayNameMode={people.length === 1 ? 'first' : 'none'}
+      displayNameMode="none"
       onSelect={onSelect}
     />
   ));

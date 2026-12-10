@@ -138,33 +138,7 @@ function RhythmStatus({
   undoBeforeStatus?: boolean;
   statusAccessibleLabel?: string;
 }) {
-  const undoRef = useRef<HTMLButtonElement>(null);
-  const restoreTendFocus = useRef(false);
-
-  useLayoutEffect(() => {
-    if (restoreTendFocus.current && !completed) {
-      tendButtonRef?.current?.focus();
-      restoreTendFocus.current = false;
-    }
-  }, [completed, tendButtonRef]);
-
-  const undoButton = onUndo && completed
-    ? (
-      <button
-        ref={undoRef}
-        type="button"
-        className="rhythm-metadata-undo"
-        aria-label={`Undo completion for ${rhythmTitle ?? 'this Rhythm'}`}
-        title={`Undo completion for ${rhythmTitle ?? 'this Rhythm'}`}
-        onClick={() => {
-          restoreTendFocus.current = document.activeElement === undoRef.current;
-          onUndo();
-        }}
-      >
-        <UndoIcon />
-      </button>
-    )
-    : null;
+  const undoButton = <RhythmUndoButton completed={completed} onUndo={onUndo} rhythmTitle={rhythmTitle} tendButtonRef={tendButtonRef} />;
   const statusGroup = (
     <span className="rhythm-metadata-status-group">
       <MetadataIcon kind="last-tended" />
@@ -188,6 +162,41 @@ function RhythmStatus({
       <span className="rhythm-metadata-status">{status}</span>
     </span>
   );
+}
+
+export function RhythmUndoButton({ completed, onUndo, rhythmTitle, tendButtonRef }: {
+  completed?: boolean | undefined;
+  onUndo?: (() => void) | undefined;
+  rhythmTitle?: string | undefined;
+  tendButtonRef?: RefObject<HTMLButtonElement | null> | undefined;
+}) {
+  const undoRef = useRef<HTMLButtonElement>(null);
+  const restoreTendFocus = useRef(false);
+
+  useLayoutEffect(() => {
+    if (restoreTendFocus.current && !completed) {
+      tendButtonRef?.current?.focus();
+      restoreTendFocus.current = false;
+    }
+  }, [completed, tendButtonRef]);
+
+  return onUndo && completed
+    ? (
+      <button
+        ref={undoRef}
+        type="button"
+        className="rhythm-metadata-undo"
+        aria-label={`Undo completion for ${rhythmTitle ?? 'this Rhythm'}`}
+        title={`Undo completion for ${rhythmTitle ?? 'this Rhythm'}`}
+        onClick={() => {
+          restoreTendFocus.current = document.activeElement === undoRef.current;
+          onUndo();
+        }}
+      >
+        <UndoIcon />
+      </button>
+    )
+    : null;
 }
 
 function MetadataIcon({ kind }: { kind: 'recurrence' | 'time' | 'last-tended' }) {

@@ -977,7 +977,10 @@ export function PersonProfileView({
             return spark ? [spark.ownerId, ...spark.sharedWith] : [personId];
           })()}
           {...(connectionEditor.sparkId
-            ? { sparkTitle: personSparks.find(item => item.id === connectionEditor.sparkId)?.title ?? 'Spark' }
+            ? {
+                sparkTitle: personSparks.find(item => item.id === connectionEditor.sparkId)?.title ?? 'Spark',
+                logSparkConnection: personSparks.find(item => item.id === connectionEditor.sparkId)?.alsoLogConnection !== false
+              }
             : {})}
           today={today}
           onSave={connection => {

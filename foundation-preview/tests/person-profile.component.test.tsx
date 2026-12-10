@@ -1238,6 +1238,7 @@ describe('shared person profile', () => {
     expect(updateSpark).toHaveBeenCalledWith(spark.id, {
       title: spark.title,
       description: 'Updated description',
+      alsoLogConnection: true,
       sharedWith: ['sample-person-morgan']
     });
     expect(archiveSpark).not.toHaveBeenCalled();
@@ -1298,6 +1299,7 @@ describe('shared person profile', () => {
     await user.click(within(addDialog).getByRole('button', { name: 'Create Spark' }));
     expect(createSpark).toHaveBeenCalledWith('sample-person-avery', {
       title: 'Go to the market',
+      alsoLogConnection: true,
       sharedWith: ['sample-person-morgan']
     });
   });

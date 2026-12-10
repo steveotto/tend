@@ -108,6 +108,10 @@ begin
   returning id into v_historical_label_id;
 
   v_current_state := jsonb_set(v_historical_state, '{restoreMarker}', '"current"'::jsonb);
+  -- Exercise protected checkpoint recovery across both supported document versions.
+  v_current_state := jsonb_set(v_current_state, '{tend2AuthenticatedEnvelope,schemaVersion}',
+    to_jsonb(case (v_historical_state #>> '{tend2AuthenticatedEnvelope,schemaVersion}')::integer
+      when 65 then 66 else 65 end));
   update public.tend_user_state
      set state = v_current_state,
          revision = 2,

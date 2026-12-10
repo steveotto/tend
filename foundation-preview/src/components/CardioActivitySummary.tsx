@@ -125,9 +125,9 @@ export function CardioStopwatchIcon() {
 export function CardioFlameIcon() {
   return (
     <svg viewBox="0 0 64 64" aria-hidden="true" focusable="false">
-      <path fill="#F97316"
+      <path fill="#e0a63c"
         d="M32 6 C26 14 16 22 16 37 C16 49 23 58 32 58 C41 58 48 49 48 37 C48 28 42 21 37 11 C35 16 33 18 30 19 C31 14 31 10 32 6 Z" />
-      <path fill="#FBBF24"
+      <path fill="#f6e8c8"
         d="M32 58 C27 58 24 54 24 49 C24 44 28 41 32 36 C36 41 40 44 40 49 C40 54 37 58 32 58 Z" />
     </svg>
   );

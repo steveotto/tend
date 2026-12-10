@@ -1,3 +1,4 @@
+import { ConnectionLoggingOption } from './ConnectionLoggingOption.tsx';
 import { useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { FriendshipConnection, FriendshipData } from '../domain/friendships.ts';
@@ -46,7 +47,7 @@ export function PersonSparkEditorDialog({
   const titleId = useId();
   const [draft, setDraft] = useState<PersonSparkDraft>(() => spark
     ? draftFromSpark(spark)
-    : { title: '', sharedWith: [] });
+    : { title: '', sharedWith: [], alsoLogConnection: true });
   const ownerId: PersonId | '' = initialOwnerId ?? people[0]?.id ?? '';
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [peoplePickerOpen, setPeoplePickerOpen] = useState(false);
@@ -56,7 +57,7 @@ export function PersonSparkEditorDialog({
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
   const peoplePickerOpenerRef = useRef<HTMLButtonElement>(null);
-  const initialDraft = spark ? draftFromSpark(spark) : { title: '', sharedWith: [] };
+  const initialDraft = spark ? draftFromSpark(spark) : { title: '', sharedWith: [], alsoLogConnection: true };
   const effectiveOwnerId = spark?.ownerId ?? ownerId;
   const pickerPeople = people;
   const pickerPeopleIds = new Set(pickerPeople.map(person => person.id));
@@ -66,6 +67,7 @@ export function PersonSparkEditorDialog({
   const unavailablePickerIds = peoplePickerSelection.filter(personId =>
     personId !== effectiveOwnerId && !pickerPeopleIds.has(personId));
   const linkedConnection = spark ? linkedConnectionFor(spark, friendships) : undefined;
+  const completion = spark ? activePersonSparkCompletion(spark) : null;
 
   function updateDraft(patch: Partial<PersonSparkDraft>) {
     setDraft(current => ({ ...current, ...patch }));
@@ -243,16 +245,25 @@ export function PersonSparkEditorDialog({
           {spark && !people.some(person => person.id === spark.ownerId) && (
             <p className="person-spark-form__hint">The Spark’s owner is hidden by current availability settings.</p>
           )}
+          <section className="rhythm-editor__association" aria-label="People and connections">
           <PeopleAssociationRow
             selectedPeople={selectedPeople}
             unavailableIds={unavailableSharedIds}
             openerRef={peoplePickerOpenerRef}
             onChoose={openPeoplePicker}
           />
+          <ConnectionLoggingOption
+            source="Spark"
+            checked={draft.alsoLogConnection !== false}
+            onChange={alsoLogConnection => updateDraft({ alsoLogConnection })}
+          />
+          </section>
           {spark?.completed && (
             <div className="person-spark-form__completion">
               <strong>Completed</strong>
               <span>{formatCompletion(spark)}</span>
+              {completion?.source === 'spark' && <span>Completed without logging a connection.</span>}
+              {completion?.source === 'spark' && completion.notes && <p>{completion.notes}</p>}
               {linkedConnection && (
                 <span>
                   Logged as {connectionTypeLabel(linkedConnection)}.
@@ -302,7 +313,7 @@ export function PersonSparkEditorDialog({
           titleId={`${titleId}-people-title`}
           labelledBy={`${titleId}-people-title`}
           initialFocusId="rhythm-association-picker-title"
-          dialogClassName="money-goal-dialog--association-picker money-goal-dialog--people-picker"
+          dialogClassName="money-goal-dialog--association-picker money-goal-dialog--people-picker spark-people-picker"
           phoneFullScreen
           scrollableBody
           closeLabel="Close people picker"
@@ -312,6 +323,7 @@ export function PersonSparkEditorDialog({
           onClose={() => closePeoplePicker(false)}
         >
           <PeopleBadgeSelectionPicker
+            theme="spark"
             people={pickerPeople}
             selectedIds={peoplePickerSelection}
             unavailableSelectedIds={unavailablePickerIds}
@@ -366,6 +378,7 @@ export function PersonSparkEditorDialog({
 function draftFromSpark(spark: PersonSpark): PersonSparkDraft {
   return {
     title: spark.title,
+    alsoLogConnection: spark.alsoLogConnection !== false,
     ...(spark.description !== undefined ? { description: spark.description } : {}),
     ...(spark.dueDate !== undefined ? { dueDate: spark.dueDate } : {}),
     sharedWith: [...spark.sharedWith]
@@ -374,6 +387,7 @@ function draftFromSpark(spark: PersonSpark): PersonSparkDraft {
 
 function draftsEqual(first: PersonSparkDraft, second: PersonSparkDraft): boolean {
   return first.title === second.title
+    && first.alsoLogConnection === second.alsoLogConnection
     && first.description === second.description
     && first.dueDate === second.dueDate
     && first.sharedWith.length === second.sharedWith.length

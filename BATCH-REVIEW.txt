@@ -1,0 +1,125 @@
+DECEMBER 9 UI BATCH — RELEASE APPROVED; FINAL VALIDATION IN PROGRESS
+Includes the existing local batch plus the Home Today redesign at the user's request.
+The owner approved release of the complete batch. Merge/deploy only after CI and M3 postchecks pass. No production SQL, account
+Restore, billing change, or account-data operation was performed.
+
+RELEASE BLOCKER: SPARK DOCUMENT FORMAT
+The Spark connection option adds document schema v66. Existing v65 documents
+are read additively and their exact raw source is preserved before upgrade.
+Production backup capture/Restore compatibility for v66 received exact owner approval on December 9, 2026.
+See supabase/proposals/spark-backup-v66-release-plan.md. The approved executable SQL is now tracked unchanged under supabase/migrations/. Production application/postchecks remain pending. Do not
+deploy against the existing v65-only service.
+Existing backups and recovery records must remain intact.
+
+HOME TODAY REDESIGN
+The Home Today section replaces the Now/Flexible/All today tabs with one list.
+Every pending current-block rhythm is a full card. If that block is empty, one
+upcoming scheduled rhythm is featured, else one flexible rhythm. Other rhythms
+are compact, individually expandable rows grouped by block, with Anytime and
+All-day collected under Flexible. Empty groups and empty top cards are omitted.
+Completion immediately folds to a pale-green row with the stored tended time;
+actual same-day completion before a scheduled block receives an EARLY badge.
+Existing priority markers, chart/history actions, people avatars, targets,
+activity labels, generic Tend/Tended labels, and Undo remain available.
+Time blocks never gate tending. Existing completion dialogs remain unchanged.
+No scoring formulas, eligibility, targets, frequencies, or persisted data changed
+for this redesign. HomeTodayPlan composes the existing RhythmDetailsDialog.
+
+Scope proof: Cards, RhythmDetailsDialog, RhythmCompletionActions,
+PersonPrayerPanel and PersonSparkCard were SHA-256 compared against their state
+before the Today task; all unchanged. Preexisting CSS is unchanged, with new
+rules appended under .home-today-plan. Category, foundation and people rhythm
+cards retain the current local design. Home Sparks remains unchanged by Today.
+
+EXISTING BATCH INCLUDED
+- Spark Also log a connection: shared ConnectionLoggingOption for Rhythm/Spark.
+  Checked completion creates one connection for the actual participants and
+  uses existing Connection Health scoring; unchecked completion creates no
+  connection. New and legacy defaults preserve checked behavior. Undo retains
+  unrelated history. Editing the option never rewrites prior history.
+- Spark pale-yellow theme, checkbox, people picker initials/checks, expanded
+  card associations plus bottom-aligned Do it action, and compact footer.
+- Prayer neutral labels with purple controls; shared PeopleAssociationRow
+  across Prayer/Rhythm/Spark; Prayer has no connection toggle.
+- Quiet celebration overlay: centered white panel, green check, actual before/
+  after Rhythm scores, category context, one-shot confetti only on an increase,
+  reduced variant when unchanged/dropped, reduced-motion support, inert page,
+  tap/keyboard dismissal, 200ms fade, restored focus. No automatic timer.
+- Exact brand surfaces, canvas #f4f7f4, forest #1c5844, white cards, neutral
+  borders/shadows, soft-band score chips, solid health bars, and tended checks.
+- Appearance score colors: browser-only continuous color assignments (default
+  red 0–20/yellow 21–70/green 71–100), plus Solid/Rainbow rendering. Existing
+  Text size and Settings navigation remain intact. Domain scoring is unchanged.
+- System font stack, scaled typography hierarchy, tabular numeric rendering,
+  consistent section titles/subtitles, and numeric Overall Health including 0.
+
+REUSE AND LIMITS
+New HomeTodayPlan uses existing card, priority, schedule and completion-display
+helpers. Its pure selector changes presentation ordering only. Existing shared
+ConnectionEditor, ConnectionLoggingOption, PeopleAssociationRow, score badges,
+meters and dialogs remain reused. ScoreColorSettingsProvider changes visual
+band mapping only; it does not update domain thresholds or account documents.
+No static guarantee against all duplication or manual screen-reader audit.
+Old synthetic sync-fix-review.html/.tsx files remain local and are excluded.
+
+VERIFICATION
+See the draft PR for final test counts and current limitations. Component/domain,
+storage, account isolation, recovery, completion, Undo and appearance tests cover
+the batch. Typecheck, Pages + Classic scoring builds, reader, legacy and artifact
+checks are run. Local native Chromium cannot launch; the same browser contracts now run via
+an isolated loopback Docker browser. Recovery checks pass; final CSS checks
+are being updated for the approved visual and scalable-size contracts. Local visual preview is synthetic; it is not production
+account/backups verification.
+
+FOLLOW-UP BRAND POLISH (style-only)
+Full-height canvas is owned by html/body/#root/.wrap, including short pages.
+Existing tinted surfaces are normalized to the supplied palette; Body insights
+retains blue Insights at the owner’s later request; overdue tones remain muted.
+Typography uses shared section/greeting/card/body roles. Text-dependent padding,
+radii, control and icon dimensions scale with the existing text-size multiplier.
+Default bars remain solid with neutral tracks and soft-band score badges; the
+user explicitly retained optional Rainbow rendering. No component structure,
+labels, scoring, data settings, or event handlers changed in this polish.
+
+Requested screenshot matrix: tests/brand-polish.browser.ts opens actual app
+views with validated synthetic empty/populated fixtures at small/medium/large.
+It checks viewport canvas coverage and horizontal overflow, then captures Today,
+Faith, Scripture and all four Fitness Insights pages (42 images). The PR workflow saves
+these in brand-polish-screenshots. The 42-image local matrix passes through the isolated browser, including the
+restored purple Prayer entry/count and Spark avatar theme.
+
+Final local verification after completed-row fitting: 2257 component/domain tests
+passed, 1 preexisting skip; typecheck, both builds and 12 artifact checks pass.
+The row title stays one line; protected EARLY/time metadata moves below when
+less than 60% of the intrinsic title would fit. Visible times omit Tended.
+Rhythm people now always use photo/initial circles, retaining full accessible
+names and profile navigation; other named chips are unchanged. Focused shared
+badge tests pass. Screenshot review additionally caught the inner foundation
+content wrapper painting white; it is now transparent and explicitly checked.
+
+INCLUDED FOLLOW-UP (owner requested inclusion before shipping)
+Spark cards now use the shared photo/initial circles with accessible full names
+and unchanged profile navigation, completion, people wrapping and yellow theme.
+
+FINAL RELEASE VERIFICATION (December 9)
+2260 component/domain tests passed, one existing skip; reader 7, legacy 181,
+typecheck, both builds, artifact 12, IndexedDB recovery and 42-view visual
+matrix pass. Final CSS browser validation and PR CI remain required gates.
+The exact M3 compatibility SQL has SHA-256
+ a6d37b383ae02bdf8cd431f6991f2efc8ef4c8c87c0cff0aaf1b81fbd138b618.
+See supabase/proposals/spark-backup-v66-release-plan.md for exact production
+scope, checks and rollback. The owner approved this exact hash; production application/postchecks are pending.
+Synthetic PG17 tests cover v65/v66 and mixed-version protected recovery,
+injected rollback, restricted-executor cleanup, unchanged function ACLs/caps
+and backup counts, safe reapply refusal and idempotent history tracking.
+
+LATEST REUSE MAP
+PersonBadge -> PersonBadgeList (all Rhythm views) and PersonSparkCard (all Spark
+views); circle-only mode preserves profile actions and accessible full names.
+RhythmUndoButton -> RhythmMetadata on category/foundation/people cards; the same
+button is composed into RhythmDetailsDialog actions only on Home Today.
+PeopleAssociationRow / BadgeSelectionPicker -> shared Rhythm, Spark and Prayer
+editors; theme props/tokens provide accents, without duplicated picker logic.
+HomeTendedRow remains the Home-only measured title/meta presentation exception.
+Checks cover runtime behavior and responsive fixtures, not an exhaustive static
+proof against duplication or a manual assistive-technology audit.

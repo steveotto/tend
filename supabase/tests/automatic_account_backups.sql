@@ -169,6 +169,13 @@ select function.oid, function.proacl, function.proowner
 \ir ../migrations/202612080001_historical_backup_restore.sql
 \ir ../migrations/202612080002_protected_restore_rotation.sql
 
+-- Review-only compatibility package is exercised solely in this disposable fixture.
+create schema supabase_migrations;
+create table supabase_migrations.schema_migrations (version text primary key);
+insert into supabase_migrations.schema_migrations (version)
+  values ('202612070002'), ('202612080001'), ('202612080002');
+\ir ../migrations/202612090001_spark_backup_v66_compatibility.sql
+
 do $$
 begin
   if (select count(*) from backup_preview_rpc_acl_before) <> 1

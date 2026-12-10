@@ -110,7 +110,11 @@ preview_envelope="$(
   cd "$foundation_root"
   node --experimental-strip-types --input-type=module -e "
     import { createEmptyPreviewData, createPreviewEnvelope } from './src/domain/preview-state.ts';
-    process.stdout.write(JSON.stringify(createPreviewEnvelope(createEmptyPreviewData())));
+    const envelope = createPreviewEnvelope(createEmptyPreviewData());
+    const version = process.env.TEND_TEST_ENVELOPE_SCHEMA_VERSION;
+    if (version !== undefined && version !== '65' && version !== '66') throw new Error('Test envelope version must be 65 or 66');
+    if (version) envelope.schemaVersion = Number(version);
+    process.stdout.write(JSON.stringify(envelope));
   "
 )"
 
@@ -378,6 +382,53 @@ SQL
   psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" \
     --set "backup_migration_executor=$restore_executor_name" \
     --file "$(dirname "$0")/protected_restore_rotation_wrapper_assertions.sql"
+  # M3 is review-only: exercise it on the disposable, restricted-executor database.
+  psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" \
+    --set "backup_migration_executor=$restore_executor_name" --set "backup_preview_envelope=$preview_envelope" \
+    --file "$(dirname "$0")/spark_backup_v66_wrapper_setup.sql"
+  if psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" \
+    --set "backup_migration_executor=$restore_executor_name" \
+    --file "$(dirname "$0")/spark_backup_v66_wrapper_execute.sql" >"$wrapper_log" 2>&1; then
+    echo "Injected v66 compatibility failure unexpectedly committed" >&2
+    exit 1
+  fi
+  if ! grep -Fq 'injected-v66-compatibility-failure' "$wrapper_log"; then
+    cat "$wrapper_log" >&2
+    exit 1
+  fi
+  psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" \
+    --set "backup_migration_executor=$restore_executor_name" --set v66_applied=false \
+    --file "$(dirname "$0")/spark_backup_v66_wrapper_assertions.sql"
+  psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" <<'SQL'
+drop event trigger tend_test_reject_v66_restore_change;
+drop function public.tend_test_reject_v66_restore_change();
+SQL
+  psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" \
+    --set "backup_migration_executor=$restore_executor_name" \
+    --file "$(dirname "$0")/spark_backup_v66_wrapper_execute.sql"
+  psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" \
+    --set "backup_migration_executor=$restore_executor_name" --set v66_applied=true \
+    --file "$(dirname "$0")/spark_backup_v66_wrapper_assertions.sql"
+  if psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" \
+    --set "backup_migration_executor=$restore_executor_name" \
+    --file "$(dirname "$0")/spark_backup_v66_wrapper_execute.sql" >"$wrapper_log" 2>&1; then
+    echo "Already-applied v66 compatibility unexpectedly ran twice" >&2
+    exit 1
+  fi
+  if ! grep -Fq 'does not match pinned baseline' "$wrapper_log"; then
+    cat "$wrapper_log" >&2
+    exit 1
+  fi
+  psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" \
+    --set "backup_migration_executor=$restore_executor_name" --set v66_applied=true \
+    --file "$(dirname "$0")/spark_backup_v66_wrapper_assertions.sql"
+  for tracking_attempt in 1 2; do
+    psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" \
+      --file "$(dirname "$0")/../proposals/spark-backup-v66-history-after-postchecks.sql"
+  done
+  psql --set ON_ERROR_STOP=1 --dbname "$wrapper_database_name" \
+    --file "$(dirname "$0")/../proposals/spark-backup-v66-readonly-checks.sql"
+  echo "v66 compatibility rollback, least-privilege cleanup, exact definitions and history checks passed."
 else
   echo "Skipping separate-database wrapper checks for a caller-supplied database."
 fi

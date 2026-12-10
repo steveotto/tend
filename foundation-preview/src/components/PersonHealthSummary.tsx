@@ -5,7 +5,7 @@ import type { PersonPreview } from '../domain/preview-data.ts';
 import type { HealthRollupConfig } from './HealthRollupDiagram.tsx';
 import type { HealthAggregateEvidence } from './HealthScoringDetailsCard.tsx';
 import { formatScore } from '../domain/score-display.ts';
-import { scoreTone } from '../domain/score-tone.ts';
+import { useScoreTone } from './ScoreColorSettings.tsx';
 import { CategoryHealthBadge } from './Cards.tsx';
 import { HealthScoreBreakdown } from './HealthScoreBreakdown.tsx';
 import { HealthScoreDetailsContent } from './HealthScoreDetailsContent.tsx';
@@ -156,6 +156,7 @@ export function PersonHealthComponentScores({
     content: ReactNode;
   }>>>;
 }) {
+  const scoreTone = useScoreTone();
   const [dialogArea, setDialogArea] = useState<PersonHealthComponentScore['id'] | null>(null);
   const scoreButtonRefs = useRef<Partial<Record<NonNullable<PersonHealthComponentScore['id']>, HTMLButtonElement | null>>>({});
   const setParentDialogInert = useHealthDetailsNestedDialog();

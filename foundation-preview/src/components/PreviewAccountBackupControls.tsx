@@ -17,6 +17,7 @@ import type {
 } from '../storage/preview-account-backup.ts';
 import {
   PREVIEW_STORAGE_KEY,
+  PREVIEW_V65_RECOVERY_KEY,
   preservePreviewBeforeCloudRestore,
   preservePreviewBeforeStrengthRepair
 } from '../storage/preview-storage.ts';
@@ -388,6 +389,17 @@ export function PreviewAccountBackupControls({
 }: PreviewAccountBackupControlsProps) {
   const [pending, setPending] = useState<PendingConfirmation | null>(null);
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [preUpdateRecovery, setPreUpdateRecovery] = useState<string | null>(null);
+  const [preUpdateRecoveryError, setPreUpdateRecoveryError] = useState('');
+  useEffect(() => {
+    try {
+      setPreUpdateRecovery(storage.getItem(PREVIEW_V65_RECOVERY_KEY));
+      setPreUpdateRecoveryError('');
+    } catch {
+      setPreUpdateRecovery(null);
+      setPreUpdateRecoveryError('The pre-update recovery copy could not be read. It was not changed.');
+    }
+  }, [accountId, storage, advancedOpen]);
   const [remoteRecoveryArchives, setRemoteRecoveryArchives] = useState<PreviewAccountRecoveryArchive[]>([]);
   const [remoteRecoveryLoading, setRemoteRecoveryLoading] = useState(false);
   const [remoteRecoveryError, setRemoteRecoveryError] = useState('');
@@ -1283,6 +1295,7 @@ export function PreviewAccountBackupControls({
               || importRecoveryArchiveRaw !== null || localRecoveryRaw !== null || repairRecoveryRaw !== null
               || cloudRecoveryRaw !== null || deviceRecoveryRaw !== null
               || syncRecoveryCopies.length > 0 || syncRecoveryError !== ''
+              || preUpdateRecovery !== null || preUpdateRecoveryError !== ''
               || remoteRecoveryArchives.length > 0 || remoteRecoveryLoading || remoteRecoveryError !== '') && (
               <section className="preview-account-backup__troubleshooting">
                 <h3>Recovery files</h3>
@@ -1346,6 +1359,15 @@ export function PreviewAccountBackupControls({
                       downloadRecovery(repairRecoveryRaw, 'tend-preview-before-workout-repair.json')
                         ?? 'The workout-repair source copy was downloaded.'
                     )}
+                  />
+                )}
+                {preUpdateRecoveryError && <p role="status">{preUpdateRecoveryError}</p>}
+                {preUpdateRecovery !== null && (
+                  <RecoveryActionRow
+                    title="Download pre-update copy"
+                    description="Download the exact device data preserved before this app update."
+                    onClick={() => setMessage(downloadRecovery(preUpdateRecovery, 'tend-before-spark-connection-update.json')
+                      ?? 'The pre-update copy was downloaded.')}
                   />
                 )}
                 {syncRecoveryError && <p role="status">{syncRecoveryError}</p>}

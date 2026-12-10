@@ -11,13 +11,15 @@ import type { FriendshipConnection, FriendshipData } from './friendships.ts';
 
 export type PersonSparkCompletion = {
   id: string;
-  source: 'connection' | 'legacy';
+  source: 'connection' | 'spark' | 'legacy';
   date?: string;
   time?: string;
   completedAt?: string;
   connectionId?: string;
   legacyEventId?: string;
   participantIds?: PersonId[];
+  notes?: string;
+  timeZone?: string;
   undone?: boolean;
 };
 
@@ -28,6 +30,7 @@ export type PersonSpark = {
   description?: string;
   dueDate?: string;
   sharedWith: PersonId[];
+  alsoLogConnection?: boolean;
   archived: boolean;
   completed: boolean;
   completionHistory: PersonSparkCompletion[];
@@ -42,6 +45,7 @@ export type PersonSpark = {
 export type PersonSparkDraft = Pick<PersonSpark, 'title' | 'sharedWith'> & {
   description?: string;
   dueDate?: string;
+  alsoLogConnection?: boolean;
 };
 
 type SparkCommandResult<T> = { ok: true; value: T } | { ok: false; error: string };
@@ -67,7 +71,8 @@ export function selectOpenPersonSparks(sparks: readonly PersonSpark[]): PersonSp
 
 export function validatePersonSparksCollection(
   value: unknown,
-  knownPersonIds: readonly PersonId[]
+  knownPersonIds: readonly PersonId[],
+  supportsConnectionChoice = true
 ): value is PersonSpark[] {
   if (!Array.isArray(value)) return false;
   const people = new Set(knownPersonIds);
@@ -90,6 +95,8 @@ export function validatePersonSparksCollection(
         && (typeof candidate.description !== 'string' || candidate.description.length > 4000))
       || (candidate.dueDate !== undefined
         && (typeof candidate.dueDate !== 'string' || !isValidDate(candidate.dueDate)))
+      || (candidate.alsoLogConnection !== undefined
+        && (!supportsConnectionChoice || typeof candidate.alsoLogConnection !== 'boolean'))
       || !isUniqueKnownPeople(sharedWith, people)
       || sharedWith.includes(ownerId)
       || typeof candidate.archived !== 'boolean'
@@ -105,7 +112,8 @@ export function validatePersonSparksCollection(
         || !rawCompletion.id.trim()
         || rawCompletion.id.length > 200
         || completionIds.has(rawCompletion.id)
-        || (rawCompletion.source !== 'connection' && rawCompletion.source !== 'legacy')
+        || (rawCompletion.source !== 'connection' && rawCompletion.source !== 'legacy'
+          && rawCompletion.source !== 'spark')
         || (rawCompletion.date !== undefined
           && (typeof rawCompletion.date !== 'string' || !isValidDate(rawCompletion.date)))
         || (rawCompletion.time !== undefined
@@ -119,11 +127,20 @@ export function validatePersonSparksCollection(
         || (rawCompletion.participantIds !== undefined
           && !isUniqueKnownPeople(rawCompletion.participantIds, people))
         || (rawCompletion.undone !== undefined && typeof rawCompletion.undone !== 'boolean')
+        || (rawCompletion.notes !== undefined
+          && (!supportsConnectionChoice || typeof rawCompletion.notes !== 'string' || rawCompletion.notes.length > 4000))
+        || (rawCompletion.timeZone !== undefined
+          && (!supportsConnectionChoice || typeof rawCompletion.timeZone !== 'string'
+            || !rawCompletion.timeZone.trim() || rawCompletion.timeZone.length > 100))
         || (rawCompletion.source === 'connection'
           && (typeof rawCompletion.connectionId !== 'string'
             || typeof rawCompletion.date !== 'string'
             || !isValidDate(rawCompletion.date)))
-        || (rawCompletion.source === 'legacy' && rawCompletion.connectionId !== undefined)) return false;
+        || (rawCompletion.source !== 'connection' && rawCompletion.connectionId !== undefined)
+        || (rawCompletion.source === 'spark'
+          && (!supportsConnectionChoice || typeof rawCompletion.date !== 'string'
+            || !isValidDate(rawCompletion.date) || !Array.isArray(rawCompletion.participantIds)
+            || rawCompletion.participantIds.length === 0))) return false;
       completionIds.add(rawCompletion.id);
       if (rawCompletion.undone !== true) activeCount++;
     }
@@ -202,6 +219,7 @@ export function createPersonSpark(
     ...(draft.description?.trim() ? { description: draft.description.trim() } : {}),
     ...(draft.dueDate ? { dueDate: draft.dueDate } : {}),
     sharedWith: [...new Set(draft.sharedWith.filter(personId => personId !== ownerId))],
+    alsoLogConnection: draft.alsoLogConnection !== false,
     archived: false,
     completed: false,
     completionHistory: []
@@ -234,6 +252,7 @@ export function updatePersonSpark(
       title,
       ...(description ? { description } : {}),
       ...(draft.dueDate ? { dueDate: draft.dueDate } : {}),
+      alsoLogConnection: draft.alsoLogConnection ?? spark.alsoLogConnection ?? true,
       sharedWith
     };
   });
@@ -265,6 +284,26 @@ export function completePersonSpark(
   }
   if (!isValidDate(record.date) || record.participantIds.length === 0) {
     return { ok: false, error: 'Choose a valid date and at least one actual participant.' };
+  }
+  if (spark.alsoLogConnection === false) {
+    const completion: PersonSparkCompletion = {
+      id: record.id,
+      source: 'spark',
+      date: record.date,
+      ...(record.time ? { time: record.time } : {}),
+      ...(record.timeZone ? { timeZone: record.timeZone } : {}),
+      ...(record.notes ? { notes: record.notes } : {}),
+      participantIds: [...record.participantIds]
+    };
+    return {
+      ok: true,
+      value: {
+        sparks: sparks.map(item => item.id === spark.id
+          ? { ...item, completed: true, completionHistory: [...item.completionHistory, completion] }
+          : item),
+        friendships
+      }
+    };
   }
   const connectionBase: FriendshipConnection = {
     ...record,

@@ -72,6 +72,7 @@ export function PersonSparkCard({
             </button>
           </div>
           {spark.description && <p className="person-spark-card__description">{spark.description}</p>}
+          <div className="person-spark-card__people-actions">
           <div className={`person-spark-card__association-row${associatedPeople.length === 0 ? ' person-spark-card__association-row--without-people' : ''}`}>
             {associatedPeople.length > 0 && (
               <div className="person-spark-card__people" role="group" aria-label="People associated with this Spark">
@@ -80,7 +81,7 @@ export function PersonSparkCard({
                     key={person.id}
                     person={person}
                     presentation="interactive"
-                    displayNameMode="first"
+                    displayNameMode="none"
                     onSelect={() => onPersonSelect(person.id)}
                   />
                 ))}
@@ -97,6 +98,7 @@ export function PersonSparkCard({
                 Do it
               </button>
             )}
+          </div>
           </div>
           <footer className="person-spark-card__footer">
             <span className="person-spark-card__due-date">

@@ -1,4 +1,4 @@
-import { scoreTone } from '../domain/score-tone.ts';
+import { useScoreTone } from './ScoreColorSettings.tsx';
 import { formatScore } from '../domain/score-display.ts';
 
 export function RhythmScoreCircle({
@@ -12,6 +12,7 @@ export function RhythmScoreCircle({
   state: 'scored' | 'unscored' | 'unavailable';
   explanation?: string;
 }) {
+  const scoreTone = useScoreTone();
   const available = state === 'scored' && score !== null;
   const displayScore = available ? formatScore(score) : null;
   const valueText = available

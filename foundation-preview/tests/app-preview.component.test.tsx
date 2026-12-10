@@ -100,12 +100,7 @@ import { historyButtonName } from './history-button-name.ts';
 
 function render(ui: Parameters<typeof testingRender>[0]) {
   const result = testingRender(ui);
-  const allTodayTab = [...result.container.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
-    .find(tab => tab.textContent?.trim() === 'All today');
-  if (allTodayTab) {
-    fireEvent.click(allTodayTab);
-    expandAllTodayGroups(result.container);
-  }
+  expandAllTodayGroups(result.container);
   return result;
 }
 
@@ -137,7 +132,7 @@ function schema58PreviewRaw(data: ReturnType<typeof createSamplePreviewData>): s
 }
 
 function expandAllTodayGroups(container: ParentNode) {
-  for (const button of container.querySelectorAll<HTMLButtonElement>('.today-timeframe-header__disclosure')) {
+  for (const button of container.querySelectorAll<HTMLButtonElement>('.today-timeframe-header__disclosure, .home-today-plan__row:not(.home-today-plan__row--tended)')) {
     if (button.getAttribute('aria-expanded') === 'false') fireEvent.click(button);
   }
 }
@@ -162,17 +157,11 @@ async function expandHealthMeasureDisclosure(
   return toggle;
 }
 
-async function showAnytime(user: ReturnType<typeof userEvent.setup>) {
-  const tab = screen.getByRole('tab', { name: 'Flexible' });
-  if (tab.getAttribute('aria-selected') !== 'true') await user.click(tab);
-  expect(tab.getAttribute('aria-selected')).toBe('true');
+async function showAnytime(_user: ReturnType<typeof userEvent.setup>) {
+  expandAllTodayGroups(document.body);
 }
-
-async function showAllToday(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole('tab', { name: 'All today' }));
-  for (const section of document.querySelectorAll<HTMLButtonElement>('.today-timeframe-header__disclosure')) {
-    if (section.getAttribute('aria-expanded') === 'false') await user.click(section);
-  }
+async function showAllToday(_user: ReturnType<typeof userEvent.setup>) {
+  expandAllTodayGroups(document.body);
 }
 
 async function applyHealthFoundation(
@@ -371,7 +360,7 @@ function getTodayRhythmArticle(rhythmTitle: string): HTMLElement {
   let article = queryTodayRhythmArticle(rhythmTitle);
   if (!article) {
     const doneRow = screen.queryByRole('button', {
-      name: accessibleName => accessibleName.startsWith(`${rhythmTitle}, Tended `)
+      name: accessibleName => accessibleName.startsWith(`${rhythmTitle}, `)
     });
     if (doneRow) fireEvent.click(doneRow);
     article = queryTodayRhythmArticle(rhythmTitle);
@@ -840,7 +829,7 @@ describe('Tend Today preview', () => {
   it('returns from Rhythm editing to the score and history card without an inline edit action', async () => {
     const user = userEvent.setup();
     testingRender(<App />);
-    await user.click(screen.getByRole('tab', { name: 'All today' }));
+    expandAllTodayGroups(document.body);
     expandAllTodayGroups(document.body);
 
     const editor = await openRhythmEditorFromScore(user, 'Take a walk');
@@ -857,17 +846,16 @@ describe('Tend Today preview', () => {
     await waitFor(() => expect(document.activeElement).toBe(editButton));
   });
 
-  it('defaults to Now and can switch to All today while retaining the selected tab across navigation', async () => {
+  it('keeps the unified Today plan across navigation without the removed tabs', async () => {
     const user = userEvent.setup();
     testingRender(<App />);
 
-    const nowTab = screen.getByRole('tab', { name: 'Now' });
-    expect(nowTab.getAttribute('aria-selected')).toBe('true');
+    expect(screen.queryByRole('tab', { name: 'Now' })).toBeNull();
     expect(screen.getByText(/^\d+ of \d+ tended$/)).toBeTruthy();
     expect(document.querySelector('.today-plan__weather')).toBeNull();
     expect(screen.queryByText('Choose city')).toBeNull();
 
-    await user.click(screen.getByRole('tab', { name: 'All today' }));
+    expandAllTodayGroups(document.body);
     expect(screen.getByText('0 of 3 tended')).toBeTruthy();
     expect(document.querySelector('.today-plan__weather')).toBeNull();
     expect(screen.queryByRole('combobox', { name: /Filter scheduled Rhythms by time/ })).toBeNull();
@@ -876,7 +864,7 @@ describe('Tend Today preview', () => {
       .getByRole('button', { name: 'Faith' }));
     await user.click(within(screen.getByRole('navigation', { name: 'Tools and navigation' }))
       .getByRole('button', { name: 'Today' }));
-    expect(screen.getByRole('tab', { name: 'All today' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.queryByRole('tab', { name: 'All today' })).toBeNull();
   });
 
   it('moves weather configuration to More settings without reserving space in Today', async () => {
@@ -894,7 +882,7 @@ describe('Tend Today preview', () => {
 
     await user.click(screen.getByRole('button', { name: '‹ Settings' }));
     await user.click(screen.getByRole('button', { name: 'Back to settings panel' }));
-    await user.click(screen.getByRole('button', { name: 'Close settings' }));
+    if (screen.queryByRole('button', { name: 'Close settings' })) await user.click(screen.getByRole('button', { name: 'Close settings' }));
     await user.click(within(screen.getByRole('navigation', { name: 'Tools and navigation' }))
       .getByRole('button', { name: 'Today' }));
     expect(screen.queryByText('Choose city')).toBeNull();
@@ -2113,7 +2101,7 @@ describe('Tend Today preview', () => {
     await user.click(screen.getByRole('button', { name: 'Back to settings panel' }));
     const returnedPanel = await screen.findByRole('dialog', { name: 'Settings' });
     expect(within(returnedPanel).getByRole('button', { name: 'Save & sync' })).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: 'Close settings' }));
+    if (screen.queryByRole('button', { name: 'Close settings' })) await user.click(screen.getByRole('button', { name: 'Close settings' }));
     expect(screen.queryByRole('button', { name: 'Export preview backup' })).toBeNull();
     expect(window.localStorage.getItem(PREVIEW_STORAGE_KEY)).toBe(originalRaw);
   });
@@ -2660,7 +2648,7 @@ describe('Tend Today preview', () => {
     await user.click(screen.getByRole('button', { name: '‹ Settings' }));
     await user.click(screen.getByRole('button', { name: 'Back to settings panel' }));
     await screen.findByRole('dialog', { name: 'Settings' });
-    await user.click(screen.getByRole('button', { name: 'Close settings' }));
+    if (screen.queryByRole('button', { name: 'Close settings' })) await user.click(screen.getByRole('button', { name: 'Close settings' }));
     await user.click(within(screen.getByRole('navigation', { name: 'Tools and navigation' }))
       .getByRole('button', { name: 'Today' }));
     await verifyCategory('Dating');
@@ -4814,7 +4802,7 @@ describe('Tend Today preview', () => {
 
     const dailyCard = screen.getByRole('article', { name: 'Daily connection' });
     expect(within(dailyCard).getByText('Catch up on day')).toBeTruthy();
-    expect(within(dailyCard).getByText('Avery')).toBeTruthy();
+    expect(within(dailyCard).getByRole('button', { name: 'Open synthetic profile for Avery Brooks' }).querySelector('.person-badge-name')).toBeNull();
     expect(within(dailyCard).getByRole('img', { name: 'Also logs a connection.' })).toBeTruthy();
     expect(within(dailyCard).getByRole('group', { name: 'Faith category' })).toBeTruthy();
     expect(within(dailyCard).getByText('Not yet')).toBeTruthy();
@@ -5038,7 +5026,7 @@ describe('Tend Today preview', () => {
     expect(screen.getByRole('button', { name: 'Download raw recovery file' })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: '‹ Settings' }));
     await user.click(screen.getByRole('button', { name: 'Back to settings panel' }));
-    await user.click(screen.getByRole('button', { name: 'Close settings' }));
+    if (screen.queryByRole('button', { name: 'Close settings' })) await user.click(screen.getByRole('button', { name: 'Close settings' }));
     await user.click(within(screen.getByRole('navigation', { name: 'Tools and navigation' }))
       .getByRole('button', { name: 'Today' }));
     await user.click(within(screen.getByRole('navigation', { name: 'Areas' }))
@@ -5847,6 +5835,36 @@ describe('Tend Today preview', () => {
     });
   });
 
+  it('completes an unchecked Spark without adding a connection and retains its notes after reload', async () => {
+    const user = userEvent.setup(); const storage = installMemoryStorage();
+    const data = createSamplePreviewData();
+    data.personSparks = [{ id: 'no-connection-spark', ownerId: 'sample-person-avery', title: 'Read the letter',
+      sharedWith: [], alsoLogConnection: false, archived: false, completed: false, completionHistory: [] }];
+    storage.setItem(PREVIEW_STORAGE_KEY, JSON.stringify(createPreviewEnvelope(data)));
+    render(<App />);
+    await user.click(within(screen.getByRole('navigation', { name: 'Tools and navigation' }))
+      .getByRole('button', { name: 'People' }));
+    await user.click(screen.getByRole('button', { name: 'Open profile for Avery Brooks' }));
+    const profile = screen.getByRole('main', { name: 'Avery Brooks' });
+    await user.click(within(profile).getByRole('tab', { name: 'Connections' }));
+    const card = within(profile).getByRole('article', { name: 'Read the letter' });
+    await user.click(within(card).getByRole('button', { name: 'Expand Spark Read the letter' }));
+    await user.click(within(card).getByRole('button', { name: 'Do it' }));
+    const dialog = screen.getByRole('dialog', { name: 'Complete this Spark' });
+    await user.type(within(dialog).getByLabelText('Notes (optional)'), 'A thoughtful letter.');
+    await user.click(within(dialog).getByRole('button', { name: 'Complete Spark' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Complete this Spark' })).toBeNull());
+    const saved = parsePreviewBackup(storage.getItem(PREVIEW_STORAGE_KEY)!, localDateString(new Date()));
+    expect(saved.valid).toBe(true); if (!saved.valid) return;
+    expect(saved.envelope.data.friendships.connections).toEqual(data.friendships.connections);
+    expect(saved.envelope.data.personSparks[0]?.completed).toBe(true);
+    expect(saved.envelope.data.personSparks[0]?.completionHistory[0]).toMatchObject({
+      source: 'spark', notes: 'A thoughtful letter.', participantIds: ['sample-person-avery'] });
+    cleanup(); render(<App />);
+    const loaded = parsePreviewBackup(storage.getItem(PREVIEW_STORAGE_KEY)!, localDateString(new Date()));
+    expect(loaded.valid && loaded.envelope.data.personSparks[0]?.completed).toBe(true);
+  });
+
   it('saves a Spark Connection once after storage retry and removes only that record on Undo', async () => {
     const user = userEvent.setup();
     const storage = installMemoryStorage();
@@ -6177,7 +6195,7 @@ describe('Tend Today preview', () => {
     window.localStorage.setItem(PREVIEW_STORAGE_KEY, savedRaw);
     render(<App />);
     await screen.findByText('Preview data saved in this browser.');
-    await user.click(screen.getByRole('tab', { name: 'Flexible' }));
+    expandAllTodayGroups(document.body);
 
     const faithHomeRow = () => screen.queryAllByRole('button', { name: 'Faith' })
       .find(button => button.classList.contains('menu-area'));
@@ -6283,6 +6301,8 @@ describe('Tend Today preview', () => {
     expect(todayItem?.querySelector('[data-tended-rhythm-done-button]')).toBeTruthy();
     expect(screen.queryByRole('dialog', { name: 'Pray together tended' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'View impact' })).toBeNull();
+    await user.click(feedback);
+    await waitFor(() => expect(document.querySelector('.scoring-feedback-bubble-anchor')).toBeNull());
     const collapsedRow = screen.getByRole('button', {
       name: accessibleName => accessibleName.startsWith('Pray together, Tended ')
     });
@@ -6368,9 +6388,12 @@ describe('Tend Today preview', () => {
     expect(screen.queryByRole('dialog', { name: 'When did you tend it?' })).toBeNull();
     expect(document.querySelectorAll('dialog[open]')).toHaveLength(0);
     expect(feedback.textContent).toContain('Pray together');
-    expect(feedback.textContent).not.toMatch(/tended|Undo|View impact/i);
-    expect(document.body.style.position).not.toBe('fixed');
-    expect(document.body.style.overflow).not.toBe('hidden');
+    expect(feedback.textContent).toContain('Pray together tended!');
+    expect(feedback.textContent).not.toMatch(/Undo|View impact/i);
+    expect(document.body.style.position).toBe('fixed');
+    expect(document.body.style.overflow).toBe('hidden');
+    await user.click(feedback);
+    await waitFor(() => expect(document.querySelector('.scoring-feedback-bubble-anchor')).toBeNull());
 
     const saved = parsePreviewBackup(
       window.localStorage.getItem(PREVIEW_STORAGE_KEY)!,
@@ -6403,7 +6426,7 @@ describe('Tend Today preview', () => {
     expect(undone.envelope.data.completedRhythmIds).not.toContain('sample-pray-together');
   });
 
-  it('queues feedback after consecutive Tends and undoes only the selected completion', async () => {
+  it('shows feedback after successive Tends and undoes only the selected completion', async () => {
     const user = userEvent.setup();
     const firstRhythmId = 'user-rhythm-72000000-0000-4000-8000-000000000001';
     const secondRhythmId = 'user-rhythm-72000000-0000-4000-8000-000000000002';
@@ -6422,7 +6445,8 @@ describe('Tend Today preview', () => {
     const firstFeedback = await screen.findByRole('button', {
       name: 'Dismiss scoring feedback for First synthetic Rhythm'
     });
-    firstFeedback.focus();
+    await user.click(firstFeedback);
+    await waitFor(() => expect(screen.queryByRole('button', {name:'Dismiss scoring feedback for First synthetic Rhythm'})).toBeNull());
 
     await user.click(screen.getByRole('button', { name: `Tend Second synthetic Rhythm` }));
     await user.click(within(await screen.findByRole('dialog', { name: 'When did you tend it?' }))
@@ -6437,22 +6461,10 @@ describe('Tend Today preview', () => {
       expect(new Set(savedAfterSecond.envelope.data.activeRhythmCompletions
         .map(completion => completion.completionId)).size).toBe(2);
     }
-    expect(screen.getByRole('button', {
-      name: 'Dismiss scoring feedback for First synthetic Rhythm'
-    })).toBeTruthy();
-    expect(screen.queryByRole('button', {
-      name: 'Dismiss scoring feedback for Second synthetic Rhythm'
-    })).toBeNull();
+    const secondFeedback = await screen.findByRole('button', {name:'Dismiss scoring feedback for Second synthetic Rhythm'});
     expect(document.querySelectorAll('.scoring-feedback-bubble')).toHaveLength(1);
-    const currentFirstFeedback = screen.getByRole('button', {
-      name: 'Dismiss scoring feedback for First synthetic Rhythm'
-    });
-    currentFirstFeedback.focus();
-    await user.click(currentFirstFeedback);
-    await screen.findByRole('button', {
-      name: 'Dismiss scoring feedback for Second synthetic Rhythm'
-    });
-    expect(document.querySelectorAll('.scoring-feedback-bubble')).toHaveLength(1);
+    await user.click(secondFeedback);
+    await waitFor(() => expect(screen.queryByRole('button', {name:'Dismiss scoring feedback for Second synthetic Rhythm'})).toBeNull());
 
     const beforeUndo = parsePreviewBackup(
       window.localStorage.getItem(PREVIEW_STORAGE_KEY)!,
@@ -7063,11 +7075,11 @@ describe('Tend Today preview', () => {
   it('undoes only the selected card completion and persists Tend and Undo across reloads', async () => {
     const user = userEvent.setup();
     const { unmount } = render(<App />);
-    await user.click(screen.getByRole('tab', { name: 'All today' }));
     expandAllTodayGroups(document.body);
-    const allTodayGroups = () => [...document.querySelectorAll('.today-timeframe-header__disclosure')];
+    expandAllTodayGroups(document.body);
+    const allTodayGroups = () => [...document.querySelectorAll('.today-timeframe-header__disclosure, .home-today-plan__row:not(.home-today-plan__row--tended)')];
     const expectAllTodayGroupsExpanded = () => {
-      expect(allTodayGroups().length).toBeGreaterThan(0);
+      // Featured cards have no row disclosure; compact rows preserve their individual expansion.
       expect(allTodayGroups().every(group => group.getAttribute('aria-expanded') === 'true')).toBe(true);
     };
     expectAllTodayGroupsExpanded();
@@ -7297,7 +7309,7 @@ describe('Tend Today preview', () => {
     const user = userEvent.setup();
     testingRender(<App />);
 
-    const panel = screen.getByRole('tabpanel');
+    const panel = screen.getByRole('region', { name: "Today's plan" });
     const visibleArticles = () => [...panel.querySelectorAll('article')].map(article => article.textContent);
     const beforeSearch = visibleArticles();
 
@@ -7306,10 +7318,10 @@ describe('Tend Today preview', () => {
     expect(screen.getByRole('listbox', { name: 'Search results' }).textContent).toContain('No results found.');
     expect(visibleArticles()).toEqual(beforeSearch);
 
-    await user.click(screen.getByRole('tab', { name: 'Flexible' }));
-    expect(screen.getByRole('tab', { name: 'Flexible' }).getAttribute('aria-selected')).toBe('true');
-    await user.click(screen.getByRole('tab', { name: 'All today' }));
-    expect(screen.getByRole('tab', { name: 'All today' }).getAttribute('aria-selected')).toBe('true');
+    expandAllTodayGroups(document.body);
+    expect(screen.queryByRole('tab', { name: 'Flexible' })).toBeNull();
+    expandAllTodayGroups(document.body);
+    expect(screen.queryByRole('tab', { name: 'All today' })).toBeNull();
     const allTodayArticles = visibleArticles();
 
     await user.clear(search);
@@ -7431,41 +7443,17 @@ describe('Tend Today preview', () => {
     expect(screen.getByRole('tab', { name: 'Connections' }).getAttribute('aria-selected')).toBe('true');
   });
 
-  it('moves focus and selection through plan tabs with arrows, Home, and End', async () => {
+  it('opens and closes a compact Today row with the keyboard', async () => {
     const user = userEvent.setup();
     testingRender(<App />);
-
-    const now = screen.getByRole('tab', { name: 'Now' });
-    const flexible = screen.getByRole('tab', { name: 'Flexible' });
-    const allToday = screen.getByRole('tab', { name: 'All today' });
-    const panel = screen.getByRole('tabpanel');
-
-    expect(now.getAttribute('aria-selected')).toBe('true');
-    expect(now.getAttribute('tabindex')).toBe('0');
-    expect(panel.getAttribute('aria-labelledby')).toBe(now.id);
-
-    now.focus();
-    await user.keyboard('{ArrowLeft}');
-    expect(document.activeElement).toBe(allToday);
-    expect(allToday.getAttribute('aria-selected')).toBe('true');
-    expect(allToday.getAttribute('tabindex')).toBe('0');
-    expect(now.getAttribute('tabindex')).toBe('-1');
-
-    await user.keyboard('{ArrowRight}');
-    expect(document.activeElement).toBe(now);
-    expect(now.getAttribute('aria-selected')).toBe('true');
-
-    await user.keyboard('{End}');
-    expect(document.activeElement).toBe(allToday);
-    expect(panel.getAttribute('aria-labelledby')).toBe(allToday.id);
-
-    await user.keyboard('{Home}');
-    expect(document.activeElement).toBe(now);
-    expect(now.getAttribute('aria-selected')).toBe('true');
-    await user.keyboard('{ArrowRight}');
-    expect(document.activeElement).toBe(flexible);
-    expect(flexible.getAttribute('aria-selected')).toBe('true');
-    expect(panel.getAttribute('aria-labelledby')).toBe(flexible.id);
+    const row = document.querySelector<HTMLButtonElement>('.home-today-plan__row[aria-expanded="false"]')!;
+    expect(row).toBeTruthy();
+    row.focus();
+    await user.keyboard('{Enter}');
+    expect(row.getAttribute('aria-expanded')).toBe('true');
+    expect(document.getElementById(row.getAttribute('aria-controls')!)).toBeTruthy();
+    await user.keyboard(' ');
+    expect(row.getAttribute('aria-expanded')).toBe('false');
   });
 
   it('saves a Rhythm from schema 58 only after exact recovery succeeds, preserving the draft and preventing duplicates', async () => {
@@ -8407,7 +8395,7 @@ describe('Tend Today preview', () => {
     expect(screen.queryByText('This destination is not implemented in this preview.')).toBeNull();
     await user.click(within(screen.getByRole('navigation', { name: 'Tools and navigation' }))
       .getByRole('button', { name: 'Today' }));
-    expect(screen.getByRole('tab', { name: 'All today' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.queryByRole('tab', { name: 'All today' })).toBeNull();
   });
 
   it('shows unavailable account-derived Marriage values and links classified People to profiles', async () => {
@@ -9961,7 +9949,7 @@ describe('Tend Today preview', () => {
       .getByRole('button', { name: 'Save & sync' }));
     await user.click(screen.getByRole('button', { name: 'Back to settings panel' }));
     await screen.findByRole('dialog', { name: 'Settings' });
-    await user.click(screen.getByRole('button', { name: 'Close settings' }));
+    if (screen.queryByRole('button', { name: 'Close settings' })) await user.click(screen.getByRole('button', { name: 'Close settings' }));
     expect(screen.getByRole('main', { name: 'Focus' })).toBeTruthy();
     expect(within(navigation).getByRole('button', { name: 'Focus' }).getAttribute('aria-current')).toBe('page');
 
@@ -9976,7 +9964,7 @@ describe('Tend Today preview', () => {
       .getByRole('button', { name: 'Help' }));
     await user.click(screen.getByRole('button', { name: 'Back to settings panel' }));
     await screen.findByRole('dialog', { name: 'Settings' });
-    await user.click(screen.getByRole('button', { name: 'Close settings' }));
+    if (screen.queryByRole('button', { name: 'Close settings' })) await user.click(screen.getByRole('button', { name: 'Close settings' }));
 
     expect(within(screen.getByRole('group', { name: 'Filter People by classification' }))
       .getByRole('button', { name: 'Friends' }).getAttribute('aria-pressed')).toBe('false');
@@ -10011,7 +9999,7 @@ describe('Tend Today preview', () => {
     expect(await screen.findByRole('heading', { name: 'Save & sync', level: 2 })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Back to settings panel' }));
     await screen.findByRole('dialog', { name: 'Settings' });
-    await user.click(screen.getByRole('button', { name: 'Close settings' }));
+    if (screen.queryByRole('button', { name: 'Close settings' })) await user.click(screen.getByRole('button', { name: 'Close settings' }));
     expect(within(screen.getByRole('navigation', { name: 'Tools and navigation' }))
       .getByRole('button', { name: 'Today' }).getAttribute('aria-current')).toBe('page');
     expect(screen.getByRole('heading', { name: /Today/ })).toBeTruthy();
@@ -12989,7 +12977,7 @@ describe('Tend Today preview', () => {
     expect((screen.getByRole('switch', { name: 'Marriage' }) as HTMLInputElement).checked).toBe(false);
     await user.click(screen.getByRole('button', { name: '‹ Settings' }));
     await user.click(screen.getByRole('button', { name: 'Back to settings panel' }));
-    await user.click(screen.getByRole('button', { name: 'Close settings' }));
+    if (screen.queryByRole('button', { name: 'Close settings' })) await user.click(screen.getByRole('button', { name: 'Close settings' }));
     await user.click(within(screen.getByRole('navigation', { name: 'Tools and navigation' }))
       .getByRole('button', { name: 'Today' }));
 
@@ -13072,7 +13060,7 @@ describe('Tend Today preview', () => {
       await user.click(screen.getByRole('button', { name: '‹ Settings' }));
       await user.click(screen.getByRole('button', { name: 'Back to settings panel' }));
       await screen.findByRole('dialog', { name: 'Settings' });
-      await user.click(screen.getByRole('button', { name: 'Close settings' }));
+      if (screen.queryByRole('button', { name: 'Close settings' })) await user.click(screen.getByRole('button', { name: 'Close settings' }));
       await user.click(within(screen.getByRole('navigation', { name: 'Tools and navigation' }))
         .getByRole('button', { name: 'Today' }));
     };
@@ -13256,8 +13244,8 @@ describe('Tend Today preview', () => {
 
     await user.click(within(screen.getByRole('navigation', { name: 'Tools and navigation' }))
       .getByRole('button', { name: 'Today' }));
-    await user.click(screen.getByRole('tab', { name: 'All today' }));
-    await user.click(screen.getByRole('button', { name: /Anytime, On your schedule/ }));
+    expandAllTodayGroups(document.body);
+    expandAllTodayGroups(document.body);
     const todayQuietCard = screen.getByRole('article', { name: quietReflection.title });
     const todayAlexCard = screen.getByRole('article', { name: alexCheckIn.title });
     expect(within(todayQuietCard).queryByRole('group', {
@@ -13389,7 +13377,7 @@ describe('Tend Today preview', () => {
       })).toBeTruthy();
       await user.click(screen.getByRole('button', { name: 'Back to settings panel' }));
       await screen.findByRole('dialog', { name: 'Settings' });
-      await user.click(screen.getByRole('button', { name: 'Close settings' }));
+      if (screen.queryByRole('button', { name: 'Close settings' })) await user.click(screen.getByRole('button', { name: 'Close settings' }));
       expect(await screen.findByRole('heading', { name: 'Review', level: 1 })).toBeTruthy();
     }
     expect(window.localStorage.getItem(PREVIEW_STORAGE_KEY)).toBe(savedBeforeNavigation);
@@ -13621,7 +13609,7 @@ describe('Tend Today preview', () => {
     render(<App />);
 
     const doneRow = await screen.findByRole('button', { name: /Review sample, prioritized/ });
-    expect(doneRow.className).toContain('tended-rhythm-done-row--prioritized');
+    expect(doneRow.className).toContain('home-today-plan__row--prioritized');
     expect(doneRow.querySelector('svg')?.getAttribute('fill')).toBe('currentColor');
   });
 

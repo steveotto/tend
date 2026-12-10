@@ -50,13 +50,13 @@ describe('shared people badge overflow', () => {
     ]));
   });
 
-  it('preserves the single-person name badge and shows multi-person assignments as ordered photos', () => {
+  it('shows both single-person and multi-person assignments as ordered photos', () => {
     const onePerson = peopleForCount(1);
     const single = render(
       <PersonBadgeList people={onePerson} rhythmTitle="A shared Rhythm" onSelect={() => undefined} />
     );
     expect(screen.getByRole('button', { name: `Open synthetic profile for ${onePerson[0]!.displayName}` })
-      .querySelector('.person-badge-name')?.textContent).toBe('Avery');
+      .querySelector('.person-badge-name')).toBeNull();
     single.unmount();
 
     const people = peopleForCount(3);

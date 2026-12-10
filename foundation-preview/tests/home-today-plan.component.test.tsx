@@ -1,0 +1,74 @@
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { HomeTodayPlan } from '../src/components/HomeTodayPlan.tsx';
+import { selectHomeTodayPresentation } from '../src/domain/home-today-presentation.ts';
+import { type RhythmPreview, todayRhythms } from '../src/domain/preview-data.ts';
+import { createDefaultTimeBlockSettings } from '../src/domain/time-blocks.ts';
+
+const settings = createDefaultTimeBlockSettings();
+const instant = new Date(2026, 11, 9, 12, 0);
+const rhythms = [
+  { ...todayRhythms[0]!, id: 'lunch-a', title: 'Lunch A', timeOfDay: 'lunch' as const },
+  { ...todayRhythms[0]!, id: 'lunch-b', title: 'Lunch B', timeOfDay: 'lunch' as const },
+  { ...todayRhythms[0]!, id: 'evening', title: 'Evening', timeOfDay: 'evening' as const },
+  { ...todayRhythms[0]!, id: 'flex', title: 'Flexible idea', timeOfDay: 'anytime' as const }
+];
+const select = (ids: string[] = [], items = rhythms) => selectHomeTodayPresentation(items, new Set(ids), instant, settings);
+afterEach(cleanup);
+
+describe('Home Today presentation', () => {
+  it('features every pending current-block rhythm, retaining all other items exactly once', () => {
+    const result = select();
+    expect(result.featured.map(item => item.id)).toEqual(['lunch-a', 'lunch-b']);
+    expect(result.featuredKind).toBe('now');
+    expect(result.groups.flatMap(group => group.rhythms.map(item => item.id))).toEqual(['evening', 'flex']);
+    expect(result.groups.every(group => group.rhythms.length > 0)).toBe(true);
+  });
+  it('hands off to one upcoming rhythm immediately, then flexible, then no featured card', () => {
+    expect(select(['lunch-a', 'lunch-b']).featured.map(item => item.id)).toEqual(['evening']);
+    expect(select(['lunch-a', 'lunch-b', 'evening']).featured.map(item => item.id)).toEqual(['flex']);
+    expect(select(rhythms.map(item => item.id)).featured).toEqual([]);
+    expect(select([], []).groups).toEqual([]);
+  });
+  it('keeps future rhythms available to expand and tend without a confirmation gate', () => {
+    render(<HomeTodayPlan rhythms={rhythms} tendedIds={new Set()} instant={instant} localDate="2026-12-09" settings={settings}
+      renderCard={item => <article aria-label={item.title}><button>Tend {item.title}</button></article>} />);
+    expect(screen.getAllByText('NOW · LUNCH')).toHaveLength(2);
+    expect(screen.queryByRole('tab')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Tend Evening' })).toBeNull();
+    const row = screen.getByRole('button', {name: /^Evening,/});
+    fireEvent.click(row);
+    expect(screen.getByRole('button', { name: 'Tend Evening' })).toBeTruthy();
+    fireEvent.click(row);
+    expect(screen.queryByRole('button', { name: 'Tend Evening' })).toBeNull();
+    expect(screen.getByText('0 of 4 tended')).toBeTruthy();
+  });
+  it('folds a just-tended card immediately and promotes the upcoming item', () => {
+    const props = { rhythms, instant, localDate: '2026-12-09', settings, renderCard: (item: RhythmPreview) => <article aria-label={item.title} /> };
+    const view = render(<HomeTodayPlan {...props} tendedIds={new Set()} />);
+    view.rerender(<HomeTodayPlan {...props} tendedIds={new Set(['lunch-a', 'lunch-b'])} />);
+    expect(screen.getByText('UP NEXT · EVENING')).toBeTruthy();
+    expect(screen.queryByRole('article', {name: 'Lunch A'})).toBeNull();
+    expect(screen.getByRole('button', {name: /^Lunch A, Tended/}).className).toContain('row--tended');
+    expect(screen.getByText('2 of 4 tended')).toBeTruthy();
+  });
+  it('marks an actual same-day early completion without changing eligibility', () => {
+    const completed = {...rhythms[2]!, completionHistory: [{id:'early',rhythmId:'evening',effectiveDate:'2026-12-09',localTime:'10:00',completedAt:'2026-12-09T15:00:00Z'}]};
+    render(<HomeTodayPlan rhythms={[completed]} tendedIds={new Set(['evening'])} instant={instant} localDate="2026-12-09" settings={settings} renderCard={() => null} />);
+    expect(screen.getByText('EARLY')).toBeTruthy();
+    expect(screen.getByRole('button', {name:/^Evening, Tended/})).toBeTruthy();
+  });
+  it('keeps overdue rows accessible and picks the next item during overnight hours', () => {
+    const late=selectHomeTodayPresentation(rhythms,new Set(),new Date(2026,11,9,23,0),settings);
+    expect(late.featured.map(item=>item.id)).toEqual(['flex']);
+    expect(late.groups.flatMap(group=>group.rhythms.map(item=>item.id))).toContain('evening');
+    const early=selectHomeTodayPresentation(rhythms,new Set(),new Date(2026,11,9,3,0),settings);
+    expect(early.featured.map(item=>item.id)).toEqual(['lunch-a']);
+  });
+  it('omits the counter and top empty-state card when nothing is due', () => {
+    const {container} = render(<HomeTodayPlan rhythms={[]} tendedIds={new Set()} instant={instant} localDate="2026-12-09" settings={settings} renderCard={() => null} />);
+    expect(screen.queryByText(/of .* tended/)).toBeNull();
+    expect(container.querySelector('.home-today-plan__featured')).toBeNull();
+    expect(container.querySelector('.home-today-plan__group')).toBeNull();
+  });
+});

@@ -1,15 +1,10 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ScoringFeedbackBubble } from '../src/components/ScoringFeedbackBubble.tsx';
+import type { FeedbackCategory } from '../src/components/ScoringFeedbackBubble.tsx';
 import type { ScoringFeedbackImpact } from '../src/domain/scoring-feedback.ts';
-
-afterEach(() => {
-  cleanup();
-  vi.useRealTimers();
-});
-
+afterEach(() => { cleanup(); vi.useRealTimers(); });
 function impact(overrides: Partial<ScoringFeedbackImpact> = {}): ScoringFeedbackImpact {
   return {
     completionId: 'completion-1',
@@ -30,464 +25,97 @@ function impact(overrides: Partial<ScoringFeedbackImpact> = {}): ScoringFeedback
   };
 }
 
-describe('scoring feedback bubble', () => {
-  it('shows only the title, displayed change, and existing Rhythm score badges', () => {
-    const opener = document.createElement('button');
-    opener.textContent = 'Tend Breakfast Devo';
-    document.body.append(opener);
-    opener.focus();
-    render(<ScoringFeedbackBubble impact={impact()} onDismiss={() => undefined} />);
 
-    const bubble = screen.getByRole('button', {
-      name: 'Dismiss scoring feedback for Breakfast Devo'
-    });
-    expect(document.querySelector('.scoring-feedback-bubble-anchor')?.getAttribute('data-placement'))
-      .toBe('bottom');
-    expect(bubble.getAttribute('data-pointer-placement')).toBe('none');
-    expect(bubble.querySelector('.scoring-feedback-bubble__pointer')).toBeNull();
-    const scores = bubble.querySelectorAll('.scoring-feedback__scorebox');
-    expect(bubble.textContent).toContain('Breakfast Devo');
-    expect(bubble.textContent).toContain('+2');
-    expect(bubble.textContent).not.toMatch(/tended|Undo|View impact/i);
-    expect([...scores].map(score => score.textContent?.trim())).toEqual(['98', '100']);
-    expect(bubble.querySelector('.scoring-feedback__arrow')?.textContent).toBe('→');
-    expect(screen.getByRole('status').textContent)
-      .toContain('Rhythm Health 98 to 100. Health change +2.');
-    expect(screen.queryByRole('dialog')).toBeNull();
-    expect(document.activeElement).toBe(opener);
-    opener.remove();
+
+const increased = { label: 'Marriage', before: 0, after: 28 };
+function Example({ category = increased, dismiss = () => {} }: {
+  category?: FeedbackCategory; dismiss?: () => void;
+}) {
+  const [open, setOpen] = useState(true);
+  return <><button>Page control</button>{open && <ScoringFeedbackBubble impact={impact({ rhythm: { ...impact().rhythm, before: category.before, after: category.after } })}
+    category={category} onDismiss={() => { dismiss(); setOpen(false); }} />}</>;
+}
+function finishFade() { act(() => vi.advanceTimersByTime(200)); }
+
+describe('quiet completion celebration', () => {
+  it('shows the actual category scores, title, delta and polite announcement', () => {
+    render(<Example />);
+    const panel = screen.getByRole('button', { name: 'Dismiss scoring feedback for Breakfast Devo' });
+    expect(panel.textContent).toContain('Breakfast Devo tended!');
+    expect(panel.textContent).toContain('Marriage · Rhythm health rose');
+    expect(panel.querySelector('[aria-label="Before: 0"]')?.textContent).toBe('0');
+    expect(panel.querySelector('[aria-label="After: 28"]')?.textContent).toBe('28');
+    expect(panel.querySelector('.scoring-feedback__badge')?.textContent).toBe('+28');
+    expect(panel.querySelectorAll('.scoring-feedback__confetti i')).toHaveLength(7);
+    expect(screen.getByRole('status').textContent).toBe('Breakfast Devo tended, Marriage · Rhythm health rose from 0 to 28');
+    expect(document.querySelector('.scoring-feedback-bubble__pointer')).toBeNull();
   });
-
-  it('anchors to the matching Rhythm in its originating view and follows layout changes', async () => {
-    const todayView = document.createElement('main');
-    todayView.dataset.scoringFeedbackView = 'today';
-    const todayItem = document.createElement('div');
-    todayItem.dataset.tendedRhythmItem = 'rhythm-1';
-    todayItem.textContent = 'Breakfast Devo';
-    todayView.append(todayItem);
-    const focusView = document.createElement('main');
-    focusView.dataset.scoringFeedbackView = 'focus';
-    const focusItem = document.createElement('div');
-    focusItem.dataset.tendedRhythmItem = 'rhythm-1';
-    focusItem.textContent = 'Breakfast Devo';
-    const bibleReadingItem = document.createElement('div');
-    bibleReadingItem.dataset.tendedRhythmItem = 'rhythm-bible-reading';
-    bibleReadingItem.textContent = 'Bible Reading';
-    focusView.append(focusItem, bibleReadingItem);
-    document.body.append(todayView, focusView);
-
-    let focusBounds = makeBounds(270, 240, 40, 40);
-    const originalBounds = HTMLElement.prototype.getBoundingClientRect;
-    const boundsSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect')
-      .mockImplementation(function (this: HTMLElement) {
-        if (this.dataset.scoringFeedbackView) return makeBounds(0, 0, 320, 640);
-        if (this.dataset.tendedRhythmItem === 'rhythm-1') {
-          return this.closest('[data-scoring-feedback-view]') === focusView
-            ? focusBounds
-            : makeBounds(20, 100, 40, 40);
-        }
-        if (this.dataset.tendedRhythmItem === 'rhythm-bible-reading') {
-          return makeBounds(20, 240, 40, 40);
-        }
-        if (this.classList.contains('scoring-feedback-bubble')) return makeBounds(0, 0, 180, 80);
-        return originalBounds.call(this);
-      });
-
-    const widthSpy = vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(320);
-    const heightSpy = vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(640);
-
-    try {
-      render(
-        <ScoringFeedbackBubble
-          impact={impact()}
-          anchor={{ view: 'focus', rhythmId: 'rhythm-1' }}
-          onDismiss={() => undefined}
-        />
-      );
-      const wrapper = document.querySelector<HTMLElement>('.scoring-feedback-bubble-anchor');
-      expect(wrapper?.dataset.anchorView).toBe('focus');
-      expect(wrapper?.dataset.anchorRhythmId).toBe('rhythm-1');
-      expect(wrapper?.dataset.placement).toBe('anchored');
-      expect(wrapper?.style.left).toBe('124px');
-      expect(wrapper?.style.top).toBe('152px');
-      expect(document.querySelector('.scoring-feedback-bubble')?.getAttribute('data-pointer-placement'))
-        .toBe('above');
-      expect(document.querySelector('.scoring-feedback-bubble__pointer')?.getAttribute('data-side'))
-        .toBe('above');
-      const pointer = document.querySelector<HTMLElement>('.scoring-feedback-bubble__pointer');
-      const pointerCenter = Number.parseFloat(wrapper?.style.left ?? '0')
-        + Number.parseFloat(pointer?.style.left ?? '0') + 1;
-      expect(pointerCenter).toBeGreaterThanOrEqual(focusBounds.left);
-      expect(pointerCenter).toBeLessThanOrEqual(focusBounds.right);
-      expect(pointerCenter).toBeGreaterThan(60);
-
-      focusBounds = makeBounds(120, 350, 40, 45);
-      fireEvent.scroll(window);
-      await waitFor(() => {
-        expect(wrapper?.style.left).toBe('50px');
-        expect(wrapper?.style.top).toBe('262px');
-      });
-
-      focusBounds = makeBounds(120, 700, 40, 45);
-      fireEvent.scroll(window);
-      await waitFor(() => expect(wrapper?.dataset.placement).toBe('hidden'));
-      expect(wrapper?.style.top).toBe('');
-
-      focusBounds = makeBounds(120, 350, 40, 45);
-      fireEvent.scroll(window);
-      await waitFor(() => expect(wrapper?.dataset.placement).toBe('anchored'));
-
-      focusBounds = makeBounds(330, 350, 40, 45);
-      fireEvent.scroll(window);
-      await waitFor(() => expect(wrapper?.dataset.placement).toBe('hidden'));
-      expect(boundsSpy).toHaveBeenCalled();
-    } finally {
-      boundsSpy.mockRestore();
-      widthSpy.mockRestore();
-      heightSpy.mockRestore();
-      todayView.remove();
-      focusView.remove();
-    }
+  it.each(['panel', 'backdrop'])('dismisses on %s click after a 200ms fade and releases the page', target => {
+    vi.useFakeTimers(); const dismiss = vi.fn();
+    render(<Example dismiss={dismiss} />);
+    const element = document.querySelector(target === 'panel' ? '.scoring-feedback-bubble' : '.scoring-feedback-bubble__dim')!;
+    fireEvent.click(element);
+    expect(document.querySelector('.scoring-feedback-bubble-anchor')?.getAttribute('data-closing')).toBe('true');
+    expect(dismiss).not.toHaveBeenCalled(); finishFade();
+    expect(dismiss).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('.scoring-feedback-bubble-anchor')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Page control' }).closest('[inert]')).toBeNull();
   });
-
-  it('keeps the pointer attached below a card and shifts it clear of viewport edges', async () => {
-    const view = document.createElement('main');
-    view.dataset.scoringFeedbackView = 'today';
-    const item = document.createElement('div');
-    item.dataset.tendedRhythmItem = 'rhythm-1';
-    view.append(item);
-    document.body.append(view);
-
-    let targetBounds = makeBounds(2, 40, 40, 40);
-    const originalBounds = HTMLElement.prototype.getBoundingClientRect;
-    const boundsSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect')
-      .mockImplementation(function (this: HTMLElement) {
-        if (this.dataset.scoringFeedbackView) return makeBounds(0, 0, 320, 640);
-        if (this.dataset.tendedRhythmItem === 'rhythm-1') return targetBounds;
-        if (this.classList.contains('scoring-feedback-bubble')) return makeBounds(0, 0, 180, 80);
-        return originalBounds.call(this);
-      });
-    const widthSpy = vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(320);
-    const heightSpy = vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(640);
-
-    try {
-      render(
-        <ScoringFeedbackBubble
-          impact={impact()}
-          anchor={{ view: 'today', rhythmId: 'rhythm-1' }}
-          onDismiss={() => undefined}
-        />
-      );
-      const wrapper = document.querySelector<HTMLElement>('.scoring-feedback-bubble-anchor');
-      const bubble = document.querySelector<HTMLButtonElement>('.scoring-feedback-bubble');
-      await waitFor(() => expect(wrapper?.dataset.placement).toBe('anchored'));
-      expect(wrapper?.style.left).toBe('16px');
-      expect(wrapper?.style.top).toBe('88px');
-      expect(bubble?.dataset.pointerPlacement).toBe('below');
-      expect(bubble?.querySelector('.scoring-feedback-bubble__pointer')?.getAttribute('data-side'))
-        .toBe('below');
-      expect(bubble?.querySelector<HTMLElement>('.scoring-feedback-bubble__pointer')?.style.left)
-        .toBe('24px');
-
-      targetBounds = makeBounds(120, 240, 40, 40);
-      fireEvent.scroll(window);
-      await waitFor(() => {
-        expect(wrapper?.style.left).toBe('50px');
-        expect(wrapper?.style.top).toBe('152px');
-      });
-      expect(bubble?.dataset.pointerPlacement).toBe('above');
-      expect(bubble?.querySelector<HTMLElement>('.scoring-feedback-bubble__pointer')?.style.left)
-        .toBe('89px');
-    } finally {
-      boundsSpy.mockRestore();
-      widthSpy.mockRestore();
-      heightSpy.mockRestore();
-      view.remove();
-    }
+  it('stays visible beyond three seconds until explicitly dismissed', () => {
+    vi.useFakeTimers(); render(<Example />);
+    act(() => vi.advanceTimersByTime(30000));
+    expect(document.querySelector('.scoring-feedback-bubble-anchor')?.getAttribute('data-closing')).toBe('false');
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss scoring feedback for Breakfast Devo' }));
+    finishFade(); expect(document.querySelector('.scoring-feedback-bubble-anchor')).toBeNull();
   });
-
-  it('avoids the sticky app header when choosing the pointer side', async () => {
-    const navigation = document.createElement('div');
-    navigation.className = 'sticky-nav';
-    navigation.style.position = 'sticky';
-    const view = document.createElement('main');
-    view.dataset.scoringFeedbackView = 'today';
-    const item = document.createElement('div');
-    item.dataset.tendedRhythmItem = 'rhythm-1';
-    view.append(item);
-    document.body.append(navigation, view);
-
-    const originalBounds = HTMLElement.prototype.getBoundingClientRect;
-    const boundsSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect')
-      .mockImplementation(function (this: HTMLElement) {
-        if (this === navigation) return makeBounds(0, 0, 320, 120);
-        if (this.dataset.scoringFeedbackView) return makeBounds(0, 0, 320, 640);
-        if (this.dataset.tendedRhythmItem === 'rhythm-1') return makeBounds(120, 160, 40, 40);
-        if (this.classList.contains('scoring-feedback-bubble')) return makeBounds(0, 0, 180, 80);
-        return originalBounds.call(this);
-      });
-    const widthSpy = vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(320);
-    const heightSpy = vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(640);
-
-    try {
-      render(
-        <ScoringFeedbackBubble
-          impact={impact()}
-          anchor={{ view: 'today', rhythmId: 'rhythm-1' }}
-          onDismiss={() => undefined}
-        />
-      );
-      await waitFor(() => {
-        const wrapper = document.querySelector<HTMLElement>('.scoring-feedback-bubble-anchor');
-        expect(wrapper?.dataset.placement).toBe('anchored');
-        expect(wrapper?.style.top).toBe('208px');
-      });
-      expect(document.querySelector('.scoring-feedback-bubble')?.getAttribute('data-pointer-placement'))
-        .toBe('below');
-    } finally {
-      boundsSpy.mockRestore();
-      widthSpy.mockRestore();
-      heightSpy.mockRestore();
-      navigation.remove();
-      view.remove();
-    }
+  it.each([
+    { label: 'Parenting', before: 50, after: 50 },
+    { label: 'Parenting', before: 60, after: 50 },
+    { label: 'Parenting', before: 50, after: null },
+    { label: 'Parenting', before: 50.1, after: 50.2 }
+  ])('uses the reduced variant for non-increasing or unavailable scores: %j', category => {
+    render(<Example category={category} />);
+    expect(screen.getByText('Parenting · Rhythm health updated')).toBeTruthy();
+    expect(document.querySelector('.scoring-feedback__check')).toBeTruthy();
+    expect(document.querySelector('.scoring-feedback__confetti')).toBeNull();
+    expect(document.querySelector('.scoring-feedback-bubble__score-row')).toBeNull();
+    expect(document.querySelector('.scoring-feedback__badge')).toBeNull();
   });
-
-  it('supports anchors in other shared Rhythm-list views', async () => {
-    const profileView = document.createElement('main');
-    profileView.dataset.scoringFeedbackView = 'person-profile';
-    const profileItem = document.createElement('div');
-    profileItem.dataset.tendedRhythmItem = 'rhythm-1';
-    profileView.append(profileItem);
-    document.body.append(profileView);
-
-    const boundsSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect')
-      .mockImplementation(function (this: HTMLElement) {
-        if (this.dataset.scoringFeedbackView) return makeBounds(0, 0, 390, 700);
-        if (this.dataset.tendedRhythmItem === 'rhythm-1') return makeBounds(120, 220, 40, 40);
-        if (this.classList.contains('scoring-feedback-bubble')) return makeBounds(0, 0, 180, 80);
-        return makeBounds(0, 0, 0, 0);
-      });
-    const widthSpy = vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(390);
-    const heightSpy = vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(700);
-
-    try {
-      render(
-        <ScoringFeedbackBubble
-          impact={impact()}
-          anchor={{ view: 'person-profile', rhythmId: 'rhythm-1' }}
-          onDismiss={() => undefined}
-        />
-      );
-      await waitFor(() => {
-        const wrapper = document.querySelector<HTMLElement>('.scoring-feedback-bubble-anchor');
-        expect(wrapper?.dataset.placement).toBe('anchored');
-        expect(wrapper?.dataset.anchorView).toBe('person-profile');
-      });
-    } finally {
-      boundsSpy.mockRestore();
-      widthSpy.mockRestore();
-      heightSpy.mockRestore();
-      profileView.remove();
-    }
+  it('keeps Rhythm details even when category metrics are missing', () => {
+    render(<ScoringFeedbackBubble impact={impact()} category={{label: 'Rhythm', before: null, after: null}} onDismiss={() => {}} />);
+    expect(screen.getByRole('img', {name: 'Before: 98'})).toBeTruthy();
+    expect(screen.getByRole('img', {name: 'After: 100'}).classList.contains('green')).toBe(true);
+    expect(document.querySelector('.scoring-feedback__badge')?.textContent).toBe('+2');
   });
-
-  it('omits a badge for unchanged displayed values, and preserves unavailable and negative states', () => {
-    const unchanged = impact({
-      rhythm: {
-        id: 'rhythm-1',
-        type: 'rhythm',
-        before: 98.1,
-        after: 98.3,
-        change: 'increased',
-        consistency: { before: null, after: null },
-        onTrack: { before: null, after: null }
-      }
-    });
-    const { rerender } = render(
-      <ScoringFeedbackBubble impact={unchanged} onDismiss={() => undefined} />
-    );
-    let bubble = screen.getByRole('button', { name: 'Dismiss scoring feedback for Breakfast Devo' });
-    expect([...bubble.querySelectorAll('.scoring-feedback__scorebox')]
-      .map(score => score.textContent?.trim())).toEqual(['99', '99']);
-    expect(bubble.querySelector('.scoring-feedback__badge')).toBeNull();
-    expect(bubble.textContent).not.toContain('+0');
-
-    rerender(
-      <ScoringFeedbackBubble
-        impact={impact({
-          rhythm: {
-            id: 'rhythm-1',
-            type: 'rhythm',
-            before: null,
-            after: 100,
-            change: 'became-scored',
-            consistency: { before: null, after: null },
-            onTrack: { before: null, after: null }
-          }
-        })}
-        onDismiss={() => undefined}
-      />
-    );
-    bubble = screen.getByRole('button', { name: 'Dismiss scoring feedback for Breakfast Devo' });
-    expect(bubble.textContent).toContain('Now scored');
-    expect(bubble.querySelector('.scoring-feedback__scorebox')?.textContent?.trim()).toBe('—');
-    expect([...bubble.querySelectorAll('.scoring-feedback__scorebox')][1]?.textContent?.trim())
-      .toBe('100');
-
-    rerender(
-      <ScoringFeedbackBubble
-        impact={impact({
-          rhythm: {
-            id: 'rhythm-1',
-            type: 'rhythm',
-            before: 100,
-            after: 99,
-            change: 'decreased',
-            consistency: { before: 90, after: 90 },
-            onTrack: { before: 80, after: 80 }
-          },
-          hasScoreIncrease: false
-        })}
-        onDismiss={() => undefined}
-      />
-    );
-    bubble = screen.getByRole('button', { name: 'Dismiss scoring feedback for Breakfast Devo' });
-    expect(bubble.textContent).toContain('-1');
-    expect(bubble.querySelector('.scoring-feedback__badge--negative')).toBeTruthy();
-    expect([...bubble.querySelectorAll('.scoring-feedback__scorebox')]
-      .map(score => score.textContent?.trim())).toEqual(['100', '99']);
+  it('shows an honest unscored baseline and Now scored, without inventing zero', () => {
+    render(<Example category={{label: 'Marriage', before: null, after: 28}} />);
+    expect(screen.getByRole('img', {name: 'Before: Not scored'}).textContent).toBe('—');
+    expect(screen.getByRole('img', {name: 'After: 28'}).classList.contains('red')).toBe(true);
+    expect(document.querySelector('.scoring-feedback__badge')?.textContent).toBe('Now scored');
   });
-
-  it('holds its readable period while hovered or keyboard-focused, then dismisses', () => {
-    vi.useFakeTimers();
-    const onDismiss = vi.fn();
-    render(<ScoringFeedbackBubble impact={impact()} onDismiss={onDismiss} />);
-    const bubble = screen.getByRole('button', {
-      name: 'Dismiss scoring feedback for Breakfast Devo'
-    });
-
-    act(() => { vi.advanceTimersByTime(180); });
-    expect(bubble.getAttribute('data-phase')).toBe('visible');
-    fireEvent.pointerEnter(bubble);
-    act(() => { vi.advanceTimersByTime(5000); });
-    expect(onDismiss).not.toHaveBeenCalled();
-
-    fireEvent.pointerLeave(bubble);
-    bubble.focus();
-    act(() => { vi.advanceTimersByTime(5000); });
-    expect(onDismiss).not.toHaveBeenCalled();
-    bubble.blur();
-    act(() => { vi.advanceTimersByTime(1500); });
-    fireEvent.scroll(window);
-    act(() => { vi.advanceTimersByTime(1500); });
-    expect(bubble.getAttribute('data-phase')).toBe('exiting');
-    act(() => { vi.advanceTimersByTime(160); });
-    expect(onDismiss).toHaveBeenCalledOnce();
+  it('uses the shared red, yellow and green score bands', () => {
+    const {rerender} = render(<ScoringFeedbackBubble impact={impact({rhythm: {...impact().rhythm, before: 28, after: 60}})} category={increased} onDismiss={() => {}} />);
+    expect(screen.getByRole('img', {name: 'Before: 28'}).classList.contains('red')).toBe(true);
+    expect(screen.getByRole('img', {name: 'After: 60'}).classList.contains('yellow')).toBe(true);
+    rerender(<ScoringFeedbackBubble impact={impact({rhythm: {...impact().rhythm, before: 60, after: 85}})} category={increased} onDismiss={() => {}} />);
+    expect(screen.getByRole('img', {name: 'After: 85'}).classList.contains('green')).toBe(true);
   });
-
-  it('does not restart the three-second display when its card repositions', () => {
-    vi.useFakeTimers();
-    const view = document.createElement('main');
-    view.dataset.scoringFeedbackView = 'today';
-    const item = document.createElement('div');
-    item.dataset.tendedRhythmItem = 'rhythm-1';
-    view.append(item);
-    document.body.append(view);
-
-    let targetBounds = makeBounds(120, 240, 40, 40);
-    const originalBounds = HTMLElement.prototype.getBoundingClientRect;
-    const boundsSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect')
-      .mockImplementation(function (this: HTMLElement) {
-        if (this.dataset.scoringFeedbackView) return makeBounds(0, 0, 320, 640);
-        if (this.dataset.tendedRhythmItem === 'rhythm-1') return targetBounds;
-        if (this.classList.contains('scoring-feedback-bubble')) return makeBounds(0, 0, 180, 80);
-        return originalBounds.call(this);
-      });
-    const widthSpy = vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(320);
-    const heightSpy = vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(640);
-
-    try {
-      render(
-        <ScoringFeedbackBubble
-          impact={impact()}
-          anchor={{ view: 'today', rhythmId: 'rhythm-1' }}
-          onDismiss={() => undefined}
-        />
-      );
-      const wrapper = document.querySelector<HTMLElement>('.scoring-feedback-bubble-anchor');
-      const bubble = document.querySelector<HTMLButtonElement>('.scoring-feedback-bubble');
-      act(() => { vi.advanceTimersByTime(180); });
-      expect(bubble?.dataset.phase).toBe('visible');
-
-      act(() => { vi.advanceTimersByTime(1500); });
-      targetBounds = makeBounds(120, 350, 40, 40);
-      fireEvent.scroll(window);
-      act(() => { vi.advanceTimersByTime(16); });
-      expect(wrapper?.style.top).toBe('262px');
-
-      targetBounds = makeBounds(40, 380, 40, 40);
-      fireEvent(window, new Event('resize'));
-      act(() => { vi.advanceTimersByTime(16); });
-      expect(wrapper?.style.left).toBe('16px');
-      expect(wrapper?.style.top).toBe('292px');
-
-      act(() => { vi.advanceTimersByTime(1500); });
-      expect(bubble?.dataset.phase).toBe('exiting');
-    } finally {
-      boundsSpy.mockRestore();
-      widthSpy.mockRestore();
-      heightSpy.mockRestore();
-      view.remove();
-    }
+  it('makes the background inert and restores focus and existing inert state', () => {
+    vi.useFakeTimers(); const previous = document.createElement('button'); previous.textContent = 'Original focus';
+    const alreadyInert = document.createElement('div'); alreadyInert.setAttribute('inert', '');
+    document.body.append(previous, alreadyInert); previous.focus();
+    const {unmount} = render(<Example />);
+    expect(previous.hasAttribute('inert')).toBe(true);
+    expect(document.activeElement?.className).toBe('scoring-feedback-bubble');
+    fireEvent.keyDown(document.activeElement!, {key: 'Escape'}); finishFade();
+    expect(document.activeElement).toBe(previous);
+    expect(previous.hasAttribute('inert')).toBe(false);
+    expect(alreadyInert.hasAttribute('inert')).toBe(true);
+    unmount(); previous.remove(); alreadyInert.remove();
   });
-
-  it('dismisses by keyboard activation and displays queued bubbles sequentially', async () => {
-    const user = userEvent.setup();
-    function QueueHarness() {
-      const [queue, setQueue] = useState([
-        impact(),
-        impact({
-          completionId: 'completion-2',
-          rhythmId: 'rhythm-2',
-          rhythmTitle: 'Evening reflection'
-        })
-      ]);
-      const current = queue[0];
-      return current ? (
-        <ScoringFeedbackBubble
-          key={current.completionId}
-          impact={current}
-          onDismiss={() => setQueue(items => items.slice(1))}
-        />
-      ) : null;
-    }
-
-    render(<QueueHarness />);
-    let bubble = screen.getByRole('button', {
-      name: 'Dismiss scoring feedback for Breakfast Devo'
-    });
-    bubble.focus();
-    await user.keyboard('{Enter}');
-    expect(bubble.getAttribute('data-phase')).toBe('exiting');
-    bubble = await screen.findByRole('button', {
-      name: 'Dismiss scoring feedback for Evening reflection'
-    });
-    expect(document.querySelectorAll('.scoring-feedback-bubble')).toHaveLength(1);
-    expect(bubble.getAttribute('data-phase')).toBe('entering');
+  it('clears timers when the overlay unmounts early', () => {
+    vi.useFakeTimers(); const dismiss = vi.fn();
+    const {unmount} = render(<Example dismiss={dismiss} />); unmount();
+    act(() => vi.advanceTimersByTime(5000)); expect(dismiss).not.toHaveBeenCalled();
   });
 });
-
-function makeBounds(left: number, top: number, width: number, height: number): DOMRect {
-  return {
-    x: left,
-    y: top,
-    left,
-    top,
-    right: left + width,
-    bottom: top + height,
-    width,
-    height,
-    toJSON: () => ({ left, top, width, height })
-  } as DOMRect;
-}

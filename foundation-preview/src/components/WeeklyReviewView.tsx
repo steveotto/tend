@@ -18,7 +18,7 @@ import { AreaIcon } from './AreaIcon.tsx';
 import { SegmentedTabs } from './SegmentedTabs.tsx';
 import { SurveyRhythmPeriodSheet } from './SurveyRhythmPeriodSheet.tsx';
 import { HelpPopover } from './HelpPopover.tsx';
-import { scoreTone } from '../domain/score-tone.ts';
+import { useScoreTone } from './ScoreColorSettings.tsx';
 import { SurveyReviewTrend } from './SurveyReviewTrend.tsx';
 
 type ReviewFoundationScore = {
@@ -150,6 +150,7 @@ function CategoryScoreGrid({
   comparisonLabel: string;
   periodLabel: string;
 }) {
+  const scoreTone = useScoreTone();
   const [expandedCategories, setExpandedCategories] = useState<ReadonlySet<string>>(() => new Set());
   const comparable = scores.filter(item =>
     categoryIds.includes(item.categoryId) && item.delta !== null

@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 
 type IdentifiedItem = { id: string };
 
-export type BadgeSelectionTheme = 'prayer';
+export type BadgeSelectionTheme = 'prayer' | 'spark';
 
 export type BadgeSelectionDetailOption = {
   id: string;
@@ -410,7 +410,7 @@ export function BadgeSelectionPicker<Item extends IdentifiedItem>({
                         onClick={() => onToggle(item.id)}
                       >
                         <span className="rhythm-association-picker__badge">{renderBadge(item)}</span>
-                        {theme === 'prayer' && selected && (
+                        {theme && selected && (
                           <span className="rhythm-association-picker__selection-indicator" aria-hidden="true">
                             ✓
                           </span>

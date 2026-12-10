@@ -48,7 +48,11 @@ preview_envelope="$(
   cd "$foundation_root"
   node --experimental-strip-types --input-type=module -e "
     import { createEmptyPreviewData, createPreviewEnvelope } from './src/domain/preview-state.ts';
-    process.stdout.write(JSON.stringify(createPreviewEnvelope(createEmptyPreviewData())));
+    const envelope = createPreviewEnvelope(createEmptyPreviewData());
+    const version = process.env.TEND_TEST_ENVELOPE_SCHEMA_VERSION;
+    if (version !== undefined && version !== '65' && version !== '66') throw new Error('Test envelope version must be 65 or 66');
+    if (version) envelope.schemaVersion = Number(version);
+    process.stdout.write(JSON.stringify(envelope));
   "
 )"
 

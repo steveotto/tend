@@ -14,7 +14,7 @@ import type {
 } from '../domain/person-prayers.ts';
 import { personById } from '../domain/preview-data.ts';
 import type { PersonId, PersonPickerGroup, PersonPreview } from '../domain/preview-data.ts';
-import { PeopleBadgeSelectionPicker } from './PeopleAssociationControls.tsx';
+import { PeopleAssociationRow, PeopleBadgeSelectionPicker } from './PeopleAssociationControls.tsx';
 import { MoneyGoalDialog } from './MoneyGoalDialog.tsx';
 import { PersonPrayerCard } from './PersonPrayerCard.tsx';
 import { PersonProfileTabHeader } from './PersonProfileTabHeader.tsx';
@@ -480,18 +480,14 @@ export function PersonPrayerPanel({
                 />
               </div>
             </RhythmScheduleFields>
-            <div className="person-prayer-form__sharing">
-              <span>Shared with</span>
-              <span>{editor.draft.sharedWith.length} {editor.draft.sharedWith.length === 1 ? 'person' : 'people'}</span>
-              <button
-                ref={pickerOpener}
-                type="button"
-                className="btn mini ghost"
-                onClick={() => setPickerOpen(true)}
-              >
-                Choose people
-              </button>
-            </div>
+            <section className="rhythm-editor__association" aria-label="People">
+              <PeopleAssociationRow
+                selectedPeople={people.filter(person => editor.draft.sharedWith.includes(person.id))}
+                unavailableIds={editor.draft.sharedWith.filter(id => !people.some(person => person.id === id))}
+                openerRef={pickerOpener}
+                onChoose={() => setPickerOpen(true)}
+              />
+            </section>
             {editor.error && <p className="person-prayer-panel__error" role="alert">{editor.error}</p>}
             {editor.error.includes('immutable-recovery-copy-failed at schemaVersion')
               && onRetryLocalSave && (

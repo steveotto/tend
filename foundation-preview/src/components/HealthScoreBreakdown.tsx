@@ -1,6 +1,6 @@
 import { forwardRef, useId, useState } from 'react';
 import type { KeyboardEventHandler, ReactNode } from 'react';
-import { scoreTone } from '../domain/score-tone.ts';
+import { useScoreTone } from './ScoreColorSettings.tsx';
 import { formatScore } from '../domain/score-display.ts';
 import { RhythmScoreCircle } from './RhythmScoreCircle.tsx';
 import { HEALTH_MEASURE_CAPTIONS } from './health-measure-captions.ts';
@@ -128,6 +128,7 @@ export function HealthScoreBreakdown({
   onKeyDown,
   className = ''
 }: HealthScoreBreakdownProps) {
+  const scoreTone = useScoreTone();
   const [measuresExpanded, setMeasuresExpanded] = useState(false);
   const measuresId = useId();
   const titleBoundary = title.lastIndexOf(' ');
@@ -172,7 +173,7 @@ export function HealthScoreBreakdown({
         ) : (
           <h3 id={titleId}>{title}</h3>
         )}
-        <span className={displayScore === null ? 'is-unavailable' : undefined}>
+        <span className={displayScore === null ? 'is-unavailable neutral' : scoreTone(score)}>
           {displayScore ?? '—'}
         </span>
         {headingAction}
@@ -233,6 +234,7 @@ export function HealthScoreMeter({
   label?: string;
   illustrative?: boolean;
 }) {
+  const scoreTone = useScoreTone();
   const available = score !== null && Number.isFinite(score);
   const normalizedLabel = /\bscores?\s*$/i.test(label.trim())
     ? label.trim()

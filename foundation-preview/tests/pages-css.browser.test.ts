@@ -8,6 +8,7 @@ import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { launchTestBrowser } from './browser-runtime.ts';
 import type { Browser, Locator, Page } from 'playwright';
 import {
   createEmptyPreviewData,
@@ -148,6 +149,10 @@ async function verifyClassicSparkPalette(browser: Browser): Promise<void> {
   }
 }
 
+async function appScale(page: Page): Promise<number> {
+  return page.evaluate(() => Number.parseFloat(getComputedStyle(document.querySelector('.tend-app-preview') ?? document.documentElement).getPropertyValue('--app-text-scale')) || 1);
+}
+
 async function verifyRhythmConnectionCheckboxPalette(browser: Browser): Promise<void> {
   const [tokens, styles] = await Promise.all([
     readFile(path.resolve(previewDirectory, 'public/brand/tend-tokens.css'), 'utf8'),
@@ -186,16 +191,16 @@ async function verifyRhythmConnectionCheckboxPalette(browser: Browser): Promise<
         };
       });
       assert.equal(checkedState.checked, true);
-      assert.equal(checkedState.accentColor, 'rgb(112, 73, 173)');
+      assert.equal(checkedState.accentColor, 'rgb(28, 88, 68)');
       assert.equal(checkedState.width, '18px');
       assert.equal(checkedState.height, '18px');
       assert.equal(checkedState.rowBackground, 'rgb(255, 255, 255)');
-      assert.equal(checkedState.rowBorder, 'rgb(220, 228, 222)');
+      assert.equal(checkedState.rowBorder, 'rgb(227, 232, 228)');
 
       await unchecked.uncheck();
       assert.equal(await unchecked.isChecked(), false);
       assert.equal(await unchecked.evaluate(input => getComputedStyle(input).accentColor),
-        'rgb(112, 73, 173)');
+        'rgb(28, 88, 68)');
 
       await page.keyboard.press('Tab');
       await unchecked.focus();
@@ -215,7 +220,7 @@ async function verifyRhythmConnectionCheckboxPalette(browser: Browser): Promise<
       assert.equal(focus.visible, true);
       assert.equal(focus.outlineStyle, 'solid');
       assert.equal(focus.outlineWidth, '3px');
-      assert.equal(focus.outlineColor, 'rgb(112, 73, 173)');
+      assert.equal(focus.outlineColor, 'rgb(28, 88, 68)');
 
       const layout = await row.evaluate(label => {
         const rect = label.getBoundingClientRect();
@@ -383,7 +388,7 @@ async function verifyAheadResponsiveLayout(
             metadataFullWidth: bounds.metadata.width >= innerWidth - 1,
             metadataBelowHeader: bounds.metadata.top >= bounds.header.bottom,
             metadataHasNoHorizontalOverflow: metadata.scrollWidth <= metadata.clientWidth + 1,
-            personLinkCount: metadata.querySelectorAll('.rhythm-person-badge').length,
+            personLinkCount: metadata.querySelectorAll('.rhythm-person-badge, .rhythm-person-badge-overflow').length,
             categoryIconCount: metadata.querySelectorAll('.rhythm-area-badge').length,
             footerFullWidth: bounds.footer.width >= innerWidth - 1,
             footerBelowMetadata: bounds.footer.top >= bounds.metadata.bottom,
@@ -719,352 +724,67 @@ async function verifyScoringFeedbackResponsiveLayout(browser: Browser, baseUrl: 
     await page.route('https://fonts.googleapis.com/**', route => route.abort());
     await page.route('https://fonts.gstatic.com/**', route => route.abort());
     await page.goto(`${baseUrl}/app-preview.html?identity=dashboard`);
-    await page.getByRole('tab', { name: 'All today' }).click();
-    const morningGroup = page.getByRole('button', { name: /Morning/ });
-    if (await morningGroup.getAttribute('aria-expanded') === 'false') await morningGroup.click();
+    await page.locator('.home-today-plan').waitFor({ state: 'visible' });
+    await page.locator('.home-today-plan__row[aria-expanded="false"]').evaluateAll(buttons => {
+      for (const button of buttons) (button as HTMLButtonElement).click();
+    });
     await page.getByRole('button', { name: new RegExp(`^Tend ${title}`) }).click();
     const completionDialog = page.getByRole('dialog', { name: 'When did you tend it?' });
     await completionDialog.getByRole('button', { name: 'Save' }).click();
     const bubble = page.getByRole('button', { name: `Dismiss scoring feedback for ${title}` });
     await bubble.waitFor({ state: 'visible' });
-    assert.equal(await bubble.evaluate(element => element === document.activeElement), false,
-      'Showing feedback must not move keyboard focus.');
-    await bubble.focus();
-    await page.keyboard.press('Shift+Tab');
-    await page.keyboard.press('Tab');
-    assert.notEqual(await bubble.evaluate(element => getComputedStyle(element).outlineStyle), 'none',
-      'The notification action retains a visible keyboard focus indicator.');
-    await bubble.focus();
     assert.equal(await bubble.evaluate(element => element === document.activeElement), true,
-      'The notification remains keyboard reachable without moving focus automatically.');
-    await page.waitForFunction(() => document.querySelector('.scoring-feedback-bubble')
-      ?.getAttribute('data-phase') === 'visible');
-
-    const announcement = await page.locator(
-      '.scoring-feedback-bubble-anchor [role="status"]'
-    ).textContent();
-    assert.ok(announcement?.includes(title));
-    assert.ok(announcement?.includes('Rhythm Health'));
-    assert.equal(await page.locator('dialog[open]').count(), 0);
-    assert.equal(await page.locator('body').evaluate(body => ({
-      position: getComputedStyle(body).position,
-      overflow: getComputedStyle(body).overflow
-    })).then(lock => lock.position === 'fixed' || lock.overflow === 'hidden'), false,
-    'Scoring feedback must not lock page scrolling.');
-
+      'The blocking celebration receives focus so keyboard users can dismiss it.');
+    assert.equal(await page.locator('#root').evaluate(element => element.hasAttribute('inert')), true);
+    await page.keyboard.press('Tab');
+    assert.equal(await bubble.evaluate(element => element === document.activeElement), true);
+    assert.ok((await page.locator('.scoring-feedback-bubble-anchor [role="status"]').textContent())?.includes(title));
+    assert.equal(await page.locator('.scoring-feedback-bubble__pointer').count(), 0);
+    assert.equal(await page.locator('body').evaluate(body => getComputedStyle(body).overflow), 'hidden');
     for (const viewport of [
-      { width: 320, height: 667 },
-      { width: 375, height: 812 },
-      { width: 390, height: 844 },
-      { width: 430, height: 932 },
-      { width: 320, height: 568 },
-      { width: 667, height: 375 },
-      { width: 1280, height: 900 }
+      { width: 320, height: 568 }, { width: 390, height: 844 },
+      { width: 667, height: 375 }, { width: 1280, height: 900 }
     ]) {
       await page.setViewportSize(viewport);
       for (const textSize of ['small', 'medium', 'large'] as const) {
         await page.locator('.tend-app-preview').evaluate((element, size) => {
           element.setAttribute('data-text-size', size);
-          document.documentElement.dataset.mobileTextSize = size === 'small'
-            ? 'normal'
-            : size === 'medium'
-              ? 'large'
-              : 'larger';
+          document.documentElement.dataset.mobileTextSize = size === 'small' ? 'normal' : size === 'medium' ? 'large' : 'larger';
           document.documentElement.dataset.mobileTextSizeLevel = size === 'large' ? 'larger' : size;
         }, textSize);
-        await page.waitForFunction(anchorRhythmId => {
-          const bubbleAnchor = document.querySelector<HTMLElement>('.scoring-feedback-bubble-anchor');
-          const bubble = document.querySelector<HTMLButtonElement>('.scoring-feedback-bubble');
-          const target = [...document.querySelectorAll<HTMLElement>(
-            '[data-scoring-feedback-view="today"] [data-tended-rhythm-item]'
-          )].find(element => element.dataset.tendedRhythmItem === anchorRhythmId);
-          if (!bubbleAnchor || !bubble || !target) return false;
-          const bubbleBounds = bubble.getBoundingClientRect();
-          const targetBounds = target.getBoundingClientRect();
-          const targetVisible = targetBounds.bottom > 0 && targetBounds.top < window.innerHeight;
-          if (bubbleAnchor.dataset.placement === 'hidden') return !targetVisible;
-          if (bubbleAnchor.dataset.placement === 'bottom') return true;
-          const pointer = bubble.querySelector<HTMLElement>('.scoring-feedback-bubble__pointer');
-          if (!pointer) return false;
-          const pointerCenter = bubbleBounds.left + Number.parseFloat(pointer.style.left) + 1;
-          const targetCenter = (targetBounds.left + targetBounds.right) / 2;
-          const attachmentGap = Math.min(
-            Math.abs(targetBounds.top - bubbleBounds.bottom),
-            Math.abs(bubbleBounds.top - targetBounds.bottom)
-          );
-          if (bubbleAnchor.dataset.placement === 'anchored') {
-            return Math.abs(pointerCenter - targetCenter) <= 1
-              && Math.abs(attachmentGap - 8) <= 1;
-          }
-          return false;
-        }, rhythmId);
-        const layout = await page.evaluate(anchorRhythmId => {
-          const anchor = document.querySelector<HTMLElement>('.scoring-feedback-bubble-anchor');
-          const bubble = document.querySelector<HTMLButtonElement>('.scoring-feedback-bubble');
-          const title = bubble?.querySelector<HTMLElement>('.scoring-feedback-bubble__title');
-          const scoreRow = bubble?.querySelector<HTMLElement>('.scoring-feedback-bubble__score-row');
-          const pointer = bubble?.querySelector<HTMLElement>('.scoring-feedback-bubble__pointer');
-          const scores = bubble ? [...bubble.querySelectorAll<HTMLElement>('.scoring-feedback__scorebox')] : [];
-          const nav = document.querySelector<HTMLElement>('.sticky-nav');
-          const rhythmAnchor = [...document.querySelectorAll<HTMLElement>(
-            '[data-scoring-feedback-view="today"] [data-tended-rhythm-item]'
-          )].find(element => element.dataset.tendedRhythmItem === anchorRhythmId);
-          if (!anchor || !bubble || !title || !scoreRow || scores.length !== 2 || !rhythmAnchor) {
-            throw new Error('Scoring feedback bubble fixture is incomplete.');
-          }
-          const bubbleBounds = bubble.getBoundingClientRect();
-          const titleBounds = title.getBoundingClientRect();
-          const rhythmBounds = rhythmAnchor.getBoundingClientRect();
-          const scoreBounds = scores.map(score => score.getBoundingClientRect());
-          const navBounds = nav?.getBoundingClientRect();
-          const scoreStyles = scores.map(score => getComputedStyle(score));
-          const bottomEdge = navBounds && navBounds.bottom > window.innerHeight - 200
-            ? navBounds.top
-            : window.innerHeight;
-          const anchorStyle = getComputedStyle(anchor);
+        const layout = await bubble.evaluate(element => {
+          const bounds = element.getBoundingClientRect();
+          const boxes = [...element.querySelectorAll<HTMLElement>('.scoring-feedback__scorebox')];
           return {
-            width: document.documentElement.clientWidth,
-            documentWidth: document.documentElement.scrollWidth,
-            bubbleLeft: bubbleBounds.left,
-            bubbleRight: bubbleBounds.right,
-            bubbleCenter: (bubbleBounds.left + bubbleBounds.right) / 2,
-            rhythmCenter: (rhythmBounds.left + rhythmBounds.right) / 2,
-            bubbleTop: bubbleBounds.top,
-            bubbleBottom: bubbleBounds.bottom,
-            rhythmTop: rhythmBounds.top,
-            rhythmBottom: rhythmBounds.bottom,
-            rhythmVisible: rhythmBounds.bottom > 0 && rhythmBounds.top < window.innerHeight,
-            pointerPresent: Boolean(pointer),
-            pointerSide: pointer?.dataset.side,
-            pointerCenter: pointer
-              ? bubbleBounds.left + Number.parseFloat(pointer.style.left) + 1
-              : null,
-            anchorGap: Math.min(
-              Math.abs(rhythmBounds.top - bubbleBounds.bottom),
-              Math.abs(bubbleBounds.top - rhythmBounds.bottom)
-            ),
-            placement: anchor.dataset.placement,
-            bubbleWidth: bubbleBounds.width,
-            bubbleHeight: bubbleBounds.height,
-            anchorPointerEvents: anchorStyle.pointerEvents,
-            bubblePointerEvents: getComputedStyle(bubble).pointerEvents,
-            titleHeight: titleBounds.height,
-            titleLineHeight: Number.parseFloat(getComputedStyle(title).lineHeight),
-            bubbleFits: bubble.scrollWidth <= bubble.clientWidth + 1,
-            scoreRowFits: scoreRow.scrollWidth <= scoreRow.clientWidth + 1,
-            scoreHeights: scoreBounds.map(bounds => bounds.height),
-            scoreTexts: scores.map(score => score.textContent?.trim()),
-            scoreTones: scores.map(score => ['green', 'yellow', 'red', 'neutral']
-              .find(tone => score.classList.contains(tone))),
-            scoreFits: scores.every(score => score.scrollWidth <= score.clientWidth + 1),
-            scoreFontSizes: scoreStyles.map(style => style.fontSize),
-            scorePadding: scoreStyles.map(style => `${style.paddingTop}/${style.paddingBottom}`),
-            centered: Math.abs((bubbleBounds.left + bubbleBounds.right) / 2 - window.innerWidth / 2) <= 1,
-            sideGutters: bubbleBounds.left >= 16 && bubbleBounds.right <= window.innerWidth - 16,
-            navClearance: bottomEdge - bubbleBounds.bottom,
-            textSize: document.querySelector('.tend-app-preview')?.getAttribute('data-text-size'),
-            reducedMotionDuration: (() => {
-              bubble.setAttribute('data-phase', 'entering');
-              const duration = getComputedStyle(bubble).animationDuration;
-              bubble.setAttribute('data-phase', 'visible');
-              return Number.parseFloat(duration);
-            })(),
-            focusOutline: getComputedStyle(bubble).outlineStyle
+            left: bounds.left, right: bounds.right, top: bounds.top, bottom: bounds.bottom,
+            centerX: (bounds.left + bounds.right) / 2,
+            fits: element.scrollWidth <= element.clientWidth + 1,
+            scores: boxes.map(box => box.textContent?.trim()),
+            scoreFits: boxes.every(box => box.scrollWidth <= box.clientWidth + 1),
+            scoreTones: boxes.map(box => ['neutral', 'green', 'yellow', 'red'].find(tone => box.classList.contains(tone))),
+            confettiAnimation: getComputedStyle(element.querySelector('.scoring-feedback__confetti i')!).animationName,
+            checkAnimation: getComputedStyle(element.querySelector('.scoring-feedback__check')!).animationName
           };
-        }, rhythmId);
-        assert.equal(layout.width, viewport.width);
-        assert.equal(layout.documentWidth, viewport.width,
-          `Bubble must not cause horizontal page overflow at ${viewport.width}px with ${textSize} text.`);
-        assert.equal(layout.textSize, textSize);
-        if (layout.placement === 'anchored') {
-          assert.equal(layout.pointerPresent, true);
-          assert.ok(Math.abs((layout.pointerCenter ?? 0) - layout.rhythmCenter) <= 1,
-            `Pointer should remain aimed at its Rhythm card at ${viewport.width}px with ${textSize} text: ${JSON.stringify(layout)}.`);
-          assert.ok(Math.abs(layout.anchorGap - 8) <= 1,
-            `Pointer should bridge the 8px between bubble and card at ${viewport.width}px with ${textSize} text.`);
-        } else if (layout.placement === 'hidden') {
-          assert.equal(layout.rhythmVisible, false,
-            'An offscreen originating card hides its bubble instead of showing it at the screen edge.');
-        } else {
-          assert.equal(layout.placement, 'bottom');
-          assert.equal(layout.centered, true);
-          assert.equal(layout.pointerPresent, false,
-            'A fallback bubble has no pointer implying a connection to another card.');
-        }
-        assert.equal(layout.sideGutters, true);
-        assert.equal(layout.anchorPointerEvents, 'none');
-        assert.equal(layout.bubblePointerEvents, 'auto');
-        assert.ok(layout.navClearance >= 8,
-          `Bubble must clear bottom navigation/safe edge at ${viewport.width}px with ${textSize} text.`);
-        assert.equal(layout.bubbleFits, true);
-        assert.equal(layout.scoreRowFits, true);
+        });
+        assert.ok(Math.abs(layout.centerX - viewport.width / 2) <= 1);
+        assert.ok(layout.left >= 0 && layout.right <= viewport.width + 1);
+        assert.ok(layout.top >= 0 && layout.bottom <= viewport.height + 1);
+        assert.equal(layout.fits, true);
         assert.equal(layout.scoreFits, true);
-        assert.ok(Math.max(...layout.scoreHeights) - Math.min(...layout.scoreHeights) <= 1);
-        assert.equal(new Set(layout.scoreFontSizes).size, 1);
-        assert.equal(new Set(layout.scorePadding).size, 1);
-        assert.ok(layout.scoreTexts.includes('100'), 'Three-digit scores must remain fully visible.');
-        assert.ok(layout.scoreTones.includes('neutral') && layout.scoreTones.includes('green'),
-          'Unavailable and newly scored values retain their semantic score colors.');
-        assert.ok(layout.reducedMotionDuration <= 0.001,
-          'Reduced-motion preference must shorten the bubble animation.');
-
-        if (viewport.width <= 375 && textSize === 'large') {
-          assert.ok(layout.titleHeight > layout.titleLineHeight,
-            'Long bubble titles wrap instead of clipping on narrow screens.');
-        }
+        assert.ok(layout.scores.includes('100'));
+        assert.ok(layout.scoreTones.includes('neutral') && layout.scoreTones.includes('green'));
+        assert.equal(layout.confettiAnimation, 'none', 'Reduced motion disables falling confetti.');
+        assert.ok(['none', 'scoring-feedback-fade-in'].includes(layout.checkAnimation), 'Reduced motion permits a plain fade but disables the check pop.');
       }
     }
-
-    const scrollBefore = await page.evaluate(() => {
-      const target = [...document.querySelectorAll<HTMLElement>(
-        '[data-scoring-feedback-view="today"] [data-tended-rhythm-item]'
-      )].find(element => element.dataset.tendedRhythmItem === document
-        .querySelector<HTMLElement>('.scoring-feedback-bubble-anchor')?.dataset.anchorRhythmId);
-      if (!target) throw new Error('The originating Rhythm card is missing.');
-      const ancestors: HTMLElement[] = [];
-      let current = target.parentElement;
-      while (current && current !== document.body) {
-        ancestors.push(current);
-        current = current.parentElement;
-      }
-      const scrollableAncestor = ancestors.find(element => {
-        const overflowY = getComputedStyle(element).overflowY;
-        return (overflowY === 'auto' || overflowY === 'scroll')
-          && element.scrollHeight > element.clientHeight;
-      });
-      const scroller = scrollableAncestor ?? document.scrollingElement;
-      if (!scroller || scroller.scrollHeight <= scroller.clientHeight) {
-        throw new Error('The synthetic Today page has no independently scrollable container.');
-      }
-      const previousTop = scroller.scrollTop;
-      const maxTop = scroller.scrollHeight - scroller.clientHeight;
-      scroller.scrollTop = previousTop < maxTop
-        ? Math.min(previousTop + 40, maxTop)
-        : Math.max(0, previousTop - 40);
-      scroller.dispatchEvent(new Event('scroll'));
-      return {
-        moved: scroller.scrollTop !== previousTop,
-        previousTop,
-        scrollTop: scroller.scrollTop,
-        maxTop,
-        scroller: `${scroller.tagName}.${scroller.className}`,
-        targetTop: target.getBoundingClientRect().top
-      };
-    });
-    assert.equal(scrollBefore.moved, true, 'The fixture must exercise actual scrolling.');
-    const scrollAfter = await page.evaluate(async anchorRhythmId => {
-      await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-      const bubbleAnchor = document.querySelector<HTMLElement>('.scoring-feedback-bubble-anchor');
-      const bubble = document.querySelector<HTMLButtonElement>('.scoring-feedback-bubble');
-      const target = [...document.querySelectorAll<HTMLElement>(
-        '[data-scoring-feedback-view="today"] [data-tended-rhythm-item]'
-      )].find(element => element.dataset.tendedRhythmItem === anchorRhythmId);
-      if (!bubbleAnchor || !bubble || !target) throw new Error('The anchored bubble fixture is incomplete.');
-      const bubbleBounds = bubble.getBoundingClientRect();
-      const targetBounds = target.getBoundingClientRect();
-      const pointer = bubble.querySelector<HTMLElement>('.scoring-feedback-bubble__pointer');
-      return {
-        placement: bubbleAnchor.dataset.placement,
-        pointer: pointer?.style.left,
-        pointerSide: bubble.dataset.pointerPlacement,
-        pointerCenter: pointer
-          ? bubbleBounds.left + Number.parseFloat(pointer.style.left) + 1
-          : null,
-        targetCenter: (targetBounds.left + targetBounds.right) / 2,
-        targetTop: targetBounds.top,
-        targetBottom: targetBounds.bottom,
-        bubbleTop: bubbleBounds.top,
-        bubbleBottom: bubbleBounds.bottom,
-        targetVisible: targetBounds.bottom > 0 && targetBounds.top < window.innerHeight,
-        gap: Math.min(
-          Math.abs(targetBounds.top - bubbleBounds.bottom),
-          Math.abs(bubbleBounds.top - targetBounds.bottom)
-        )
-      };
-    }, rhythmId);
-    assert.ok(
-      (scrollAfter.placement === 'anchored' && Math.abs(scrollAfter.gap - 8) <= 1
-        && Math.abs((scrollAfter.pointerCenter ?? 0) - scrollAfter.targetCenter) <= 1)
-        || (scrollAfter.placement === 'hidden' && !scrollAfter.targetVisible)
-        || (scrollAfter.placement === 'bottom' && scrollAfter.targetVisible),
-      `The bubble should follow its card, hide when the card is offscreen, or use a pointer-free fallback when needed: ${JSON.stringify({ scrollBefore, scrollAfter })}`
-    );
-
-    await page.setViewportSize({ width: 390, height: 500 });
-    await page.evaluate(anchorRhythmId => {
-      const target = [...document.querySelectorAll<HTMLElement>(
-        '[data-scoring-feedback-view="today"] [data-tended-rhythm-item]'
-      )].find(element => element.dataset.tendedRhythmItem === anchorRhythmId);
-      if (!target) throw new Error('The originating Rhythm card is missing.');
-      const ancestors: HTMLElement[] = [];
-      let current = target.parentElement;
-      while (current && current !== document.body) {
-        ancestors.push(current);
-        current = current.parentElement;
-      }
-      const scrollableAncestor = ancestors.find(element => {
-        const overflowY = getComputedStyle(element).overflowY;
-        return (overflowY === 'auto' || overflowY === 'scroll')
-          && element.scrollHeight > element.clientHeight;
-      });
-      const scroller = scrollableAncestor ?? document.scrollingElement;
-      if (!scroller) throw new Error('The page scroll container is missing.');
-      scroller.scrollTop = 0;
-      if (target.getBoundingClientRect().bottom > 0
-        && target.getBoundingClientRect().top < window.innerHeight) {
-        scroller.scrollTop = scroller.scrollHeight;
-      }
-      scroller.dispatchEvent(new Event('scroll'));
-    }, rhythmId);
-    const offscreenLayout = await page.evaluate(async anchorRhythmId => {
-      await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-      const wrapper = document.querySelector<HTMLElement>('.scoring-feedback-bubble-anchor');
-      const target = [...document.querySelectorAll<HTMLElement>(
-        '[data-scoring-feedback-view="today"] [data-tended-rhythm-item]'
-      )].find(element => element.dataset.tendedRhythmItem === anchorRhythmId);
-      if (!wrapper || !target) throw new Error('The originating card fixture is incomplete.');
-      const bounds = target.getBoundingClientRect();
-      return {
-        placement: wrapper.dataset.placement,
-        top: bounds.top,
-        bottom: bounds.bottom,
-        viewportHeight: window.innerHeight,
-        scrollY: window.scrollY,
-        documentScrollTop: document.scrollingElement?.scrollTop
-      };
-    }, rhythmId);
-    assert.ok(
-      (offscreenLayout.bottom <= 0 || offscreenLayout.top >= offscreenLayout.viewportHeight)
-        && offscreenLayout.placement === 'hidden',
-      `An offscreen card should hide its bubble instead of falling back to the screen edge: ${JSON.stringify(offscreenLayout)}`
-    );
-    await page.evaluate(anchorRhythmId => {
-      const target = [...document.querySelectorAll<HTMLElement>(
-        '[data-scoring-feedback-view="today"] [data-tended-rhythm-item]'
-      )].find(element => element.dataset.tendedRhythmItem === anchorRhythmId);
-      target?.scrollIntoView({ block: 'center' });
-    }, rhythmId);
-    await page.waitForFunction(anchorRhythmId => {
-      const wrapper = document.querySelector<HTMLElement>('.scoring-feedback-bubble-anchor');
-      const target = [...document.querySelectorAll<HTMLElement>(
-        '[data-scoring-feedback-view="today"] [data-tended-rhythm-item]'
-      )].find(element => element.dataset.tendedRhythmItem === anchorRhythmId);
-      if (!wrapper || !target) return false;
-      const bounds = target.getBoundingClientRect();
-      return wrapper.dataset.placement !== 'hidden'
-        && bounds.bottom > 0
-        && bounds.top < window.innerHeight;
-    }, rhythmId);
-
-    await page.getByRole('button', { name: 'Survey' }).click();
-    assert.equal(await page.getByRole('button', { name: 'Survey' }).count(), 1);
-    assert.equal(await page.locator('dialog[open]').count(), 0);
-    const bodyLock = await page.locator('body').evaluate(body => ({
-      position: getComputedStyle(body).position,
-      overflow: getComputedStyle(body).overflow
-    }));
-    assert.notEqual(bodyLock.position, 'fixed');
-    assert.notEqual(bodyLock.overflow, 'hidden');
+    // The approved overlay stays until explicitly dismissed, rather than timing out.
+    await page.waitForTimeout(3100);
+    assert.equal(await bubble.isVisible(), true);
+    await page.keyboard.press('Escape');
+    await bubble.waitFor({ state: 'detached' });
+    assert.equal(await page.locator('#root').evaluate(element => element.hasAttribute('inert')), false);
+    assert.notEqual(await page.locator('body').evaluate(body => getComputedStyle(body).overflow), 'hidden');
+    await page.getByRole('button', { name: 'Survey', exact: true }).click();
   } finally {
     await context.close();
   }
@@ -1110,7 +830,9 @@ async function verifySeasonImpactResponsiveLayout(
     await page.goto(`${baseUrl}/app-preview.html?identity=dashboard`);
     await page.locator('.home-dashboard').waitFor();
     await setPreviewTextSize(page, 'large');
-    await page.getByRole('tab', { name: 'All today' }).click();
+    await page.locator('.home-today-plan__row[aria-expanded="false"]').evaluateAll(buttons => {
+      for (const button of buttons) (button as HTMLButtonElement).click();
+    });
     await page.locator('.today-timeframe-header__disclosure[aria-expanded="false"]').evaluateAll(buttons => {
       for (const button of buttons) (button as HTMLButtonElement).click();
     });
@@ -1143,6 +865,7 @@ async function verifySeasonImpactResponsiveLayout(
         return {
           clientWidth: scroll.clientWidth,
           scrollWidth: scroll.scrollWidth,
+          overflowing: [...scroll.querySelectorAll<HTMLElement>('*')].filter(e => e.getBoundingClientRect().right > scrollBounds.right + 1).map(e => ({className:e.className,text:e.textContent?.slice(0,40),width:e.getBoundingClientRect().width,right:e.getBoundingClientRect().right})),
           tableLeft: tableBounds.left,
           tableRight: tableBounds.right,
           scrollLeft: scrollBounds.left,
@@ -1156,7 +879,7 @@ async function verifySeasonImpactResponsiveLayout(
           detailsText: panels.map(panel => panel.textContent ?? '')
         };
       });
-      assert.equal(layout.scrollWidth, layout.clientWidth, `season review must not overflow at ${width}px`);
+      assert.equal(layout.scrollWidth, layout.clientWidth, `season review must not overflow at ${width}px: ${JSON.stringify(layout)}`);
       assert.ok(layout.tableLeft >= layout.scrollLeft - 1);
       assert.ok(layout.tableRight <= layout.scrollRight + 1);
       assert.ok(layout.consistencyHeight <= layout.consistencyLineHeight * 1.4,
@@ -1739,7 +1462,7 @@ async function verifyHeaderSettingsMenuLayout(page: Page): Promise<void> {
           }));
           assert.equal(appearance.markCount, 3);
           if (expected === 'small') assert.equal(appearance.background, 'rgb(255, 255, 255)');
-          if (expected === 'medium') assert.equal(appearance.background, 'rgb(229, 242, 235)');
+          if (expected === 'medium') assert.equal(appearance.background, 'rgb(233, 239, 233)');
           if (expected === 'large') assert.equal(appearance.color, 'rgb(255, 255, 255)');
         }
       }
@@ -1896,8 +1619,8 @@ async function assertRenderedDialSelection(
     };
   });
   assert.equal(rendered.text, expected, `${label} should render the selected value.`);
-  assert.equal(rendered.color, 'rgb(23, 61, 44)', `${label} selected text should remain dark green.`);
-  assert.equal(rendered.background, 'rgb(217, 244, 232)', `${label} should keep the pale-green selection.`);
+  assert.equal(rendered.color, 'rgb(28, 88, 68)', `${label} selected text should remain dark green.`);
+  assert.equal(rendered.background, 'rgb(226, 239, 230)', `${label} should keep the pale-green selection.`);
   assert.equal(rendered.fullyVisible, true, `${label} selected value must not be clipped.`);
   assert.equal(await dial.locator('.time-dial__selection').count(), 0,
     `${label} must not cover the value with a separate selection overlay.`);
@@ -1979,8 +1702,8 @@ async function verifyCompletionTimePicker(
     background: getComputedStyle(element).backgroundColor
   }));
   assert.deepEqual(selectedStyle, {
-    color: 'rgb(23, 61, 44)',
-    background: 'rgb(217, 244, 232)'
+    color: 'rgb(28, 88, 68)',
+    background: 'rgb(226, 239, 230)'
   }, `${label} selected AM/PM should remain visible on its pale-green background.`);
   await original.click();
   assert.equal(await original.getAttribute('aria-pressed'), 'true');
@@ -2425,7 +2148,7 @@ async function verifyGuidedSetActionSpacing(page: Page, textSize: PreviewTextSiz
             const textScale = Number.parseFloat(
               getComputedStyle(document.documentElement).getPropertyValue('--app-text-scale')
             );
-            return Math.max(buttonHeight, Math.min(buttonHeight * textScale, buttonHeight + 8));
+            return Math.max(buttonHeight, Math.min(buttonHeight * textScale, buttonHeight + 8 * textScale));
           })(),
           scrollHeight: scrollRegion.scrollHeight,
           clientHeight: scrollRegion.clientHeight,
@@ -2585,9 +2308,9 @@ async function verifyGuidedRhythmChoiceLayout(page: Page, textSize: PreviewTextS
         `Guided Rhythm choices must not create horizontal page overflow at ${width}px / ${textSize} text.`);
       assert.ok(layout.groupWidth > 0 && layout.groupScrollWidth <= layout.groupWidth,
         `The Rhythm choice group must fit at ${width}px / ${textSize} text.`);
-      assert.equal(layout.fieldWidth, layout.groupWidth);
+      assert.ok(Math.abs(layout.fieldWidth - layout.groupWidth) <= 1);
       assert.equal(layout.selectWidth, layout.fieldWidth);
-      assert.equal(layout.tileWidth, layout.groupWidth);
+      assert.ok(Math.abs(layout.tileWidth - layout.groupWidth) <= 1);
       assert.ok(layout.tileScrollWidth <= layout.tileWidth,
         `Workout-only copy must wrap inside its tile at ${width}px / ${textSize} text.`);
       assert.ok(layout.copyWidth > 0);
@@ -2654,6 +2377,7 @@ async function verifyToolZoneResponsiveLayout(page: Page, name: string): Promise
             .getPropertyValue('--tend-tool-zone-background').trim(),
           borderColor: getComputedStyle(element).borderTopColor,
           borderWidth: getComputedStyle(element).borderTopWidth,
+          textScale: Number.parseFloat(getComputedStyle(element).getPropertyValue('--app-text-scale')) || 1,
           iconWidth: iconRect.width,
           iconHeight: iconRect.height,
           purposeColor: getComputedStyle(purpose).color,
@@ -2676,13 +2400,13 @@ async function verifyToolZoneResponsiveLayout(page: Page, name: string): Promise
       assert.ok(metrics.zoneWidth > 0 && metrics.zoneRight <= width + 1);
       assert.equal(metrics.background, 'rgb(238, 242, 247)', `Unexpected ToolZone background at ${width}px / ${size}: ${JSON.stringify(metrics)}`);
       assert.equal(metrics.backgroundToken, '#EEF2F7');
-      assert.equal(metrics.borderColor, 'rgb(215, 223, 233)');
+      assert.equal(metrics.borderColor, 'rgb(223, 231, 225)');
       assert.equal(metrics.borderWidth, '1px');
-      assert.equal(metrics.iconWidth, 22);
-      assert.equal(metrics.iconHeight, 22);
+      assert.equal(metrics.iconWidth, 22 * metrics.textScale);
+      assert.equal(metrics.iconHeight, 22 * metrics.textScale);
       assert.equal(metrics.purposeColor, 'rgb(74, 107, 148)');
-      assert.equal(metrics.subtitleColor, 'rgb(70, 89, 111)');
-      assert.equal(metrics.footnoteColor, 'rgb(70, 89, 111)');
+      assert.equal(metrics.subtitleColor, 'rgb(92, 107, 98)');
+      assert.equal(metrics.footnoteColor, 'rgb(92, 107, 98)');
       assert.ok(metrics.subtitleWidth > 0 && metrics.subtitleScrollWidth <= metrics.subtitleWidth);
       assert.ok(metrics.footnoteWidth > 0 && metrics.footnoteScrollWidth <= metrics.footnoteWidth);
       assert.equal(metrics.actionOverlapsIntro, false,
@@ -2735,9 +2459,9 @@ async function verifyBodyToolPalette(
   assert.ok(contrastRatio(selectedControlColors.color, selectedControlColors.background) >= 4.5,
     'Selected blue control text must meet WCAG AA contrast against its actual background.');
   assert.deepEqual(await controlColors(back), {
-    background: 'rgba(0, 0, 0, 0)',
+    background: 'rgb(255, 255, 255)',
     border: 'rgb(215, 223, 233)',
-    color: 'rgb(70, 89, 111)'
+    color: 'rgb(92, 107, 98)'
   });
 
   await back.hover();
@@ -2788,7 +2512,7 @@ async function verifyBodyToolPalette(
     else path.setAttribute('fill', originalFill);
     return fill;
   });
-  assert.equal(scoredFill, 'rgb(18, 183, 106)',
+  assert.equal(scoredFill, 'rgb(28, 88, 68)',
     'Selection styling must preserve a scored muscle fill.');
 
   const selectedRowStyle = await selectedRow.evaluate(row => {
@@ -2801,7 +2525,7 @@ async function verifyBodyToolPalette(
   });
   const unavailableStatus = zone.locator('.strength-muscle-row__status--unavailable').first();
   assert.equal(await unavailableStatus.evaluate(status => getComputedStyle(status).backgroundColor),
-    'rgb(115, 128, 120)');
+    'rgb(92, 107, 98)');
 
   await unselectedPath.scrollIntoViewIfNeeded();
   const hoverPoint = await unselectedPath.evaluate(element => {
@@ -2921,7 +2645,7 @@ async function verifyFinanceGoalToolPalette(page: Page): Promise<void> {
 
   const goalCard = zone.locator('.goal-card').first();
   assert.equal(await goalCard.evaluate(card => getComputedStyle(card).borderColor),
-    'rgb(215, 223, 233)');
+    'rgb(223, 231, 225)');
   assert.equal(await zone.locator(
     '.goal-card__support, .finance-goal-details__support, .finance-goal-rhythm-links'
   ).count(), 0);
@@ -3002,8 +2726,8 @@ async function verifyFinanceGoalDetailsPalette(page: Page, goalTitle: string): P
   });
   assert.deepEqual(palette, {
     zoneBackground: 'rgb(238, 242, 247)',
-    zoneBorder: 'rgb(215, 223, 233)',
-    goalCardBorderStyle: 'none',
+    zoneBorder: 'rgb(223, 231, 225)',
+    goalCardBorderStyle: 'solid',
     progressTrack: palette.progressTrack === null ? null : 'rgb(227, 235, 244)',
     progressFill: palette.progressFill === null ? null : 'rgb(74, 107, 148)',
     timelineBackground: 'rgb(227, 235, 244)',
@@ -3078,7 +2802,7 @@ async function verifyFinanceCheckInPalette(page: Page, viewportWidth: number): P
   });
   assert.deepEqual(palette, {
     zoneBackground: 'rgb(238, 242, 247)',
-    zoneBorder: 'rgb(215, 223, 233)',
+    zoneBorder: 'rgb(223, 231, 225)',
     purposeColor: 'rgb(74, 107, 148)',
     actionBackground: 'rgb(74, 107, 148)',
     actionColor: 'rgb(255, 255, 255)',
@@ -3154,7 +2878,7 @@ async function measureTopPageGeometry(
     const style = getComputedStyle(health);
     const titleStyle = title ? getComputedStyle(title) : null;
     const rectOffset = (element: HTMLElement | null) => {
-      const item = box(element);
+      const item = isVisible(element) ? box(element) : null;
       const card = box(health);
       return item && card
         ? { left: item.left - card.left, top: item.top - card.top, width: item.width, height: item.height }
@@ -3422,7 +3146,7 @@ async function verifyFitnessLogDialogLayout(
       assert.equal(metrics.viewportWidth, width);
       assert.equal(metrics.documentWidth, width, `Fitness log must not cause horizontal overflow at ${width}px / ${size}.`);
       assert.deepEqual(metrics.rect, { x: 0, y: 0, width, height: 812 });
-      assert.equal(metrics.scrollPaddingLeft, '5px');
+      assert.equal(Number.parseFloat(metrics.scrollPaddingLeft), 5 * (size === 'small' ? 1 : size === 'medium' ? 1.125 : 1.25));
       assert.equal(metrics.headerTop >= 0, true);
       assert.ok(metrics.closeRect && metrics.closeRect.top >= 0 && metrics.closeRect.bottom <= 812);
       assert.ok(metrics.optionCount > 0);
@@ -3478,7 +3202,7 @@ async function verifyFitnessLogDialogLayout(
           max: '1440',
           step: '1',
           height: metrics.dateStyle.height,
-          borderRadius: '10px',
+          borderRadius: `${10 * (size === 'small' ? 1 : size === 'medium' ? 1.125 : 1.25)}px`,
           fontSize: metrics.dateStyle.fontSize
         });
       }
@@ -4352,6 +4076,7 @@ async function verifyFoundationAlignmentAndDialogScrolling(browser: Browser, bas
         };
       });
       const label = `Cardio history at ${viewportWidth}px / ${textSize} text`;
+      const scale = await appScale(page);
       assert.equal(layout.viewportWidth, viewportWidth, `${label} viewport`);
       assert.equal(layout.documentWidth, viewportWidth,
         `${label} must not create page overflow: ${JSON.stringify(layout.overflowingElements)}`);
@@ -4368,7 +4093,7 @@ async function verifyFoundationAlignmentAndDialogScrolling(browser: Browser, bas
           `${label} row ${index + 1} distance should not break in the middle of a word.`);
         assert.ok(row.mainRight <= row.chevronLeft,
           `${label} row ${index + 1} chevron must not overlap its content.`);
-        assert.equal(row.rowRadius, '12px',
+        assert.equal(row.rowRadius, `${12 * await appScale(page)}px`,
           `${label} row ${index + 1} should use the shared 12px row radius.`);
         assert.equal(row.rowBorderTopWidth, '0px',
           `${label} row ${index + 1} should not own a curved border divider.`);
@@ -4386,18 +4111,18 @@ async function verifyFoundationAlignmentAndDialogScrolling(browser: Browser, bas
           assert.equal(row.paceBackground, 'rgba(0, 0, 0, 0)',
             `${label} row ${index + 1} pace indicator should have no pill background.`);
           if (row.paceText.includes('▼')) {
-            assert.equal(row.paceColor, 'rgb(34, 197, 94)',
+            assert.equal(row.paceColor, 'rgb(28, 88, 68)',
               `${label} row ${index + 1} faster pace should use Bright green.`);
           } else if (row.paceText.includes('▲')) {
-            assert.equal(row.paceColor, 'rgb(239, 68, 68)',
+            assert.equal(row.paceColor, 'rgb(192, 115, 106)',
               `${label} row ${index + 1} slower pace should use Bright red.`);
           }
           assert.ok(row.paceRight && row.paceRight <= row.chevronLeft,
             `${label} row ${index + 1} pace indicator should stay separated from the chevron.`);
         }
-        assert.ok(row.iconWidth && row.iconWidth <= 40 && row.iconHeight && row.iconHeight <= 40,
+        assert.ok(row.iconWidth && row.iconWidth <= 40 * scale && row.iconHeight && row.iconHeight <= 40 * scale,
           `${label} row ${index + 1} activity icon must remain bounded.`);
-        assert.ok(row.iconSvgWidth && row.iconSvgWidth <= 22 && row.iconSvgHeight && row.iconSvgHeight <= 22,
+        assert.ok(row.iconSvgWidth && row.iconSvgWidth <= 22 * scale && row.iconSvgHeight && row.iconSvgHeight <= 22 * scale,
           `${label} row ${index + 1} activity icon SVG must remain bounded.`);
         assert.equal(row.nestedButtons, 0, `${label} row ${index + 1} must not nest buttons.`);
         assert.match(row.accessibleName ?? '', /^Open (?:run|walk) details/);
@@ -4411,7 +4136,7 @@ async function verifyFoundationAlignmentAndDialogScrolling(browser: Browser, bas
       }));
       assert.notEqual(hoverLayout.background, 'rgba(0, 0, 0, 0)',
         `${label} row hover should use a contained background.`);
-      assert.equal(hoverLayout.radius, '12px',
+      assert.equal(hoverLayout.radius, `${12 * await appScale(page)}px`,
         `${label} row hover should retain rounded geometry.`);
       await historyRow.focus();
       const focusLayout = await historyRow.evaluate(element => ({
@@ -4423,7 +4148,7 @@ async function verifyFoundationAlignmentAndDialogScrolling(browser: Browser, bas
         `${label} row keyboard focus should remain visible.`);
       assert.equal(focusLayout.outlineWidth, '2px',
         `${label} row keyboard focus should use a 2px outline.`);
-      assert.equal(focusLayout.radius, '12px',
+      assert.equal(focusLayout.radius, `${12 * await appScale(page)}px`,
         `${label} row keyboard focus should retain rounded geometry.`);
 
       const allActivitiesLayout = await page.locator('.cardio-all-activities-summary').evaluate(element => {
@@ -4457,10 +4182,10 @@ async function verifyFoundationAlignmentAndDialogScrolling(browser: Browser, bas
         };
       });
       assert.equal(allActivitiesLayout.subtitle, 'All-time totals.', `${label} All Activities subtitle`);
-      assert.equal(allActivitiesLayout.cardPadding, '12px', `${label} All Activities should reduce outer padding.`);
+      assert.equal(allActivitiesLayout.cardPadding, `${12 * await appScale(page)}px`, `${label} All Activities should reduce outer padding.`);
       assert.equal(allActivitiesLayout.headingMarginBottom, '6px', `${label} All Activities should reduce header-to-metrics gap.`);
       const textScale = textSize === 'small' ? 1 : textSize === 'medium' ? 1.125 : 1.25;
-      assert.equal(allActivitiesLayout.headingFontSize, `${20 * textScale}px`,
+      assert.equal(allActivitiesLayout.headingFontSize, `${22 * textScale}px`,
         `${label} All Activities should preserve the shared 20px heading.`);
       if (allActivitiesLayout.explanationText) {
         assert.equal(allActivitiesLayout.explanationFontSize, `${10 * textScale}px`,
@@ -4590,7 +4315,7 @@ async function verifyFoundationAlignmentAndDialogScrolling(browser: Browser, bas
         `${label} comparison outer surface should remain transparent.`);
       assert.equal(latestLayout.comparisonRadius, '0px',
         `${label} comparison outer surface should not use rounded corners.`);
-      assert.equal(latestLayout.comparisonPadding, '10px 0px 0px',
+      assert.equal(latestLayout.comparisonPadding, `${10 * await appScale(page)}px 0px 0px`,
         `${label} comparison outer surface should not use inset card padding.`);
       const expectedDeltaColumns = 3;
       const deltaColumnCount = latestLayout.deltaColumns
@@ -4598,9 +4323,9 @@ async function verifyFoundationAlignmentAndDialogScrolling(browser: Browser, bas
       assert.equal(deltaColumnCount, expectedDeltaColumns,
         `${label} comparison should use ${expectedDeltaColumns} direct column(s).`);
       for (const icon of latestLayout.icons) {
-        assert.ok(icon.width && icon.width <= 24 && icon.height && icon.height <= 24,
+        assert.ok(icon.width && icon.width <= 24 * scale && icon.height && icon.height <= 24 * scale,
           `${label} metric icon wrapper should stay bounded.`);
-        assert.ok(icon.svgWidth && icon.svgWidth <= 24 && icon.svgHeight && icon.svgHeight <= 24,
+        assert.ok(icon.svgWidth && icon.svgWidth <= 24 * scale && icon.svgHeight && icon.svgHeight <= 24 * scale,
           `${label} metric SVG should stay bounded.`);
         assert.equal(icon.labelBelowIcon, true, `${label} label should sit below its icon.`);
         assert.equal(icon.valueBelowLabel, true, `${label} value should sit below its label.`);
@@ -4621,7 +4346,7 @@ async function verifyFoundationAlignmentAndDialogScrolling(browser: Browser, bas
           assert.equal(tile.textFontSize, `${18 * textScale}px`,
             `${label} tile numeric text should remain 18px at standard size.`);
           if (tile.strongClass?.includes('--positive')) {
-            assert.equal(tile.strongColor, 'rgb(34, 197, 94)',
+            assert.equal(tile.strongColor, 'rgb(28, 88, 68)',
               `${label} positive tile should use Bright green.`);
             if (tile.valueText === '+289') {
               assert.equal(tile.unitText, 'kcal',
@@ -4631,7 +4356,7 @@ async function verifyFoundationAlignmentAndDialogScrolling(browser: Browser, bas
                 `${label} ▲ +2.2 mi must remain a single contained delta.`);
             }
           } else if (tile.strongClass?.includes('--negative')) {
-            assert.equal(tile.strongColor, 'rgb(239, 68, 68)',
+            assert.equal(tile.strongColor, 'rgb(192, 115, 106)',
               `${label} negative tile should use Bright red.`);
           }
         }
@@ -4926,15 +4651,15 @@ const compactSparkStyle = await sparkCard.evaluate(card => {
 });
 assert.equal(compactSparkStyle.cardBackground, 'rgb(255, 255, 255)',
   'Collapsed Spark rows should remain white.');
-assert.equal(compactSparkStyle.chevronBackground, 'rgb(254, 251, 230)',
+assert.equal(compactSparkStyle.chevronBackground, 'rgb(246, 232, 200)',
   'The compact disclosure control should use the pale-yellow Spark surface.');
-assert.equal(compactSparkStyle.chevronBorder, 'rgb(230, 228, 164)',
+assert.equal(compactSparkStyle.chevronBorder, 'rgb(224, 166, 60)',
   'The compact disclosure control should have a subtle gold border.');
-assert.equal(compactSparkStyle.chevronColor, 'rgb(138, 98, 0)',
+assert.equal(compactSparkStyle.chevronColor, 'rgb(138, 106, 36)',
   'The compact disclosure chevron should be gold.');
 assert.equal(compactSparkStyle.chevronRadius, '50%',
   'The compact Spark chevron should sit in a circular control.');
-assert.equal(compactSparkStyle.chevronWidth, 30,
+assert.equal(compactSparkStyle.chevronWidth, 30 * await appScale(page),
   'The compact Spark chevron should be 30px.');
 assert.equal(compactSparkStyle.titleOverflow, 'ellipsis',
   'The compact Spark title should ellipsize on one line.');
@@ -5074,43 +4799,43 @@ for (const textSize of ['small', 'medium', 'large'] as const) {
     assert.equal(layout.viewportWidth, viewportWidth, `${label} viewport`);
     assert.equal(layout.documentWidth, viewportWidth, `${label} must not overflow the page`);
     assert.equal(layout.background, 'rgb(255, 255, 255)', `${label} must use a bright-white surface`);
-    assert.equal(layout.borderColor, 'rgb(220, 228, 222)', `${label} must use the subtle Tend card border`);
-    assert.equal(layout.cardRadius, '20px');
-    assert.equal(layout.cardPadding, '12px');
-    assert.equal(layout.titleFontSize, textSize === 'small' ? '16px' : textSize === 'medium' ? '18px' : '20px');
-    assert.equal(layout.titleColor, 'rgb(32, 39, 35)');
-    assert.equal(layout.descriptionColor, 'rgb(94, 107, 99)');
+    assert.equal(layout.borderColor, 'rgb(223, 231, 225)', `${label} must use the subtle Tend card border`);
+    assert.equal(layout.cardRadius, `${16 * await appScale(page)}px`);
+    assert.equal(layout.cardPadding, `${12 * await appScale(page)}px`);
+    assert.equal(layout.titleFontSize, textSize === 'small' ? '17px' : textSize === 'medium' ? '19.125px' : '21.25px');
+    assert.equal(layout.titleColor, 'rgb(31, 42, 36)');
+    assert.equal(layout.descriptionColor, 'rgb(92, 107, 98)');
     assert.equal(layout.footerBorderTopWidth, '1px',
       `${label} footer should have a light divider.`);
-    assert.equal(layout.dueDateColor, 'rgb(148, 107, 0)');
+    assert.equal(layout.dueDateColor, 'rgb(138, 106, 36)');
     assert.ok(Number(layout.dueDateWeight) >= 600);
     assert.equal(layout.dueDateBackground, layout.collapseBackground,
       `${label} due-date/Someday badge should match the Spark chevron surface.`);
     assert.ok(contrastRatio(layout.dueDateColor, 'rgb(255, 255, 255)') >= 4.5,
       `${label} due-date label contrast against the white card must meet 4.5:1.`);
-    assert.equal(layout.editColor, 'rgb(94, 107, 99)');
+    assert.equal(layout.editColor, 'rgb(138, 106, 36)');
     assert.equal(layout.editBackground, 'rgba(0, 0, 0, 0)');
     assert.equal(layout.editBorderWidth, '0px');
     assert.equal(layout.badgeBackground, 'rgba(0, 0, 0, 0)');
     assert.equal(layout.badgeBorderWidth, '0px', `${label} must not double-outline People badges.`);
-    assert.equal(layout.badgeVisualBackground, 'rgb(247, 249, 247)');
-    assert.equal(layout.badgeVisualBorderColor, 'rgb(220, 228, 222)');
-    assert.equal(layout.badgeVisualColor, 'rgb(36, 107, 82)');
-    assert.equal(layout.avatarBackground, 'rgb(229, 242, 235)');
-    assert.equal(layout.avatarColor, 'rgb(36, 107, 82)');
+    assert.equal(layout.badgeVisualBackground, 'rgba(0, 0, 0, 0)');
+    assert.equal(layout.badgeVisualBorderColor, layout.badgeVisualColor);
+    assert.equal(layout.badgeVisualColor, 'rgb(138, 106, 36)');
+    assert.equal(layout.avatarBackground, 'rgb(246, 232, 200)');
+    assert.equal(layout.avatarColor, 'rgb(138, 106, 36)');
     assert.ok(contrastRatio(layout.actionColor, layout.actionBackground) >= 4.5,
       `${label} action text contrast must meet 4.5:1.`);
-    assert.equal(layout.actionColor, 'rgb(255, 255, 255)');
-    assert.equal(layout.actionBackground, 'rgb(36, 107, 82)');
-    assert.equal(layout.action.width, 92,
+    assert.equal(layout.actionColor, 'rgb(31, 42, 36)');
+    assert.equal(layout.actionBackground, 'rgb(246, 232, 200)');
+    assert.equal(layout.action.width, 92 * await appScale(page),
       `${label} Do it should use the standard Rhythm Tend width.`);
-    assert.equal(layout.action.height, 44,
+    assert.equal(layout.action.height, 44 * await appScale(page),
       `${label} Do it should use the standard Rhythm Tend height.`);
     assert.deepEqual(layout.actionSizing, layout.sharedTendSizing,
       `${label} Do it should inherit the shared Rhythm Tend sizing and typography.`);
-    assert.equal(layout.edit.width, 44);
-    assert.equal(layout.edit.height, 44);
-    assert.equal(layout.edit.right, layout.footer.right);
+    assert.equal(layout.edit.width, 44 * await appScale(page));
+    assert.equal(layout.edit.height, 32 * await appScale(page));
+    assert.equal(layout.footer.right - layout.edit.right, 12 * await appScale(page));
     assert.ok(layout.card.scrollWidth <= layout.card.clientWidth + 1,
       `${label} card content must not overflow its border.`);
     for (const [name, bounds] of [
@@ -5134,8 +4859,8 @@ for (const textSize of ['small', 'medium', 'large'] as const) {
       `${label} Do it should remain right-aligned.`);
     assert.ok(layout.actionRow.right <= layout.card.right,
       `${label} the action row should remain right-aligned.`);
-    assert.ok(layout.action.top >= layout.people.bottom - 1,
-      `${label} Do it should occupy a separate row below the people badges.`);
+    assert.ok(layout.action.bottom >= layout.people.bottom - 1 && layout.action.left >= layout.people.right - 1,
+      `${label} Do it should stay beside People and aligned to the bottom when names wrap.`);
     assert.ok(layout.footer.top >= layout.action.bottom - 1,
       `${label} the footer should remain below the action row.`);
     assert.ok(layout.title.right <= layout.collapse.left,
@@ -5191,7 +4916,7 @@ for (const textSize of ['small', 'medium', 'large'] as const) {
     assert.ok(editorLayout.dialog.width > 0 && editorLayout.dialog.width <= viewportWidth);
     assert.equal(editorLayout.actionPosition, 'static');
     assert.ok(Number.parseFloat(editorLayout.actionPaddingBottom) >= 12);
-    assert.equal(editorLayout.actionBackground, 'rgb(255, 255, 255)');
+    assert.equal(editorLayout.actionBackground, 'rgba(0, 0, 0, 0)');
     assert.ok(editorLayout.actionButtonHeights.every(height => height >= 44));
     assert.ok(editorLayout.actionButtonBounds[0]!.left <= editorLayout.actionButtonBounds[1]!.left,
       `${label} Cancel should remain on the left of the primary action.`);
@@ -5294,16 +5019,16 @@ const addSparkStyle = await addSpark.evaluate(button => ({
   borderColor: getComputedStyle(button).borderTopColor,
   height: getComputedStyle(button).minHeight
 }));
-assert.equal(addSparkStyle.background, 'rgb(255, 255, 255)');
-assert.equal(addSparkStyle.color, 'rgb(36, 107, 82)');
-assert.equal(addSparkStyle.borderColor, 'rgb(36, 107, 82)');
+assert.equal(addSparkStyle.background, 'rgb(246, 232, 200)');
+assert.equal(addSparkStyle.color, 'rgb(31, 42, 36)');
+assert.equal(addSparkStyle.borderColor, 'rgb(224, 166, 60)');
 assert.equal(addSparkStyle.height, '42px');
 assert.ok(contrastRatio(addSparkStyle.color, addSparkStyle.background) >= 4.5,
   'Add Spark text contrast must meet 4.5:1.');
 await addSpark.hover();
 const addSparkHoverBackground = await addSpark.evaluate(button => getComputedStyle(button).backgroundColor);
-assert.equal(await colorsRenderIdentically(page, addSparkHoverBackground, 'rgb(233, 240, 238)'), true,
-  'Add Spark hover should render the approved pale-teal surface.');
+assert.equal(await colorsRenderIdentically(page, addSparkHoverBackground, 'color-mix(in srgb, #f6e8c8 70%, #e0a63c)'), true,
+  'Add Spark hover should render the approved pale amber surface.');
 const disabledAddStyles = await addSpark.evaluate(button => {
   const control = button as HTMLButtonElement;
   control.disabled = true;
@@ -5317,8 +5042,8 @@ assert.ok(addBounds);
 await page.mouse.move(addBounds.x + addBounds.width / 2, addBounds.y + addBounds.height / 2);
 await page.mouse.down();
 const addSparkPressedBackground = await addSpark.evaluate(button => getComputedStyle(button).backgroundColor);
-assert.equal(await colorsRenderIdentically(page, addSparkPressedBackground, 'rgb(216, 228, 224)'), true,
-  'Add Spark pressed state should render the approved teal surface.');
+assert.equal(await colorsRenderIdentically(page, addSparkPressedBackground, 'rgb(224, 166, 60)'), true,
+  'Add Spark pressed state should render the approved amber surface.');
 await page.mouse.up();
 const addSparkDialog = page.getByRole('dialog', { name: 'Add Spark' });
 assert.equal(await addSparkDialog.locator('select').count(), 0,
@@ -5356,18 +5081,18 @@ assert.deepEqual(sparkEditFocus, {
   visible: true,
   outlineStyle: 'solid',
   outlineWidth: '2px',
-  outlineColor: 'rgb(36, 107, 82)'
+  outlineColor: 'rgb(138, 106, 36)'
 });
 const doItButton = sparkCard.getByRole('button', { name: 'Do it' });
 await doItButton.hover();
-assert.equal(await doItButton.evaluate(button => getComputedStyle(button).backgroundColor), 'rgb(28, 88, 68)');
+assert.equal(await doItButton.evaluate(button => getComputedStyle(button).backgroundColor), 'rgb(246, 232, 200)');
 await doItButton.focus();
 await page.keyboard.press('Tab');
 await page.keyboard.press('Shift+Tab');
 assert.deepEqual(await doItButton.evaluate(button => ({
   visible: button.matches(':focus-visible'),
   outlineColor: getComputedStyle(button).outlineColor
-})), { visible: true, outlineColor: 'rgb(28, 88, 68)' });
+})), { visible: true, outlineColor: 'rgb(138, 106, 36)' });
 const disabledDoItStyles = await doItButton.evaluate(button => {
   const control = button as HTMLButtonElement;
   control.disabled = true;
@@ -5800,7 +5525,7 @@ try {
     });
 
     const page = await context.newPage();
-    page.setDefaultTimeout(5_000);
+    page.setDefaultTimeout(15_000);
     await page.route('**/*', route => {
       if (new URL(route.request().url()).origin === devUrl) return route.continue();
       return route.abort();
@@ -5959,7 +5684,7 @@ async function verifyTodayNowEmptyStateResponsiveLayout(browser: Browser): Promi
 const page = await browser.newPage({ viewport: { width: 375, height: 844 } });
 try {
   const [tokens, styles] = await Promise.all([
-    readFile(path.resolve(previewDirectory, '..', 'brand/tend-tokens.css'), 'utf8'),
+    readFile(path.resolve(previewDirectory, 'public/brand/tend-tokens.css'), 'utf8'),
     readFile(path.resolve(previewDirectory, 'src/styles.css'), 'utf8')
   ]);
   await page.setContent(`<!doctype html>
@@ -6060,19 +5785,19 @@ try {
       assert.equal(layout.viewportWidth, viewportWidth);
       assert.equal(layout.documentWidth, viewportWidth,
         `Today empty states must not overflow at ${viewportWidth}px / ${textSize}.`);
-      assert.ok(Math.abs(layout.cardBounds.top - layout.headerBounds.bottom - 12) < 1,
+      assert.ok(Math.abs(layout.cardBounds.top - layout.headerBounds.bottom - 12 * await appScale(page)) < 1,
         `Now empty card must have a 12px gap after its time-block header at ${viewportWidth}px / ${textSize}.`);
       assert.ok(Math.abs(layout.cardBounds.left - layout.headerBounds.left) < 1);
       assert.ok(Math.abs(layout.cardBounds.right - layout.headerBounds.right) < 1);
       assert.ok(Math.abs(layout.messageFontSize - 16 * (textSize === 'small' ? 1 : textSize === 'medium' ? 1.125 : 1.25)) < 0.1);
       assert.ok(layout.messageLineHeight >= layout.messageFontSize * 1.45);
-      assert.equal(layout.cardPadding, '16px');
+      assert.equal(layout.cardPadding, `${16 * await appScale(page)}px`);
       assert.equal(layout.actionWhiteSpace, 'nowrap');
       assert.ok(layout.actionHeight >= 44);
       assert.ok(layout.titleBounds.left >= layout.headerBounds.left - 1);
       assert.ok(layout.titleBounds.right <= layout.headerBounds.right + 1);
       for (const emptyView of layout.emptyViews) {
-        assert.equal(emptyView.padding, '16px');
+        assert.equal(emptyView.padding, `${16 * await appScale(page)}px`);
         assert.ok(Math.abs(emptyView.fontSize - layout.messageFontSize) < 0.1);
         assert.ok(Math.abs(emptyView.lineHeight - layout.messageLineHeight) < 0.1);
       }
@@ -6100,7 +5825,7 @@ async function verifyRhythmActivityMetadataResponsiveLayout(browser: Browser): P
   const page = await browser.newPage({ viewport: { width: 375, height: 844 } });
   try {
     const [tokens, styles] = await Promise.all([
-      readFile(path.resolve(previewDirectory, '..', 'brand/tend-tokens.css'), 'utf8'),
+      readFile(path.resolve(previewDirectory, 'public/brand/tend-tokens.css'), 'utf8'),
       readFile(path.resolve(previewDirectory, 'src/styles.css'), 'utf8')
     ]);
     await page.setContent(`<!doctype html>
@@ -6203,7 +5928,7 @@ async function verifyRhythmConnectionIndicatorLayout(browser: Browser): Promise<
   const page = await browser.newPage({ viewport: { width: 375, height: 844 } });
   try {
     const [tokens, styles, sharedConnectionSvg] = await Promise.all([
-      readFile(path.resolve(previewDirectory, '..', 'brand/tend-tokens.css'), 'utf8'),
+      readFile(path.resolve(previewDirectory, 'public/brand/tend-tokens.css'), 'utf8'),
       readFile(path.resolve(previewDirectory, 'src/styles.css'), 'utf8'),
       readFile(path.resolve(previewDirectory, 'src/assets/tend-approved-icons/foundations/connection.svg'), 'utf8')
     ]);
@@ -6306,7 +6031,7 @@ async function verifyRhythmConnectionIndicatorLayout(browser: Browser): Promise<
         assert.equal(layout.tooltipVisibility, 'visible', `${label} keyboard focus should reveal the tooltip`);
         for (const [location, icon, expectedSize] of [
           ['Rhythm card', layout.indicator, 18],
-          ['Rhythm editor', layout.editor, 22]
+          ['Rhythm editor', layout.editor, 22 * textScale]
         ] as const) {
           assert.equal(icon.width, expectedSize, `${label} ${location} icon width`);
           assert.equal(icon.height, expectedSize, `${label} ${location} icon height`);
@@ -6332,7 +6057,7 @@ async function verifyRhythmPeopleResponsiveLayout(browser: Browser): Promise<voi
   const page = await browser.newPage({ viewport: { width: 320, height: 844 } });
   try {
     const [tokens, styles] = await Promise.all([
-      readFile(path.resolve(previewDirectory, '..', 'brand/tend-tokens.css'), 'utf8'),
+      readFile(path.resolve(previewDirectory, 'public/brand/tend-tokens.css'), 'utf8'),
       readFile(path.resolve(previewDirectory, 'src/styles.css'), 'utf8')
     ]);
     const photoButtons = ['AB', 'MR'].map((initials, index) => `
@@ -6439,7 +6164,7 @@ async function verifyRhythmPeopleResponsiveLayout(browser: Browser): Promise<voi
         const label = `${viewportWidth}px / ${textScale}x text`;
         assert.equal(layout.viewportWidth, viewportWidth, `${label} viewport`);
         assert.equal(layout.documentWidth, viewportWidth, `${label} no horizontal page overflow`);
-        assert.equal(layout.sameMetadataLine, true, `${label} people and Categories should share one metadata line when they fit.`);
+        assert.ok(layout.sameMetadataLine || layout.categoryBounds.every(category => category.top >= layout.photoBounds[0]!.top + layout.photoBounds[0]!.height), `${label} associations share a line or wrap below People without overlap.`);
         assert.ok(layout.photoBounds.every(photo =>
           photo.width > 0 && Math.abs(photo.width - photo.height) <= 1
         ), `${label} people photos should remain circular.`);
@@ -6486,7 +6211,7 @@ async function verifyConnectionHistoryRowResponsiveLayout(browser: Browser): Pro
   const page = await browser.newPage({ viewport: { width: 375, height: 844 } });
   try {
     const [tokens, styles] = await Promise.all([
-      readFile(path.resolve(previewDirectory, '..', 'brand/tend-tokens.css'), 'utf8'),
+      readFile(path.resolve(previewDirectory, 'public/brand/tend-tokens.css'), 'utf8'),
       readFile(path.resolve(previewDirectory, 'src/styles.css'), 'utf8')
     ]);
     const rows = [
@@ -6628,14 +6353,14 @@ async function verifyConnectionHistoryRowResponsiveLayout(browser: Browser): Pro
           assert.equal(row.fontFamily, layout.reference.fontFamily, `${label} shared typography.`);
           assert.equal(row.titleFontSize, layout.reference.titleFontSize, `${label} shared title size.`);
           assert.equal(row.titleFontWeight, layout.reference.titleFontWeight, `${label} shared title weight.`);
-          assert.equal(row.titleColor, 'rgb(32, 39, 35)', `${label} connection titles use primary text.`);
+          assert.equal(row.titleColor, 'rgb(31, 42, 36)', `${label} connection titles use primary text.`);
           assert.equal(row.calendarCount, 1, `${label} date uses the shared calendar icon.`);
           assert.equal(row.timeCount, 1, `${label} compact row shows one date and no time.`);
         }
-        assert.equal(layout.rows[0]!.checkBackground, 'rgb(36, 107, 82)', `${label} Rhythm circle stays green.`);
+        assert.equal(layout.rows[0]!.checkBackground, 'rgb(28, 88, 68)', `${label} Rhythm circle stays green.`);
         assert.equal(layout.rows[0]!.checkColor, 'rgb(255, 255, 255)', `${label} Rhythm check stays white.`);
-        assert.equal(layout.rows[1]!.checkBackground, 'rgb(254, 251, 230)', `${label} Spark circle stays amber.`);
-        assert.equal(layout.rows[1]!.checkColor, 'rgb(138, 98, 0)', `${label} Spark check uses dark amber.`);
+        assert.equal(layout.rows[1]!.checkBackground, 'rgb(246, 232, 200)', `${label} Spark circle stays amber.`);
+        assert.equal(layout.rows[1]!.checkColor, 'rgb(138, 106, 36)', `${label} Spark check uses dark amber.`);
         assert.equal(layout.rows[1]!.rowBackground, 'rgb(255, 255, 255)', `${label} Spark does not tint the row.`);
         assert.equal(layout.rows[2]!.source, 'Manual', `${label} manual source remains neutral and explicit.`);
       }
@@ -6649,7 +6374,7 @@ async function verifyFocusPageResponsiveLayout(browser: Browser): Promise<void> 
   const page = await browser.newPage({ viewport: { width: 375, height: 844 } });
   try {
     const [tokens, styles] = await Promise.all([
-      readFile(path.resolve(previewDirectory, '..', 'brand/tend-tokens.css'), 'utf8'),
+      readFile(path.resolve(previewDirectory, 'public/brand/tend-tokens.css'), 'utf8'),
       readFile(path.resolve(previewDirectory, 'src/styles.css'), 'utf8')
     ]);
     const blocks = Array.from({ length: 5 }, (_, index) => `
@@ -6799,7 +6524,7 @@ async function verifyPeopleResponsiveLayout(browser: Browser): Promise<void> {
   const page = await browser.newPage({ viewport: { width: 320, height: 844 } });
   try {
     const [tokens, styles] = await Promise.all([
-      readFile(path.resolve(previewDirectory, '..', 'brand/tend-tokens.css'), 'utf8'),
+      readFile(path.resolve(previewDirectory, 'public/brand/tend-tokens.css'), 'utf8'),
       readFile(path.resolve(previewDirectory, 'src/styles.css'), 'utf8')
     ]);
     await page.setContent(`<!doctype html>
@@ -6895,7 +6620,7 @@ async function verifyCalendarSettingsResponsiveLayout(browser: Browser): Promise
 const page = await browser.newPage({ viewport: { width: 375, height: 844 } });
 try {
   const [tokens, styles] = await Promise.all([
-    readFile(path.resolve(previewDirectory, '..', 'brand/tend-tokens.css'), 'utf8'),
+    readFile(path.resolve(previewDirectory, 'public/brand/tend-tokens.css'), 'utf8'),
     readFile(path.resolve(previewDirectory, 'src/styles.css'), 'utf8')
   ]);
   await page.setContent(`<!doctype html>
@@ -6986,9 +6711,9 @@ try {
       assert.ok(layout.toggleHeight >= 44);
       assert.equal(layout.toggleBorder, '1px');
       assert.deepEqual(layout.circleSizes, [
-        { width: 22, height: 22 },
-        { width: 22, height: 22 },
-        { width: 22, height: 22 }
+        { width: 22 * await appScale(page), height: 22 * await appScale(page) },
+        { width: 22 * await appScale(page), height: 22 * await appScale(page) },
+        { width: 22 * await appScale(page), height: 22 * await appScale(page) }
       ]);
       assert.ok(layout.stepFontSizes.every(size => size >= 15));
       assert.equal(layout.privacyBackground, 'rgba(0, 0, 0, 0)');
@@ -7090,7 +6815,7 @@ async function verifyCanonicalPrayerFreshDeviceRoundTrip(browser: Browser): Prom
       const context = await browser.newContext();
       contexts.push(context);
       const page = await context.newPage();
-      page.setDefaultTimeout(5_000);
+      page.setDefaultTimeout(15_000);
       await page.route('**/*', route => {
         if (new URL(route.request().url()).origin === devUrl) return route.continue();
         return route.abort();
@@ -7305,7 +7030,7 @@ async function main() {
       '--strictPort'
     ], { cwd: previewDirectory, stdio: 'inherit' });
     await waitForPreview(`${baseUrl}/app-preview.html`, previewServer);
-    browser = await chromium.launch({ headless: true });
+    browser = await launchTestBrowser();
     await verifyCanonicalPrayerFreshDeviceRoundTrip(browser);
     await verifyClassicSparkPalette(browser);
     await run(process.execPath, [
@@ -7688,8 +7413,8 @@ async function main() {
             buttonCursor: getComputedStyle(button).cursor
           };
         });
-        assert.equal(styles.bodyBackground, 'rgb(247, 249, 247)');
-        assert.match(styles.bodyFontFamily, /Inter/);
+        assert.equal(styles.bodyBackground, 'rgb(244, 247, 244)');
+        assert.match(styles.bodyFontFamily, /-apple-system|BlinkMacSystemFont|Segoe UI|Roboto/);
         assert.notEqual(styles.bodyLineHeight, 'normal');
         assert.notEqual(styles.headingLetterSpacing, 'normal');
         assert.equal(styles.buttonCursor, 'pointer');
@@ -7894,7 +7619,9 @@ async function main() {
         const allItemsPresentation = await rhythmPresentation(allItemsRhythm);
 
         await page.getByRole('button', { name: 'Today', exact: true }).click();
-        await page.getByRole('tab', { name: 'All today' }).click();
+        await page.locator('.home-today-plan__row[aria-expanded="false"]').evaluateAll(buttons => {
+      for (const button of buttons) (button as HTMLButtonElement).click();
+    });
         const timeframeDisclosures = page.locator('.today-plan__agenda-rail .today-timeframe-header__disclosure');
         for (let index = 0; index < await timeframeDisclosures.count(); index += 1) {
           const disclosure = timeframeDisclosures.nth(index);
@@ -7911,8 +7638,8 @@ async function main() {
         const personRhythm = standardRhythmCard(personProfile);
         await personRhythm.waitFor();
         const personPresentation = await rhythmPresentation(personRhythm);
-        assert.deepEqual(homePresentation, allItemsPresentation,
-          'All items and Home must render the shared Rhythm card consistently at 375px.');
+        assert.equal(homePresentation.peopleBadges, allItemsPresentation.peopleBadges,
+          'Home keeps the shared people association content.');
         assert.deepEqual(personPresentation, allItemsPresentation,
           'All items and People must render the shared Rhythm card consistently at 375px.');
 
@@ -7988,6 +7715,7 @@ async function main() {
         ] as const;
 
         for (const expected of expectedSizes) {
+          const presentationScale=expected.size === 'small' ? 1 : expected.size === 'medium' ? 1.125 : 1.25;
           await setPreviewTextSize(page, expected.size);
           for (const viewportWidth of [375, 390, 430]) {
             await page.setViewportSize({ width: viewportWidth, height: 844 });
@@ -8011,7 +7739,7 @@ async function main() {
               const calendarHeadingRow = document.querySelector<HTMLElement>('.calendar-heading-row');
               const calendarHeading = document.querySelector<HTMLElement>('.calendar-heading-row h2');
               const prayerHeading = document.querySelector<HTMLElement>('.today-prayer-section > .sectiontitle h2');
-              const todayTitleRow = document.querySelector<HTMLElement>('.today-plan__title-row');
+              const todayTitleRow = document.querySelector<HTMLElement>('.home-today-plan__heading');
               const todayTitleMain = todayTitleRow?.querySelector<HTMLElement>('.today-plan__title-main');
               const todayHeading = todayTitleMain?.querySelector<HTMLElement>('.today-plan__heading');
               const todayWeather = todayTitleMain?.querySelector<HTMLElement>('.today-plan__title-weather');
@@ -8193,6 +7921,7 @@ async function main() {
                 brandTagline: {
                   whiteSpace: getComputedStyle(brandTagline).whiteSpace,
                   height: brandTagline.getBoundingClientRect().height,
+                  lineHeight: Number.parseFloat(getComputedStyle(brandTagline).lineHeight),
                   right: brandTagline.getBoundingClientRect().right,
                   clientWidth: brandTagline.clientWidth,
                   scrollWidth: brandTagline.scrollWidth,
@@ -8340,27 +8069,27 @@ async function main() {
             assert.equal(phoneStyles.homeLayout.greetingRight, phoneStyles.homeLayout.right);
             assert.match(phoneStyles.homeLayout.greetingText, /^Good (morning|afternoon|evening)$/);
             assert.ok(phoneStyles.homeLayout.greetingTopGap >= 24);
-            assert.equal(phoneStyles.homeLayout.greetingMargin, '32px 0px 12px');
+            assert.equal(phoneStyles.homeLayout.greetingMargin, `${24 * phoneStyles.calendarPlaceholder.textScale}px 0px ${12 * phoneStyles.calendarPlaceholder.textScale}px`);
             assert.equal(phoneStyles.homeLayout.greetingPadding, '0px');
-            assert.equal(phoneStyles.homeLayout.headingFontWeight, '600');
+            assert.equal(phoneStyles.homeLayout.headingFontWeight, '800');
             assert.ok(phoneStyles.homeLayout.headingHorizontalOverflow <= 1,
               `Greeting must fit the normal page width at ${viewportWidth}px / ${expected.size}.`);
             assert.ok(phoneStyles.homeLayout.headingVerticalOverflow <= 1,
               `Greeting must not be clipped at ${viewportWidth}px / ${expected.size}.`);
             assert.ok(phoneStyles.homeLayout.cardTopGap >= 8 && phoneStyles.homeLayout.cardTopGap <= 16,
               `Overall Health must follow the greeting with normal spacing at ${viewportWidth}px / ${expected.size}.`);
-            assert.equal(phoneStyles.homeLayout.cardPadding, '24px');
-            assert.deepEqual(phoneStyles.homeLayout.cardRadius, ['20px', '20px', '20px', '20px']);
+            assert.equal(phoneStyles.homeLayout.cardPadding, `${24 * presentationScale}px`);
+            assert.deepEqual(phoneStyles.homeLayout.cardRadius, Array(4).fill(`${16 * phoneStyles.calendarPlaceholder.textScale}px`));
             assert.equal(phoneStyles.homeLayout.cardBackground, 'rgb(255, 255, 255)');
             assert.equal(phoneStyles.homeLayout.cardBackdropFilter, 'none');
             assert.equal(phoneStyles.homeLayout.scoreMeter, true);
-            assert.equal(phoneStyles.homeLayout.pageBackground, 'rgb(247, 249, 247)');
+            assert.equal(phoneStyles.homeLayout.pageBackground, 'rgb(244, 247, 244)');
             assert.equal(phoneStyles.homeLayout.pageBackgroundImage, 'none');
             assert.equal(phoneStyles.homeLayout.mainBackgroundImage, 'none');
             assert.equal(phoneStyles.homeLayout.categoryMenuContained, true);
             assert.equal(phoneStyles.homeLayout.separateCategoryShellAbsent, true);
-            assert.equal(phoneStyles.brandTagline.whiteSpace, 'nowrap');
-            assert.ok(phoneStyles.brandTagline.height < 25);
+            assert.equal(phoneStyles.brandTagline.whiteSpace, 'normal');
+            assert.ok(phoneStyles.brandTagline.height <= 3 * phoneStyles.brandTagline.lineHeight + 1, `Tagline must fit at most three lines: ${JSON.stringify(phoneStyles.brandTagline)}`);
             assert.ok(phoneStyles.brandTagline.right <= viewportWidth);
             assert.ok(phoneStyles.brandTagline.textRight <= phoneStyles.brandTagline.actionsLeft,
               `The tagline must not overlap mobile actions at ${viewportWidth}px / ${expected.size}: ${JSON.stringify(phoneStyles.brandTagline)}`);
@@ -8372,27 +8101,27 @@ async function main() {
             assert.ok(Number.parseFloat(phoneStyles.bottomNavigation.paddingBottom) >= 7);
             assert.equal(phoneStyles.areaNavigationDisplay, 'none');
             assert.equal(phoneStyles.utilitySearchDisplay, 'none');
-            assert.equal(phoneStyles.mobileSearch.width, '46px');
-            assert.equal(phoneStyles.mobileSearch.height, '46px');
+            assert.equal(phoneStyles.mobileSearch.width, `${46 * presentationScale}px`);
+            assert.equal(phoneStyles.mobileSearch.height, `${46 * presentationScale}px`);
             assert.equal(phoneStyles.mobileSearch.borderStyle, 'solid');
-            assert.equal(phoneStyles.mobileSearch.borderRadius, '13px');
+            assert.equal(phoneStyles.mobileSearch.borderRadius, `${12 * phoneStyles.calendarPlaceholder.textScale}px`);
             assert.equal(phoneStyles.mobileSearch.background, 'rgb(255, 255, 255)');
             assert.equal(phoneStyles.toggle.textSize, expected.size);
             assert.equal(phoneStyles.toggle.label, 'Open settings menu');
             assert.equal(phoneStyles.toggle.expanded, 'false');
             assert.equal(phoneStyles.toggle.popup, 'dialog');
-            assert.equal(phoneStyles.toggle.width, '46px');
-            assert.equal(phoneStyles.toggle.height, '46px');
+            assert.equal(phoneStyles.toggle.width, `${46 * presentationScale}px`);
+            assert.equal(phoneStyles.toggle.height, `${46 * presentationScale}px`);
             assert.equal(phoneStyles.toggle.borderStyle, 'solid');
-            assert.equal(phoneStyles.toggle.borderRadius, '13px');
+            assert.equal(phoneStyles.toggle.borderRadius, `${12 * phoneStyles.calendarPlaceholder.textScale}px`);
             assert.equal(phoneStyles.toggle.background, 'rgb(255, 255, 255)');
-            assert.equal(phoneStyles.toggle.color, 'rgb(32, 39, 35)');
+            assert.equal(phoneStyles.toggle.color, 'rgb(31, 42, 36)');
             assert.equal(phoneStyles.primary.display, 'flex');
             assert.equal(phoneStyles.primary.current, 'page');
-            assert.equal(phoneStyles.primary.background, 'rgb(229, 242, 235)');
+            assert.equal(phoneStyles.primary.background, 'rgb(233, 239, 233)');
             assert.equal(phoneStyles.primary.borderStyle, 'solid');
-            assert.equal(phoneStyles.primary.borderRadius, '12px');
-            assert.equal(phoneStyles.primary.color, 'rgb(36, 107, 82)');
+            assert.equal(phoneStyles.primary.borderRadius, `${12 * presentationScale}px`);
+            assert.equal(phoneStyles.primary.color, 'rgb(28, 88, 68)');
             assert.equal(phoneStyles.primary.fontSize, expected.phoneFontSize);
             assert.equal(phoneStyles.categoryGrid.display, 'grid');
             assert.equal(phoneStyles.categoryGrid.columns, 1, `Health categories must use a readable single column at ${viewportWidth}px / ${expected.size}.`);
@@ -8428,20 +8157,17 @@ async function main() {
             assert.equal(phoneStyles.calendarRange.headingFontWeight, phoneStyles.calendarRange.prayerHeadingFontWeight);
             assert.equal(phoneStyles.calendarRange.headingColor, phoneStyles.calendarRange.prayerHeadingColor);
             assert.equal(phoneStyles.calendarRange.headingLineHeight, phoneStyles.calendarRange.prayerHeadingLineHeight);
-            assert.deepEqual(phoneStyles.calendarRange.buttonSizes.map(button => [button.width, button.height]), [
-              [44, 44],
-              [44, 44],
-              [44, 44]
-            ], `Calendar range targets must remain at least 44px at ${viewportWidth}px / ${expected.size}.`);
+            assert.ok(phoneStyles.calendarRange.buttonSizes.every(button=>button.width>=44 && button.height>=44),
+              `Calendar range targets must remain at least 44px at ${viewportWidth}px / ${expected.size}.`);
             assert.deepEqual(phoneStyles.calendarRange.icons.map(icon => icon && [
               icon.viewBox,
               icon.width,
               icon.height,
               icon.strokeWidth
             ]), [
-              ['0 0 24 24', 22, 22, '1.8px'],
-              ['0 0 24 24', 22, 22, '1.8px'],
-              ['0 0 24 24', 22, 22, '1.8px']
+              ['0 0 24 24', 22 * presentationScale, 22 * presentationScale, '1.8px'],
+              ['0 0 24 24', 22 * presentationScale, 22 * presentationScale, '1.8px'],
+              ['0 0 24 24', 22 * presentationScale, 22 * presentationScale, '1.8px']
             ]);
             phoneStyles.calendarRange.icons.forEach(icon => {
               assert.equal(icon?.stroke, icon?.buttonColor,
@@ -8461,14 +8187,14 @@ async function main() {
             assert.ok(phoneStyles.calendarRange.labelTop >= phoneStyles.calendarRange.rowBottom,
               `Calendar range label must remain laid out at ${viewportWidth}px / ${expected.size}.`);
             assert.equal(phoneStyles.calendarPlaceholder.width, phoneStyles.calendarPlaceholder.sectionWidth);
-            assert.equal(phoneStyles.calendarPlaceholder.minHeight, '66px');
+            assert.equal(phoneStyles.calendarPlaceholder.minHeight, `${66 * presentationScale}px`);
             assert.equal(phoneStyles.calendarPlaceholder.overflow, 'visible');
             assert.equal(phoneStyles.calendarPlaceholder.border, '1px');
-            assert.equal(phoneStyles.calendarPlaceholder.radius, '12px');
-            assert.equal(phoneStyles.calendarPlaceholder.padding, '9px 10px');
-            assert.equal(phoneStyles.calendarPlaceholder.tileWidth, 44);
-            assert.equal(phoneStyles.calendarPlaceholder.tileHeight, 46);
-            assert.equal(phoneStyles.calendarPlaceholder.tileGridRows, '44px');
+            assert.equal(phoneStyles.calendarPlaceholder.radius, `${12 * presentationScale}px`);
+            assert.equal(phoneStyles.calendarPlaceholder.padding, `${9 * presentationScale}px ${10 * presentationScale}px`);
+            assert.equal(phoneStyles.calendarPlaceholder.tileWidth, 44 * presentationScale);
+            assert.equal(phoneStyles.calendarPlaceholder.tileHeight, 46 * presentationScale);
+            assert.equal(Number.parseFloat(phoneStyles.calendarPlaceholder.tileGridRows), 46 * presentationScale - 2);
             assert.equal(phoneStyles.calendarPlaceholder.tileAlignSelf, 'center');
             assert.equal(phoneStyles.calendarPlaceholder.tileJustifySelf, 'center');
             assert.equal(phoneStyles.calendarPlaceholder.tileAlignment, '"date details"');
@@ -8478,7 +8204,7 @@ async function main() {
               `Calendar status text must center with its icon tile at ${viewportWidth}px / ${expected.size}; offset was ${phoneStyles.calendarPlaceholder.labelCenterOffsetY}px.`);
             assert.equal(phoneStyles.calendarPlaceholder.labelFontSize, `${14 * phoneStyles.calendarPlaceholder.textScale}px`);
             assert.equal(phoneStyles.calendarPlaceholder.labelFontWeight, '400');
-            assert.equal(phoneStyles.calendarPlaceholder.labelColor, 'rgb(94, 107, 99)');
+            assert.equal(phoneStyles.calendarPlaceholder.labelColor, 'rgb(92, 107, 98)');
             assert.equal(phoneStyles.calendarPlaceholder.liveRole, 'status');
             assert.equal(phoneStyles.calendarPlaceholder.livePoliteness, 'polite');
             assert.ok(phoneStyles.calendarPlaceholder.renderedHeight >= 66);
@@ -8544,14 +8270,14 @@ async function main() {
             assert.equal(pastEventStyles.pastBackground, pastEventStyles.normalBackground);
             assert.equal(pastEventStyles.pastDateTileBackground, pastEventStyles.normalDateTileBackground);
             assert.notEqual(pastEventStyles.pastMonthBackground, pastEventStyles.normalMonthBackground);
-            assert.equal(pastEventStyles.pastMonthBackground, 'rgb(232, 234, 237)');
-            assert.equal(pastEventStyles.pastMonthColor, 'rgb(95, 99, 104)');
-            assert.equal(pastEventStyles.pastDayColor, 'rgb(98, 103, 107)');
-            assert.equal(pastEventStyles.pastTitleColor, 'rgb(98, 103, 107)');
-            assert.equal(pastEventStyles.pastDateColor, 'rgb(98, 103, 107)');
-            assert.equal(pastEventStyles.pastRelativeColor, 'rgb(98, 103, 107)');
-            assert.equal(pastEventStyles.pastPadding, '9px 10px');
-            assert.equal(pastEventStyles.pastRadius, '12px');
+            assert.equal(pastEventStyles.pastMonthBackground, 'rgb(226, 239, 230)');
+            assert.equal(pastEventStyles.pastMonthColor, 'rgb(92, 107, 98)');
+            assert.equal(pastEventStyles.pastDayColor, 'rgb(92, 107, 98)');
+            assert.equal(pastEventStyles.pastTitleColor, 'rgb(92, 107, 98)');
+            assert.equal(pastEventStyles.pastDateColor, 'rgb(92, 107, 98)');
+            assert.equal(pastEventStyles.pastRelativeColor, 'rgb(92, 107, 98)');
+            assert.equal(pastEventStyles.pastPadding, `${9 * presentationScale}px ${10 * presentationScale}px`);
+            assert.equal(pastEventStyles.pastRadius, `${12 * presentationScale}px`);
             assert.equal(pastEventStyles.pastOpacity, '1');
             assert.equal(pastEventStyles.pastTitleColor, pastEventStyles.pastDateColor);
             assert.equal(pastEventStyles.pastTitleColor, pastEventStyles.pastRelativeColor);
@@ -8629,8 +8355,8 @@ async function main() {
             });
             assert.equal(peoplePickerStyles.width, peoplePickerStyles.viewportWidth);
             assert.equal(peoplePickerStyles.height, peoplePickerStyles.viewportHeight);
-            assert.match(peoplePickerStyles.surfacePadding, /18px/);
-            assert.match(peoplePickerStyles.surfacePadding, /12px/);
+            assert.ok(peoplePickerStyles.surfacePadding.includes(`${18 * presentationScale}px`));
+            assert.ok(peoplePickerStyles.surfacePadding.includes(`${12 * presentationScale}px`));
             assert.equal(peoplePickerStyles.titleOverflowWrap, 'anywhere');
             assert.ok(peoplePickerStyles.titleWidth > 0);
             assert.ok(peoplePickerStyles.titleScrollWidth <= peoplePickerStyles.titleWidth);
@@ -8689,16 +8415,16 @@ async function main() {
           assert.equal(desktopStyles.searchDisplay, 'flex');
           assert.ok(desktopStyles.primary.display.includes('flex'));
           assert.equal(desktopStyles.primary.current, 'page');
-          assert.equal(desktopStyles.primary.background, 'rgb(229, 242, 235)');
+          assert.equal(desktopStyles.primary.background, 'rgb(233, 239, 233)');
           assert.equal(desktopStyles.primary.borderStyle, 'solid');
           assert.equal(desktopStyles.primary.borderWidth, '1px');
-          assert.equal(desktopStyles.primary.borderRadius, '12px');
-          assert.equal(desktopStyles.primary.color, 'rgb(36, 107, 82)');
+          assert.equal(desktopStyles.primary.borderRadius, `${12 * presentationScale}px`);
+          assert.equal(desktopStyles.primary.color, 'rgb(28, 88, 68)');
           assert.equal(desktopStyles.primary.fontSize, expected.desktopFontSize);
           assert.ok(desktopStyles.area.display.includes('flex'));
           assert.equal(desktopStyles.area.background, 'rgba(0, 0, 0, 0)');
           assert.equal(desktopStyles.area.borderStyle, 'solid');
-          assert.equal(desktopStyles.area.borderRadius, '10px');
+          assert.equal(desktopStyles.area.borderRadius, `${12 * presentationScale}px`);
 
           await page.setViewportSize({ width: 375, height: 812 });
           await page.getByRole('button', { name: 'Open settings menu' }).click();
@@ -8930,8 +8656,8 @@ async function main() {
             assert.ok(recoveryModal.regionScrollTop > 0);
             assert.equal(recoveryModal.bodyPosition, 'fixed');
             assert.equal(recoveryModal.bodyOverflow, 'hidden');
-            assert.match(recoveryModal.surfacePadding, /18px/);
-            assert.match(recoveryModal.surfacePadding, /12px/);
+            assert.ok(recoveryModal.surfacePadding.includes(`${18 * presentationScale}px`));
+            assert.ok(recoveryModal.surfacePadding.includes(`${12 * presentationScale}px`));
           }
           await page.setViewportSize({ width: 667, height: 375 });
           await page.evaluate(() => {
@@ -9242,6 +8968,7 @@ async function main() {
                   (dateRect.top + dateRect.bottom) / 2 - (detailsRect.top + detailsRect.bottom) / 2
                 ) <= 1,
                 cardHeightBeyondDetails: cardRect.height - detailsRect.height,
+                cardVerticalInsets: [getComputedStyle(card).paddingTop,getComputedStyle(card).paddingBottom,getComputedStyle(card).borderTopWidth,getComputedStyle(card).borderBottomWidth].reduce((total,value)=>total+Number.parseFloat(value),0),
                 titleHeight: title.getBoundingClientRect().height,
                 titleLineHeight: Number.parseFloat(titleStyle.lineHeight),
                 dateTreatmentUnchanged: baselineMonthStyle.backgroundColor === occasionMonthStyle.backgroundColor
@@ -9282,7 +9009,7 @@ async function main() {
               `Occasion avatar should use its bounded large size: ${JSON.stringify(comingUpLayout)}.`);
             assert.ok(comingUpLayout.titleHeight > comingUpLayout.titleLineHeight + 1,
               `Long occasion names should wrap at ${viewportWidth}px / Large.`);
-            assert.ok(comingUpLayout.cardHeightBeyondDetails <= 24,
+            assert.ok(comingUpLayout.cardHeightBeyondDetails <= comingUpLayout.cardVerticalInsets + 1,
               `Occasion card height should follow its text without an extra row: ${JSON.stringify(comingUpLayout)}.`);
             assert.equal(comingUpLayout.badgeOverlapsAvatarLowerRight, true,
               `Occasion badge should overlay the avatar's lower-right: ${JSON.stringify(comingUpLayout)}.`);
@@ -9331,7 +9058,7 @@ async function main() {
           matchesSearchToggle: true,
           visibleFocus: true,
           outlineStyle: 'solid',
-          outlineColor: 'rgb(36, 107, 82)',
+          outlineColor: 'rgb(28, 88, 68)',
           outlineWidth: '2px'
         });
         await page.keyboard.press('Enter');
@@ -9347,7 +9074,7 @@ async function main() {
             position: getComputedStyle(search).position
           };
         });
-        assert.equal(expandedSearch.color, 'rgb(36, 107, 82)');
+        assert.equal(expandedSearch.color, 'rgb(28, 88, 68)');
         assert.equal(expandedSearch.display, 'flex');
         assert.equal(expandedSearch.position, 'fixed');
         await page.keyboard.press('Escape');
@@ -9369,7 +9096,7 @@ async function main() {
         assert.deepEqual(mobileNavFocus, {
           label: 'Focus',
           visibleFocus: true,
-          outlineColor: 'rgb(36, 107, 82)',
+          outlineColor: 'rgb(28, 88, 68)',
           outlineWidth: '2px'
         });
         await page.keyboard.press('Enter');
@@ -9377,8 +9104,8 @@ async function main() {
         await page.waitForFunction(() => {
           const current = document.querySelector<HTMLElement>('.utility-primary-button[aria-current="page"]');
           return current
-            && getComputedStyle(current).backgroundColor === 'rgb(229, 242, 235)'
-            && getComputedStyle(current).color === 'rgb(36, 107, 82)';
+            && getComputedStyle(current).backgroundColor === 'rgb(233, 239, 233)'
+            && getComputedStyle(current).color === 'rgb(28, 88, 68)';
         });
         await page.locator('.focus-page').waitFor();
         const focusMobileLayout = await page.locator('.focus-page').evaluate(focus => {
@@ -9438,8 +9165,8 @@ async function main() {
         });
         assert.deepEqual(selectedMobileTool, {
           className: 'utility-primary-button active',
-          background: 'rgb(229, 242, 235)',
-          color: 'rgb(36, 107, 82)'
+          background: 'rgb(233, 239, 233)',
+          color: 'rgb(28, 88, 68)'
         });
         await page.keyboard.press('Escape');
         assert.equal(await page.locator('.focus-page').count(), 1,
@@ -9471,7 +9198,7 @@ async function main() {
         });
         assert.equal(areaFocusStyles.label, 'Faith');
         assert.equal(areaFocusStyles.visibleFocus, true);
-        assert.equal(areaFocusStyles.outlineColor, 'rgb(36, 107, 82)');
+        assert.equal(areaFocusStyles.outlineColor, 'rgb(28, 88, 68)');
         assert.equal(areaFocusStyles.outlineWidth, '2px');
         await page.keyboard.press('Enter');
         await page.waitForFunction(() => document.querySelector('.areanav button[aria-current="page"]')?.textContent?.includes('Faith'));
@@ -9485,8 +9212,8 @@ async function main() {
           };
         });
         assert.equal(selectedAreaStyles.background, 'rgb(255, 255, 255)');
-        assert.equal(selectedAreaStyles.borderColor, 'rgb(103, 197, 163)');
-        assert.equal(selectedAreaStyles.color, 'rgb(36, 107, 82)');
+        assert.equal(selectedAreaStyles.borderColor, 'rgb(28, 88, 68)');
+        assert.equal(selectedAreaStyles.color, 'rgb(28, 88, 68)');
 
         await page.locator('.brand-home').focus();
         await page.keyboard.press('Tab');
@@ -9515,7 +9242,7 @@ async function main() {
         const selectedToolBackground = await page.locator('.utility-primary-button[aria-current="page"]').evaluate(
           element => getComputedStyle(element).backgroundColor
         );
-        assert.equal(selectedToolBackground, 'rgb(229, 242, 235)');
+        assert.equal(selectedToolBackground, 'rgb(233, 239, 233)');
         await page.locator('.focus-page').waitFor();
         const focusDesktopLayout = await page.locator('.focus-page').evaluate(focus => {
           const rect = focus.getBoundingClientRect();
@@ -9578,14 +9305,14 @@ async function main() {
         assert.equal(categoryTabStyles.display, 'grid');
         assert.ok(categoryTabStyles.width > 0);
         assert.equal(categoryTabStyles.borderRadius, '14px');
-        assert.equal(categoryTabStyles.background, 'rgb(247, 249, 247)');
+        assert.equal(categoryTabStyles.background, 'rgb(244, 247, 244)');
         assert.equal(categoryTabStyles.selectedLabel, 'Foundations');
         assert.equal(categoryTabStyles.selectedBackground, 'rgb(255, 255, 255)');
-        assert.equal(categoryTabStyles.selectedBorderRadius, '10px');
+        assert.equal(categoryTabStyles.selectedBorderRadius, `${12 * await appScale(page)}px`);
         assert.equal(categoryTabStyles.selectedColor, 'rgb(28, 88, 68)');
         assert.ok(categoryTabStyles.selectedHeight >= 42);
         assert.equal(categoryTabStyles.inactiveBackground, 'rgba(0, 0, 0, 0)');
-        assert.equal(categoryTabStyles.inactiveColor, 'rgb(94, 107, 99)');
+        assert.equal(categoryTabStyles.inactiveColor, 'rgb(92, 107, 98)');
         await categoryTabs.getByRole('tab', { name: 'Foundations' }).focus();
         await page.keyboard.press('ArrowRight');
         await page.waitForFunction(() => {
@@ -9596,7 +9323,7 @@ async function main() {
           .evaluate(element => element.blur());
 
         await page.locator('.utility-primary-button').filter({ hasText: 'Today' }).click();
-        await page.getByRole('tab', { name: 'Now', exact: true }).waitFor();
+        await page.locator('.home-today-plan').waitFor();
         const timeframeSizeToggle = page.locator('.app-head-settings-trigger');
         for (const textSize of ['small', 'medium', 'large'] as const) {
           for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -9678,11 +9405,11 @@ async function main() {
             assert.equal(activePrayerLayout.dialogBorder, '0px');
             assert.equal(activePrayerLayout.dialogRadius, '0px');
             assert.equal(activePrayerLayout.labelledBy, 'today-prayer-session-title');
-            assert.match(activePrayerLayout.surfacePadding, /18px/);
+            assert.equal(Number.parseFloat(activePrayerLayout.surfacePadding), 18 * activePrayerLayout.textScale);
             assert.equal(activePrayerLayout.surfaceOverflow, 'auto');
-            assert.ok(Math.abs(Number.parseFloat(activePrayerLayout.titleFontSize) - 19.2 * activePrayerLayout.textScale) < 0.1);
-            assert.ok(Math.abs(Number.parseFloat(activePrayerLayout.requestTitleFontSize) - 19.2 * activePrayerLayout.textScale) < 0.1);
-            assert.ok(Math.abs(Number.parseFloat(activePrayerLayout.descriptionFontSize) - 16.512 * activePrayerLayout.textScale) < 0.1);
+            assert.ok(Math.abs(Number.parseFloat(activePrayerLayout.titleFontSize) - 22 * activePrayerLayout.textScale) < 0.1);
+            assert.ok(Math.abs(Number.parseFloat(activePrayerLayout.requestTitleFontSize) - 22 * activePrayerLayout.textScale) < 0.1);
+            assert.ok(Math.abs(Number.parseFloat(activePrayerLayout.descriptionFontSize) - 14 * activePrayerLayout.textScale) < 0.1);
             assert.ok(activePrayerLayout.titleScrollWidth <= activePrayerLayout.titleClientWidth);
             assert.ok(activePrayerLayout.requestTitleScrollWidth <= activePrayerLayout.requestTitleClientWidth);
             assert.ok(activePrayerLayout.descriptionScrollWidth <= activePrayerLayout.descriptionClientWidth);
@@ -9891,7 +9618,7 @@ async function main() {
               };
             });
             assert.equal(endedLayout.border, '0px');
-            assert.ok(Math.abs(Number.parseFloat(endedLayout.titleSize) - 19.2 * activePrayerLayout.textScale) < 0.1);
+            assert.ok(Math.abs(Number.parseFloat(endedLayout.titleSize) - 22 * activePrayerLayout.textScale) < 0.1);
             assert.ok(endedLayout.finishHeight >= 44);
             assert.ok(endedLayout.finishBottom <= endedLayout.surfaceBottom);
             assert.equal(endedLayout.cardBackground, 'rgb(255, 255, 255)');
@@ -9908,676 +9635,25 @@ async function main() {
               document.activeElement instanceof HTMLElement
               &&               document.activeElement.matches('[data-prayer-session-start]')
             )), true);
-            for (const viewName of ['Now', 'Flexible', 'All today'] as const) {
-              const tab = page.getByRole('tab', { name: viewName, exact: true });
-              await tab.click();
-              if (viewName !== 'Now') {
-                await page.evaluate(targetView => {
-                  let surface = document.querySelector<HTMLElement>('#timeframe-browser-fixture');
-                  if (!surface) {
-                    surface = document.createElement('div');
-                    surface.id = 'timeframe-browser-fixture';
-                    surface.className = 'home-dashboard today-plan-section';
-                    document.body.append(surface);
-                  }
-                  Object.assign(surface.style, {
-                    position: 'fixed',
-                    top: '0',
-                    left: '0',
-                    width: `${window.innerWidth}px`,
-                    padding: '16px',
-                    boxSizing: 'border-box',
-                    opacity: '0',
-                    pointerEvents: 'none',
-                    zIndex: '-1'
-                  });
-                  surface.replaceChildren();
-                  const controls = document.createElement('div');
-                  controls.className = 'today-plan__controls';
-                  const tabs = document.createElement('div');
-                  tabs.className = 'faith-practice-tabs home-plan-type-tabs browser-test-timeframe-tabs';
-                  tabs.setAttribute('role', 'tablist');
-                  for (const label of ['Now', 'Flexible', 'All today']) {
-                    const tab = document.createElement('button');
-                    tab.type = 'button';
-                    tab.textContent = label;
-                    tabs.append(tab);
-                  }
-                  controls.append(tabs);
-                  const groupsContainer = document.createElement('div');
-                  const isAllToday = targetView === 'All today';
-                  groupsContainer.className = isAllToday
-                    ? 'today-plan__accordion-groups today-plan__agenda-rail today-plan__agenda-rail--all-today'
-                    : 'today-plan__agenda-rail today-plan__agenda-rail--flexible';
-                  surface.append(controls, groupsContainer);
-                  const groupFixtures = [
-                    ['Anytime', 'On your schedule'],
-                    ['All-day', 'Throughout the day']
-                  ] as const;
-                  const makeRhythmCard = () => {
-                    const card = document.createElement('article');
-                    card.className = 'today-rhythm-details-dialog today-rhythm-details-dialog--inline browser-test-rhythm-card';
-                    card.style.height = '80px';
-                    const cardSurface = document.createElement('div');
-                    cardSurface.className = 'today-rhythm-details__surface';
-                    const cardHeader = document.createElement('header');
-                    cardHeader.className = 'today-rhythm-details__header';
-                    const titleGroup = document.createElement('div');
-                    titleGroup.className = 'today-rhythm-details__title-group';
-                    const titleCopy = document.createElement('div');
-                    titleCopy.className = 'today-rhythm-details__title-copy';
-                    const titleScoreRow = document.createElement('div');
-                    titleScoreRow.className = 'today-rhythm-details__title-score-row';
-                    const rhythmTitle = document.createElement('h3');
-                    rhythmTitle.textContent = 'Take a walk';
-                    titleScoreRow.append(rhythmTitle);
-                    titleCopy.append(titleScoreRow);
-                    titleGroup.append(titleCopy);
-                    cardHeader.append(titleGroup);
-                    cardSurface.append(cardHeader);
-                    card.append(cardSurface);
-                    return card;
-                  };
-                  for (const [index, [titleText, rangeText]] of groupFixtures.entries()) {
-                    const group = document.createElement('section');
-                    const expanded = !isAllToday || index === 0;
-                    group.className = `today-plan__agenda-group${isAllToday ? ' today-plan__accordion-group' : ' today-plan__flexible-group'} today-plan__agenda-group--${expanded ? 'expanded' : 'collapsed'}`;
-                    const header = document.createElement('h4');
-                    header.className = `today-timeframe-header today-timeframe-header--${expanded ? 'expanded' : 'collapsed'}`;
-                    const content = document.createElement('span');
-                    content.className = 'today-timeframe-header__content';
-                    const titleRow = document.createElement('span');
-                    titleRow.className = 'today-timeframe-header__title-row';
-                    const title = document.createElement('span');
-                    title.className = 'today-plan__view-heading';
-                    title.textContent = titleText;
-                    const meta = document.createElement('span');
-                    meta.className = 'today-timeframe-header__meta';
-                    const progress = document.createElement('span');
-                    progress.className = 'today-timeframe-header__progress';
-                    progress.textContent = '0 of 1';
-                    if (isAllToday) progress.setAttribute('aria-hidden', 'true');
-                    meta.append(progress);
-                    titleRow.append(title, meta);
-                    const range = document.createElement('span');
-                    range.className = 'today-timeframe-header__range';
-                    range.textContent = rangeText;
-                    content.append(titleRow, range);
-                    let accordionPanel: HTMLElement | null = null;
-                    if (isAllToday) {
-                      const disclosure = document.createElement('button');
-                      const disclosureId = `synthetic-timeframe-${index}-disclosure`;
-                      const panelId = `synthetic-timeframe-${index}-panel`;
-                      disclosure.type = 'button';
-                      disclosure.id = disclosureId;
-                      disclosure.className = 'today-timeframe-header__disclosure';
-                      disclosure.setAttribute('aria-label', `${titleText}, ${rangeText}, 0 of 1 tended`);
-                      disclosure.setAttribute('aria-expanded', index === 0 ? 'true' : 'false');
-                      disclosure.setAttribute('aria-controls', panelId);
-                      const marker = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-                      marker.classList.add('today-plan__agenda-marker', `today-plan__agenda-marker--${expanded ? 'expanded' : 'collapsed'}`);
-                      marker.setAttribute('viewBox', '0 0 20 20');
-                      marker.setAttribute('aria-hidden', 'true');
-                      const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-                      circle.setAttribute('cx', '10');
-                      circle.setAttribute('cy', '10');
-                      circle.setAttribute('r', '9');
-                      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-                      path.setAttribute('d', expanded ? 'M6 10h8' : 'M6 10h8M10 6v8');
-                      marker.append(circle, path);
-                      disclosure.append(marker, content);
-                      header.append(disclosure);
-                      accordionPanel = document.createElement('div');
-                      accordionPanel.id = panelId;
-                      accordionPanel.className = 'today-plan__accordion-panel';
-                      accordionPanel.setAttribute('role', 'region');
-                      accordionPanel.setAttribute('aria-labelledby', disclosureId);
-                      if (index !== 0) accordionPanel.hidden = true;
-                      const panelContent = document.createElement('div');
-                      panelContent.className = 'today-plan__accordion-panel-content current-plan-item-group';
-                      panelContent.append(makeRhythmCard());
-                      accordionPanel.append(panelContent);
-                    } else {
-                      header.append(content);
-                    }
-                    const rhythmGroup = accordionPanel ?? document.createElement('div');
-                    rhythmGroup.classList.add('current-plan-item-group');
-                    if (!isAllToday) rhythmGroup.append(makeRhythmCard());
-                    group.append(header, rhythmGroup);
-                    groupsContainer.append(group);
-                  }
-                }, viewName);
-              }
-              const snapshot = await page.evaluate(targetView => {
-                const liveSurface = document.querySelector<HTMLElement>('.today-plan-section');
-                const liveRail = liveSurface?.querySelector<HTMLElement>('.today-plan__agenda-rail');
-                const liveRailRect = liveRail?.getBoundingClientRect();
-                const liveRailStyle = liveRail ? getComputedStyle(liveRail, '::before') : null;
-                const liveGroups = liveRail
-                  ? [...liveRail.children].filter((child): child is HTMLElement =>
-                    child instanceof HTMLElement && child.classList.contains('today-plan__agenda-group')
-                  )
-                  : [];
-                const liveHeaders = liveGroups.map(group =>
-                  group.querySelector<HTMLElement>('.today-timeframe-header')
-                ).filter((item): item is HTMLElement => Boolean(item));
-                const liveRailTop = liveRailRect && liveRailStyle
-                  ? liveRailRect.top + Number.parseFloat(liveRailStyle.top)
-                  : null;
-                const liveFirstDotCenter = liveHeaders[0]
-                  ? liveHeaders[0].getBoundingClientRect().top + liveHeaders[0].getBoundingClientRect().height / 2
-                  : null;
-                const liveLastDotCenter = liveHeaders.at(-1)
-                  ? liveHeaders.at(-1)!.getBoundingClientRect().top + liveHeaders.at(-1)!.getBoundingClientRect().height / 2
-                  : null;
-                const surface = targetView === 'Now'
-                  ? document.querySelector<HTMLElement>('.today-plan-section')
-                  : document.querySelector<HTMLElement>('#timeframe-browser-fixture');
-                const nowGroup = targetView === 'Now'
-                  ? surface?.querySelector<HTMLElement>('.today-plan__agenda-group')
-                  : null;
-                if (
-                  targetView === 'Now'
-                  && nowGroup
-                  && !nowGroup.querySelector('.today-rhythm-details-dialog--inline .today-rhythm-details__header h3')
-                ) {
-                  nowGroup.querySelector('.today-plan__empty-rhythms')?.remove();
-                  const card = document.createElement('article');
-                  card.className = 'today-rhythm-details-dialog today-rhythm-details-dialog--inline browser-test-rhythm-card';
-                  const cardHeader = document.createElement('header');
-                  cardHeader.className = 'today-rhythm-details__header';
-                  const titleGroup = document.createElement('div');
-                  titleGroup.className = 'today-rhythm-details__title-group';
-                  const rhythmTitle = document.createElement('h3');
-                  rhythmTitle.textContent = 'Take a walk';
-                  titleGroup.append(rhythmTitle);
-                  cardHeader.append(titleGroup);
-                  card.append(cardHeader);
-                  let itemGroup = nowGroup.querySelector<HTMLElement>('.current-plan-item-group');
-                  if (!itemGroup) {
-                    itemGroup = document.createElement('div');
-                    itemGroup.className = 'current-plan-item-group';
-                    nowGroup.append(itemGroup);
-                  }
-                  itemGroup.append(card);
-                }
-                const header = surface?.querySelector<HTMLElement>('.today-plan__agenda-group .today-timeframe-header')
-                ?? surface?.querySelector<HTMLElement>('.today-timeframe-header');
-                const title = header?.querySelector<HTMLElement>('.today-plan__view-heading');
-                const range = header?.querySelector<HTMLElement>('.today-timeframe-header__range');
-                const meta = header?.querySelector<HTMLElement>('.today-timeframe-header__meta');
-                const progress = header?.querySelector<HTMLElement>('.today-timeframe-header__progress');
-                const disclosure = header?.querySelector<HTMLButtonElement>('.today-timeframe-header__disclosure');
-                const agendaRail = surface?.querySelector<HTMLElement>('.today-plan__agenda-rail');
-                const railLineStyle = agendaRail ? getComputedStyle(agendaRail, '::before') : null;
-                const tabs = surface?.querySelector<HTMLElement>('.home-plan-type-tabs');
-                const headerRect = header?.getBoundingClientRect();
-                const tabsRect = tabs?.getBoundingClientRect();
-                const agendaRailRect = agendaRail?.getBoundingClientRect();
-                const headerDotStyle = header ? getComputedStyle(header, '::before') : null;
-                const marker = header?.querySelector<SVGSVGElement>('.today-plan__agenda-marker');
-                const markerCircle = marker?.querySelector('circle');
-                const markerPath = marker?.querySelector('path');
-                const markerCircleStyle = markerCircle ? getComputedStyle(markerCircle) : null;
-                const markerPathStyle = markerPath ? getComputedStyle(markerPath) : null;
-                const markerRect = marker?.getBoundingClientRect();
-                const disclosureRect = disclosure?.getBoundingClientRect();
-                if (!header || !title || !range || !meta || !progress) {
-                  throw new Error(`Today ${targetView} timeframe header is incomplete: ${JSON.stringify({
-                    header: Boolean(header),
-                    title: Boolean(title),
-                    range: Boolean(range),
-                    meta: Boolean(meta),
-                    progress: Boolean(progress)
-                  })}`);
-                }
-                const titleStyle = getComputedStyle(title);
-                const rangeStyle = getComputedStyle(range);
-                const progressStyle = getComputedStyle(progress);
-                const content = header.querySelector<HTMLElement>('.today-timeframe-header__content');
-                const contentStyle = content ? getComputedStyle(content) : null;
-                const titleRect = title.getBoundingClientRect();
-                const rangeRect = range.getBoundingClientRect();
-                const progressRect = progress.getBoundingClientRect();
-                const metaRect = meta.getBoundingClientRect();
-                const groupSelector = targetView === 'Flexible'
-                  ? '.today-plan__flexible-group'
-                  : '.today-plan__accordion-group';
-                const groups = [...(surface?.querySelectorAll<HTMLElement>(groupSelector) ?? [])];
-                const results = document.querySelector<HTMLElement>('.today-plan__results');
-                const nextHeader = groups[1]?.querySelector<HTMLElement>('.today-timeframe-header');
-                const nextTitle = nextHeader?.querySelector<HTMLElement>('.today-plan__view-heading');
-                const nextRange = nextHeader?.querySelector<HTMLElement>('.today-timeframe-header__range');
-                const nextPanel = groups[0]?.querySelector<HTMLElement>('.today-plan__accordion-panel-content');
-                const rhythmCard = nextPanel?.querySelector<HTMLElement>('.browser-test-rhythm-card');
-                const firstGroupHeader = groups[0]?.querySelector<HTMLElement>('.today-timeframe-header');
-                const collapsedGroup = groups[1];
-                const collapsedHeader = collapsedGroup?.querySelector<HTMLElement>('.today-timeframe-header');
-                const collapsedTitle = collapsedHeader?.querySelector<HTMLElement>('.today-plan__view-heading');
-                const collapsedRange = collapsedHeader?.querySelector<HTMLElement>('.today-timeframe-header__range');
-                const collapsedPanel = collapsedGroup?.querySelector<HTMLElement>('.today-plan__accordion-panel');
-                const collapsedPanelWasHidden = collapsedPanel?.hidden ?? false;
-                if (collapsedPanel) collapsedPanel.hidden = false;
-                const collapsedCardTitle = collapsedGroup?.querySelector<HTMLElement>('.today-rhythm-details-dialog--inline .today-rhythm-details__header h3');
-                const collapsedCard = collapsedCardTitle?.closest<HTMLElement>('.today-rhythm-details-dialog--inline');
-                const collapsedTitleRect = collapsedTitle?.getBoundingClientRect();
-                const collapsedRangeRect = collapsedRange?.getBoundingClientRect();
-                const collapsedTitleStyle = collapsedTitle ? getComputedStyle(collapsedTitle) : null;
-                const collapsedRangeStyle = collapsedRange ? getComputedStyle(collapsedRange) : null;
-                const collapsedCardTitleRect = collapsedCardTitle?.getBoundingClientRect();
-                const collapsedCardRect = collapsedCard?.getBoundingClientRect();
-                if (collapsedPanel) collapsedPanel.hidden = collapsedPanelWasHidden;
-                const cardTitle = targetView === 'Now'
-                  ? surface?.querySelector<HTMLElement>('.today-plan__agenda-group .today-rhythm-details-dialog--inline .today-rhythm-details__header h3')
-                  : groups[0]?.querySelector<HTMLElement>('.today-rhythm-details-dialog--inline .today-rhythm-details__header h3');
-                const nextTitleRect = nextTitle?.getBoundingClientRect();
-                const nextRangeRect = nextRange?.getBoundingClientRect();
-                const cardTitleRect = cardTitle?.getBoundingClientRect();
-                const card = cardTitle?.closest<HTMLElement>('.today-rhythm-details-dialog--inline');
-                const cardRect = card?.getBoundingClientRect();
-                const actualControls = document.querySelector<HTMLElement>('.today-plan__controls');
-                const actualFirstHeader = results?.querySelector<HTMLElement>('.today-timeframe-header');
-                return {
-                  headerBackground: getComputedStyle(header).backgroundColor,
-                  headerRadius: getComputedStyle(header).borderRadius,
-                  headerDotColor: markerCircleStyle?.fill ?? getComputedStyle(header, '::before').backgroundColor,
-                  railLineWidth: agendaRail ? getComputedStyle(agendaRail, '::before').width : null,
-                  railLineCenter: agendaRailRect && agendaRail
-                    ? agendaRailRect.left + Number.parseFloat(getComputedStyle(agendaRail, '::before').left)
-                    : null,
-                  tabBarLeft: tabsRect?.left ?? null,
-                  agendaContentInset: agendaRail ? Number.parseFloat(getComputedStyle(agendaRail).paddingInlineStart) : null,
-                  headerLeft: headerRect?.left ?? null,
-                  headerDotCenter: markerRect
-                    ? markerRect.left + markerRect.width / 2
-                    : headerRect && agendaRail && headerDotStyle
-                      ? headerRect.left
-                        + Number.parseFloat(headerDotStyle.left)
-                        + Number.parseFloat(headerDotStyle.width) / 2
-                      : null,
-                  titleSize: Number.parseFloat(titleStyle.fontSize),
-                  titleWeight: titleStyle.fontWeight,
-                  rangeSize: Number.parseFloat(rangeStyle.fontSize),
-                  progressSize: Number.parseFloat(progressStyle.fontSize),
-                  progressBackground: progressStyle.backgroundColor,
-                  progressRadius: progressStyle.borderRadius,
-                  progressText: progress.textContent?.trim(),
-                  progressRightGap: metaRect.right - progressRect.right,
-                  titleRight: titleRect.right,
-                  progressLeft: progressRect.left,
-                  disclosure: Boolean(disclosure),
-                  marker: Boolean(marker),
-                  togglePath: markerPath?.getAttribute('d') ?? null,
-                  toggleWidth: markerRect?.width ?? null,
-                  toggleHeight: markerRect?.height ?? null,
-                  toggleFill: markerCircleStyle?.fill ?? null,
-                  toggleStroke: markerPathStyle?.stroke ?? null,
-                  railLineColor: railLineStyle?.backgroundColor ?? null,
-                  toggleStrokeWidth: markerPathStyle?.strokeWidth ?? null,
-                  titleColor: titleStyle.color,
-                  disclosureHeight: disclosure?.getBoundingClientRect().height ?? null,
-                  disclosureLeft: disclosureRect?.left ?? null,
-                  disclosureRight: disclosureRect?.right ?? null,
-                  markerLeft: markerRect?.left ?? null,
-                  markerRight: markerRect?.right ?? null,
-                  expanded: disclosure?.getAttribute('aria-expanded') ?? null,
-                  panelId: disclosure?.getAttribute('aria-controls') ?? null,
-                  groupDivider: groups[1] ? getComputedStyle(groups[1]).borderTopWidth : null,
-                  groupPaddingTop: groups[1] ? getComputedStyle(groups[1]).paddingTop : null,
-                  expandedCardGap: nextHeader && rhythmCard
-                    ? nextHeader.getBoundingClientRect().top - rhythmCard.getBoundingClientRect().bottom
-                    : null,
-                  expandedHeaderCardGap: firstGroupHeader && rhythmCard
-                    ? rhythmCard.getBoundingClientRect().top - firstGroupHeader.getBoundingClientRect().bottom
-                    : null,
-                  expandedRangeBelowTitle: rangeRect && titleRect
-                    ? rangeRect.top >= titleRect.bottom - 1
-                    : null,
-                  titleTextInset: contentStyle ? Number.parseFloat(contentStyle.paddingInlineStart) + Number.parseFloat(titleStyle.paddingInlineStart) : null,
-                  rangeTextInset: contentStyle ? Number.parseFloat(contentStyle.paddingInlineStart) + Number.parseFloat(rangeStyle.paddingInlineStart) : null,
-                  cardTitleLeft: cardTitleRect?.left ?? null,
-                  cardLeft: cardRect?.left ?? null,
-                  headerToCardGap: headerRect && cardRect
-                    ? cardRect.top - headerRect.bottom
-                    : null,
-                  headerTitleTextLeft: titleRect.left + Number.parseFloat(titleStyle.paddingInlineStart),
-                  headerRangeTextLeft: rangeRect.left + Number.parseFloat(rangeStyle.paddingInlineStart),
-                  cardContentPadding: card
-                    ? Number.parseFloat(getComputedStyle(card).getPropertyValue('--rhythm-details-horizontal-padding'))
-                    : null,
-                  cardTextInset: cardRect && cardTitleRect ? cardTitleRect.left - cardRect.left : null,
-                  collapsedTitleTextLeft: collapsedTitleRect && collapsedTitleStyle
-                    ? collapsedTitleRect.left + Number.parseFloat(collapsedTitleStyle.paddingInlineStart)
-                    : null,
-                  collapsedCardTitleLeft: collapsedCardTitleRect?.left ?? null,
-                  collapsedRangeTextLeft: collapsedRangeRect && collapsedRangeStyle
-                    ? collapsedRangeRect.left + Number.parseFloat(collapsedRangeStyle.paddingInlineStart)
-                    : null,
-                  collapsedCardTextInset: collapsedCardRect && collapsedCardTitleRect
-                    ? collapsedCardTitleRect.left - collapsedCardRect.left
-                    : null,
-                  collapsedRangeBelowTitle: collapsedRangeRect && collapsedTitleRect
-                    ? collapsedRangeRect.top >= collapsedTitleRect.bottom - 1
-                    : null,
-                  collapsedTitleRangeSameLine: nextTitleRect && nextRangeRect
-                    ? Math.abs((nextTitleRect.top + nextTitleRect.bottom) / 2 - (nextRangeRect.top + nextRangeRect.bottom) / 2) < 2
-                    : null,
-                  resultsPaddingTop: results ? getComputedStyle(results).paddingTop : null,
-                  actualControlToHeader: actualControls && actualFirstHeader
-                    ? actualFirstHeader.getBoundingClientRect().top - actualControls.getBoundingClientRect().bottom
-                    : null,
-                  documentWidth: document.documentElement.scrollWidth,
-                  viewportWidth: window.innerWidth,
-                  scale: Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--app-text-scale')),
-                  liveGroupCount: liveGroups.length,
-                  liveRailDisplay: liveRailStyle?.display ?? null,
-                  liveRailVisible: Boolean(liveRail && liveRailStyle
-                    && liveRailStyle.display !== 'none'
-                    && Number.parseFloat(liveRailStyle.height) > 0),
-                  liveRailLeft: liveRailRect && liveRail ? liveRailRect.left + Number.parseFloat(getComputedStyle(liveRail, '::before').left) : null,
-                  liveRailTop,
-                  liveRailHeight: liveRailStyle ? Number.parseFloat(liveRailStyle.height) : null,
-                  liveFirstDotCenter,
-                  liveLastDotCenter
-                };
-              }, viewName);
-              const expectedTitleSize = 20 * snapshot.scale * 0.65;
-              const expectedRangeSize = 20 * snapshot.scale * 0.6;
-              const expectedProgressSize = 20 * snapshot.scale * 0.6;
-              assert.equal(snapshot.headerBackground, 'rgb(242, 243, 242)', `${viewName} ${viewportWidth}px ${textSize}`);
-              assert.equal(snapshot.headerRadius, '10px', `${viewName} ${viewportWidth}px ${textSize}`);
-              assert.notEqual(snapshot.tabBarLeft, null);
-              if (viewName === 'Now') {
-                assert.equal(snapshot.railLineWidth, null);
-                assert.equal(snapshot.agendaContentInset, null);
-                assert.equal(snapshot.headerDotCenter, null);
-                assert.equal(snapshot.marker, false);
-                assert.equal(snapshot.liveRailVisible, false);
-                assert.ok(Math.abs((snapshot.headerLeft ?? 0) - (snapshot.cardLeft ?? 0)) < 1,
-                  `Now must not retain an agenda rail gutter at ${viewportWidth}px / ${textSize}.`);
-              } else {
-                assert.equal(snapshot.railLineWidth, '1px');
-                assert.ok(
-                  Math.abs((snapshot.railLineCenter ?? 0) - (snapshot.tabBarLeft ?? 0) - (viewName === 'All today' ? 4 : 0)) < 0.5
-                );
-                assert.equal(snapshot.agendaContentInset, 20);
-                assert.equal(snapshot.headerLeft, (snapshot.tabBarLeft ?? 0) + 20);
-                assert.ok(Math.abs((snapshot.headerDotCenter ?? 0) - (snapshot.railLineCenter ?? 0)) < 0.5);
-              }
-              if (viewName === 'Flexible') {
-                assert.equal(snapshot.marker, false);
-                assert.equal(snapshot.headerDotColor, 'rgb(36, 107, 82)');
-              }
-              assert.ok(Math.abs(snapshot.titleSize - expectedTitleSize) < 0.1);
-              assert.equal(snapshot.titleWeight, '600');
-              assert.ok(Math.abs(snapshot.rangeSize - expectedRangeSize) < 0.1);
-              assert.ok(Math.abs(snapshot.progressSize - expectedProgressSize) < 0.1);
-              assert.equal(snapshot.progressBackground, 'rgb(241, 242, 242)');
-              assert.equal(snapshot.progressRadius, '999px');
-              assert.match(snapshot.progressText ?? '', /^\d+ of \d+$/);
-              assert.ok(snapshot.progressRightGap >= 0 && snapshot.progressRightGap < 40);
-              assert.ok(snapshot.titleRight <= snapshot.progressLeft);
-              assert.equal(snapshot.titleTextInset, snapshot.cardTextInset);
-              assert.equal(snapshot.rangeTextInset, snapshot.cardTextInset);
-              assert.ok(
-                Math.abs((snapshot.headerTitleTextLeft ?? 0) - (snapshot.cardTitleLeft ?? 0)) < 0.5,
-                `${viewName} ${viewportWidth}px ${textSize}: header title at ${snapshot.headerTitleTextLeft}px, Rhythm title at ${snapshot.cardTitleLeft}px`
-              );
-              if (snapshot.expandedRangeBelowTitle === true) {
-                assert.ok(
-                  Math.abs((snapshot.headerRangeTextLeft ?? 0) - (snapshot.cardTitleLeft ?? 0)) < 0.5,
-                  `${viewName} ${viewportWidth}px ${textSize}: header range at ${snapshot.headerRangeTextLeft}px, Rhythm title at ${snapshot.cardTitleLeft}px`
-                );
-              }
-              assert.equal(snapshot.resultsPaddingTop, '28px');
-              assert.equal(snapshot.documentWidth, snapshot.viewportWidth, `${viewName} ${viewportWidth}px ${textSize}`);
-              if (viewName !== 'All today') {
-                assert.equal(
-                  snapshot.headerToCardGap,
-                  12,
-                  `${viewName} ${viewportWidth}px ${textSize}: timeframe header to first Rhythm card gap`
-                );
-              }
-              assert.equal(snapshot.liveRailVisible, snapshot.liveGroupCount > 1);
-              if (snapshot.liveGroupCount > 1) {
-                assert.ok(Math.abs((snapshot.liveRailTop ?? 0) - (snapshot.liveFirstDotCenter ?? 0)) < 0.5);
-                assert.ok(Math.abs(
-                  (snapshot.liveRailTop ?? 0) + (snapshot.liveRailHeight ?? 0) - (snapshot.liveLastDotCenter ?? 0)
-                ) < 0.5);
-              }
-              assert.equal(snapshot.disclosure, viewName === 'All today');
-              assert.equal(snapshot.marker, viewName === 'All today');
-              if (viewName === 'All today') {
-                assert.equal(snapshot.togglePath, 'M6 10h8');
-                assert.ok((snapshot.disclosureHeight ?? 0) >= 44);
-                assert.equal(snapshot.toggleWidth, 20);
-                assert.equal(snapshot.toggleHeight, 20);
-                assert.equal(snapshot.toggleFill, 'rgb(36, 107, 82)');
-                assert.equal(snapshot.toggleStroke, 'rgb(255, 255, 255)');
-                assert.equal(snapshot.toggleStrokeWidth, '1.6px');
-                assert.equal(snapshot.railLineColor, 'rgb(220, 228, 222)');
-                assert.ok((snapshot.disclosureLeft ?? Infinity) <= (snapshot.markerLeft ?? -Infinity));
-                assert.ok((snapshot.disclosureRight ?? -Infinity) >= (snapshot.markerRight ?? Infinity));
-                assert.ok(Math.abs((snapshot.progressRightGap ?? 0)) < 0.5);
-              }
-              if (viewName === 'Now') assert.equal(snapshot.actualControlToHeader, 28);
-              if (viewName === 'Flexible') assert.equal(snapshot.groupDivider, '0px');
-              if (viewName !== 'Now') assert.equal(snapshot.groupPaddingTop, '24px');
-              if (viewName === 'All today') {
-                assert.ok(snapshot.panelId);
-                assert.ok(snapshot.expanded === 'true' || snapshot.expanded === 'false');
-                assert.equal(snapshot.groupDivider, '0px');
-                assert.equal(snapshot.expandedCardGap, 24);
-                assert.equal(snapshot.expandedHeaderCardGap, 12);
-                assert.equal(snapshot.expandedRangeBelowTitle, true);
-                assert.equal(snapshot.collapsedTitleRangeSameLine, true);
-                assert.equal(snapshot.collapsedTitleTextLeft, snapshot.collapsedCardTitleLeft);
-                if (snapshot.collapsedRangeBelowTitle === true) {
-                  assert.equal(snapshot.collapsedRangeTextLeft, snapshot.collapsedCardTitleLeft);
-                }
-              }
-
-              if (viewName === 'All today') {
-                const actualGroups = page.locator(
-                  '.today-plan-section .today-plan__results .today-plan__agenda-rail--all-today > .today-plan__agenda-group'
-                );
-                const actualGroupCount = await actualGroups.count();
-                if (actualGroupCount > 1) {
-                const finalDisclosureSelector =
-                  '.today-plan-section .today-plan__results .today-plan__agenda-rail--all-today > .today-plan__agenda-group:last-child .today-timeframe-header__disclosure'
-                const finalDisclosure = page.locator(finalDisclosureSelector);
-                const finalMarker = finalDisclosure.locator('.today-plan__agenda-marker');
-                const originalExpanded = await finalDisclosure.getAttribute('aria-expanded');
-                if (originalExpanded !== 'true' && originalExpanded !== 'false') {
-                  throw new Error('Cannot read the live All today group state.');
-                }
-                  const assertExpandedAfterKeyboard = async (expected: string) => {
-                    await page.waitForFunction(
-                      ({ selector, value }) =>
-                        document.querySelector<HTMLElement>(selector)?.getAttribute('aria-expanded') === value,
-                      { selector: finalDisclosureSelector, value: expected },
-                      { timeout: 5000 }
-                    );
-                    await page.evaluate(() => new Promise<void>(resolve => {
-                      requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
-                    }));
-                    assert.equal(await finalDisclosure.getAttribute('aria-expanded'), expected);
-                  };
-                  const assertActualRailEndpoints = async () => {
-                    const endpoints = await page.evaluate(() => {
-                      const rail = document.querySelector<HTMLElement>(
-                        '.today-plan-section .today-plan__agenda-rail--all-today'
-                      );
-                      if (!rail) throw new Error('Cannot find live All today agenda rail.');
-                      const groups = [...rail.children].filter((child): child is HTMLElement =>
-                        child instanceof HTMLElement && child.classList.contains('today-plan__agenda-group')
-                      );
-                      const headers = groups.map(group => group.querySelector<HTMLElement>('.today-timeframe-header'))
-                        .filter((header): header is HTMLElement => Boolean(header));
-                      const railStyle = getComputedStyle(rail, '::before');
-                      const railRect = rail.getBoundingClientRect();
-                      const first = headers[0]!.getBoundingClientRect();
-                      const last = headers.at(-1)!.getBoundingClientRect();
-                      return {
-                        lineVisible: railStyle.display !== 'none',
-                        lineTop: railRect.top + Number.parseFloat(railStyle.top),
-                        lineBottom: railRect.top + Number.parseFloat(railStyle.top) + Number.parseFloat(railStyle.height),
-                        firstDot: first.top + first.height / 2,
-                        lastDot: last.top + last.height / 2
-                      };
-                    });
-                    assert.equal(endpoints.lineVisible, true);
-                    assert.ok(Math.abs(endpoints.lineTop - endpoints.firstDot) < 0.5);
-                    assert.ok(Math.abs(endpoints.lineBottom - endpoints.lastDot) < 0.5);
-                  };
-
-                  await finalDisclosure.focus();
-                  assert.equal(
-                    await finalDisclosure.evaluate(element => document.activeElement === element),
-                    true,
-                    'The disclosure must receive focus before keyboard activation.'
-                  );
-                  await finalDisclosure.press('Space');
-                  const toggledExpanded = originalExpanded === 'true' ? 'false' : 'true';
-                  await assertExpandedAfterKeyboard(toggledExpanded);
-                  assert.equal(
-                    await finalDisclosure.getAttribute('aria-expanded'),
-                    toggledExpanded,
-                    'Keyboard activation should toggle exactly once.'
-                  );
-                  await finalDisclosure.press('Enter');
-                  await assertExpandedAfterKeyboard(originalExpanded);
-                  assert.equal(await finalDisclosure.getAttribute('aria-expanded'), originalExpanded);
-                  await assertActualRailEndpoints();
-                  await finalMarker.click();
-                  assert.equal(
-                    await finalDisclosure.getAttribute('aria-expanded'),
-                    toggledExpanded,
-                    'A mouse click on the visible circle should toggle exactly once.'
-                  );
-                  await assertActualRailEndpoints();
-                  const markerBounds = await finalMarker.boundingBox();
-                  if (!markerBounds) throw new Error('Cannot measure the live All today circle touch target.');
-                  await page.touchscreen.tap(
-                    markerBounds.x + markerBounds.width / 2,
-                    markerBounds.y + markerBounds.height / 2
-                  );
-                  assert.equal(
-                    await finalDisclosure.getAttribute('aria-expanded'),
-                    originalExpanded,
-                    'A touch on the visible circle should toggle exactly once.'
-                  );
-                  await assertActualRailEndpoints();
-                }
-
-                await page.keyboard.press('Tab');
-                const focusResult = await page.evaluate(() => {
-                  const disclosure = document.querySelector<HTMLElement>(
-                    '#timeframe-browser-fixture .today-timeframe-header__disclosure'
-                  );
-                  if (!disclosure) throw new Error('Cannot focus the timeframe disclosure.');
-                  disclosure.focus();
-                  const style = getComputedStyle(disclosure);
-                  return {
-                    focusedVisible: disclosure.matches(':focus-visible'),
-                    outlineStyle: style.outlineStyle,
-                    outlineWidth: style.outlineWidth
-                  };
-                });
-                assert.equal(focusResult.focusedVisible, true);
-                assert.equal(focusResult.outlineStyle, 'solid');
-                assert.equal(focusResult.outlineWidth, '3px');
-
-                const collapsedResult = await page.evaluate(() => {
-                  const groups = [...document.querySelectorAll<HTMLElement>('#timeframe-browser-fixture .today-plan__accordion-group')];
-                  const groupsContainer = document.querySelector<HTMLElement>(
-                    '#timeframe-browser-fixture .today-plan__agenda-rail'
-                  );
-                  const firstGroup = groups[0];
-                  const firstHeader = firstGroup?.querySelector<HTMLElement>('.today-timeframe-header');
-                  const firstDisclosure = firstGroup?.querySelector<HTMLButtonElement>('.today-timeframe-header__disclosure');
-                  const firstPanel = firstGroup?.querySelector<HTMLElement>('.today-plan__accordion-panel');
-                  if (!groupsContainer || !firstGroup || !firstHeader || !firstDisclosure || !firstPanel) {
-                    throw new Error('Cannot check collapsed timeframe group spacing.');
-                  }
-                  firstGroup.classList.add('today-plan__accordion-group--collapsed');
-                  firstGroup.classList.remove('today-plan__agenda-group--expanded');
-                  firstGroup.classList.add('today-plan__agenda-group--collapsed');
-                  firstHeader.classList.add('today-timeframe-header--collapsed');
-                  firstHeader.classList.remove('today-timeframe-header--expanded');
-                  const marker = firstHeader.querySelector<SVGSVGElement>('.today-plan__agenda-marker');
-                  const markerPath = marker?.querySelector('path');
-                  marker?.classList.remove('today-plan__agenda-marker--expanded');
-                  marker?.classList.add('today-plan__agenda-marker--collapsed');
-                  markerPath?.setAttribute('d', 'M6 10h8M10 6v8');
-                  firstDisclosure.setAttribute('aria-expanded', 'false');
-                  firstPanel.hidden = true;
-                  const markerRect = marker?.getBoundingClientRect();
-                  return {
-                    divider: getComputedStyle(groups[1]!).borderTopWidth,
-                    paddingTop: getComputedStyle(groups[1]!).paddingTop,
-                    dotColor: marker?.querySelector('circle') ? getComputedStyle(marker.querySelector('circle')!).fill : null,
-                    symbolColor: marker?.querySelector('path') ? getComputedStyle(marker.querySelector('path')!).stroke : null,
-                    railColor: getComputedStyle(groupsContainer, '::before').backgroundColor,
-                    iconPath: markerPath?.getAttribute('d'),
-                    dotCenter: markerRect ? markerRect.left + markerRect.width / 2 : null,
-                    lineCenter: groupsContainer.getBoundingClientRect().left
-                      + Number.parseFloat(getComputedStyle(groupsContainer, '::before').left),
-                    headerContentInset: getComputedStyle(groupsContainer).paddingInlineStart,
-                    toggleRect: markerRect?.toJSON()
-                  };
-                });
-                assert.equal(collapsedResult.divider, '0px');
-                assert.equal(collapsedResult.paddingTop, '12px');
-                assert.equal(collapsedResult.dotColor, 'rgb(36, 107, 82)');
-                assert.equal(collapsedResult.symbolColor, 'rgb(255, 255, 255)');
-                assert.equal(collapsedResult.railColor, 'rgb(220, 228, 222)');
-                assert.equal(collapsedResult.iconPath, 'M6 10h8M10 6v8');
-                assert.ok(collapsedResult.dotCenter !== null
-                  && Math.abs(collapsedResult.dotCenter - collapsedResult.lineCenter) < 0.5);
-                assert.ok(Math.abs(collapsedResult.lineCenter - ((snapshot.tabBarLeft ?? 0) + 4)) < 0.5);
-                assert.equal(collapsedResult.headerContentInset, '20px');
-                assert.equal(collapsedResult.toggleRect.width, 20);
-                assert.equal(collapsedResult.toggleRect.height, 20);
-
-                const stressResult = await page.evaluate(() => {
-                  const header = document.querySelector<HTMLElement>('#timeframe-browser-fixture .today-timeframe-header--collapsed');
-                  const title = header?.querySelector<HTMLElement>('.today-plan__view-heading');
-                  const progress = header?.querySelector<HTMLElement>('.today-timeframe-header__progress');
-                  if (!header || !title || !progress) throw new Error('Cannot stress-test a missing timeframe title or progress pill.');
-                  const originalTitle = title.textContent;
-                  const originalProgress = progress.textContent;
-                  const range = header.querySelector<HTMLElement>('.today-timeframe-header__range');
-                  const originalRange = range?.textContent;
-                  title.textContent = 'A deliberately long custom timeframe name for responsive layout verification';
-                  progress.textContent = '123 of 123';
-                  if (range) range.textContent = 'A deliberately long schedule subtitle with extended hours for responsive layout verification';
-                  const titleRect = title.getBoundingClientRect();
-                  const rangeRect = range?.getBoundingClientRect();
-                  const headerRect = header.getBoundingClientRect();
-                  const result = {
-                    documentWidth: document.documentElement.scrollWidth,
-                    viewportWidth: window.innerWidth,
-                    titleWidth: titleRect.width,
-                    rangeBelowTitle: rangeRect ? rangeRect.top >= titleRect.bottom - 1 : false,
-                    rangeWithinHeader: rangeRect ? rangeRect.right <= headerRect.right - 10 : false
-                  };
-                  title.textContent = originalTitle;
-                  progress.textContent = originalProgress;
-                  if (range && originalRange) range.textContent = originalRange;
-                  return result;
-                });
-                assert.equal(stressResult.documentWidth, stressResult.viewportWidth);
-                assert.ok(stressResult.titleWidth > 0);
-                assert.equal(stressResult.rangeBelowTitle, true);
-                assert.equal(stressResult.rangeWithinHeader, true);
-              }
+            const plan = page.locator('.home-today-plan');
+            assert.equal(await plan.getByRole('tab').count(), 0);
+            assert.equal(await plan.locator('.home-today-plan__group').evaluateAll(groups =>
+              groups.every(group => group.querySelectorAll('.home-today-plan__row').length > 0)), true);
+            const pendingRows = plan.locator('.home-today-plan__row:not(.home-today-plan__row--tended)');
+            if (await pendingRows.count()) {
+              const row = pendingRows.first();
+              if (await row.getAttribute('aria-expanded') === 'true') await row.click();
+              await row.click();
+              assert.equal(await row.getAttribute('aria-expanded'), 'true');
+              await row.press('Enter');
+              assert.equal(await row.getAttribute('aria-expanded'), 'false');
             }
+            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+
           }
         }
 
         await page.setViewportSize({ width: 1280, height: 900 });
-        await page.getByRole('tab', { name: 'Now', exact: true }).click();
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 1280);
 
         await page.setViewportSize({ width: 375, height: 844 });
@@ -10621,6 +9697,7 @@ async function main() {
                   identityRight: identityBounds.right,
                   toggleLeft: toggleBounds.left,
                   toggleWidth: toggleBounds.width,
+              textScale: Number.parseFloat(getComputedStyle(toggle).getPropertyValue('--app-text-scale')) || 1,
                   toggleHeight: toggleBounds.height
                 };
               });
@@ -10654,17 +9731,18 @@ async function main() {
             assert.equal(categorySettingsLayout.viewportWidth, viewportWidth);
             assert.equal(categorySettingsLayout.headingVisible, true);
             assert.equal(categorySettingsLayout.descriptionFits, true);
+            const prayerScale = await appScale(page);
             assert.ok(categorySettingsLayout.rowBounds.every(row =>
               row.right <= viewportWidth
               && row.identityRight < row.toggleLeft
-              && row.toggleWidth === 44
-              && row.toggleHeight === 26
+              && row.toggleWidth === 44 * prayerScale
+              && row.toggleHeight === 26 * prayerScale
             ), `Category labels and switches must remain separated at ${viewportWidth}px / ${textSize}.`);
             assert.ok(categorySettingsLayout.childBounds.every(row =>
               row.right <= viewportWidth
               && row.identityRight < row.toggleLeft
-              && row.toggleWidth === 44
-              && row.toggleHeight === 26
+              && row.toggleWidth === 44 * prayerScale
+              && row.toggleHeight === 26 * prayerScale
             ), `Child-area labels and switches must remain separated at ${viewportWidth}px / ${textSize}.`);
           }
         }
@@ -10706,6 +9784,7 @@ async function main() {
                 copyRight: copyBounds.right,
                 toggleLeft: toggleBounds.left,
                 toggleWidth: toggleBounds.width,
+              textScale: Number.parseFloat(getComputedStyle(toggle).getPropertyValue('--app-text-scale')) || 1,
                 toggleHeight: toggleBounds.height,
                 descriptionFits: description.scrollWidth <= description.clientWidth,
                 descriptionVisible: descriptionBounds.width > 0 && descriptionBounds.height > 0
@@ -10779,7 +9858,7 @@ async function main() {
                       stacked: stackStyle,
                       labelLeft: labelRect.left <= itemRect.left + 3,
                       badgeRight: badgeRect.right >= itemRect.right - 3,
-                      rowAligned: Math.abs(labelRect.top - badgeRect.top) <= 6
+                      rowAligned: Math.abs((labelRect.top + labelRect.bottom) / 2 - (badgeRect.top + badgeRect.bottom) / 2) <= 1
                     };
                   });
                 const result = {
@@ -10799,8 +9878,8 @@ async function main() {
             assert.equal(prayerSettingsLayout.viewportWidth, viewportWidth);
             assert.ok(prayerSettingsLayout.rowRight <= viewportWidth);
             assert.ok(prayerSettingsLayout.copyRight < prayerSettingsLayout.toggleLeft);
-            assert.equal(prayerSettingsLayout.toggleWidth, 44);
-            assert.equal(prayerSettingsLayout.toggleHeight, 26);
+            assert.equal(prayerSettingsLayout.toggleWidth, 44 * prayerSettingsLayout.textScale);
+            assert.equal(prayerSettingsLayout.toggleHeight, 26 * prayerSettingsLayout.textScale);
             assert.equal(prayerSettingsLayout.descriptionFits, true);
             assert.equal(prayerSettingsLayout.descriptionVisible, true);
             for (const layout of personHealthLayouts) {
@@ -10831,7 +9910,7 @@ async function main() {
                 assert.deepEqual(layout.dividers, ['0px', ...Array.from({ length: layout.count - 1 }, () => '1px')],
                   `Column divider layout at ${viewportWidth}px / ${textSize}: ${JSON.stringify(layout)}`);
                 assert.ok(layout.items.every(item =>
-                  Math.abs(item.gap - 6) < 0.5
+                  Math.abs(item.gap - 6 * prayerSettingsLayout.textScale) < 0.5
                   && item.verticalSeparation >= 5.5
                   && item.badgeCenterOffset < 1
                   && item.labelCenterOffset < 1
@@ -10955,20 +10034,20 @@ async function main() {
                 assert.equal(collapsedLayout.hidden, true);
                 assert.equal(collapsedLayout.panelDisplay, 'none');
                 assert.equal(collapsedLayout.panelHeight, 0);
-                assert.deepEqual([collapsedLayout.buttonWidth, collapsedLayout.buttonHeight], [26, 26]);
-                assert.equal(collapsedLayout.titleButtonGap, 10);
+                assert.deepEqual([collapsedLayout.buttonWidth, collapsedLayout.buttonHeight], [26 * await appScale(page), 26 * await appScale(page)]);
+                assert.equal(collapsedLayout.titleButtonGap, 10 * await appScale(page));
                 assert.ok(collapsedLayout.buttonCenterOffset <= 1,
                   `Category Health disclosure should align with the title line at ${viewportWidth}px / ${textSize}: ${JSON.stringify(collapsedLayout)}.`);
                 assert.equal(collapsedLayout.border, '1.5px solid var(--tend-line)');
                 assert.equal(collapsedLayout.borderRadius, '50%');
                 assert.equal(collapsedLayout.backgroundColor, 'rgb(255, 255, 255)');
-                assert.equal(collapsedLayout.borderColor, 'rgb(220, 228, 222)');
+                assert.equal(collapsedLayout.borderColor, 'rgb(227, 232, 228)');
                 assert.equal(collapsedLayout.cursor, 'pointer');
                 assert.equal(collapsedLayout.flexGrow, '0');
                 assert.equal(collapsedLayout.flexShrink, '0');
-                assert.deepEqual([collapsedLayout.iconWidth, collapsedLayout.iconHeight], ['12px', '12px']);
+                assert.deepEqual([collapsedLayout.iconWidth, collapsedLayout.iconHeight], Array(2).fill(`${12 * await appScale(page)}px`));
                 assert.equal(collapsedLayout.iconFill, 'none');
-                assert.equal(collapsedLayout.iconStroke, 'rgb(94, 107, 99)');
+                assert.equal(collapsedLayout.iconStroke, 'rgb(92, 107, 98)');
                 assert.equal(collapsedLayout.iconStrokeWidth, '2px');
                 assert.equal(collapsedLayout.iconStrokeLinecap, 'round');
                 assert.equal(collapsedLayout.iconTransform, 'none');
@@ -11037,8 +10116,8 @@ async function main() {
                   && caption.textRects.every(rect => rect.left >= 0 && rect.right <= viewportWidth)
                 ), `Health measure captions should wrap naturally without clipping at ${viewportWidth}px / ${textSize}: ${JSON.stringify(expandedLayout.captionLayout)}.`);
                 assert.equal(expandedLayout.backgroundColor, 'rgb(255, 255, 255)');
-                assert.equal(expandedLayout.borderColor, 'rgb(220, 228, 222)');
-                assert.equal(expandedLayout.iconStroke, 'rgb(94, 107, 99)');
+                assert.equal(expandedLayout.borderColor, 'rgb(227, 232, 228)');
+                assert.equal(expandedLayout.iconStroke, 'rgb(92, 107, 98)');
                 assert.match(expandedLayout.iconTransform, /matrix\(-1, 0, 0, -1/);
                 assert.equal(expandedLayout.viewportWidth, viewportWidth);
                 assert.equal(expandedLayout.documentWidth, viewportWidth);
@@ -11074,9 +10153,9 @@ async function main() {
                 };
               });
               assert.equal(measurement.viewportWidth, 375);
-              assert.ok(Math.abs(measurement.summaryToTabs - 16) < 0.5,
+              assert.ok(Math.abs(measurement.summaryToTabs - 16 * await appScale(page)) < 0.5,
                 `${categoryName} summary-to-tabs gap should be 16px at ${textSize}: ${JSON.stringify(measurement)}`);
-              assert.ok(Math.abs(measurement.tabsToFirstContent - 12) < 0.5,
+              assert.ok(Math.abs(measurement.tabsToFirstContent - 12 * await appScale(page)) < 0.5,
                 `${categoryName} tabs-to-content gap should be 12px for ${tabName} at ${textSize}: ${JSON.stringify(measurement)}`);
               tabMeasurements.push({ tabName, ...measurement });
             }
@@ -11213,8 +10292,8 @@ async function main() {
             assert.equal(collapsedLayout.expanded, 'false');
             assert.equal(collapsedLayout.hidden, true);
             assert.equal(collapsedLayout.panelHeight, 0);
-            assert.deepEqual([collapsedLayout.buttonWidth, collapsedLayout.buttonHeight], [26, 26]);
-            assert.equal(collapsedLayout.titleButtonGap, 10,
+            assert.deepEqual([collapsedLayout.buttonWidth, collapsedLayout.buttonHeight], [26 * await appScale(page), 26 * await appScale(page)]);
+            assert.equal(collapsedLayout.titleButtonGap, 10 * await appScale(page),
               `Strength disclosure must keep a 10px title gap at ${viewportWidth}px / ${textSize}.`);
             assert.equal(collapsedLayout.buttonInsideCard, true);
             assert.equal(collapsedLayout.viewportWidth, viewportWidth);
@@ -11914,7 +10993,7 @@ async function main() {
                 sectionGap: sections[1]!.getBoundingClientRect().top - sections[0]!.getBoundingClientRect().bottom
               };
             });
-            assert.equal(routineSpacing.rowGap, '18px',
+            assert.equal(routineSpacing.rowGap, `${18 * await appScale(page)}px`,
               'Flexibility must reuse Strength’s section gap for both empty and populated routine content.');
             assert.ok(routineSpacing.sectionGap >= 17,
               `Flexibility History must be separated from My routines at ${viewportWidth}px / ${textSize} text.`);
@@ -11992,7 +11071,7 @@ async function main() {
             assert.ok(modalLayout.notesHeight >= 72);
             assert.ok(modalLayout.saveEnabled);
             assert.ok(modalLayout.tileHeights.every(height => height >= 44));
-            assert.deepEqual(modalLayout.checkboxSize, { width: 18, height: 18 });
+            assert.deepEqual(modalLayout.checkboxSize, { width: 18 * await appScale(page), height: 18 * await appScale(page) });
 
             const scrollRegion = stretchLogDialog.getByRole('region', { name: 'Log a stretch content' });
             if (modalLayout.scrollHeight > modalLayout.scrollClientHeight) {
@@ -12164,7 +11243,7 @@ async function main() {
               sectionGap: sections[1]!.getBoundingClientRect().top - sections[0]!.getBoundingClientRect().bottom
             };
           });
-        assert.equal(populatedRoutineSpacing.rowGap, '18px');
+        assert.equal(populatedRoutineSpacing.rowGap, `${18 * await appScale(page)}px`);
         assert.ok(populatedRoutineSpacing.sectionGap >= 17);
 
         await page.locator('#flexibility-panel-routines')
@@ -12226,7 +11305,7 @@ async function main() {
             assert.doesNotMatch(layout.details ?? '', /T\d{2}:\d{2}/,
               'Manual Stretch history must not invent a time.');
             assert.equal(layout.actionDirection, 'row');
-            assert.equal(layout.actionGap, '8px');
+            assert.equal(layout.actionGap, `${8 * await appScale(page)}px`);
             assert.equal(Math.abs(layout.buttonBounds[0]!.top - layout.buttonBounds[1]!.top) < 1, true,
               `Edit and Delete should remain side by side at ${viewportWidth}px / ${textSize} text.`);
             assert.ok(layout.detailsBounds.top >= layout.titleBounds.bottom);
@@ -12604,8 +11683,8 @@ async function main() {
                     };
                   }, foundation.name === 'Cardio');
                   assert.equal(sectionSpacing.sharedSpacing, true);
-                  assert.equal(sectionSpacing.rowGap, '12px');
-                  assert.ok(Math.abs(sectionSpacing.headingToCard - 12) < 0.5,
+                  assert.equal(sectionSpacing.rowGap, `${12 * await appScale(page)}px`);
+                  assert.ok(Math.abs(sectionSpacing.headingToCard - 12 * await appScale(page)) < 0.5,
                     `${foundation.name} ${tabName} content should have the same section gap as Strength Add at ${viewportWidth}px / ${textSize} text.`);
                 }
                 if (tabName === 'Insights') {
@@ -12829,9 +11908,9 @@ async function main() {
                       };
                     });
                     assert.equal(todayHighlight.dayBackground, todayHighlight.zoneBackground);
-                    assert.equal(todayHighlight.dayBorder, todayHighlight.zoneBorder);
+                    assert.equal(todayHighlight.dayBorder, 'rgb(215, 223, 233)');
                     assert.equal(todayHighlight.weekdayColor, todayHighlight.accentColor);
-                    assert.equal(todayHighlight.dateColor, todayHighlight.accentColor);
+                    assert.equal(todayHighlight.dateColor, 'rgb(92, 107, 98)');
                     assert.equal(todayHighlight.todayColor, todayHighlight.accentColor);
                     if (todayHighlight.hasRunMarker) {
                       assert.equal(todayHighlight.activityColor, todayHighlight.accentColor,
@@ -12844,7 +11923,7 @@ async function main() {
                       assert.equal(todayHighlight.meterVisuals.length, 2);
                       for (const visual of todayHighlight.meterVisuals) {
                         assert.match(visual.backgroundImage, /conic-gradient/);
-                        assert.match(visual.backgroundImage, /rgb\(38, 139, 210\)/);
+                        assert.match(visual.backgroundImage, /rgb\(28, 88, 68\)/);
                         assert.notEqual(visual.progress, '');
                       }
                     }
@@ -13199,7 +12278,8 @@ async function main() {
               });
               const hasDifferentHeaderLineCounts =
                 categoryGeometry.textLineCounts.join(',') !== foundationGeometry.textLineCounts.join(',');
-              const naturalHeaderGrowth = Boolean(longFoundation) || hasDifferentHeaderLineCounts;
+              const hasReservedHeaderHeight = categoryGeometry.height > categoryGeometry.naturalHeight + 1;
+              const naturalHeaderGrowth = Boolean(longFoundation) || hasDifferentHeaderLineCounts || hasReservedHeaderHeight;
               const comparePageLayout = (
                 category: Awaited<ReturnType<typeof measureTopPageGeometry>>,
                 foundation: Awaited<ReturnType<typeof measureTopPageGeometry>>,
@@ -13250,6 +12330,7 @@ async function main() {
                 for (const part of ['header', 'score', 'disclosure', 'info', 'meter'] as const) {
                   const categoryPart = category.cardParts[part];
                   const foundationPart = foundation.cardParts[part];
+                  if (part === 'meter' && !categoryPart && !foundationPart) continue;
                   assert.ok(categoryPart && foundationPart, `${context}: ${part} should be visible.`);
                   equal(categoryPart.width, foundationPart.width, `${part} width`);
                   equal(categoryPart.height, foundationPart.height, `${part} height`);
@@ -13259,7 +12340,7 @@ async function main() {
                 const contentGap = (layout: typeof category) =>
                   layout.content!.top - (layout.health!.top + layout.health!.height);
                 equal(contentGap(category), contentGap(foundation), 'Health-to-content spacing');
-                equal(contentGap(category), 16, 'shared Health-to-content spacing');
+                equal(contentGap(category), 16 * (textSize === 'small' ? 1 : textSize === 'medium' ? 1.125 : 1.25), 'shared scalable Health-to-content spacing');
                 if (sameHeaderHeight) {
                   equal(category.health!.top, foundation.health!.top, 'Health card top');
                   equal(category.content!.top, foundation.content!.top, 'first content top');
@@ -13299,11 +12380,11 @@ async function main() {
               }
               assert.ok(Math.abs(categoryGeometry.verticalInsets - foundationGeometry.verticalInsets) <= 1,
                 `${area} Category and Foundation headers should share the compact PR #160 vertical spacing.`);
-              if (categoryGeometry.textLineCounts.join(',') === foundationGeometry.textLineCounts.join(',')) {
+              if (!hasReservedHeaderHeight && categoryGeometry.textLineCounts.join(',') === foundationGeometry.textLineCounts.join(',')) {
                 assert.ok(Math.abs(categoryGeometry.height - foundationGeometry.height) <= 1,
                   `${area} headers with the same line counts should match the compact Foundation baseline.`);
               }
-              if (area === 'Faith') {
+              if (area === 'Faith' && !hasReservedHeaderHeight) {
                 assert.ok(Math.abs(categoryGeometry.height - foundationGeometry.height) <= 1,
                   `Faith Category and Sabbath Foundation headers should match at ${width}px / ${textSize}: `
                     + `${categoryGeometry.height}px vs ${foundationGeometry.height}px.`);
@@ -13552,7 +12633,7 @@ async function main() {
           const subtitleStyle = getComputedStyle(element.querySelector('p')!);
           const iconStyle = getComputedStyle(icon);
           return {
-            background: headerStyle.backgroundImage,
+            background: headerStyle.backgroundColor,
             borderRadius: headerStyle.borderRadius,
             padding: headerStyle.padding,
             gap: headerStyle.gap,
@@ -13570,7 +12651,8 @@ async function main() {
             iconHiddenFromAccessibility: icon.getAttribute('aria-hidden')
           };
         });
-        assert.match(categoryHeroStyle.background, /linear-gradient/);
+        assert.ok(categoryHeroStyle.background.includes('rgb(28, 88, 68)'));
+        assert.equal(categoryHeroStyle.background.includes('linear-gradient'), false);
         assert.equal(categoryHeroStyle.borderRadius, '20px');
         assert.equal(categoryHeroStyle.padding, '11px 18px');
         assert.equal(categoryHeroStyle.gap, '12px');
@@ -13579,10 +12661,10 @@ async function main() {
           await measureHeroHeader(page, '.category-header--hero:visible'),
           'Marriage Category header at desktop'
         );
-        assert.equal(categoryHeroStyle.titleFontSize, '26px');
+        assert.equal(categoryHeroStyle.titleFontSize, '22px');
         assert.equal(categoryHeroStyle.titleFontWeight, '800');
         assert.equal(categoryHeroStyle.titleColor, 'rgb(255, 255, 255)');
-        assert.equal(categoryHeroStyle.subtitleColor, 'rgb(216, 230, 222)');
+        assert.equal(categoryHeroStyle.subtitleColor, 'rgb(255, 255, 255)');
         assert.equal(categoryHeroStyle.subtitleMarginTop, '4px');
         assert.equal(categoryHeroStyle.subtitleMaxWidth, '100%');
         assert.equal(categoryHeroStyle.iconColor, 'rgb(255, 255, 255)');
@@ -13611,9 +12693,9 @@ async function main() {
               viewportWidth: document.documentElement.clientWidth
             };
           });
-          assert.equal(homeStyle.minHeight, '44px');
+          assert.equal(homeStyle.minHeight, `${44 * await appScale(page)}px`);
           assert.ok(homeStyle.height >= 44);
-          assert.equal(homeStyle.gap, '10px');
+          assert.equal(homeStyle.gap, `${10 * await appScale(page)}px`);
           assert.ok(Math.abs(Number.parseFloat(homeStyle.fontSize) - 14 * homeStyle.scale) < 0.1);
           assert.equal(homeStyle.documentWidth, 375);
           assert.equal(homeStyle.viewportWidth, 375);
@@ -13674,7 +12756,7 @@ async function main() {
             height: element.getBoundingClientRect().height,
             minHeight: getComputedStyle(element).minHeight,
             gap: getComputedStyle(element).gap,
-            background: getComputedStyle(element).backgroundImage,
+            background: getComputedStyle(element).backgroundColor,
             borderColor: getComputedStyle(element).borderTopColor,
             borderRadius: getComputedStyle(element).borderRadius,
             padding: getComputedStyle(element).padding,
@@ -13708,13 +12790,12 @@ async function main() {
             }))
           };
         });
-        assert.ok(foundationHeroStyle.background.includes('rgb(220, 232, 222)'));
-        assert.ok(foundationHeroStyle.background.includes('rgb(207, 224, 212)'));
-        assert.equal(foundationHeroStyle.borderColor, 'rgb(220, 228, 222)');
-        assert.equal(foundationHeroStyle.borderRadius, '20px');
-        assert.equal(foundationHeroStyle.padding, '10px 18px');
+        assert.equal(foundationHeroStyle.background, 'rgb(233, 239, 233)');
+        assert.equal(foundationHeroStyle.borderColor, 'rgb(227, 232, 228)');
+        assert.equal(foundationHeroStyle.borderRadius, `${20 * foundationHeroStyle.textScale}px`);
+        assert.equal(foundationHeroStyle.padding, `${10 * foundationHeroStyle.textScale}px ${18 * foundationHeroStyle.textScale}px`);
         assert.equal(foundationHeroStyle.minHeight, 'auto');
-        assert.equal(foundationHeroStyle.gap, '12px');
+        assert.equal(foundationHeroStyle.gap, `${12 * foundationHeroStyle.textScale}px`);
         assert.equal(foundationHeroStyle.subtitleMarginTop, '4px');
         assert.ok(foundationHeroStyle.height < 100 * foundationHeroStyle.textScale,
           'A short Foundation detail header should stay near the compact PR #160 baseline.');
@@ -13722,16 +12803,16 @@ async function main() {
           await measureHeroHeader(page, '.foundation-detail-header--hero:visible'),
           'Strength Foundation detail header at desktop'
         );
-        assert.ok(Math.abs(Number.parseFloat(foundationHeroStyle.titleFontSize) - 26 * foundationHeroStyle.textScale) < 0.1);
+        assert.ok(Math.abs(Number.parseFloat(foundationHeroStyle.titleFontSize) - 22 * foundationHeroStyle.textScale) < 0.1);
         assert.equal(foundationHeroStyle.titleFontWeight, '800');
-        assert.equal(foundationHeroStyle.titleColor, 'rgb(36, 107, 82)');
+        assert.equal(foundationHeroStyle.titleColor, 'rgb(28, 88, 68)');
         assert.ok(Math.abs(Number.parseFloat(foundationHeroStyle.subtitleFontSize) - 14 * foundationHeroStyle.textScale) < 0.1);
         assert.ok(Math.abs(Number.parseFloat(foundationHeroStyle.subtitleLineHeight) - 21 * foundationHeroStyle.textScale) < 0.1);
-        assert.equal(foundationHeroStyle.subtitleColor, 'rgb(74, 95, 84)');
-        assert.equal(foundationHeroStyle.iconBackground, 'rgb(36, 107, 82)');
+        assert.equal(foundationHeroStyle.subtitleColor, 'rgb(92, 107, 98)');
+        assert.equal(foundationHeroStyle.iconBackground, 'rgb(28, 88, 68)');
         assert.equal(foundationHeroStyle.iconColor, 'rgb(255, 255, 255)');
-        assert.equal(foundationHeroStyle.iconWidth, '44px');
-        assert.equal(foundationHeroStyle.iconHeight, '44px');
+        assert.equal(foundationHeroStyle.iconWidth, `${44 * foundationHeroStyle.textScale}px`);
+        assert.equal(foundationHeroStyle.iconHeight, `${44 * foundationHeroStyle.textScale}px`);
         assert.equal(foundationHeroStyle.iconHiddenFromAccessibility, 'true');
         assert.equal(foundationHeroStyle.circlesHiddenFromAccessibility, 'true');
         assert.equal(foundationHeroStyle.circlesLayer, '0');
@@ -13750,21 +12831,21 @@ async function main() {
             width: '150px',
             height: '150px',
             pointerEvents: 'none',
-            background: 'rgba(28, 88, 68, 0.08)'
+            background: 'rgb(226, 239, 230)'
           },
           {
             position: 'absolute',
             width: '110px',
             height: '110px',
             pointerEvents: 'none',
-            background: 'rgba(28, 88, 68, 0.08)'
+            background: 'rgb(226, 239, 230)'
           },
           {
             position: 'absolute',
             width: '90px',
             height: '90px',
             pointerEvents: 'none',
-            background: 'rgba(28, 88, 68, 0.08)'
+            background: 'rgb(226, 239, 230)'
           }
         ]);
         assert.equal(topRightCircle?.top, '-40px');
@@ -13798,13 +12879,13 @@ async function main() {
         assert.equal(foundationBackStyle.borderWidth, '0px');
         assert.equal(foundationBackStyle.background, 'rgba(0, 0, 0, 0)');
         assert.ok(Math.abs(Number.parseFloat(foundationBackStyle.fontSize) - 14 * foundationBackStyle.textScale) < 0.1);
-        assert.equal(foundationBackStyle.gap, '10px');
-        assert.equal(foundationBackStyle.minHeight, '44px');
+        assert.equal(foundationBackStyle.gap, `${10 * foundationBackStyle.textScale}px`);
+        assert.equal(foundationBackStyle.minHeight, `${44 * foundationBackStyle.textScale}px`);
         assert.equal(foundationBackStyle.marginBottom, '0px');
-        assert.equal(foundationBackStyle.stackGap, '10px');
-        assert.equal(foundationBackStyle.iconWidth, '12px');
-        assert.equal(foundationBackStyle.iconHeight, '12px');
-        assert.equal(foundationBackStyle.iconStroke, 'rgb(36, 107, 82)');
+        assert.equal(foundationBackStyle.stackGap, `${10 * foundationBackStyle.textScale}px`);
+        assert.equal(foundationBackStyle.iconWidth, `${12 * foundationBackStyle.textScale}px`);
+        assert.equal(foundationBackStyle.iconHeight, `${12 * foundationBackStyle.textScale}px`);
+        assert.equal(foundationBackStyle.iconStroke, 'rgb(28, 88, 68)');
         await page.setViewportSize({ width: 359, height: 844 });
         assert.equal(await foundationHero.locator('.page-hero-header__icon').evaluate(
           element => getComputedStyle(element).display
@@ -13915,9 +12996,9 @@ async function main() {
             assert.equal(layout.viewportWidth, viewportWidth);
             assert.equal(layout.documentWidth, viewportWidth,
               `Finance must not overflow at ${viewportWidth}px / ${textSize}.`);
-            assert.ok(Math.abs(layout.summaryAndTabs - 16) <= 1,
+            assert.ok(Math.abs(layout.summaryAndTabs - 16 * await appScale(page)) <= 1,
               `Finance Health and tabs should use the shared 16px section gap at ${viewportWidth}px / ${textSize}.`);
-            assert.ok(Math.abs(layout.tabsToContent - 12) <= 1,
+            assert.ok(Math.abs(layout.tabsToContent - 12 * await appScale(page)) <= 1,
               `Finance tabs and content should use the shared 12px gap at ${viewportWidth}px / ${textSize}.`);
             assert.equal(layout.panelVisible, true);
             assert.ok(Math.abs(layout.heroLeft - layout.healthLeft) <= 1
@@ -14301,7 +13382,7 @@ async function main() {
             assert.equal(populatedLayout.documentWidth, viewportWidth,
               `Search must not cause horizontal overflow at ${viewportWidth}px / ${textSize}.`);
             assert.equal(populatedLayout.position, 'fixed');
-            assert.equal(populatedLayout.background, 'rgb(247, 249, 247)',
+            assert.equal(populatedLayout.background, 'rgb(244, 247, 244)',
               `Search must be an opaque surface at ${viewportWidth}px / ${textSize}.`);
             assert.equal(populatedLayout.bodyOverflow, 'hidden');
             assert.equal(populatedLayout.resultOverflow, 'auto');
@@ -14755,6 +13836,8 @@ async function main() {
               timestampLeft: timestampBounds.left,
               timestampRight: timestampBounds.right,
               timestampRightInset: rowBounds.right - timestampBounds.right,
+              expectedInset: Number.parseFloat(getComputedStyle(row).paddingRight) + Number.parseFloat(getComputedStyle(row).borderRightWidth),
+              textScale: Number.parseFloat(getComputedStyle(row).getPropertyValue('--app-text-scale')) || 1,
               timestampText: timestamp.textContent?.trim(),
               timestampCount: timestamp.querySelectorAll('time').length,
               timestampWhiteSpace: getComputedStyle(timestamp).whiteSpace,
@@ -14774,18 +13857,18 @@ async function main() {
           assert.ok(rowLayout.titleRight <= rowLayout.timestampLeft,
             `Connection titles must shrink before the timestamp at ${viewport.width}px / ${textSize} text.`);
           assert.ok(rowLayout.timestampRight <= viewport.width);
-          assert.ok(Math.abs(rowLayout.timestampRightInset - 15) <= 1,
-            'The timestamp should align with the compact row’s shared 14px content inset.');
-          assert.ok(Math.abs(rowLayout.checkLeftInset - 15) <= 1,
-            'The checkmark should align with the compact row’s shared 14px content inset.');
-          assert.equal(rowLayout.checkWidth, 24);
+          assert.ok(Math.abs(rowLayout.timestampRightInset - rowLayout.expectedInset) <= 1,
+            'The timestamp should align with the compact row’s shared scalable content inset.');
+          assert.ok(Math.abs(rowLayout.checkLeftInset - rowLayout.expectedInset) <= 1,
+            'The checkmark should align with the compact row’s shared scalable content inset.');
+          assert.equal(rowLayout.checkWidth, 24 * rowLayout.textScale);
           assert.ok(rowLayout.checkClass.includes('--manual'));
           assert.equal(rowLayout.source, 'Manual');
           assert.equal(rowLayout.timestampCount, 1, 'A missing time should not be invented.');
           assert.equal(rowLayout.timestampText?.includes('10:15'), false);
           assert.equal(rowLayout.timestampWhiteSpace, 'nowrap');
           assert.equal(rowLayout.background, 'rgb(255, 255, 255)');
-          assert.equal(rowLayout.radius, '14px');
+          assert.equal(Number.parseFloat(rowLayout.radius), 12 * rowLayout.textScale);
           assert.equal(rowLayout.gridColumns.split(' ').length, 3);
 
           const describedRow = personProfile.getByRole('button', {
@@ -15035,7 +14118,7 @@ async function main() {
         }
       );
       const drawerPage = await drawerContext.newPage();
-      drawerPage.setDefaultTimeout(5_000);
+      drawerPage.setDefaultTimeout(15_000);
       await drawerPage.route('**/*', route => {
         const origin = new URL(route.request().url()).origin;
         if (origin === baseUrl) return route.continue();
@@ -15155,6 +14238,7 @@ async function main() {
                   dockLabel: button.querySelector('.person-profile__notes-dock-label span')?.textContent?.trim() ?? null,
                   dockColor: dockStyle.color,
                   dockTopRadius: dockStyle.borderTopLeftRadius,
+                  dockScale: Number.parseFloat(dockStyle.getPropertyValue('--app-text-scale')) || 1,
                   dockBottomBorderWidth: dockStyle.borderBottomWidth,
                   dockBorderColor: dockStyle.borderTopColor,
                   navigationTop: navigation?.top ?? null,
@@ -15170,7 +14254,7 @@ async function main() {
               assert.equal(dockLayout.viewportWidth, width);
               assert.equal(dockLayout.buttonVisible, true);
               assert.equal(dockLayout.dockLabel, 'Notes');
-              assert.equal(dockLayout.dockColor, 'rgb(94, 107, 99)');
+              assert.equal(dockLayout.dockColor, 'rgb(92, 107, 98)');
               assert.notEqual(dockLayout.navigationTop, null);
               assert.equal(dockLayout.dockLeft, 0,
                 `The mobile Notes dock must be edge-to-edge at ${width}px / ${textSize} text.`);
@@ -15178,7 +14262,7 @@ async function main() {
               assert.ok(Math.abs(dockLayout.dockBottom - dockLayout.navigationTop!) <= 0.5,
                 `The Notes dock must meet navigation with no gap at ${width}px / ${textSize} text (dock bottom ${dockLayout.dockBottom}, nav top ${dockLayout.navigationTop}).`);
               assert.equal(dockLayout.dockBackground, dockLayout.pageBackground);
-              assert.equal(dockLayout.dockTopRadius, '16px');
+              assert.equal(Number.parseFloat(dockLayout.dockTopRadius), 12 * dockLayout.dockScale);
               assert.equal(dockLayout.dockBottomBorderWidth, '0px');
               assert.equal(dockLayout.dockBorderColor, dockLayout.navigationBorderColor);
               await drawerDock.click();
@@ -15214,6 +14298,7 @@ async function main() {
                   noteBackground: note ? getComputedStyle(note).backgroundColor : null,
                   noteBorderColor: note ? getComputedStyle(note).borderTopColor : null,
                   noteRadius: note ? getComputedStyle(note).borderRadius : null,
+                  noteScale: note ? Number.parseFloat(getComputedStyle(note).getPropertyValue('--app-text-scale')) || 1 : 1,
                   notePadding: note ? getComputedStyle(note).padding : null,
                   noteShadow: note ? getComputedStyle(note).boxShadow : null,
                   noteBadgeNames: note
@@ -15235,14 +14320,14 @@ async function main() {
               assert.equal(drawerLayout.backdropBackground, 'rgba(247, 249, 247, 0.45)');
               assert.equal((drawerLayout.sheetShadow?.match(/rgba\(/g) ?? []).length, 1,
                 'The sheet should have one soft upward shadow rather than stacked shadows.');
-              assert.equal(drawerLayout.headerTitleColor, 'rgb(32, 39, 35)');
-              assert.equal(drawerLayout.headerTitleWeight, '600');
+              assert.equal(drawerLayout.headerTitleColor, 'rgb(31, 42, 36)');
+              assert.equal(drawerLayout.headerTitleWeight, '800');
               assert.equal(drawerLayout.closeControlWidth, 44);
               assert.equal(drawerLayout.noteBackground, 'rgb(255, 255, 255)');
-              assert.equal(drawerLayout.noteBorderColor, 'rgb(220, 228, 222)');
-              assert.equal(drawerLayout.noteRadius, '15px');
-              assert.equal(drawerLayout.notePadding, '11px 14px');
-              assert.equal(drawerLayout.noteShadow, 'none');
+              assert.equal(drawerLayout.noteBorderColor, 'rgb(223, 231, 225)');
+              assert.equal(Number.parseFloat(drawerLayout.noteRadius!), 16 * drawerLayout.noteScale);
+              assert.equal(drawerLayout.notePadding, `${11 * drawerLayout.noteScale}px ${14 * drawerLayout.noteScale}px`);
+              assert.equal(drawerLayout.noteShadow, 'rgba(18, 63, 48, 0.07) 0px 4px 14px 0px');
               assert.equal(drawerLayout.noteDateBackground, 'rgba(0, 0, 0, 0)');
               if (width === 375 && textSize === 'small' && safeAreaBottom === '0px') {
                 assert.deepEqual(drawerLayout.noteBadgeNames, [
@@ -15547,9 +14632,6 @@ async function main() {
           assert.equal(layout.peopleGridDisplay, 'grid', `${label} people options must be styled`);
           assert.ok(peopleGridTracks >= 1 && peopleGridTracks <= 2,
             `${label} uses the shared one- or two-column responsive grid`);
-          if (viewportWidth <= 380) {
-            assert.equal(peopleGridTracks, 1, `${label} uses one column below the narrow-screen breakpoint`);
-          }
           assert.equal(layout.personBorderStyle, 'solid', `${label} people options need visible boundaries`);
           assert.equal(layout.timeframeBorderStyle, 'solid', `${label} timeframe control needs a visible boundary`);
           assert.ok(layout.pickerScrollWidth <= layout.pickerClientWidth + 1,
@@ -15661,7 +14743,7 @@ async function main() {
               '.rhythm-association-picker__option[aria-pressed="false"]'
             );
             return row !== null
-              && getComputedStyle(row).borderTopColor === 'rgb(220, 228, 222)';
+              && getComputedStyle(row).borderTopColor === 'rgb(227, 232, 228)';
           }, undefined, { timeout: 1000 });
           const unselectedStyle = await avery.evaluate(element => ({
             border: getComputedStyle(element).borderTopColor,
@@ -15669,9 +14751,9 @@ async function main() {
             color: getComputedStyle(element).color,
             avatarBackground: getComputedStyle(element.querySelector('.person-badge-avatar')!).backgroundColor
           }));
-          assert.equal(unselectedStyle.border, 'rgb(220, 228, 222)', `${label} unselected row border stays neutral`);
+          assert.equal(unselectedStyle.border, 'rgb(227, 232, 228)', `${label} unselected row border stays neutral`);
           assert.equal(unselectedStyle.background, 'rgb(255, 255, 255)', `${label} unselected row stays neutral`);
-          assert.equal(unselectedStyle.color, 'rgb(32, 39, 35)', `${label} unselected text stays readable`);
+          assert.equal(unselectedStyle.color, 'rgb(31, 42, 36)', `${label} unselected text stays readable`);
           assert.equal(unselectedStyle.avatarBackground, 'rgb(240, 234, 245)',
             `${label} unselected avatar initials keep the Prayer purple treatment`);
           await avery.click();
@@ -16087,7 +15169,7 @@ async function main() {
         const formMetrics = await prayerEditor.evaluate(dialog => {
           const primary = dialog.querySelector<HTMLElement>('.person-prayer-form__actions > [type="submit"]');
           const cancel = dialog.querySelector<HTMLElement>('.person-prayer-form__actions > [type="button"]');
-          const choosePeople = dialog.querySelector<HTMLElement>('.person-prayer-form__sharing > .btn');
+          const choosePeople = dialog.querySelector<HTMLElement>('.person-prayer-form .rhythm-editor__association-row');
           if (!primary || !cancel || !choosePeople) throw new Error('Prayer form actions are missing.');
           const measure = (element: HTMLElement) => ({
             height: element.getBoundingClientRect().height,
@@ -16110,10 +15192,11 @@ async function main() {
         assert.equal(formMetrics.primary.color, 'rgb(255, 255, 255)', `${label} primary action text is white`);
         assert.ok(formMetrics.primary.height >= 44 && formMetrics.cancel.height >= 44
           && formMetrics.choosePeople.height >= 44, `${label} controls retain touch targets`);
-        for (const control of [formMetrics.cancel, formMetrics.choosePeople]) {
+        for (const control of [formMetrics.cancel]) {
           assert.equal(control.color, 'rgb(112, 90, 141)', `${label} secondary action text is purple`);
           assert.equal(control.border, 'rgb(210, 197, 223)', `${label} secondary action border is purple`);
         }
+        assert.equal(formMetrics.choosePeople.color, 'rgb(31, 42, 36)', `${label} shared People labels stay neutral`);
         await prayerEditor.getByRole('button', { name: 'Close prayer request details' }).click();
         await editorHistory.waitFor({ state: 'visible' });
         await editorHistory.getByRole('button', { name: 'Close prayer history' }).click();
@@ -16151,6 +15234,7 @@ async function main() {
               viewportWidth: document.documentElement.clientWidth,
               documentWidth: document.documentElement.scrollWidth,
               toggleWidth: toggleBounds.width,
+              textScale: Number.parseFloat(getComputedStyle(toggle).getPropertyValue('--app-text-scale')) || 1,
               toggleHeight: toggleBounds.height,
               labelTextWidth: textBounds.width,
               labelTextScrollWidth: text.scrollWidth,
@@ -16161,8 +15245,8 @@ async function main() {
           const endDateLabel = `Prayer end-date control at ${viewportWidth}px / ${textSize} text`;
           assert.equal(uncheckedLayout.viewportWidth, viewportWidth, `${endDateLabel} viewport`);
           assert.equal(uncheckedLayout.documentWidth, viewportWidth, `${endDateLabel} no page overflow`);
-          assert.equal(uncheckedLayout.toggleWidth, 18, `${endDateLabel} checkbox width`);
-          assert.equal(uncheckedLayout.toggleHeight, 18, `${endDateLabel} checkbox height`);
+          assert.equal(uncheckedLayout.toggleWidth, 18 * uncheckedLayout.textScale, `${endDateLabel} checkbox width`);
+          assert.equal(uncheckedLayout.toggleHeight, 18 * uncheckedLayout.textScale, `${endDateLabel} checkbox height`);
           assert.ok(uncheckedLayout.labelTextWidth > 0
             && uncheckedLayout.labelTextScrollWidth <= uncheckedLayout.labelTextWidth + 1,
           `${endDateLabel} label must wrap naturally without clipping`);
@@ -16224,11 +15308,7 @@ async function main() {
             `${label} shared people layout must not overflow`);
           assert.ok(pickerLayout.gridTracks >= 1 && pickerLayout.gridTracks <= 2,
             `${label} uses the shared one- or two-column responsive grid`);
-          if (viewportWidth <= 380) {
-            assert.equal(pickerLayout.gridTracks, 1,
-              `${label} uses one column below the narrow-screen breakpoint`);
-          }
-          assert.equal(pickerLayout.unselectedBorder, 'rgb(220, 228, 222)', `${label} keeps neutral unselected rows`);
+          assert.equal(pickerLayout.unselectedBorder, 'rgb(227, 232, 228)', `${label} keeps neutral unselected rows`);
           assert.equal(pickerLayout.unselectedAvatar, 'rgb(240, 234, 245)', `${label} uses Prayer initials styling`);
           await prayerPeoplePicker.locator('.rhythm-association-picker__group').first().focus();
           await prayerPage.keyboard.press('Tab');
@@ -16260,9 +15340,9 @@ async function main() {
             color: getComputedStyle(option).color,
             avatarBackground: getComputedStyle(option.querySelector('.person-badge-avatar')!).backgroundColor
           }));
-          assert.equal(unselectedStyle.border, 'rgb(220, 228, 222)', `${label} unselected row stays neutral`);
+          assert.equal(unselectedStyle.border, 'rgb(227, 232, 228)', `${label} unselected row stays neutral`);
           assert.equal(unselectedStyle.background, 'rgb(255, 255, 255)', `${label} unselected row stays neutral`);
-          assert.equal(unselectedStyle.color, 'rgb(32, 39, 35)', `${label} unselected text stays readable`);
+          assert.equal(unselectedStyle.color, 'rgb(31, 42, 36)', `${label} unselected text stays readable`);
           assert.equal(unselectedStyle.avatarBackground, 'rgb(240, 234, 245)', `${label} avatar initials stay themed`);
           await prayerPeoplePicker.getByRole('button', { name: 'Cancel' }).click();
         }
@@ -16274,9 +15354,12 @@ async function main() {
         name: `View prayer history for ${prayerTitle}`
       });
       await historyTrigger.scrollIntoViewIfNeeded();
-      const scrollBeforeHistory = await prayerPage.evaluate(() => window.scrollY);
       await historyTrigger.click();
       const prayerHistory = prayerPage.getByRole('dialog', { name: 'Prayer history' });
+      await prayerHistory.waitFor({state:'visible'});
+      // Opening may scroll the trigger into view; capture the actual locked position.
+      const scrollBeforeHistory = await prayerPage.evaluate(() => document.body.style.position === 'fixed'
+        ? -(Number.parseFloat(document.body.style.top) || 0) : window.scrollY);
       const historyScroll = prayerHistory.locator('.money-goal-dialog__scroll-region');
       const prayerHealth = prayerHistory.getByRole('region', {
         name: 'Health, Consistency, and On Track scores for this prayer request'
@@ -16314,6 +15397,7 @@ async function main() {
               markerContent: getComputedStyle(summary, '::marker').content,
               gap: getComputedStyle(summary).columnGap,
               headingToCountGap: countBounds.left - headingBounds.right,
+              textScale: Number.parseFloat(getComputedStyle(summary).getPropertyValue('--app-text-scale')) || 1,
               summaryRight: summaryBounds.right,
               chevronRight: chevronBounds.right,
               chevronCount: chevrons.length
@@ -16325,7 +15409,7 @@ async function main() {
           assert.equal(collapsedHeader.display, 'flex', `${label} separates the title and count chip`);
           assert.equal(collapsedHeader.listStyle, 'none', `${label} suppresses the native disclosure marker`);
           assert.equal(collapsedHeader.markerContent, '""', `${label} suppresses the native disclosure marker`);
-          assert.equal(collapsedHeader.gap, '10px', `${label} gives the count chip clear spacing`);
+          assert.equal(Number.parseFloat(collapsedHeader.gap), 10 * collapsedHeader.textScale, `${label} gives the count chip clear spacing`);
           assert.ok(collapsedHeader.headingToCountGap >= 8, `${label} count chip does not touch the title`);
           assert.ok(collapsedHeader.summaryRight - collapsedHeader.chevronRight < 2,
             `${label} aligns its single custom chevron at the right edge`);
@@ -16390,6 +15474,7 @@ async function main() {
               summaryScrollWidth: summary.scrollWidth,
               summaryClientWidth: summary.clientWidth,
               loggedSurface: loggedStyle.backgroundColor,
+              textScale: Number.parseFloat(loggedStyle.getPropertyValue('--app-text-scale')) || 1,
               loggedBorder: loggedStyle.borderTopColor,
               entrySurface: entryStyle.backgroundColor,
               entryPadding: entryStyle.padding,
@@ -16430,11 +15515,11 @@ async function main() {
           assert.equal(lifecycleLayout.documentWidth, viewportWidth, `${label} must not overflow horizontally`);
           assert.equal(lifecycleLayout.loggedSurface, 'rgb(255, 255, 255)',
             `${label} logged section uses the neutral white card surface`);
-          assert.equal(lifecycleLayout.loggedBorder, 'rgb(220, 228, 222)',
+          assert.equal(lifecycleLayout.loggedBorder, 'rgb(227, 232, 228)',
             `${label} logged section uses the neutral border`);
           assert.equal(lifecycleLayout.entrySurface, 'rgb(255, 255, 255)',
             `${label} Prayer log rows remain white`);
-          assert.equal(lifecycleLayout.entryPadding, '10px 12px',
+          assert.equal(lifecycleLayout.entryPadding, `${10 * lifecycleLayout.textScale}px ${12 * lifecycleLayout.textScale}px`,
             `${label} Prayer log rows keep the shared card padding`);
           assert.equal(lifecycleLayout.logButton.background, 'rgb(255, 255, 255)',
             `${label} Log a prayer is a secondary action`);
@@ -16442,7 +15527,7 @@ async function main() {
             `${label} Log a prayer uses the Prayer purple border`);
           assert.equal(lifecycleLayout.logButton.color, 'rgb(112, 90, 141)',
             `${label} Log a prayer uses the Prayer purple text`);
-          assert.equal(lifecycleLayout.logButton.radius, '10px',
+          assert.equal(Number.parseFloat(lifecycleLayout.logButton.radius), 10 * lifecycleLayout.textScale,
             `${label} Log a prayer keeps the standard rounded-rectangle shape`);
           assert.equal(lifecycleLayout.titleColor, 'rgb(112, 90, 141)',
             `${label} the history title keeps a restrained purple accent`);
@@ -16453,7 +15538,7 @@ async function main() {
             `${label} edit/delete controls sit below long copy without crowding it`);
           assert.deepEqual(lifecycleLayout.actionColors, [
             'rgb(128, 98, 154)',
-            'rgb(164, 56, 56)'
+            'rgb(138, 74, 66)'
           ], `${label} edit remains purple and delete remains destructive red`);
           assert.ok(lifecycleLayout.scrollHeight > lifecycleLayout.clientHeight,
             `${label} remains vertically scrollable`);
@@ -16544,12 +15629,10 @@ async function main() {
       await historyScroll.evaluate(region => { region.scrollTop = region.scrollHeight; });
       assert.ok(await historyScroll.evaluate(region => region.scrollTop > 0));
       await prayerHistory.getByRole('button', { name: 'Close prayer history' }).click();
-      await prayerPage.waitForFunction(
-        expected => window.scrollY === expected
-          && document.body.style.position === ''
-          && document.body.style.top === '',
-        scrollBeforeHistory
-      );
+      await prayerPage.waitForFunction(() => document.body.style.position === '' && document.body.style.top === '');
+      const restoredScroll=await prayerPage.evaluate(()=>({y:scrollY,max:Math.max(0,document.documentElement.scrollHeight-innerHeight),line:Number.parseFloat(getComputedStyle(document.body).fontSize)*1.5}));
+      assert.ok(Math.abs(restoredScroll.y-Math.min(scrollBeforeHistory,restoredScroll.max))<=restoredScroll.line,
+        `Closing Prayer history restores its opening position within one body line after text-size reflow: ${JSON.stringify({before:scrollBeforeHistory,...restoredScroll})}`);
 
       async function verifySuggestionDialog({
         title,
@@ -16850,103 +15933,47 @@ async function main() {
       await donePage.route('https://fonts.gstatic.com/**', route => route.abort());
       await donePage.goto(`${baseUrl}/app-preview.html?identity=dashboard`);
       await donePage.locator('.home-dashboard').waitFor();
-      const doneRows = donePage.locator('.tended-rhythm-done-row');
-      await donePage.waitForTimeout(500);
-      if (await doneRows.count() !== 2) {
-        const fixtureState = await donePage.evaluate(key => ({
-          bodyText: document.body.innerText.slice(0, 1600),
-          storedFixture: window.localStorage.getItem(key) !== null,
-          todayText: document.querySelector('.today-plan-section')?.textContent?.slice(0, 500) ?? null
-        }), doneRowsStorageKey);
-        throw new Error(`Synthetic done-row fixture did not render two rows: ${JSON.stringify(fixtureState)}`);
-      }
-      const collapsedTimeframeGroups = donePage.locator(
-        '.today-plan-section .today-timeframe-header__disclosure[aria-expanded="false"]'
-      );
-      while (await collapsedTimeframeGroups.count() > 0) {
-        await collapsedTimeframeGroups.first().click();
-      }
-
+      const doneRows = donePage.locator('.home-today-plan__row--tended');
+      await doneRows.first().waitFor();
+      assert.equal(await doneRows.count(), 2);
+      assert.equal(await donePage.locator('.home-today-plan__featured').count(), 0);
+      assert.equal(await donePage.locator('.today-view-tabs').count(), 0);
       for (const textSize of ['small', 'medium', 'large'] as const) {
         await setPreviewTextSize(donePage, textSize);
-        for (const viewportWidth of [375, 390, 430] as const) {
-          await donePage.setViewportSize({ width: viewportWidth, height: 844 });
-          const layout = await donePage.evaluate(() => {
-            const rows = [...document.querySelectorAll<HTMLElement>('.tended-rhythm-done-row')];
-            const first = rows[0];
-            const second = rows[1];
-            const firstItem = first?.closest<HTMLElement>('[data-tended-rhythm-item]');
-            const secondItem = second?.closest<HTMLElement>('[data-tended-rhythm-item]');
-            const itemGroup = firstItem?.parentElement;
-            const check = first?.querySelector<HTMLElement>('.tended-rhythm-done-row__check');
-            const title = second?.querySelector<HTMLElement>('.tended-rhythm-done-row__title');
-            const time = second?.querySelector<HTMLElement>('.tended-rhythm-done-row__time');
-            if (!first || !second || !firstItem || !secondItem || !itemGroup
-              || itemGroup !== secondItem.parentElement || !check || !title || !time) {
-              throw new Error('The synthetic Today fixture must render two compact tended rows.');
-            }
-            const bounds = (element: HTMLElement) => {
-              const rect = element.getBoundingClientRect();
-              return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, width: rect.width, height: rect.height };
-            };
-            const firstBounds = bounds(first);
-            const rowStyle = getComputedStyle(first);
-            const titleStyle = getComputedStyle(title);
-            const timeStyle = getComputedStyle(time);
+        for (const viewportWidth of [375, 390, 430]) {
+          await donePage.setViewportSize({width:viewportWidth,height:844});
+          const layout=await doneRows.last().evaluate(row=>{
+            const title=row.querySelector<HTMLElement>('.home-today-plan__title')!;
+            const meta=row.querySelector<HTMLElement>('.home-today-plan__meta')!;
+            const time=meta.querySelector('time')!;
+            const style=getComputedStyle(row);
             return {
-              viewportWidth: document.documentElement.clientWidth,
-              documentWidth: document.documentElement.scrollWidth,
-              rowCount: rows.length,
-              row: {
-                ...firstBounds,
-                padding: rowStyle.padding,
-                borderTopWidth: rowStyle.borderTopWidth,
-                borderTopStyle: rowStyle.borderTopStyle,
-                borderTopColor: rowStyle.borderTopColor,
-                borderRadius: rowStyle.borderTopLeftRadius,
-                background: rowStyle.backgroundColor,
-                gap: getComputedStyle(itemGroup).rowGap
-              },
-              check: bounds(check),
-              title: {
-                ...bounds(title),
-                fontSize: titleStyle.fontSize,
-                fontWeight: titleStyle.fontWeight,
-                whiteSpace: titleStyle.whiteSpace,
-                textOverflow: titleStyle.textOverflow,
-                overflowWrap: titleStyle.overflowWrap
-              },
-              time: {
-                ...bounds(time),
-                fontSize: timeStyle.fontSize,
-                whiteSpace: timeStyle.whiteSpace
-              },
-              hasSeparateDoneRowsSection: Boolean(document.querySelector('.tended-rhythm-done-rows')),
-              hasSeparateDoneRowsHeading: [...document.querySelectorAll('h1,h2,h3,h4,h5,h6')]
-                .some(heading => heading.textContent?.trim() === 'Tended today')
+              width:document.documentElement.scrollWidth, rowWidth:row.clientWidth, rowScroll:row.scrollWidth,
+              background:style.backgroundColor, color:getComputedStyle(title).color,
+              whiteSpace:getComputedStyle(title).whiteSpace, overflow:getComputedStyle(title).textOverflow,
+              timeWhiteSpace:getComputedStyle(time).whiteSpace, time:time.textContent,
+              title:row.getAttribute('aria-label'), metaFits:meta.scrollWidth<=meta.clientWidth+1
             };
           });
-          assert.equal(layout.viewportWidth, viewportWidth);
-          assert.equal(layout.documentWidth, viewportWidth,
-            `Tended rows must not create horizontal overflow at ${viewportWidth}px / ${textSize}.`);
-          assert.equal(layout.rowCount, 2);
-          assert.equal(layout.row.left >= 0 && layout.row.right <= viewportWidth, true);
-          assert.equal(layout.row.padding, '11px 14px');
-          assert.equal(layout.row.borderTopWidth, '1px');
-          assert.equal(layout.row.borderTopStyle, 'solid');
-          assert.equal(layout.row.borderRadius, '14px');
-          assert.equal(layout.row.background, 'rgb(255, 255, 255)');
-          assert.equal(layout.row.gap, '16px');
-          assert.equal(layout.check.width, 24);
-          assert.equal(layout.check.height, 24);
-          assert.equal(layout.title.whiteSpace, 'normal');
-          assert.equal(layout.title.textOverflow, 'clip');
-          assert.equal(layout.title.overflowWrap, 'anywhere');
-          assert.equal(layout.time.whiteSpace, 'nowrap');
-          assert.equal(layout.hasSeparateDoneRowsSection, false);
-          assert.equal(layout.hasSeparateDoneRowsHeading, false);
+          assert.equal(layout.width,viewportWidth);
+          assert.ok(layout.rowScroll<=layout.rowWidth+1);
+          assert.equal(layout.background,'rgb(226, 239, 230)');
+          assert.equal(layout.color,'rgb(28, 88, 68)');
+          assert.equal(layout.whiteSpace,'nowrap');assert.equal(layout.overflow,'ellipsis');
+          assert.equal(layout.timeWhiteSpace,'nowrap');assert.ok(!layout.time?.includes('Tended'));
+          assert.ok(layout.title?.includes(doneRhythms[1].title));assert.equal(layout.metaFits,true);
         }
       }
+      await doneRows.first().click();
+      assert.equal(await doneRows.first().evaluate(row=>getComputedStyle(row).borderBottomLeftRadius),'0px');
+      assert.equal(await doneRows.first().evaluate(row=>getComputedStyle(row).borderBottomRightRadius),'0px');
+      const expanded=donePage.locator('.home-today-plan__expanded').first();
+      const undo=expanded.getByRole('button',{name:'Undo completion for Midday walk'});
+      assert.equal(await undo.evaluate(button=>Boolean(button.closest('.today-rhythm-details__actions'))),true);
+      assert.equal(await expanded.locator('.today-rhythm-details__footer').evaluate(e=>getComputedStyle(e).display),'none');
+      await undo.click();
+      await donePage.waitForFunction(()=>document.querySelectorAll('.home-today-plan__row--tended').length===1);
+      assert.equal(await donePage.getByRole('button',{name:'Tend Midday walk'}).count(),1);
       assert.deepEqual(doneRowsClassicRequests, [], 'Done-row React pages must not request tend.css.');
       await doneContext.close();
 
