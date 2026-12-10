@@ -136,6 +136,12 @@ jobs:
       - name: Test browser CSS contracts
         working-directory: foundation-preview
         run: npm run test:browser-css
+      - name: Test score palette and numeric badge contracts
+        working-directory: foundation-preview
+        run: npm run test:score-color-browser
+      - name: Test nested Health and workout styles
+        working-directory: foundation-preview
+        run: npm run test:nested-health-workout-browser
       - name: Test browser recovery safeguards
         working-directory: foundation-preview
         run: npm run test:recovery-browser

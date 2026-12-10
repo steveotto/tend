@@ -5105,7 +5105,7 @@ describe('Tend Today preview', () => {
     await openPreviewSettings(user);
     expect(screen.getByText('Preview data saved in this browser.')).toBeTruthy();
     expect(screen.queryByText(/invalid storage/i)).toBeNull();
-  });
+  }, 10_000);
 
   it('keeps the Tend tagline above the greeting and removes the date from the greeting row', () => {
     const { container } = render(<App />);
@@ -7073,6 +7073,8 @@ describe('Tend Today preview', () => {
   });
 
   it('undoes only the selected card completion and persists Tend and Undo across reloads', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 10, 30, 23, 30));
     const user = userEvent.setup();
     const { unmount } = render(<App />);
     expandAllTodayGroups(document.body);

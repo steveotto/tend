@@ -173,7 +173,7 @@ export function HealthScoreBreakdown({
         ) : (
           <h3 id={titleId}>{title}</h3>
         )}
-        <span className={displayScore === null ? 'is-unavailable neutral' : scoreTone(score)}>
+        <span className={`${displayScore === null ? 'is-unavailable neutral' : scoreTone(score)}${displayScore === null ? '' : ' score-number-badge'}`}>
           {displayScore ?? '—'}
         </span>
         {headingAction}

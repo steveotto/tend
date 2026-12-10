@@ -1405,9 +1405,9 @@ export function FlexibilityView({
 
 function flexibilityScoreFill(region: FlexibilityRegionStatus): string {
   switch (flexibilityStatusTone(region)) {
-    case 'current': return 'var(--score-green)';
-    case 'due': return 'var(--score-yellow)';
-    case 'overdue': return 'var(--score-red)';
+    case 'current': return 'var(--score-soft-green)';
+    case 'due': return 'var(--score-soft-yellow)';
+    case 'overdue': return 'var(--score-soft-red)';
     case 'unavailable': return 'var(--score-neutral)';
   }
 }

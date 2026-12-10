@@ -184,7 +184,7 @@ export function FoundationCard({
             </>
           )}
         </CompactCardBody>
-        <span className={`foundation-card__score ${displayScoreTone}`} aria-hidden="true">
+        <span className={`foundation-card__score ${displayScoreTone}${displayScore !== undefined && displayScore !== null && Number.isFinite(displayScore) ? ' score-number-badge' : ''}`} aria-hidden="true">
           {displayScore === undefined ? '—' : formatScore(displayScore)}
         </span>
         {onSelect && <span className="foundation-card__chevron" aria-hidden="true">›</span>}
@@ -306,7 +306,9 @@ export function FoundationProgress({
 /** Render the supplied Overall health result without substituting a placeholder for zero. */
 export function OverallHealthValue({ score }: { score: number | null }) {
   const scoreTone = useScoreTone();
-  return <span className={`ov-score ${score === null ? 'neutral' : `is-scored ${scoreTone(score)}`}`} aria-hidden="true">{formatScore(score)}</span>;
+  const formattedScore = formatScore(score);
+  const hasScore = score !== null && Number.isFinite(score) && formattedScore !== '—';
+  return <span className={`ov-score ${score === null ? 'neutral' : `is-scored ${scoreTone(score)}`}${hasScore ? ' score-number-badge' : ''}`} aria-hidden="true">{formattedScore}</span>;
 }
 
 export function CategoryHealthBadge({
@@ -327,6 +329,7 @@ export function CategoryHealthBadge({
   const scoreTone = useScoreTone();
   const formattedScore = formatScore(displayScore);
   const unavailable = formattedScore === '—';
+  const valueClassName = `ma-score__value${unavailable ? '' : ' score-number-badge'}`;
   return (
     <span
       className={`ma-score${appearance === 'rounded' ? ' category-health-badge' : ''} ${scoreTone(score)}${unavailable ? ' ma-score--unavailable' : ''}${className ? ` ${className}` : ''}`}
@@ -338,10 +341,10 @@ export function CategoryHealthBadge({
         ? (
           <>
             <span className="ma-score__label">Health</span>
-            <span className="ma-score__value">{formattedScore}</span>
+            <span className={valueClassName}>{formattedScore}</span>
           </>
         )
-        : <span className="ma-score__value">{formattedScore}</span>}
+        : <span className={valueClassName}>{formattedScore}</span>}
     </span>
   );
 }

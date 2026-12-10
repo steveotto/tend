@@ -1,0 +1,212 @@
+.score-color-palette-preview {
+  display: grid;
+  min-width: 0;
+  gap: calc(12px * var(--app-text-scale, 1));
+  margin-top: calc(20px * var(--app-text-scale, 1));
+}
+
+.score-color-palette-preview > p {
+  color: var(--tend-secondary);
+  font-size: calc(.875rem * var(--app-text-scale, 1));
+}
+
+.score-color-palette-preview__palettes {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: calc(12px * var(--app-text-scale, 1));
+}
+
+.score-color-palette-preview__palette,
+.score-color-palette-preview__rainbow {
+  display: grid;
+  min-width: 0;
+  gap: calc(10px * var(--app-text-scale, 1));
+  padding: calc(12px * var(--app-text-scale, 1));
+  border: 1px solid var(--tend-line);
+  border-radius: calc(14px * var(--app-text-scale, 1));
+  background: var(--tend-surface);
+}
+
+.score-color-palette-preview__palette[data-palette="soft"] {
+  --score-red: var(--score-soft-red);
+  --score-yellow: var(--score-soft-yellow);
+  --score-green: var(--score-soft-green);
+  --score-red-text: var(--score-soft-red-text);
+  --score-yellow-text: var(--score-soft-yellow-text);
+  --score-green-text: var(--score-soft-green-text);
+  --score-red-tint: var(--score-soft-red-tint);
+  --score-yellow-tint: var(--score-soft-yellow-tint);
+  --score-green-tint: var(--score-soft-green-tint);
+}
+
+.score-color-palette-preview__palette[data-palette^="bright"] {
+  --score-red: var(--score-bright-red);
+  --score-yellow: var(--score-bright-yellow);
+  --score-green: var(--score-bright-green);
+  --score-red-text: var(--score-bright-ink);
+  --score-yellow-text: var(--score-bright-ink);
+  --score-green-text: var(--score-bright-ink);
+  --score-red-tint: var(--score-bright-red);
+  --score-yellow-tint: var(--score-bright-yellow);
+  --score-green-tint: var(--score-bright-green);
+}
+
+.score-color-palette-preview__palette[data-palette="bright-white"] {
+  --score-red-text: #ffffff;
+  --score-yellow-text: #ffffff;
+  --score-green-text: #ffffff;
+}
+
+.score-color-palette-preview__palette h5,
+.score-color-palette-preview__rainbow h5 {
+  color: var(--tend-ink);
+  font-size: calc(.875rem * var(--app-text-scale, 1));
+  font-weight: 700;
+}
+
+.score-color-palette-preview__samples {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr));
+  gap: calc(8px * var(--app-text-scale, 1));
+}
+
+.score-color-palette-preview__sample {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: calc(8px * var(--app-text-scale, 1));
+}
+
+.score-color-palette-preview__sample .dashboard-overall-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  min-width: 0;
+  gap: calc(4px * var(--app-text-scale, 1));
+}
+
+.score-color-palette-preview__sample .dashboard-overall-heading h3 {
+  min-width: 0;
+  font-size: calc(.75rem * var(--app-text-scale, 1));
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+@media (max-width: 700px) {
+  .score-color-palette-preview__palettes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .score-color-palette-preview__samples {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+html[data-score-palette] #root .tend-app-preview .score-color-palette-preview__palette[data-palette^="bright"] .dashboard-overall-heading .ov-score.is-scored {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(3px * var(--app-text-scale, 1)) calc(6px * var(--app-text-scale, 1));
+  --score-number-badge-inline-padding: calc(12px * var(--app-text-scale, 1));
+  border-radius: calc(7px * var(--app-text-scale, 1));
+  color: var(--score-bright-ink);
+  line-height: 1;
+}
+
+html[data-score-palette] #root .tend-app-preview .score-color-palette-preview__palette[data-palette^="bright"] .dashboard-overall-heading .ov-score.is-scored.red {
+  background: var(--score-red);
+}
+
+html[data-score-palette] #root .tend-app-preview .score-color-palette-preview__palette[data-palette^="bright"] .dashboard-overall-heading .ov-score.is-scored.yellow {
+  background: var(--score-yellow);
+}
+
+html[data-score-palette] #root .tend-app-preview .score-color-palette-preview__palette[data-palette^="bright"] .dashboard-overall-heading .ov-score.is-scored.green {
+  background: var(--score-green);
+}
+
+html[data-score-palette] #root .tend-app-preview .score-color-palette-preview__palette[data-palette="bright"] :is(
+  .dashboard-overall-heading .ov-score.is-scored.red,
+  .dashboard-overall-heading .ov-score.is-scored.yellow,
+  .dashboard-overall-heading .ov-score.is-scored.green,
+  .rhythm-score-circle.red .rhythm-score-circle__value,
+  .rhythm-score-circle.yellow .rhythm-score-circle__value,
+  .rhythm-score-circle.green .rhythm-score-circle__value,
+  .category-health-badge.red,
+  .category-health-badge.yellow,
+  .category-health-badge.green
+) {
+  color: var(--score-bright-ink);
+}
+
+html[data-score-palette] #root .tend-app-preview .score-color-palette-preview__palette[data-palette^="bright"] .rhythm-score-circle__value {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(3px * var(--app-text-scale, 1)) calc(6px * var(--app-text-scale, 1));
+  --score-number-badge-inline-padding: calc(12px * var(--app-text-scale, 1));
+  border-radius: calc(6px * var(--app-text-scale, 1));
+  background: var(--rhythm-score-color);
+  color: var(--score-bright-ink);
+}
+
+html[data-score-palette] #root .tend-app-preview .score-color-palette-preview__palette[data-palette="soft"] .dashboard-overall-heading .ov-score.is-scored {
+  display: inline-flex;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+html[data-score-palette] #root .tend-app-preview .score-color-palette-preview__palette[data-palette="soft"] .rhythm-score-circle__value {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--rhythm-score-text-color);
+}
+
+html[data-score-palette] #root .tend-app-preview .score-color-palette-preview__palette[data-palette="bright-white"] :is(
+  .dashboard-overall-heading .ov-score.is-scored,
+  .rhythm-score-circle.red .rhythm-score-circle__value,
+  .rhythm-score-circle.yellow .rhythm-score-circle__value,
+  .rhythm-score-circle.green .rhythm-score-circle__value,
+  .category-health-badge.red,
+  .category-health-badge.yellow,
+  .category-health-badge.green
+) {
+  color: #ffffff;
+}
+
+html[data-score-palette] #root .tend-app-preview .score-color-palette-preview__palette[data-palette="soft"] :is(
+  .dashboard-overall-heading .ov-score.is-scored.red,
+  .category-health-badge.red
+) {
+  color: var(--score-red-text);
+}
+
+html[data-score-palette] #root .tend-app-preview .score-color-palette-preview__palette[data-palette="soft"] :is(
+  .dashboard-overall-heading .ov-score.is-scored.yellow,
+  .category-health-badge.yellow
+) {
+  color: var(--score-yellow-text);
+}
+
+html[data-score-palette] #root .tend-app-preview .score-color-palette-preview__palette[data-palette="soft"] :is(
+  .dashboard-overall-heading .ov-score.is-scored.green,
+  .category-health-badge.green
+) {
+  color: var(--score-green-text);
+}
+
+html[data-score-palette] #root .tend-app-preview .score-color-palette-preview__palette[data-palette="soft"] :is(
+  .rhythm-score-circle.red .rhythm-score-circle__value,
+  .rhythm-score-circle.yellow .rhythm-score-circle__value,
+  .rhythm-score-circle.green .rhythm-score-circle__value
+) {
+  color: var(--rhythm-score-text-color);
+}
+
+#root .tend-app-preview .score-color-palette-preview__rainbow .preview-score-meter .category-health-spectrum {
+  width: 100%;
+  background: var(--health-meter-rainbow);
+}
