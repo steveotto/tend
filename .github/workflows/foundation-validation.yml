@@ -108,7 +108,7 @@ jobs:
         run: npm ci
       - name: Install Chromium for browser contracts
         working-directory: foundation-preview
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install chromium
       - name: Typecheck
         working-directory: foundation-preview
         run: npm run typecheck
