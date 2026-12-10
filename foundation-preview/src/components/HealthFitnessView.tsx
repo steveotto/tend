@@ -794,6 +794,7 @@ export function HealthFitnessView({
                     foundation={foundation}
                     variant="compact"
                     score={scores[detail.id]?.health ?? null}
+                    scorePresentation="plain"
                     scoreLabel={`${foundation.name} Health`}
                     {...(scoreEvidence === undefined ? {} : { scoreEvidence })}
                     icon={<FoundationIcon id={foundation.iconId ?? foundation.id} />}

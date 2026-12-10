@@ -19,7 +19,6 @@ import {
   isStrengthAddedLoadExercise,
   moveStrengthSessionToSet,
   moveStrengthSessionToWarmup,
-  estimateStrengthWorkoutDurationMinutes,
   completeStrengthSessionRestTimer,
   confirmStrengthSessionDuration,
   pauseStrengthSessionRestTimer,
@@ -111,7 +110,6 @@ export function StrengthGuidedSessionDialog({
   session,
   workouts,
   savedWorkouts = [],
-  settings,
   preferredWeightUnit = 'lb',
   onChange,
   onFinish,
@@ -122,7 +120,6 @@ export function StrengthGuidedSessionDialog({
 }: Props) {
   const [reviewing, setReviewing] = useState(false);
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
-  const [editingDateTime, setEditingDateTime] = useState(false);
   useScrollLock(true);
   const [timerOptionsOpen, setTimerOptionsOpen] = useState(false);
   const [exerciseMenuOpen, setExerciseMenuOpen] = useState(false);
@@ -188,10 +185,6 @@ export function StrengthGuidedSessionDialog({
     () => session.warmupTimer ?? { status: 'idle' },
     [session.warmupTimer]
   );
-  const estimatedDuration = estimateStrengthWorkoutDurationMinutes({
-    ...session,
-    includeWarmup: session.includeWarmup ?? false
-  }, settings);
   const runningDeadline = restTimer.status === 'running' ? restTimer.deadlineAt : null;
   const [remainingMilliseconds, setRemainingMilliseconds] = useState(() => restTimerMilliseconds(restTimer));
   const [warmupRemainingMilliseconds, setWarmupRemainingMilliseconds] = useState(() =>
@@ -206,11 +199,14 @@ export function StrengthGuidedSessionDialog({
   const [soundMessage, setSoundMessage] = useState('');
   const [alertPlaying, setAlertPlaying] = useState(false);
   const [timerAnnouncement, setTimerAnnouncement] = useState('');
+  const [copyConfirmation, setCopyConfirmation] = useState<'previous-set' | 'last-workout' | null>(null);
   const timerOptionsButtonRef = useRef<HTMLButtonElement>(null);
   const timerOptionsWasOpenRef = useRef(false);
   const exerciseMenuButtonRef = useRef<HTMLButtonElement>(null);
   const notesButtonRef = useRef<HTMLButtonElement>(null);
   const setInputDraftsRef = useRef(new Map<string, SetInput>());
+  const editedSetInputKeysRef = useRef(new Set<string>());
+  const copyConfirmationTimeoutRef = useRef<number | null>(null);
   const notesWasOpenRef = useRef(false);
   const audioContextRef = useRef<AudioContext | null>(null);
   const alertOscillatorsRef = useRef<Set<OscillatorNode>>(new Set());
@@ -222,8 +218,40 @@ export function StrengthGuidedSessionDialog({
 
   useEffect(() => {
     setInput(setInputDraftsRef.current.get(currentInputKey)
-      ?? createInput(set, previous, preferredWeightUnit, exercise.loadMeaning, previousWorkoutLoad, currentWorkoutLoad));
+      ?? createInput(
+        set,
+        previous,
+        preferredWeightUnit,
+        exercise.loadMeaning,
+        previousWorkoutLoad,
+        currentWorkoutLoad,
+        latestPerformedSet(session, exercise.id),
+        isOrdinaryWorkingSet(set, isTimedSet)
+      ));
   }, [currentInputKey, session.currentExerciseIndex, session.currentSetId, exercise.loadMeaning]);
+
+  useEffect(() => {
+    if (editedSetInputKeysRef.current.has(currentInputKey)) return;
+    const next = createInput(
+      set,
+      previous,
+      preferredWeightUnit,
+      exercise.loadMeaning,
+      previousWorkoutLoad,
+      currentWorkoutLoad,
+      latestPerformedSet(session, exercise.id),
+      isOrdinaryWorkingSet(set, isTimedSet)
+    );
+    setInputDraftsRef.current.set(currentInputKey, next);
+    setInput(next);
+  }, [currentInputKey, exercise.id, exercise.loadMeaning, isTimedSet, preferredWeightUnit,
+    session.date, session.exercises, session.templateId, workouts]);
+
+  useEffect(() => () => {
+    if (copyConfirmationTimeoutRef.current !== null) {
+      window.clearTimeout(copyConfirmationTimeoutRef.current);
+    }
+  }, []);
 
   useEffect(() => {
     if (notesOpen) {
@@ -354,6 +382,12 @@ export function StrengthGuidedSessionDialog({
     setError(saveError ?? '');
     if (!saveError) {
       afterRestTimerChange(next);
+      if (!next.exercises.some(item => item.sets.some(setItem => setItem.status === 'pending'))) {
+        silenceRestAlert();
+        alertableDeadlineRef.current = null;
+        expiryHandledRef.current = null;
+        setTimerAnnouncement('');
+      }
     }
     return !saveError;
   }
@@ -611,9 +645,22 @@ export function StrengthGuidedSessionDialog({
         ...changes,
         ...(Object.hasOwn(changes, 'load') ? { loadSource: 'user' as const } : {})
       };
+      editedSetInputKeysRef.current.add(currentInputKey);
       setInputDraftsRef.current.set(currentInputKey, next);
       return next;
     });
+  }
+
+  function copyReferenceValues(values: SetInput, reference: 'previous-set' | 'last-workout') {
+    updateInput(values);
+    setCopyConfirmation(reference);
+    if (copyConfirmationTimeoutRef.current !== null) {
+      window.clearTimeout(copyConfirmationTimeoutRef.current);
+    }
+    copyConfirmationTimeoutRef.current = window.setTimeout(() => {
+      setCopyConfirmation(null);
+      copyConfirmationTimeoutRef.current = null;
+    }, 1400);
   }
 
   function openTimerOptions() {
@@ -834,6 +881,7 @@ export function StrengthGuidedSessionDialog({
         [field]: String(Math.min(maximum, Math.max(minimum, value + direction * step))),
         ...(field === 'load' ? { loadSource: 'user' as const } : {})
       };
+      editedSetInputKeysRef.current.add(currentInputKey);
       setInputDraftsRef.current.set(currentInputKey, next);
       return next;
     });
@@ -929,7 +977,9 @@ export function StrengthGuidedSessionDialog({
           preferredWeightUnit,
           selectedExercise.loadMeaning,
           selectedWorkoutLoad,
-          selectedCurrentWorkoutLoad
+          selectedCurrentWorkoutLoad,
+          latestPerformedSet(nextSession, selectedExercise.id),
+          isOrdinaryWorkingSet(selectedSet, selectedSet.measurement?.kind === 'duration')
         ));
       apply(nextSession);
     } else setError(result.error);
@@ -948,13 +998,25 @@ export function StrengthGuidedSessionDialog({
   const previousWorkoutExercise = previousWorkout?.exercises?.find(item => item.id === exercise.id);
   const previousWorkoutSet = previousWorkoutExercise?.sets[setIndex];
   const previousPerformance = previousWorkoutSet?.status === 'performed'
-    ? formatSet(previousWorkoutSet, preferredWeightUnit)
+    ? formatReferencePerformance(previousWorkoutSet, preferredWeightUnit)
     : null;
-  const lastSetInput = lastSet
-    ? performanceInputChanges(lastSet.set, targetLoadMeaning, preferredWeightUnit)
+  const lastSetInput = lastSet?.exercise.id === exercise.id
+    ? referenceInputChanges(
+      lastSet.set,
+      lastSet.exercise.equipment,
+      exercise.equipment,
+      targetLoadMeaning,
+      preferredWeightUnit
+    )
     : null;
-  const previousSetInput = previousWorkoutSet?.status === 'performed'
-    ? performanceInputChanges(previousWorkoutSet, targetLoadMeaning, preferredWeightUnit)
+  const previousSetInput = previousWorkoutSet?.status === 'performed' && previousWorkoutExercise
+    ? referenceInputChanges(
+      previousWorkoutSet,
+      previousWorkoutExercise.equipment,
+      exercise.equipment,
+      targetLoadMeaning,
+      preferredWeightUnit
+    )
     : null;
   const superset = session.supersetGroups?.find(group => group.exerciseIds.includes(exercise.id));
   const supersetRoundCount = superset
@@ -996,7 +1058,7 @@ export function StrengthGuidedSessionDialog({
         titleId="strength-guided-session-title"
         closeLabel="Pause and close workout"
         bodyClassName="strength-dialog-body strength-guided"
-        dialogClassName="strength-guided-dialog"
+        dialogClassName={`strength-guided-dialog ${reviewing ? 'strength-guided-dialog--reviewing' : 'strength-guided-dialog--active'}`}
         phoneFullScreen
         onClose={onClose}
       >
@@ -1084,49 +1146,28 @@ export function StrengthGuidedSessionDialog({
         </div>
       ) : (
         <div className="strength-guided__content">
-          <div className="strength-guided__header-meta">
-            <div className="strength-guided__date-summary">
-              <p>{formatDate(session.date)} · {formatSessionTime(session)}</p>
-              <button
-                type="button"
-                className="strength-guided__date-toggle"
-                aria-controls="strength-guided-date-time-fields"
-                aria-expanded={editingDateTime}
-                onClick={() => setEditingDateTime(value => !value)}
-              >
-                {editingDateTime ? 'Done' : 'Edit date and time'}
-              </button>
-            </div>
-            <div
-              id="strength-guided-date-time-fields"
-              className="strength-guided__metadata"
-              hidden={!editingDateTime}
-            >
-              <label className="strength-form-field">Workout date
-                <input type="date" value={session.date} onChange={event => updateDateTime(event.currentTarget.value, timeFields.time)} />
-              </label>
-              <label className="strength-form-field">Start time ({session.timeZone})
-                <input type="time" value={timeFields.time} onChange={event => updateDateTime(session.date, event.currentTarget.value)} />
-              </label>
-              {previousWorkout && <p>Previous matching workout: {formatDate(previousWorkout.date)}</p>}
-            </div>
-          </div>
-          {estimatedDuration === null ? null : (
-            <p className="strength-guided__duration">
-              Estimated duration: {estimatedDuration} {estimatedDuration === 1 ? 'minute' : 'minutes'}
-            </p>
-          )}
           <section className="strength-guided__exercise" aria-labelledby="strength-guided-exercise-heading">
             <div className="strength-guided__exercise-heading">
               <div>
                 <h3 id="strength-guided-exercise-heading">{isWarmup ? 'Warmup' : exercise.name}</h3>
-                <p className="strength-guided__equipment">{isWarmup
-                  ? `${warmupDurationMinutes} ${warmupDurationMinutes === 1 ? 'minute' : 'minutes'}`
-                  : exercise.loadMeaning === 'bodyweight'
-                    ? 'Bodyweight'
-                    : `${exercise.equipment}${exercise.loadMeaning
-                      ? ` · ${loadMeaningName(exercise.loadMeaning)} · ${exerciseExternalLoad?.unit ?? preferredWeightUnit}`
-                      : ' · Load meaning not set'}`}</p>
+                <div className="strength-guided__equipment-line">
+                  <p className="strength-guided__equipment">{isWarmup
+                    ? `${warmupDurationMinutes} ${warmupDurationMinutes === 1 ? 'minute' : 'minutes'}`
+                    : exercise.loadMeaning === 'bodyweight'
+                      ? 'Bodyweight'
+                      : `${exercise.equipment}${exercise.loadMeaning
+                        ? ` · ${loadMeaningName(exercise.loadMeaning)} · ${exerciseExternalLoad?.unit ?? preferredWeightUnit}`
+                        : ' · Load meaning not set'}`}</p>
+                  {!isWarmup && superset && (
+                    <details className="strength-guided__superset-info">
+                      <summary aria-label="Superset" title="Superset">SS</summary>
+                      <span>
+                        Round {setIndex + 1} of {supersetRoundCount}
+                        {nextExecutionExercise && ` · Next: ${nextExecutionExercise.name}`}
+                      </span>
+                    </details>
+                  )}
+                </div>
                 {!isWarmup && exercise.notes && (
                   <p className="strength-guided__exercise-note">{exercise.notes}</p>
                 )}
@@ -1197,12 +1238,6 @@ export function StrengthGuidedSessionDialog({
                   if (exerciseMenuButtonRef.current) onEditExerciseDetails(exercise.id, exerciseMenuButtonRef.current);
                 }}>Edit exercise details</button>}
               </AnchoredPopover>
-            )}
-            {!isWarmup && superset && (
-              <p className="strength-guided__superset-context">
-                Superset · Round {setIndex + 1} of {supersetRoundCount}
-                {nextExecutionExercise && <span> · Next: {nextExecutionExercise.name}</span>}
-              </p>
             )}
             {isWarmup ? (
               <section className="strength-guided__exercise-timer" aria-label="Warmup timer">
@@ -1416,30 +1451,39 @@ export function StrengthGuidedSessionDialog({
               <PerformanceReference
                 {...(lastSetInput && lastSet ? {
                   accessibleName: `Copy values from this workout's last set, ${lastSet.exercise.name}, to the current set`,
-                  onCopy: () => updateInput(lastSetInput)
+                  onCopy: () => copyReferenceValues(lastSetInput, 'previous-set')
                 } : {})}
               >
-                <span>{lastSet?.exercise.id !== exercise.id && lastSet
-                  ? `This workout · Last set · ${lastSet.exercise.name}`
-                  : 'This workout · Last set'}</span>
+                <span>Previous set</span>
+                {lastSet?.exercise.id !== exercise.id && lastSet && (
+                  <span className="strength-guided__performance-context">
+                    {lastSet.exercise.name} · {formatReferenceExerciseContext(
+                      lastSet.exercise, lastSet.set, preferredWeightUnit
+                    )}
+                  </span>
+                )}
                 <strong className={lastSet ? undefined : 'strength-guided__previous-value--empty'}>
-                  {lastSet ? formatSet(lastSet.set, preferredWeightUnit) : 'No previous set'}
+                  {lastSet ? formatReferencePerformance(lastSet.set, preferredWeightUnit) : 'No previous set'}
                 </strong>
+                {copyConfirmation === 'previous-set' && (
+                  <span className="strength-guided__copy-confirmation" role="status">Copied</span>
+                )}
               </PerformanceReference>
               <PerformanceReference
                 {...(previousSetInput ? {
                   accessibleName: `Copy values from last workout, set ${setIndex + 1} for ${exercise.name}, to the current set`,
-                  onCopy: () => updateInput(previousSetInput)
+                  onCopy: () => copyReferenceValues(previousSetInput, 'last-workout')
                 } : {})}
               >
                 <div className="strength-guided__previous-meta">
                   <span>Last workout · Set {setIndex + 1}</span>
-                  {previousPerformance && previousWorkout
-                    && <time dateTime={previousWorkout.date}>{formatDate(previousWorkout.date)}</time>}
                 </div>
                 <strong className={previousPerformance ? undefined : 'strength-guided__previous-value--empty'}>
                   {previousPerformance ?? 'No previous performance'}
                 </strong>
+                {copyConfirmation === 'last-workout' && (
+                  <span className="strength-guided__copy-confirmation" role="status">Copied</span>
+                )}
               </PerformanceReference>
             </div>
             {previous?.loadMeaningMismatch && (
@@ -1539,7 +1583,7 @@ export function StrengthGuidedSessionDialog({
               )
             )}
             {error && !timerOptionsOpen && <p className="strength-form-error" role="alert">{error}</p>}
-            <div className="strength-guided__actions">
+            <div className={`strength-guided__actions${canFinishFromEntry ? ' strength-guided__actions--finish-ready' : ''}`}>
               {set.status === 'pending' && (
                 <button type="button" className="btn mini strength-guided__confirm" onClick={confirmSet}>
                   {`Log set ${setIndex + 1}`}
@@ -1551,7 +1595,8 @@ export function StrengthGuidedSessionDialog({
                 </button>
               )}
               {canFinishFromEntry && (
-                <button type="button" className="btn mini strength-guided__confirm" onClick={finishReview}>
+                <button type="button" className="btn mini strength-guided__confirm strength-guided__confirm--finish"
+                  onClick={finishReview}>
                   Finish &amp; review
                 </button>
               )}
@@ -1560,10 +1605,14 @@ export function StrengthGuidedSessionDialog({
                 {session.currentExerciseIndex < session.exercises.length - 1 && (
                   <div>
                     <button type="button" className="btn mini ghost" onClick={nextExercise}>Next exercise</button>
-                    <p className="strength-guided__up-next">Up next · {session.exercises[session.currentExerciseIndex + 1]!.name}</p>
                   </div>
                 )}
               </div>
+              {session.currentExerciseIndex < session.exercises.length - 1 && (
+                <p className="strength-guided__up-next">
+                  Up next · {session.exercises[session.currentExerciseIndex + 1]!.name}
+                </p>
+              )}
             </div>
           </section>}
           <div className="strength-guided__footer">
@@ -1624,37 +1673,47 @@ function sessionInputKey(exerciseId: string, setId: string): string {
   return `${exerciseId}:${setId}`;
 }
 
-function performanceInputChanges(
+function referenceInputChanges(
   set: StrengthGuidedSessionDraft['exercises'][number]['sets'][number],
+  sourceEquipment: string,
+  currentEquipment: string,
   targetLoadMeaning: StrengthLoadMeaning | undefined,
   preferredWeightUnit: 'lb' | 'kg'
-): Partial<SetInput> | null {
-  if (set.status !== 'performed') return null;
-  const changes: Partial<SetInput> = {};
-
+): SetInput | null {
+  if (set.status !== 'performed' || sourceEquipment !== currentEquipment) return null;
   const actualReps = set.actualReps;
-  if (typeof actualReps === 'number' && Number.isInteger(actualReps)
-    && actualReps >= 1 && actualReps <= 1000) {
-    changes.reps = String(actualReps);
+  if (!isValidStrengthReps(actualReps)) return null;
+  const actualLoad = set.actualLoad;
+
+  if (targetLoadMeaning === 'bodyweight') {
+    if (actualLoad !== undefined && actualLoad.kind !== 'bodyweight') return null;
+    return {
+      reps: String(actualReps),
+      durationMinutes: '',
+      durationSeconds: '',
+      load: '',
+      meaning: 'bodyweight',
+      unit: preferredWeightUnit,
+      loadSource: 'user'
+    };
   }
 
-  if (set.actualLoad?.kind === 'bodyweight' && targetLoadMeaning === 'bodyweight') {
-    changes.load = '';
-    changes.meaning = 'bodyweight';
-  } else if (set.actualLoad?.kind === 'external'
-    && set.actualLoad.meaning === targetLoadMeaning
-    && Number.isFinite(set.actualLoad.value)
-    && set.actualLoad.value >= 0
-    && set.actualLoad.value <= 10_000) {
-    const displayLoad = convertStrengthLoad(set.actualLoad, preferredWeightUnit);
-    if (displayLoad.kind === 'external' && displayLoad.value <= 10_000) {
-      changes.load = String(displayLoad.value);
-      changes.meaning = displayLoad.meaning;
-      changes.unit = displayLoad.unit;
-    }
-  }
-
-  return Object.keys(changes).length > 0 ? changes : null;
+  if (actualLoad?.kind !== 'external'
+    || actualLoad.meaning !== targetLoadMeaning
+    || !Number.isFinite(actualLoad.value)
+    || actualLoad.value < 0
+    || actualLoad.value > 10_000) return null;
+  const displayLoad = convertStrengthLoad(actualLoad, preferredWeightUnit);
+  if (displayLoad.kind !== 'external' || displayLoad.value > 10_000) return null;
+  return {
+    reps: String(actualReps),
+    durationMinutes: '',
+    durationSeconds: '',
+    load: String(displayLoad.value),
+    meaning: displayLoad.meaning,
+    unit: displayLoad.unit,
+    loadSource: 'user'
+  };
 }
 
 function PerformanceReference({
@@ -1695,14 +1754,34 @@ function latestPerformedLoad(
   preferredWeightUnit: 'lb' | 'kg'
 ): StrengthLoad | undefined {
   if (!loadMeaning || loadMeaning === 'bodyweight') return undefined;
-  const exercise = session.exercises.find(item => item.id === exerciseId);
-  const latestSet = exercise?.sets
-    .filter(item => item.status === 'performed')
-    .sort((left, right) => (right.confirmedAt ?? '').localeCompare(left.confirmedAt ?? ''))[0];
+  const latestSet = latestPerformedSet(session, exerciseId);
   const load = latestSet?.actualLoad;
   if (load?.kind !== 'external' || load.meaning !== loadMeaning) return undefined;
   const converted = convertStrengthLoad(load, preferredWeightUnit);
   return converted.kind === 'external' ? converted : undefined;
+}
+
+function latestPerformedSet(
+  session: StrengthGuidedSessionDraft,
+  exerciseId: string
+): Extract<StrengthGuidedSessionDraft['exercises'][number]['sets'][number], { status: 'performed' }> | undefined {
+  return session.exercises.find(item => item.id === exerciseId)?.sets
+    .filter((item): item is Extract<
+      StrengthGuidedSessionDraft['exercises'][number]['sets'][number],
+      { status: 'performed' }
+    > => item.status === 'performed')
+    .sort((left, right) => (right.confirmedAt ?? '').localeCompare(left.confirmedAt ?? ''))[0];
+}
+
+function isValidStrengthReps(reps: number | undefined): reps is number {
+  return typeof reps === 'number' && Number.isInteger(reps) && reps >= 1 && reps <= 1000;
+}
+
+function isOrdinaryWorkingSet(
+  set: StrengthGuidedSessionDraft['exercises'][number]['sets'][number],
+  isTimedSet: boolean
+): boolean {
+  return !isTimedSet && set.label === undefined;
 }
 
 function loadsEqual(left: StrengthLoad | null | undefined, right: StrengthLoad | null | undefined): boolean {
@@ -1721,15 +1800,26 @@ function createInput(
   preferredWeightUnit: 'lb' | 'kg' = 'lb',
   loadMeaning?: StrengthLoadMeaning,
   previousLoad?: StrengthLoad,
-  currentWorkoutLoad?: StrengthLoad
+  currentWorkoutLoad?: StrengthLoad,
+  latestWorkoutSet?: StrengthGuidedSessionDraft['exercises'][number]['sets'][number],
+  ordinaryWorkingSet = false
 ): SetInput {
-  const load = set.status === 'performed' ? set.actualLoad : undefined;
-  const carriedLoad = load === undefined ? previousLoad ?? currentWorkoutLoad : undefined;
-  const initialLoad = load ?? previousLoad ?? currentWorkoutLoad ?? set.targetLoad;
+  const isPerformed = set.status === 'performed';
+  const autoFillPair = !isPerformed && set.status === 'pending' && ordinaryWorkingSet
+    ? chooseOrdinaryWorkingSetPair(set, latestWorkoutSet, loadMeaning, preferredWeightUnit)
+    : null;
+  const load = isPerformed ? set.actualLoad : undefined;
+  const defaultCarryLoad = autoFillPair
+    ? autoFillPair.source === 'completed' ? autoFillPair.load : undefined
+    : previousLoad ?? currentWorkoutLoad;
+  const carriedLoad = load === undefined ? defaultCarryLoad : undefined;
+  const initialLoad = load ?? defaultCarryLoad ?? set.targetLoad;
   const displayLoad = initialLoad?.kind === 'external'
     ? convertStrengthLoad(initialLoad, preferredWeightUnit)
     : initialLoad;
-  const reps = set.status === 'performed' ? set.actualReps : previous?.reps ?? set.targetReps;
+  const reps = isPerformed ? set.actualReps
+    : autoFillPair ? autoFillPair.reps
+      : previous?.reps ?? set.targetReps;
   const durationSeconds = set.status === 'performed' && set.actualDurationSeconds !== undefined
     ? set.actualDurationSeconds : 0;
   return {
@@ -1743,6 +1833,82 @@ function createInput(
     unit: displayLoad?.kind === 'external' ? displayLoad.unit : preferredWeightUnit,
     loadSource: load !== undefined ? 'confirmed' : carriedLoad !== undefined ? 'carried' : 'fallback'
   };
+}
+
+function chooseOrdinaryWorkingSetPair(
+  plannedSet: StrengthGuidedSessionDraft['exercises'][number]['sets'][number],
+  completedSet: StrengthGuidedSessionDraft['exercises'][number]['sets'][number] | undefined,
+  loadMeaning: StrengthLoadMeaning | undefined,
+  preferredWeightUnit: 'lb' | 'kg'
+): { load?: StrengthLoad; reps?: number; source: 'planned' | 'completed' } {
+  const plannedLoad = plannedSet.targetLoad;
+  const plannedReps = plannedSet.targetReps;
+  if (!completedSet || completedSet.status !== 'performed'
+    || !isValidStrengthReps(completedSet.actualReps)) {
+    return {
+      ...(plannedLoad === undefined ? {} : { load: plannedLoad }),
+      ...(plannedReps === undefined ? {} : { reps: plannedReps }),
+      source: 'planned'
+    };
+  }
+
+  const completedLoad = completedSet.actualLoad;
+  const isBodyweight = loadMeaning === 'bodyweight' || plannedLoad?.kind === 'bodyweight';
+  if (isBodyweight) {
+    if (completedLoad !== undefined && completedLoad.kind !== 'bodyweight') {
+      return {
+        ...(plannedLoad === undefined ? {} : { load: plannedLoad }),
+        ...(plannedReps === undefined ? {} : { reps: plannedReps }),
+        source: 'planned'
+      };
+    }
+    return completedSet.actualReps > (plannedReps ?? 0)
+      ? {
+        ...(plannedLoad === undefined ? {} : { load: plannedLoad }),
+        reps: completedSet.actualReps,
+        source: 'completed'
+      }
+      : {
+        ...(plannedLoad === undefined ? {} : { load: plannedLoad }),
+        ...(plannedReps === undefined ? {} : { reps: plannedReps }),
+        source: 'planned'
+      };
+  }
+
+  if (completedLoad?.kind !== 'external'
+    || loadMeaning !== undefined && completedLoad.meaning !== loadMeaning
+    || plannedLoad?.kind === 'external' && plannedLoad.meaning !== completedLoad.meaning) {
+    return {
+      ...(plannedLoad === undefined ? {} : { load: plannedLoad }),
+      ...(plannedReps === undefined ? {} : { reps: plannedReps }),
+      source: 'planned'
+    };
+  }
+
+  const convertedCompletedLoad = convertStrengthLoad(completedLoad, preferredWeightUnit);
+  const convertedPlannedLoad = plannedLoad?.kind === 'external'
+    ? convertStrengthLoad(plannedLoad, preferredWeightUnit)
+    : undefined;
+  if (convertedCompletedLoad.kind !== 'external'
+    || convertedPlannedLoad && convertedPlannedLoad.kind !== 'external') {
+    return {
+      ...(plannedLoad === undefined ? {} : { load: plannedLoad }),
+      ...(plannedReps === undefined ? {} : { reps: plannedReps }),
+      source: 'planned'
+    };
+  }
+
+  const completedOutperformsPlan = !convertedPlannedLoad
+    || convertedCompletedLoad.value > convertedPlannedLoad.value
+    || convertedCompletedLoad.value === convertedPlannedLoad.value
+      && completedSet.actualReps > (plannedReps ?? 0);
+  return completedOutperformsPlan
+    ? { load: convertedCompletedLoad, reps: completedSet.actualReps, source: 'completed' }
+    : {
+      ...(plannedLoad === undefined ? {} : { load: plannedLoad }),
+      ...(plannedReps === undefined ? {} : { reps: plannedReps }),
+      source: 'planned'
+    };
 }
 
 function readLoad(input: SetInput, target?: StrengthLoad, actual?: StrengthLoad): StrengthLoad | null | undefined {
@@ -1773,17 +1939,6 @@ function localSessionDateTime(session: StrengthGuidedSessionDraft): { date: stri
   };
 }
 
-function formatSessionTime(session: StrengthGuidedSessionDraft): string {
-  const date = new Date(session.startedAt);
-  return Number.isFinite(date.getTime())
-    ? new Intl.DateTimeFormat('en-US', {
-        hour: 'numeric',
-        minute: '2-digit',
-        timeZone: session.timeZone
-      }).format(date)
-    : 'Time unavailable';
-}
-
 function formatLoad(load: StrengthLoad, preferredWeightUnit: 'lb' | 'kg' = 'lb'): string {
   if (load.kind === 'bodyweight') return 'Bodyweight';
   if (load.kind !== 'external') return 'Bodyweight';
@@ -1811,6 +1966,49 @@ function formatSet(
   return `${label}${set.actualLoad ? `${formatLoad(set.actualLoad, preferredWeightUnit)} × ` : ''}${set.actualReps ?? 'Reps unavailable'} reps`;
 }
 
+function formatReferencePerformance(
+  set: StrengthGuidedSessionDraft['exercises'][number]['sets'][number],
+  preferredWeightUnit: 'lb' | 'kg'
+): string {
+  const label = set.label ? `${set.label} · ` : '';
+  if (set.measurement?.kind === 'duration') {
+    return set.status === 'performed'
+      ? `${label}${formatDuration(set.actualDurationSeconds ?? 0)}`
+      : `${label}${formatDuration(set.measurement.targetDurationSeconds)} planned`;
+  }
+  if (set.status !== 'performed') {
+    return set.targetReps === undefined ? `${label}Not performed` : `${label}${set.targetReps} reps planned`;
+  }
+  const reps = `${set.actualReps ?? 'Reps unavailable'} reps`;
+  if (set.actualLoad?.kind !== 'external') return `${label}${reps}`;
+  const displayLoad = convertStrengthLoad(set.actualLoad, preferredWeightUnit);
+  return displayLoad.kind === 'external'
+    ? `${label}${displayLoad.value} ${displayLoad.unit} × ${reps}`
+    : `${label}${reps}`;
+}
+
+function formatReferenceExerciseContext(
+  exercise: StrengthGuidedSessionDraft['exercises'][number],
+  set: StrengthGuidedSessionDraft['exercises'][number]['sets'][number],
+  preferredWeightUnit: 'lb' | 'kg'
+): string {
+  const actualLoad = set.status === 'performed' ? set.actualLoad : undefined;
+  const load = actualLoad ?? set.targetLoad;
+  if (load?.kind === 'bodyweight' || exercise.loadMeaning === 'bodyweight') {
+    return `${exercise.equipment} · Bodyweight`;
+  }
+  const externalLoad = load?.kind === 'external'
+    ? convertStrengthLoad(load, preferredWeightUnit)
+    : undefined;
+  const meaning = exercise.loadMeaning
+    ?? (externalLoad?.kind === 'external' ? externalLoad.meaning : undefined);
+  return [
+    exercise.equipment,
+    meaning ? loadMeaningName(meaning) : 'Load meaning not set',
+    externalLoad?.kind === 'external' ? externalLoad.unit : undefined
+  ].filter(Boolean).join(' · ');
+}
+
 function performedSetCount(session: StrengthGuidedSessionDraft): number {
   return countStatus(session, 'performed');
 }
@@ -1835,13 +2033,6 @@ function SummaryMetric({
 function countStatus(session: StrengthGuidedSessionDraft, status: 'pending' | 'skipped' | 'performed'): number {
   return session.exercises.reduce((total, item) =>
     total + item.sets.filter(set => set.status === status).length, 0);
-}
-
-function formatDate(value: string): string {
-  const date = new Date(`${value}T12:00:00`);
-  return Number.isFinite(date.getTime())
-    ? new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).format(date)
-    : 'Date unavailable';
 }
 
 function restTimerMilliseconds(timer: StrengthSessionRestTimer, now = Date.now()): number {

@@ -225,7 +225,7 @@ export function TodayView({
       <section className="card overall-card" aria-label="Overall health summary">
         <div className="dashboard-overall-heading">
           <h3>Overall health</h3>
-          <OverallHealthValue score={overallHealth.health} />
+          <OverallHealthValue score={overallHealth.health} presentation="plain" />
         </div>
         <ScoreMeter
           label={overallHealthLabel}

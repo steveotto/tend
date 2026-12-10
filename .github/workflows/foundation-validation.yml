@@ -142,6 +142,12 @@ jobs:
       - name: Test nested Health and workout styles
         working-directory: foundation-preview
         run: npm run test:nested-health-workout-browser
+      - name: Test responsive active workout
+        working-directory: foundation-preview
+        run: npm run test:workout-mobile-browser
+      - name: Test calendar error details
+        working-directory: foundation-preview
+        run: npm run test:calendar-error-browser
       - name: Test browser recovery safeguards
         working-directory: foundation-preview
         run: npm run test:recovery-browser

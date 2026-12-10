@@ -978,6 +978,36 @@ describe('Strength selector and command behavior', () => {
       if (skipped.valid) expect(skipped.session.restTimer).toEqual(original.restTimer);
     });
 
+    it('keeps rest between exercises but cancels it after the final required set', () => {
+      const original = session();
+      const first = confirmStrengthSessionSet(
+        original,
+        'timer-bench',
+        'timer-bench-set',
+        8,
+        '2026-10-30T12:00:05.000Z'
+      );
+      expect(first.valid).toBe(true);
+      if (!first.valid) return;
+      expect(first.session.restTimer?.status).toBe('running');
+
+      const moved = moveStrengthSessionToSet(first.session, 1, 'timer-triceps-set');
+      expect(moved.valid).toBe(true);
+      if (!moved.valid) return;
+      const final = confirmStrengthSessionSet(
+        moved.session,
+        'timer-triceps',
+        'timer-triceps-set',
+        10,
+        '2026-10-30T12:01:05.000Z'
+      );
+      expect(final.valid).toBe(true);
+      if (final.valid) {
+        expect(final.session.exercises.flatMap(item => item.sets).every(set => set.status !== 'pending')).toBe(true);
+        expect(final.session.restTimer).toEqual({ status: 'idle', durationSeconds: 180 });
+      }
+    });
+
     it('uses the next exercise rest default without restarting an active countdown', () => {
       const original = session();
       const started = startStrengthSessionRestTimer(original, '2026-10-30T12:00:00.000Z');
@@ -2232,6 +2262,59 @@ describe('Strength selector and command behavior', () => {
     expect(partner.session.restTimer).toMatchObject({ status: 'running', durationSeconds: 120 });
     expect(selectNextStrengthSessionSet(partner.session, exercises[1]!.id, exercises[1]!.sets[0]!.id))
       .toEqual({ exerciseId: exercises[0]!.id, setId: exercises[0]!.sets[1]!.id });
+  });
+
+  it('keeps inter-round superset rests and suppresses rest after the final workout round', () => {
+    const suggestion = strengthWorkoutSuggestions.find(item => item.sourceId === 'strength.power-abs')!;
+    const exercises = createStrengthWorkoutSuggestionExercises(suggestion, (() => {
+      let id = 0;
+      return () => `final-round-${++id}`;
+    })());
+    const groups = createStrengthWorkoutSuggestionSupersetGroups(suggestion, exercises, () => 'final-round-group');
+    const created = createStrengthGuidedSession({
+      id: 'final-round-template',
+      name: suggestion.name,
+      muscleIds: ['abs'],
+      sharedWith: [],
+      includeWarmup: false,
+      exercises,
+      supersetGroups: groups
+    }, {
+      id: 'final-round-session',
+      date: '2026-10-22',
+      startedAt: '2026-10-22T09:00:00.000Z',
+      timeZone: 'UTC'
+    });
+    expect(created.valid).toBe(true);
+    if (!created.valid) return;
+    const configured = setStrengthSessionAutoStartRest(created.session, true);
+    expect(configured.valid).toBe(true);
+    if (!configured.valid) return;
+
+    let active = configured.session;
+    for (let round = 0; round < 3; round += 1) {
+      const first = confirmStrengthSessionSet(
+        active,
+        exercises[0]!.id,
+        exercises[0]!.sets[round]!.id,
+        10,
+        `2026-10-22T09:${String(round * 2 + 1).padStart(2, '0')}:00.000Z`
+      );
+      expect(first.valid).toBe(true);
+      if (!first.valid) return;
+      const second = confirmStrengthSessionSet(
+        first.session,
+        exercises[1]!.id,
+        exercises[1]!.sets[round]!.id,
+        10,
+        `2026-10-22T09:${String(round * 2 + 2).padStart(2, '0')}:00.000Z`
+      );
+      expect(second.valid).toBe(true);
+      if (!second.valid) return;
+      active = second.session;
+      expect(active.restTimer?.status).toBe(round < 2 ? 'running' : 'idle');
+    }
+    expect(active.exercises.flatMap(item => item.sets).every(set => set.status === 'performed')).toBe(true);
   });
 
   it('does not rest after a skipped superset member and handles unequal set counts without invented sets', () => {

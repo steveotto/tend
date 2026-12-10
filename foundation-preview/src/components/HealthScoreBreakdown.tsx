@@ -11,16 +11,19 @@ export type HealthScoreMetric = {
   explanation?: string;
 };
 
+export type ScorePresentation = 'plain' | 'filled';
+
 export const HealthScoreInfoButton = forwardRef<HTMLButtonElement, {
   label: string;
   expanded: boolean;
   controls: string;
   onClick: () => void;
-}>(({ label, expanded, controls, onClick }, ref) => (
+  className?: string;
+}>(({ label, expanded, controls, onClick, className = '' }, ref) => (
   <button
     ref={ref}
     type="button"
-    className="rhythm-history-view__score-info"
+    className={`rhythm-history-view__score-info ${className}`.trim()}
     aria-label={label}
     aria-haspopup="dialog"
     aria-expanded={expanded}
@@ -106,6 +109,7 @@ type HealthScoreBreakdownProps = Omit<HealthScoreMeasuresProps, 'healthScore'> &
   showMeasureCaptions?: boolean;
   measureDisclosure?: boolean;
   measureDisclosureLabel?: string;
+  scorePresentation?: ScorePresentation;
   children?: ReactNode;
   onKeyDown?: KeyboardEventHandler<HTMLElement>;
 };
@@ -124,6 +128,7 @@ export function HealthScoreBreakdown({
   showMeasureCaptions = false,
   measureDisclosure = false,
   measureDisclosureLabel,
+  scorePresentation = 'filled',
   children,
   onKeyDown,
   className = ''
@@ -136,6 +141,10 @@ export function HealthScoreBreakdown({
   const titleSuffix = title.slice(titleBoundary + 1);
   const disclosureLabel = measureDisclosureLabel ?? titleAriaLabel ?? title;
   const displayScore = score === null || !Number.isFinite(score) ? null : formatScore(score);
+  const scoreClassName = [
+    displayScore === null ? 'is-unavailable neutral' : scoreTone(score),
+    displayScore === null ? '' : scorePresentation === 'plain' ? 'score-presentation--plain' : 'score-presentation--filled score-number-badge'
+  ].filter(Boolean).join(' ');
   const hasMeasures = showMeasures || measureDisclosure;
   const measures = hasMeasures ? (
     <HealthScoreMeasures
@@ -150,7 +159,7 @@ export function HealthScoreBreakdown({
 
   return (
     <section
-      className={`health-score-breakdown ${className}`.trim()}
+      className={`health-score-breakdown score-presentation--${scorePresentation} ${className}`.trim()}
       aria-label={ariaLabel}
       onKeyDown={onKeyDown}
     >
@@ -173,7 +182,7 @@ export function HealthScoreBreakdown({
         ) : (
           <h3 id={titleId}>{title}</h3>
         )}
-        <span className={`${displayScore === null ? 'is-unavailable neutral' : scoreTone(score)}${displayScore === null ? '' : ' score-number-badge'}`}>
+        <span className={scoreClassName}>
           {displayScore ?? '—'}
         </span>
         {headingAction}

@@ -4,10 +4,11 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ScoreColorSettings, ScoreColorSettingsProvider, SCORE_COLOR_STORAGE_KEY } from '../src/components/ScoreColorSettings.tsx';
 import { ScoreColorPalettePreview } from './score-color-palette-preview.tsx';
-import { CategoryHealthBadge, OverallHealthValue, ScoreMeter } from '../src/components/Cards.tsx';
+import { CategoryHealthBadge, FoundationCard, OverallHealthValue, ScoreMeter } from '../src/components/Cards.tsx';
 import { RhythmScoreCircle } from '../src/components/RhythmScoreCircle.tsx';
 import { scoreColorTone, validScoreColorRanges } from '../src/domain/score-color-ranges.ts';
 import { createSamplePreviewData } from '../src/domain/preview-state.ts';
+import { foundationCatalogue } from '../src/domain/preview-data.ts';
 
 beforeEach(() => { installMemoryStorage(); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); window.localStorage.clear(); });
@@ -25,6 +26,27 @@ describe('score color appearance settings', () => {
     expect(value.textContent).toBe(String(score));
     expect(value.classList.contains(tone)).toBe(true);
     expect(value.classList.contains('score-number-badge')).toBe(true);
+  });
+  it('keeps explicit plain overall and foundation scores unfilled while Home category badges stay filled', () => {
+    const foundation = foundationCatalogue[0];
+    if (!foundation) throw new Error('Missing fixture foundation');
+    const { container } = render(
+      <ScoreColorSettingsProvider>
+        <OverallHealthValue score={45} presentation="plain" />
+        <CategoryHealthBadge score={45} appearance="rounded" />
+        <FoundationCard foundation={foundation} variant="compact" score={45} scorePresentation="plain" />
+      </ScoreColorSettingsProvider>
+    );
+    const overall = container.querySelector('.ov-score');
+    const categoryBadge = container.querySelector('.category-health-badge');
+    const foundationScore = container.querySelector('.foundation-card__score');
+    expect(overall?.classList.contains('score-presentation--plain')).toBe(true);
+    expect(overall?.classList.contains('score-number-badge')).toBe(false);
+    expect(categoryBadge?.classList.contains('score-presentation--plain')).toBe(false);
+    expect(categoryBadge?.classList.contains('score-number-badge')).toBe(false);
+    expect(categoryBadge?.querySelector('.score-number-badge')).toBeTruthy();
+    expect(foundationScore?.classList.contains('score-presentation--plain')).toBe(true);
+    expect(foundationScore?.classList.contains('score-number-badge')).toBe(false);
   });
   it('applies numeric sizing only to scored shared badges and circle values', () => {
     const {container}=render(<ScoreColorSettingsProvider>

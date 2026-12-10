@@ -17,6 +17,8 @@
     "build": "vite build --mode pages && vite build --config vite.scoring.config.mts --mode pages",
     "test:browser-css": "node --experimental-strip-types tests/pages-css.browser.test.ts",
     "test:score-color-browser": "node --experimental-strip-types tests/score-color-palette.browser.ts",
+    "test:workout-mobile-browser": "node --experimental-strip-types tests/workout-mobile-review.browser.ts",
+    "test:calendar-error-browser": "node --experimental-strip-types tests/calendar-error-review.browser.ts",
     "test:nested-health-workout-browser": "node --experimental-strip-types tests/nested-health-workout-styles.browser.ts",
     "test:recovery-browser": "node --experimental-strip-types tests/preview-recovery-indexeddb.browser.test.ts",
     "build:pages": "npm run build",

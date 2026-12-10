@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CalendarAgendaSection } from '../src/components/CalendarAgendaSection.tsx';
@@ -119,9 +119,17 @@ describe('Calendar settings to local-reader flow', () => {
     }));
 
     expect(await screen.findByText('Calendar events could not be loaded.')).toBeTruthy();
-    expect(screen.getByText(
-      'Code: reader-http-failed · HTTP 503 · Ray ID: 1111111111111111-LAX · Request ID: 11111111-2222-4333-8444-555555555555'
-    )).toBeTruthy();
+    const infoButton = screen.getByRole('button', { name: 'Calendar error details' });
+    fireEvent.click(infoButton);
+    const details = screen.getByRole('dialog', { name: 'Calendar error details' });
+    expect(within(details).getByText('The Calendar reader returned an unsuccessful response.')).toBeTruthy();
+    expect(within(details).getByText('reader-http-failed')).toBeTruthy();
+    expect(within(details).getByText('503')).toBeTruthy();
+    expect(within(details).getByText('1111111111111111-LAX')).toBeTruthy();
+    expect(within(details).getByText('11111111-2222-4333-8444-555555555555')).toBeTruthy();
+    infoButton.focus();
+    fireEvent.click(within(details).getByRole('button', { name: 'Close Calendar error details' }));
+    await waitFor(() => expect(document.activeElement).toBe(infoButton));
     expect(screen.queryByText('No upcoming occasions or calendar events in this range.')).toBeNull();
     expect(fetchImpl).toHaveBeenCalledTimes(2);
   });

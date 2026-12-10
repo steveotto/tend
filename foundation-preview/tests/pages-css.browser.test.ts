@@ -2124,7 +2124,6 @@ async function verifyGuidedSetActionSpacing(page: Page, textSize: PreviewTextSiz
           const rect = reference.getBoundingClientRect();
           return {
             display: style.display,
-            width: rect.width,
             height: rect.height,
             padding: style.padding,
             border: style.border,
@@ -2154,7 +2153,9 @@ async function verifyGuidedSetActionSpacing(page: Page, textSize: PreviewTextSiz
           clientHeight: scrollRegion.clientHeight,
           overflowY: getComputedStyle(scrollRegion).overflowY,
           actionableReference: visualStyle(activeReference),
-          inactiveReference: visualStyle(inactiveReference)
+          inactiveReference: visualStyle(inactiveReference),
+          actionableReferenceWidth: activeReference.getBoundingClientRect().width,
+          inactiveReferenceWidth: inactiveReference.getBoundingClientRect().width
         };
       });
       const gap = layout.actionTop - layout.inputBottom;
@@ -2169,7 +2170,9 @@ async function verifyGuidedSetActionSpacing(page: Page, textSize: PreviewTextSiz
         `Guided actions should remain in a scrollable document at ${width}px / ${textSize} text.`);
       assert.equal(layout.overflowY, 'auto');
       assert.deepEqual(layout.actionableReference, layout.inactiveReference,
-        `Actionable and inactive performance references must retain the same appearance at ${width}px / ${textSize} text.`);
+        `Actionable and inactive performance references must retain the same styling at ${width}px / ${textSize} text.`);
+      assert.ok(layout.actionableReferenceWidth > layout.inactiveReferenceWidth,
+        `The previous-set reference keeps extra width for an exercise/context line at ${width}px / ${textSize} text.`);
       const referenceButton = dialog.getByRole('button', {
         name: "Copy values from this workout's last set, Bench Press, to the current set"
       });

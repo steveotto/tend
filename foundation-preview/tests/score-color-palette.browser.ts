@@ -34,7 +34,10 @@ const widthValues = [0, 9, 10, 99, 100] as const;
 const samples = (palette: typeof paletteOptions[number]) => tones.map((tone, index) => {
   const score = [10, 45, 85][index];
   return `<article class="score-color-palette-preview__sample">
-    <div class="dashboard-overall-heading"><h3>Sample</h3><span id="${palette}-${tone}-number" class="ov-score is-scored ${tone} score-number-badge">${score}</span></div>
+    <div class="dashboard-overall-heading"><h3>Sample</h3><span id="${palette}-${tone}-number" class="ov-score is-scored ${tone} score-presentation--plain">${score}</span></div>
+    <section class="health-score-breakdown score-presentation--plain"><header class="health-score-breakdown__header"><span id="${palette}-${tone}-category-summary" class="${tone} score-presentation--plain">${score}</span></header></section>
+    <section class="health-score-breakdown score-presentation--plain"><header class="health-score-breakdown__header"><span id="${palette}-${tone}-foundation-summary" class="${tone} score-presentation--plain">${score}</span></header></section>
+    <span id="${palette}-${tone}-foundation-row" class="foundation-card__score ${tone} score-presentation--plain">${score}</span>
     <span class="rhythm-score-circle ${tone}">
       <svg aria-hidden="true" style="position:absolute;width:0;height:0"><circle id="${palette}-${tone}-ring" class="rhythm-score-circle__progress"></circle></svg>
       <span id="${palette}-${tone}-circle" class="rhythm-score-circle__value score-number-badge">${score}</span>
@@ -112,7 +115,7 @@ try {
   await page.addStyleTag({ content: styles });
   await page.addStyleTag({ content: reviewStyles });
 
-  for (const [size, scale] of [['small', 0.875], ['medium', 1], ['large', 1.25]] as const) {
+  for (const [size, scale] of [['small', 1], ['medium', 1.125], ['large', 1.25]] as const) {
     await page.locator('.tend-app-preview').evaluate((element, value) => {
       element.style.setProperty('--app-text-scale', String(value));
     }, scale);
@@ -129,7 +132,19 @@ try {
             if (!element) throw new Error(`Missing palette preview node: ${id}`);
             return getComputedStyle(element);
           };
-          const scores: Record<string, Record<string, Record<string, string>>> = {};
+          const scores: Record<string, Record<string, {
+            numberBackground: string;
+            numberText: string;
+            plainScores: Array<{ background: string; color: string; border: string; radius: string; shadow: string; padding: string }>;
+            circleBackground: string;
+            circleText: string;
+            ringStroke: string;
+            badgeBackground: string;
+            badgeText: string;
+            scoreboxBackground: string;
+            scoreboxText: string;
+            bar: string;
+          }>> = {};
           for (const previewPalette of previewPalettes) {
             scores[previewPalette] = {};
             for (const tone of ['red', 'yellow', 'green']) {
@@ -140,9 +155,21 @@ try {
               const badge = style(`${prefix}-badge`);
               const scorebox = style(`${prefix}-scorebox`);
               const bar = style(`${prefix}-bar`);
+              const plainScores = ['number', 'category-summary', 'foundation-summary', 'foundation-row'].map(kind => {
+                const element = style(`${prefix}-${kind}`);
+                return {
+                  background: element.backgroundColor,
+                  color: element.color,
+                  border: element.borderTopWidth,
+                  radius: element.borderTopLeftRadius,
+                  shadow: element.boxShadow,
+                  padding: element.padding
+                };
+              });
               scores[previewPalette]![tone] = {
                 numberBackground: number.backgroundColor,
                 numberText: number.color,
+                plainScores,
                 circleBackground: circle.backgroundColor,
                 circleText: circle.color,
                 ringStroke: ring.stroke,
@@ -215,25 +242,29 @@ try {
             const expected = colors[previewPalette][tone];
             const result = computed.scores[previewPalette]?.[tone];
             assert.ok(result, `Missing ${previewPalette} ${tone} score styles`);
+            for (const [index, plain] of result.plainScores.entries()) {
+              assert.equal(plain.background, 'rgba(0, 0, 0, 0)', `${previewPalette} ${tone} plain score ${index} has no fill`);
+              assert.equal(plain.color, asRgb(expected.score), `${previewPalette} ${tone} plain score ${index} uses the band color`);
+              assert.equal(plain.border, '0px', `${previewPalette} ${tone} plain score ${index} has no border`);
+              assert.equal(plain.radius, '0px', `${previewPalette} ${tone} plain score ${index} has no rounded surface`);
+              assert.equal(plain.shadow, 'none', `${previewPalette} ${tone} plain score ${index} has no shadow`);
+              assert.equal(plain.padding, '0px', `${previewPalette} ${tone} plain score ${index} has no badge padding`);
+            }
             assert.equal(result.badgeBackground, asRgb(expected.fill), `${previewPalette} ${tone} badge fill`);
             assert.equal(result.badgeText, asRgb(expected.text), `${previewPalette} ${tone} badge text`);
             assert.equal(result.scoreboxBackground, asRgb(expected.fill), `${previewPalette} ${tone} completion score fill`);
             assert.equal(result.scoreboxText, asRgb(expected.text), `${previewPalette} ${tone} completion score text`);
             assert.equal(result.bar, asRgb(expected.bar));
             assert.equal(result.ringStroke, asRgb(expected.bar), `${previewPalette} ${tone} ring stroke`);
-            const numberBackground = previewPalette === 'soft' ? 'rgb(255, 255, 255)' : asRgb(expected.score);
             if (previewPalette !== 'bright-white') {
               assert.ok(contrast(result.badgeText!, result.badgeBackground!) >= 4.5, `${previewPalette} ${tone} badge text must meet WCAG AA`);
-              assert.ok(contrast(result.numberText!, numberBackground) >= 4.5, `${previewPalette} ${tone} number must meet WCAG AA`);
             }
+            assert.equal(result.numberBackground, 'rgba(0, 0, 0, 0)');
+            assert.equal(result.numberText, asRgb(expected.score), `${previewPalette} ${tone} overall Health stays band-colored`);
             if (previewPalette !== 'soft') {
-              assert.equal(result.numberBackground, asRgb(expected.score));
-              assert.equal(result.numberText, asRgb(expected.text));
-              assert.equal(result.circleBackground, result.numberBackground);
+              assert.equal(result.circleBackground, asRgb(expected.score));
               assert.equal(result.circleText, asRgb(expected.text));
             } else {
-              assert.equal(result.numberBackground, 'rgba(0, 0, 0, 0)');
-              assert.equal(result.numberText, asRgb(expected.text));
               assert.equal(result.circleBackground, 'rgba(0, 0, 0, 0)');
               assert.equal(result.circleText, result.numberText);
             }
@@ -275,7 +306,7 @@ try {
       }
     }
   }
-  console.log('Score palettes, six palette/bar combinations, Rainbow, contrast disclosure, and text-scale clipping passed.');
+  console.log('Score palettes, plain Health contexts, filled badges, six palette/bar combinations, Rainbow, contrast disclosure, and text-scale clipping passed.');
 } finally {
   await page.close();
   await browser.close();

@@ -1018,6 +1018,7 @@ function FoundationList({
               consistency={foundationConsistency}
               onTrack={foundationOnTrack}
               measureDisclosure
+              scorePresentation="plain"
               headingAction={(
                 <HealthScoreInfoButton
                   ref={scoreInfoButtonRef}
@@ -1109,6 +1110,7 @@ function FoundationList({
                   variant="compact"
                   icon={<MarriageIcon group="foundations" id={foundation.iconId ?? foundation.id} />}
                   score={score?.health ?? null}
+                  scorePresentation="plain"
                   scoreLabel={`${foundation.name} ${foundationTerm.singular} Health score`}
                   scoreEvidence={scoreEvidence ?? 'No linked Rhythms'}
                   headingId={`${categoryToken}-foundation-list-${foundation.id}`}

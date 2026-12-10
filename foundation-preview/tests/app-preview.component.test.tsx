@@ -8861,7 +8861,7 @@ describe('Tend Today preview', () => {
     const detailParts = Array.from(foundationDetail.children);
     expect(detailParts.map(element => element.className)).toEqual([
       'page-hero-header-stack',
-      'health-score-breakdown rhythm-history-view__score-card foundation-health-card',
+      'health-score-breakdown score-presentation--plain rhythm-history-view__score-card foundation-health-card',
       'marriage-foundation-support'
     ]);
     expect(detailParts[0]?.querySelector('.foundation-detail-header__copy p')?.textContent).toBeTruthy();

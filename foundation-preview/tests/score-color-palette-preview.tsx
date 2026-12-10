@@ -1,12 +1,22 @@
-import { CategoryHealthBadge, FoundationProgress, OverallHealthValue, ScoreMeter } from '../src/components/Cards.tsx';
+import { CategoryHealthBadge, FoundationCard, FoundationProgress, OverallHealthValue, ScoreMeter } from '../src/components/Cards.tsx';
+import { HealthScoreBreakdown } from '../src/components/HealthScoreBreakdown.tsx';
 import { RhythmScoreCircle } from '../src/components/RhythmScoreCircle.tsx';
 import { useScoreColorRanges } from '../src/components/ScoreColorSettings.tsx';
+import { foundationCatalogue } from '../src/domain/preview-data.ts';
+import type { FoundationPreview } from '../src/domain/preview-data.ts';
 
 const palettes = [
   { id: 'soft', label: 'Soft' },
   { id: 'bright', label: 'Bright · Dark text' },
   { id: 'bright-white', label: 'Bright · White text' }
 ] as const;
+function getSampleFoundation(): FoundationPreview {
+  const foundation = foundationCatalogue.find(item => item.id === 'sabbath') ?? foundationCatalogue[0];
+  if (!foundation) throw new Error('Missing foundation for score palette review.');
+  return foundation;
+}
+
+const sampleFoundation = getSampleFoundation();
 
 export function ScoreColorPalettePreview() {
   const { redMax, yellowMax } = useScoreColorRanges();
@@ -34,8 +44,33 @@ export function ScoreColorPalettePreview() {
                 <article className="score-color-palette-preview__sample" key={sample.label}>
                   <div className="dashboard-overall-heading">
                     <h3>{sample.label}</h3>
-                    <OverallHealthValue score={sample.score} />
+                    <OverallHealthValue score={sample.score} presentation="plain" />
                   </div>
+                  <HealthScoreBreakdown
+                    className="score-review-category-summary"
+                    title="Category Health"
+                    score={sample.score}
+                    consistency={{ score: sample.score }}
+                    onTrack={{ score: sample.score }}
+                    showMeasures={false}
+                    ariaLabel={`${sample.label} category Health`}
+                  />
+                  <HealthScoreBreakdown
+                    className="score-review-foundation-summary"
+                    title="Foundation Health"
+                    score={sample.score}
+                    consistency={{ score: sample.score }}
+                    onTrack={{ score: sample.score }}
+                    showMeasures={false}
+                    ariaLabel={`${sample.label} foundation Health`}
+                  />
+                  <FoundationCard
+                    foundation={sampleFoundation}
+                    variant="compact"
+                    score={sample.score}
+                    scoreLabel={`${sample.label} foundation Health`}
+                    scorePresentation="plain"
+                  />
                   <RhythmScoreCircle
                     label={`${sample.label} score`}
                     score={sample.score}

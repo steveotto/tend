@@ -33,6 +33,7 @@ import { RhythmCompletionActions } from './RhythmCompletionActions.tsx';
 import { RecordCardFrame } from './RecordCardFrame.tsx';
 import { TimelineChart } from './TimelineChart.tsx';
 import { useScoreTone } from './ScoreColorSettings.tsx';
+import type { ScorePresentation } from './HealthScoreBreakdown.tsx';
 import { RhythmPriorityIndicator } from './RhythmPriorityStar.tsx';
 import { formatScore } from '../domain/score-display.ts';
 import type { Destination } from './AppNavigation.tsx';
@@ -51,6 +52,7 @@ type FoundationCardProps = {
   score?: number | null;
   scoreLabel?: string;
   scoreEvidence?: string;
+  scorePresentation?: ScorePresentation;
   illustrativeScore?: number | null;
   rhythmCoverage?: { scored: number; total: number };
   reserveDescriptionSpace?: boolean;
@@ -139,6 +141,7 @@ export function FoundationCard({
   score,
   scoreLabel,
   scoreEvidence,
+  scorePresentation = 'filled',
   illustrativeScore,
   rhythmCoverage,
   reserveDescriptionSpace = false,
@@ -184,7 +187,7 @@ export function FoundationCard({
             </>
           )}
         </CompactCardBody>
-        <span className={`foundation-card__score ${displayScoreTone}${displayScore !== undefined && displayScore !== null && Number.isFinite(displayScore) ? ' score-number-badge' : ''}`} aria-hidden="true">
+        <span className={`foundation-card__score ${displayScoreTone} score-presentation--${scorePresentation}${displayScore !== undefined && displayScore !== null && Number.isFinite(displayScore) && scorePresentation === 'filled' ? ' score-number-badge' : ''}`} aria-hidden="true">
           {displayScore === undefined ? '—' : formatScore(displayScore)}
         </span>
         {onSelect && <span className="foundation-card__chevron" aria-hidden="true">›</span>}
@@ -304,11 +307,17 @@ export function FoundationProgress({
 }
 
 /** Render the supplied Overall health result without substituting a placeholder for zero. */
-export function OverallHealthValue({ score }: { score: number | null }) {
+export function OverallHealthValue({
+  score,
+  presentation = 'filled'
+}: {
+  score: number | null;
+  presentation?: ScorePresentation;
+}) {
   const scoreTone = useScoreTone();
   const formattedScore = formatScore(score);
   const hasScore = score !== null && Number.isFinite(score) && formattedScore !== '—';
-  return <span className={`ov-score ${score === null ? 'neutral' : `is-scored ${scoreTone(score)}`}${hasScore ? ' score-number-badge' : ''}`} aria-hidden="true">{formattedScore}</span>;
+  return <span className={`ov-score ${score === null ? 'neutral' : `is-scored ${scoreTone(score)}`}${hasScore ? ` score-presentation--${presentation}${presentation === 'filled' ? ' score-number-badge' : ''}` : ''}`} aria-hidden="true">{formattedScore}</span>;
 }
 
 export function CategoryHealthBadge({
