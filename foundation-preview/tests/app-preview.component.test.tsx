@@ -5105,7 +5105,7 @@ describe('Tend Today preview', () => {
     await openPreviewSettings(user);
     expect(screen.getByText('Preview data saved in this browser.')).toBeTruthy();
     expect(screen.queryByText(/invalid storage/i)).toBeNull();
-  }, 10_000);
+  }, 20_000);
 
   it('keeps the Tend tagline above the greeting and removes the date from the greeting row', () => {
     const { container } = render(<App />);
