@@ -614,6 +614,16 @@ describe('Pages production artifact', () => {
     }
   });
 
+  it('keeps the Weight Insights synthetic browser fixture out of the Pages artifact', () => {
+    for (const fixture of [
+      'tests/weight-insights-preview.html',
+      'tests/weight-insights-preview.css',
+      'tests/weight-insights-preview.tsx'
+    ]) {
+      assert.equal(existsSync(path.resolve(artifactDirectory, fixture)), false, `${fixture} is test-only`);
+    }
+  });
+
   it('embeds the checked-out revision in the React Pages build label', () => {
     const previewHtml = readFileSync(path.resolve(artifactDirectory, 'app-preview.html'), 'utf8');
     const script = previewHtml.match(/<script type="module" crossorigin src="\/assets\/([^"]+\.js)"><\/script>/);

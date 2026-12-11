@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WeightView } from '../src/components/WeightView.tsx';
@@ -204,7 +204,7 @@ describe('Weight preview presentation', () => {
     expect(within(dialog).getByRole('img', { name: 'Weight Health: Not enough data' })).toBeTruthy();
   });
 
-  it('distinguishes recorded measurements, goal path, expected marker, and latest evidence', () => {
+  it('distinguishes recorded measurements, goal path, expected marker, and latest evidence', async () => {
     const data: WeightData = {
       ...createWeightData(),
       goals: {
@@ -219,24 +219,25 @@ describe('Weight preview presentation', () => {
       ]
     };
     const { container } = renderWeight(data);
+    await screen.findByRole('group', { name: 'Chart date range' });
     expect(screen.getByRole('heading', { name: 'Latest weigh-in' })).toBeTruthy();
     const latestSection = screen.getByRole('heading', { name: 'Latest weigh-in' }).closest('section');
     expect(latestSection && within(latestSection).getAllByText('Oct 20, 2026')).toHaveLength(1);
-    expect(screen.getByText('Recorded weigh-in')).toBeTruthy();
-    expect(screen.getByText('Goal path')).toBeTruthy();
+    expect(screen.getByText('Recorded weigh-ins')).toBeTruthy();
+    expect(screen.getAllByText('Planned path')).toHaveLength(2);
     expect(screen.getAllByText('Expected today').length).toBeGreaterThan(0);
     expect(screen.getByText('Goal-path progress')).toBeTruthy();
     expect(container.querySelector('.preview-score-meter')).toBeNull();
-    expect(container.querySelectorAll('.weight-chart__record')).toHaveLength(2);
-    expect(container.querySelector('.weight-chart__goal')).toBeTruthy();
+    expect(container.querySelector('[data-recorded-points="2"]')).toBeTruthy();
+    expect(container.querySelector('[data-has-goal-path="true"]')).toBeTruthy();
   });
 
   it('uses sibling Weight sections in empty and populated states', () => {
     const empty = renderWeight();
     const emptyProgress = empty.container.querySelector('.weight-progress');
     expect(emptyProgress?.querySelector('#weight-panel-progress .weight-latest-section')).toBeTruthy();
-    expect(emptyProgress?.querySelector('#weight-panel-progress .weight-summary-section')).toBeTruthy();
-    expect(emptyProgress?.querySelector('#weight-panel-progress .weight-chart-section')).toBeTruthy();
+    expect(emptyProgress?.querySelector('#weight-panel-progress .weight-insights-chart')).toBeTruthy();
+    expect(emptyProgress?.querySelector('#weight-panel-progress .weight-goal-progress')).toBeTruthy();
     expect(emptyProgress?.querySelector('#weight-panel-progress .weight-progress-card')).toBeNull();
     expect(emptyProgress?.querySelector('#weight-panel-measurements .weight-history-card')).toBeTruthy();
     expect(screen.getAllByText(/No valid weigh-in/i).length).toBeGreaterThan(0);
@@ -251,11 +252,83 @@ describe('Weight preview presentation', () => {
     });
     const populatedProgress = populated.container.querySelector('.weight-progress');
     expect(populatedProgress?.querySelector('#weight-panel-progress .weight-latest-section')).toBeTruthy();
-    expect(populatedProgress?.querySelector('#weight-panel-progress .weight-summary-section')).toBeTruthy();
-    expect(populatedProgress?.querySelector('#weight-panel-progress .weight-chart-section')).toBeTruthy();
+    expect(populatedProgress?.querySelector('#weight-panel-progress .weight-insights-chart')).toBeTruthy();
+    expect(populatedProgress?.querySelector('#weight-panel-progress .weight-goal-progress')).toBeTruthy();
     expect(populatedProgress?.querySelector('#weight-panel-progress .weight-progress-card')).toBeNull();
     expect(populatedProgress?.querySelector('#weight-panel-measurements .weight-history-card')).toBeTruthy();
     expect(screen.getAllByText('Oct 20, 2026').length).toBeGreaterThan(0);
+  });
+
+  it('updates range summaries, point inspection, toggles, and the accessible data table', async () => {
+    const user = userEvent.setup();
+    const { container } = renderWeight({
+      ...createWeightData(),
+      goals: {
+        startWeightKg: 90,
+        startDate: '2026-10-01',
+        targetWeightKg: 80,
+        goalDate: '2026-12-01'
+      },
+      weighIns: [
+        { id: 'outside-week', date: '2026-10-14', weightKg: 89 },
+        { id: 'week-start', date: '2026-10-18', weightKg: 88 },
+        { id: 'latest', date: '2026-10-20', weightKg: 87 }
+      ]
+    });
+
+    await screen.findByRole('group', { name: 'Chart date range' });
+    const rangeGroup = screen.getByRole('group', { name: 'Chart date range' });
+    for (const label of ['7d', '30d', '90d', '180d', 'All']) {
+      expect(within(rangeGroup).getByRole('button', { name: label })).toBeTruthy();
+    }
+    await user.click(within(rangeGroup).getByRole('button', { name: '7d' }));
+    expect(screen.getByText('2 recorded weigh-ins in view')).toBeTruthy();
+    expect(screen.getByText('−2.2 lb')).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: 'Recorded point 3' }));
+    const inspection = container.querySelector<HTMLElement>('.weight-insights-inspection')!;
+    expect(within(inspection).getByText('Oct 20, 2026')).toBeTruthy();
+    expect(within(inspection).getByText('191.8 lb')).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: 'Data table' }));
+    const table = screen.getByRole('table', { name: 'Recorded weigh-ins in the visible date range' });
+    expect(within(table).getAllByRole('row')).toHaveLength(3);
+
+    await user.click(screen.getByRole('checkbox', { name: '7-day average' }));
+    expect(screen.getByText(/rolling 7-day window/)).toBeTruthy();
+    await user.click(screen.getByRole('checkbox', { name: 'Planned path' }));
+    expect(container.querySelector('[data-has-goal-path="false"]')).toBeTruthy();
+
+    const customRange = screen.getByRole('slider', { name: 'Adjust visible chart range' });
+    fireEvent.change(customRange, { target: { value: '52' } });
+    expect(within(rangeGroup).getAllByRole('button').every(button =>
+      button.getAttribute('aria-pressed') === 'false'
+    )).toBe(true);
+
+    await user.click(screen.getByRole('button', { name: 'Expand chart' }));
+    expect(container.querySelector('.weight-insights-chart--expanded')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Collapse chart' }).getAttribute('aria-pressed')).toBe('true');
+    await user.click(screen.getByRole('button', { name: 'Reset' }));
+    expect(within(rangeGroup).getByRole('button', { name: 'All' }).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('handles one reading without a goal and an empty selected range honestly', async () => {
+    const user = userEvent.setup();
+    const { container } = renderWeight({
+      ...createWeightData(),
+      weighIns: [{ id: 'single-reading', date: '2026-10-01', weightKg: 80 }]
+    });
+    await screen.findByRole('group', { name: 'Chart date range' });
+    const rangeGroup = screen.getByRole('group', { name: 'Chart date range' });
+    expect(container.querySelector('[data-recorded-points="1"]')).toBeTruthy();
+    expect(container.querySelector('[data-has-goal-path="false"]')).toBeTruthy();
+    await user.click(within(rangeGroup).getByRole('button', { name: '7d' }));
+    expect(screen.getByText('No recorded weigh-ins · Oct 16, 2026 – Oct 22, 2026')).toBeTruthy();
+    expect(screen.getByText('0 recorded weigh-ins in view')).toBeTruthy();
+    expect(screen.getByText('Change unavailable')).toBeTruthy();
+    await user.click(within(rangeGroup).getByRole('button', { name: 'All' }));
+    expect(screen.getByText('1 recorded weigh-in in view')).toBeTruthy();
+    expect(screen.getByText('Change unavailable')).toBeTruthy();
   });
 
   it('shows unavailable and numeric zero Goal-path progress without a multicolor meter', () => {

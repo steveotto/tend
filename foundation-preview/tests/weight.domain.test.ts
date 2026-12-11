@@ -22,6 +22,16 @@ import type { RhythmPreview } from '../src/domain/preview-data.ts';
 import { todayRhythms } from '../src/domain/preview-data.ts';
 import { createRhythmSeason } from '../src/domain/rhythm-seasons.ts';
 import type { DatedRhythmCompletion } from '../src/domain/rhythm-completion.ts';
+import {
+  matchingWeightRangePreset,
+  selectWeightGoalJourney,
+  selectWeightSevenDayAverages,
+  selectWeightWindowSummary,
+  shiftWeightDate,
+  weightDateWindowForPreset,
+  weightDateWindowToPercent,
+  weightPercentWindowToDates
+} from '../src/domain/weight-insights.ts';
 
 const today = '2026-10-22';
 
@@ -102,6 +112,104 @@ describe('Weight domain', () => {
     expect(stepWeightInput(null, 'lb', -1)).toBeNull();
     expect(formatWeightInput(stepWeightInput(poundsToKilograms(173.5), 'lb', 1), 'lb')).toBe('174.5');
     expect(formatWeightInput(stepWeightInput(poundsToKilograms(173.5), 'lb', -1), 'lb')).toBe('172.5');
+  });
+
+  describe('Weight insights selectors', () => {
+    it('uses local calendar dates for range presets and custom zoom round-trips', () => {
+      const axisStart = '2026-01-01';
+      const today = '2026-10-22';
+      const axisEnd = '2026-12-31';
+      expect(shiftWeightDate('2026-03-01', -1)).toBe('2026-02-28');
+      expect(weightDateWindowForPreset('7d', axisStart, today, axisEnd)).toEqual({
+        startDate: '2026-10-16',
+        endDate: today
+      });
+      expect(weightDateWindowForPreset('all', axisStart, today, axisEnd)).toEqual({
+        startDate: axisStart,
+        endDate: axisEnd
+      });
+      const customWindow = { startDate: '2026-06-14', endDate: '2026-08-03' };
+      const percentages = weightDateWindowToPercent(customWindow, axisStart, axisEnd);
+      expect(weightPercentWindowToDates(percentages, axisStart, axisEnd)).toEqual(customWindow);
+      expect(matchingWeightRangePreset(customWindow, axisStart, today, axisEnd)).toBeNull();
+      expect(matchingWeightRangePreset(
+        weightDateWindowForPreset('90d', axisStart, today, axisEnd),
+        axisStart,
+        today,
+        axisEnd
+      )).toBe('90d');
+    });
+
+    it('summarizes only readings in view in chronological order without inventing a change', () => {
+      const records: WeightMeasurement[] = [
+        { id: 'later', date: '2026-10-20', weightKg: 80 },
+        { id: 'outside', date: '2026-10-01', weightKg: 100 },
+        { id: 'earlier', date: '2026-10-15', weightKg: 81 }
+      ];
+      expect(selectWeightWindowSummary(records, {
+        startDate: '2026-10-10',
+        endDate: '2026-10-22'
+      })).toMatchObject({
+        records: [records[2], records[0]],
+        count: 2,
+        changeKg: -1
+      });
+      expect(selectWeightWindowSummary([records[0]!], {
+        startDate: '2026-10-20',
+        endDate: '2026-10-22'
+      })).toMatchObject({ count: 1, changeKg: null });
+    });
+
+    it('calculates rolling seven-day averages only when at least two actual readings exist', () => {
+      const readings: WeightMeasurement[] = [
+        { id: 'a', date: '2026-10-01', weightKg: 80 },
+        { id: 'b', date: '2026-10-03', weightKg: 82 },
+        { id: 'c', date: '2026-10-10', weightKg: 84 },
+        { id: 'd', date: '2026-10-12', weightKg: 86 }
+      ];
+      expect(selectWeightSevenDayAverages(readings)).toEqual([
+        { date: '2026-10-01', averageKg: null },
+        { date: '2026-10-03', averageKg: 81 },
+        { date: '2026-10-10', averageKg: null },
+        { date: '2026-10-12', averageKg: 85 }
+      ]);
+    });
+
+    it('supports loss, gain, maintenance, and missing-reading goal progress', () => {
+      const lossGoal = {
+        startWeightKg: 100,
+        startDate: '2026-10-01',
+        targetWeightKg: 80,
+        goalDate: '2026-12-01'
+      };
+      const loss = selectWeightGoalJourney(lossGoal, {
+        id: 'loss',
+        date: today,
+        weightKg: 90
+      }, 'kg');
+      expect(loss).toMatchObject({
+        kind: 'progress',
+        progressAmount: 10,
+        progressPercent: 50,
+        remaining: 10,
+        nextMilestone: { weight: 85, remaining: 5, isGoal: false }
+      });
+      const gain = selectWeightGoalJourney({
+        ...lossGoal,
+        targetWeightKg: 120
+      }, {
+        id: 'gain',
+        date: today,
+        weightKg: 110
+      }, 'kg');
+      expect(gain).toMatchObject({ kind: 'progress', progressAmount: 10, remaining: 10 });
+      expect(selectWeightGoalJourney(lossGoal, null, 'kg')).toMatchObject({ kind: 'no-readings' });
+      expect(selectWeightGoalJourney({
+        ...lossGoal,
+        targetWeightKg: lossGoal.startWeightKg
+      }, { id: 'maintenance', date: today, weightKg: 100 }, 'kg'))
+        .toMatchObject({ kind: 'maintenance', current: 100 });
+    });
   });
 
   it('converts physical units exactly and preserves canonical values across repeated display-unit changes', () => {

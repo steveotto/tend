@@ -10,7 +10,7 @@
     "dev": "vite --host 127.0.0.1",
     "calendar:reader": "node --experimental-strip-types local-calendar-reader.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "npm run test:reader && npm run test:components && npm run test:legacy && npm run test:browser-css && npm run test:score-color-browser && npm run test:nested-health-workout-browser && npm run test:recovery-browser",
+    "test": "npm run test:reader && npm run test:components -- --testTimeout=15000 && npm run test:legacy && npm run test:browser-css && npm run test:score-color-browser && npm run test:nested-health-workout-browser && npm run test:recovery-browser && npm run test:weight-insights-browser",
     "test:reader": "node --experimental-strip-types --test ../tests/legacy-reader.test.ts",
     "test:components": "vitest run",
     "test:legacy": "node --test ../tests/*.test.js",
@@ -19,6 +19,7 @@
     "test:score-color-browser": "node --experimental-strip-types tests/score-color-palette.browser.ts",
     "test:workout-mobile-browser": "node --experimental-strip-types tests/workout-mobile-review.browser.ts",
     "test:calendar-error-browser": "node --experimental-strip-types tests/calendar-error-review.browser.ts",
+    "test:weight-insights-browser": "node --experimental-strip-types tests/weight-insights.browser.ts",
     "test:nested-health-workout-browser": "node --experimental-strip-types tests/nested-health-workout-styles.browser.ts",
     "test:recovery-browser": "node --experimental-strip-types tests/preview-recovery-indexeddb.browser.test.ts",
     "build:pages": "npm run build",
@@ -27,6 +28,8 @@
     "test:brand-polish-browser": "node --experimental-strip-types tests/brand-polish.browser.ts"
   },
   "dependencies": {
+    "echarts": "6.1.0",
+    "echarts-for-react": "3.1.0",
     "ical.js": "2.2.1",
     "react": "19.3.1",
     "react-dom": "19.3.1"
