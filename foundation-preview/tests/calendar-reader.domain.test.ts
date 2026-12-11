@@ -24,14 +24,23 @@ const feed = [
 
 function request(
   body: unknown,
-  options: { origin?: string; method?: string; contentType?: string; requestId?: string } = {}
+  options: {
+    origin?: string;
+    method?: string;
+    contentType?: string;
+    requestId?: string;
+    correlationId?: string;
+    attemptId?: string;
+  } = {}
 ): Request {
   const init: RequestInit = {
     method: options.method ?? 'POST',
     headers: {
       ...(options.origin ? { origin: options.origin } : { origin: 'https://tendwhatmatters.com' }),
       'content-type': options.contentType ?? 'application/json',
-      ...(options.requestId ? { 'x-tend-calendar-request-id': options.requestId } : {})
+      ...(options.requestId ? { 'x-tend-calendar-request-id': options.requestId } : {}),
+      ...(options.correlationId ? { 'x-tend-calendar-correlation-id': options.correlationId } : {}),
+      ...(options.attemptId ? { 'x-tend-calendar-attempt-id': options.attemptId } : {})
     }
   };
   if (init.method !== 'GET') init.body = JSON.stringify(body);
@@ -56,6 +65,47 @@ function calendarResponse(body = feed, headers: HeadersInit = {}): Response {
 }
 
 describe('Cloudflare Pages Calendar reader', () => {
+  it('correlates reader logs while identifying the status-observing layer', async () => {
+    const requestId = 'c3b19aa7-9e44-4c5f-9f7d-26770998f56a';
+    const correlationId = 'd4c20bb8-9f55-4d60-af8e-37881aa067bb';
+    const attemptId = 'e5d31cc9-a066-4e71-b09f-48992bb178cc';
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    vi.stubGlobal('fetch', vi.fn(async () => calendarResponse()));
+
+    const response = await onRequest({
+      request: request(validBody(), { requestId, correlationId, attemptId })
+    });
+
+    expect(response.headers.get('x-tend-calendar-request-id')).toBe(requestId);
+    expect(response.headers.get('x-tend-calendar-correlation-id')).toBe(correlationId);
+    expect(response.headers.get('x-tend-calendar-attempt-id')).toBe(attemptId);
+    const entries = log.mock.calls.map(([entry]) => JSON.parse(String(entry)) as Record<string, unknown>);
+    expect(entries.every(entry =>
+      entry.requestId === requestId
+      && entry.correlationId === correlationId
+      && entry.attemptId === attemptId
+      && entry.layer === 'reader'
+    )).toBe(true);
+    expect(entries).toContainEqual(expect.objectContaining({
+      stage: 'upstream_fetch',
+      substage: 'upstream_response_headers',
+      outcome: 'completed',
+      statusLayer: 'upstream',
+      status: 200
+    }));
+    expect(entries).toContainEqual(expect.objectContaining({
+      stage: 'request_complete',
+      statusLayer: 'reader',
+      status: 200
+    }));
+    const upstreamAttempt = entries.find(entry =>
+      entry.substage === 'upstream_request' && entry.outcome === 'started'
+    );
+    expect(upstreamAttempt?.upstreamAttemptId).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+    );
+  });
+
   it('processes a larger synthetic feed within the configured feed-size bound', async () => {
     const manyEvents = Array.from({ length: 1_000 }, (_, index) => [
       'BEGIN:VEVENT',
@@ -367,6 +417,7 @@ describe('Cloudflare Pages Calendar reader', () => {
 
   it('retries one transient provider 503 within the Pages Function request', async () => {
     const requestId = 'c3b19aa7-9e44-4c5f-9f7d-26770998f56a';
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     const fetchImpl = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(new Response('temporary provider failure', { status: 503 }))
       .mockResolvedValueOnce(calendarResponse());
@@ -385,6 +436,71 @@ describe('Cloudflare Pages Calendar reader', () => {
       expect(result.events).toHaveLength(1);
       expect(result.issueCount).toBe(0);
       expect(fetchImpl).toHaveBeenCalledTimes(2);
+      const entries = log.mock.calls.map(([entry]) => JSON.parse(String(entry)) as Record<string, unknown>);
+      expect(entries).toContainEqual(expect.objectContaining({
+        substage: 'retry_wait',
+        outcome: 'started',
+        retryAfterSource: 'missing',
+        retryDelayMs: expect.any(Number),
+        retryDecision: 'bounded-backoff'
+      }));
+      const scheduledDelay = entries.find(entry =>
+        entry.substage === 'retry_wait' && entry.outcome === 'started'
+      )?.retryDelayMs;
+      expect(scheduledDelay).toBeGreaterThanOrEqual(200);
+      expect(scheduledDelay).toBeLessThan(400);
+      expect(entries).toContainEqual(expect.objectContaining({
+        substage: 'retry_wait',
+        outcome: 'completed',
+        retryAfterSource: 'missing',
+        retryDelayMs: scheduledDelay,
+        retryDecision: 'executed'
+      }));
+      const upstreamAttemptIds = entries
+        .filter(entry => entry.substage === 'upstream_request' && entry.outcome === 'started')
+        .map(entry => entry.upstreamAttemptId);
+      expect(upstreamAttemptIds).toHaveLength(2);
+      expect(upstreamAttemptIds[0]).not.toBe(upstreamAttemptIds[1]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('treats fractional Retry-After as malformed and logs fallback separately', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    const fetchImpl = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response('temporary provider failure', {
+        status: 503,
+        headers: { 'retry-after': '0.25' }
+      }))
+      .mockResolvedValueOnce(calendarResponse());
+    vi.stubGlobal('fetch', fetchImpl);
+    vi.useFakeTimers();
+    try {
+      const pendingResponse = onRequest({ request: request(validBody()) });
+      await vi.advanceTimersByTimeAsync(200);
+      const response = await pendingResponse;
+
+      expect(response.status).toBe(200);
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+      const entries = log.mock.calls.map(([entry]) => JSON.parse(String(entry)) as Record<string, unknown>);
+      const scheduled = entries.find(entry =>
+        entry.substage === 'retry_wait' && entry.outcome === 'started'
+      );
+      expect(scheduled).toMatchObject({
+        retryAfterSource: 'malformed',
+        retryDelayMs: 200,
+        retryDecision: 'bounded-backoff'
+      });
+      expect(scheduled).not.toHaveProperty('retryAfterDelayMs');
+      expect(entries).toContainEqual(expect.objectContaining({
+        substage: 'retry_wait',
+        outcome: 'completed',
+        retryAfterSource: 'malformed',
+        retryDelayMs: 200,
+        retryDecision: 'executed'
+      }));
     } finally {
       vi.useRealTimers();
     }
@@ -584,13 +700,68 @@ describe('Cloudflare Pages Calendar reader', () => {
       'upstream-private-response',
       { status: 503, headers: { 'retry-after': '30' } }
     ));
-    const response = await handleCalendarRead(request(validBody()), { fetchImpl });
+    const stages: Array<{ substage: string; outcome: string; details?: Record<string, unknown> }> = [];
+    const response = await handleCalendarRead(request(validBody()), {
+      fetchImpl,
+      onSubstage: (substage, outcome, details) => stages.push({
+        substage,
+        outcome,
+        ...(details ? { details: details as Record<string, unknown> } : {})
+      })
+    });
     const result = await response.text();
 
     expect(response.status).toBe(502);
     expect(result).toContain('"code":"feed-http-rejected"');
     expect(result).not.toContain('upstream-private-response');
     expect(fetchImpl).toHaveBeenCalledOnce();
+    const retryDecision = stages.find(entry => entry.substage === 'retry_wait');
+    expect(retryDecision?.details?.retryDecision).toBe('skipped-over-limit');
+    expect(retryDecision?.details?.retryAfterSource).toBe('delay-seconds');
+    expect(retryDecision?.details?.retryAfterDelayMs).toBe(30_000);
+    expect(retryDecision?.details).not.toHaveProperty('retryDelayMs');
+    expect(retryDecision?.details?.upstreamAttemptId).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+    );
+  });
+
+  it('records the upstream Retry-After delay when the single retry is exhausted', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const fetchImpl = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response('temporary provider failure', {
+        status: 503,
+        headers: { 'retry-after': '0' }
+      }))
+      .mockResolvedValueOnce(new Response('persistent provider failure', {
+        status: 503,
+        headers: { 'retry-after': '30' }
+      }));
+    vi.stubGlobal('fetch', fetchImpl);
+    vi.useFakeTimers();
+    try {
+      const pendingResponse = onRequest({ request: request(validBody()) });
+      await vi.advanceTimersByTimeAsync(500);
+      const response = await pendingResponse;
+
+      expect(response.status).toBe(502);
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+      const entries = log.mock.calls.map(([entry]) => JSON.parse(String(entry)) as Record<string, unknown>);
+      expect(entries).toContainEqual(expect.objectContaining({
+        substage: 'retry_wait',
+        outcome: 'completed',
+        retryAfterSource: 'delay-seconds',
+        retryAfterDelayMs: 30_000,
+        retryDecision: 'exhausted'
+      }));
+      const exhausted = entries.find(entry =>
+        entry.substage === 'retry_wait'
+        && entry.outcome === 'completed'
+        && entry.retryDecision === 'exhausted'
+      );
+      expect(exhausted).not.toHaveProperty('retryDelayMs');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('reports parsing failures without exposing feed contents', async () => {

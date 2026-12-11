@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -67,7 +67,7 @@ try {
       const dialog = page.getByRole('dialog', { name: 'Calendar error details' });
       await dialog.waitFor();
       assert.equal(await dialog.getByText('The Calendar service returned a temporary server error.').count(), diagnostics === 'long' ? 1 : 0);
-      assert.equal(await dialog.getByText('reader-http-failed').count(), diagnostics === 'long' ? 1 : 0);
+      assert.equal(await dialog.getByText('reader-http-failed').count(), diagnostics === 'long' ? 2 : 0);
       assert.equal(await dialog.getByText('HTTP status', { exact: true }).count(), diagnostics === 'long' ? 1 : 0);
       assert.equal(await dialog.getByText('Calendar server HTTP status', { exact: true }).count(), diagnostics === 'long' ? 1 : 0);
       assert.equal(await dialog.getByText('0123456789abcdef-SJC').count(), diagnostics === 'long' ? 1 : 0);
@@ -100,6 +100,27 @@ try {
       assert.ok(modalMetrics.closeVisible);
       assert.ok(modalMetrics.overflowValues.every(Boolean));
       await page.screenshot({ path: path.join(outputDirectory, `details-${diagnostics}-${size}.png`) });
+      if (diagnostics === 'long') {
+        await dialog.getByRole('button', { name: 'Export calendar diagnostics' }).scrollIntoViewIfNeeded();
+        await page.screenshot({ path: path.join(outputDirectory, `details-actions-${size}.png`) });
+      }
+
+      const [download] = await Promise.all([
+        page.waitForEvent('download'),
+        dialog.getByRole('button', { name: 'Export calendar diagnostics' }).click()
+      ]);
+      assert.equal(download.suggestedFilename(), 'tend-calendar-diagnostics.txt');
+      const exportPath = await download.path();
+      assert.ok(exportPath, 'export download has a local file');
+      const exported = await readFile(exportPath, 'utf8');
+      assert.match(exported, /Tend Calendar diagnostics/);
+      assert.match(exported, /request_started/);
+      assert.doesNotMatch(exported, /SECRET_CALENDAR_TITLE|SECRET_QUERY_123|private-path/);
+      assert.doesNotMatch(exported, /Do not expose fixture response details/);
+
+      await dialog.getByRole('button', { name: 'Clear diagnostics' }).click();
+      await dialog.getByRole('status').filter({ hasText: 'Calendar diagnostics cleared.' }).waitFor();
+      assert.equal(await dialog.getByText('No diagnostic events recorded.').count(), 1);
 
       const closeButton = dialog.getByRole('button', { name: 'Close Calendar error details' });
       await closeButton.focus();
@@ -115,6 +136,7 @@ try {
       const attemptsAfterManualRetry = diagnostics === 'missing' ? '4' : '2';
       await page.waitForFunction(expected => document.querySelector('[data-fetch-attempts]')?.textContent === expected,
         attemptsAfterManualRetry);
+      await page.getByRole('button', { name: 'Retry' }).waitFor();
       assert.equal(await page.getByText('No upcoming occasions or calendar events in this range.').count(), 0);
       assert.equal(await page.getByRole('button', { name: 'Retry' }).count(), 1);
       await infoButton.click();

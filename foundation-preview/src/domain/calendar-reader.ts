@@ -55,6 +55,7 @@ type CalendarReaderSubstage =
   | 'upstream_request_prepare'
   | 'upstream_request'
   | 'upstream_response_headers'
+  | 'retry_wait'
   | 'feed_body_read'
   | 'feed_buffer_copy'
   | 'feed_decode';
@@ -64,6 +65,20 @@ type SafeContentEncoding = 'none' | 'gzip' | 'br' | 'deflate' | 'other';
 type CalendarReaderSubstageDetails = {
   elapsedMs?: number;
   status?: number;
+  upstreamAttemptId?: string;
+  upstreamAttemptNumber?: number;
+  retryAfterSource?: 'delay-seconds' | 'http-date' | 'missing' | 'malformed';
+  retryAfterDelayMs?: number;
+  retryDelayMs?: number;
+  retryDecision?:
+    | 'scheduled'
+    | 'bounded-backoff'
+    | 'executed'
+    | 'skipped-over-limit'
+    | 'skipped-invalid-delay'
+    | 'skipped-malformed'
+    | 'exhausted'
+    | 'cancelled';
   declaredBytes?: number;
   feedBytes?: number;
   chunkCount?: number;
@@ -229,19 +244,61 @@ function validRequestInput(value: unknown): value is {
   return validation.valid;
 }
 
-function upstreamRetryDelayMs(response: Response): number | null {
-  const retryAfter = response.headers.get('retry-after');
-  if (retryAfter === null) return 200 + Math.floor(Math.random() * 200);
+type UpstreamRetryDelay = {
+  source: 'delay-seconds' | 'http-date' | 'missing' | 'malformed';
+  delayMs: number | null;
+  retryAfterDelayMs?: number;
+};
 
-  const seconds = Number(retryAfter);
-  const requestedDelay = Number.isFinite(seconds)
-    ? seconds * 1_000
-    : Date.parse(retryAfter) - Date.now();
-  return Number.isFinite(requestedDelay)
-    && requestedDelay >= 0
-    && requestedDelay <= maximumRetryAfterMs
-    ? requestedDelay
-    : null;
+function upstreamRetryDelay(response: Response, allowFallback = true): UpstreamRetryDelay {
+  const fallbackDelay = () => 200 + Math.floor(Math.random() * 200);
+  const retryAfter = response.headers.get('retry-after');
+  if (retryAfter === null) {
+    return {
+      source: 'missing',
+      delayMs: allowFallback ? fallbackDelay() : null
+    };
+  }
+
+  const value = retryAfter.trim();
+  if (/^\d+$/.test(value)) {
+    const seconds = Number(value);
+    const requestedDelay = seconds * 1_000;
+    return {
+      source: 'delay-seconds',
+      delayMs: Number.isFinite(requestedDelay)
+        && requestedDelay >= 0
+        && requestedDelay <= maximumRetryAfterMs
+        ? requestedDelay
+        : null,
+      ...(Number.isSafeInteger(requestedDelay) && requestedDelay >= 0
+        ? { retryAfterDelayMs: requestedDelay }
+        : {})
+    };
+  }
+  if (/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(value)) {
+    return {
+      source: 'malformed',
+      delayMs: allowFallback ? fallbackDelay() : null
+    };
+  }
+  const requestedDelay = Date.parse(value) - Date.now();
+  if (!Number.isFinite(requestedDelay)) {
+    return {
+      source: 'malformed',
+      delayMs: allowFallback ? fallbackDelay() : null
+    };
+  }
+  return {
+    source: 'http-date',
+    delayMs: requestedDelay >= 0
+      && requestedDelay <= maximumRetryAfterMs
+      ? requestedDelay
+      : null,
+    ...(Number.isSafeInteger(requestedDelay) && requestedDelay >= 0
+      ? { retryAfterDelayMs: requestedDelay }
+      : {})
+  };
 }
 
 function waitForRetry(signal: AbortSignal, delayMs: number): Promise<void> {
@@ -276,6 +333,8 @@ async function readFeed(
     elapsedMs: Math.max(0, Math.round(performance.now() - urlPrepareStartedAt))
   });
   let transientRetryUsed = false;
+  let upstreamAttemptNumber = 0;
+  let upstreamAttemptId = '';
   for (let redirect = 0; redirect <= maximumRedirects; redirect += 1) {
     let response: Response | null = null;
     let declaredLength: number | null = null;
@@ -294,7 +353,9 @@ async function readFeed(
         elapsedMs: Math.max(0, Math.round(performance.now() - requestPrepareStartedAt))
       });
       const requestStartedAt = performance.now();
-      onSubstage?.('upstream_request', 'started');
+      upstreamAttemptNumber += 1;
+      upstreamAttemptId = globalThis.crypto.randomUUID();
+      onSubstage?.('upstream_request', 'started', { upstreamAttemptId, upstreamAttemptNumber });
       try {
         response = await fetchImpl(url, requestOptions);
       } catch (error) {
@@ -306,7 +367,9 @@ async function readFeed(
       }
       onSubstage?.('upstream_request', 'completed', {
         elapsedMs: Math.max(0, Math.round(performance.now() - requestStartedAt)),
-        status: response.status
+        status: response.status,
+        upstreamAttemptId,
+        upstreamAttemptNumber
       });
 
       const responseHeadersStartedAt = performance.now();
@@ -319,6 +382,8 @@ async function readFeed(
       onSubstage?.('upstream_response_headers', 'completed', {
         elapsedMs: Math.max(0, Math.round(performance.now() - responseHeadersStartedAt)),
         status: responseStatus,
+        upstreamAttemptId,
+        upstreamAttemptNumber,
         ...(declaredLength !== null && Number.isSafeInteger(declaredLength) && declaredLength >= 0
           ? { declaredBytes: declaredLength }
           : {}),
@@ -331,14 +396,81 @@ async function readFeed(
         || responseStatus === 502
         || responseStatus === 503
         || responseStatus === 504;
-      if (!retryableStatus || transientRetryUsed) break;
+      if (!retryableStatus) break;
+      if (transientRetryUsed) {
+        const retry = upstreamRetryDelay(response, false);
+        onSubstage?.('retry_wait', 'completed', {
+          status: responseStatus,
+          upstreamAttemptId,
+          upstreamAttemptNumber,
+          retryAfterSource: retry.source,
+          ...(retry.retryAfterDelayMs !== undefined
+            ? { retryAfterDelayMs: retry.retryAfterDelayMs }
+            : {}),
+          retryDecision: 'exhausted'
+        });
+        break;
+      }
 
-      const delayMs = upstreamRetryDelayMs(response);
-      if (delayMs === null) break;
+      const retry = upstreamRetryDelay(response);
+      if (retry.delayMs === null) {
+        onSubstage?.('retry_wait', 'completed', {
+          status: responseStatus,
+          upstreamAttemptId,
+          upstreamAttemptNumber,
+          retryAfterSource: retry.source,
+          ...(retry.retryAfterDelayMs !== undefined
+            ? { retryAfterDelayMs: retry.retryAfterDelayMs }
+            : {}),
+          retryDecision: retry.source === 'malformed'
+            ? 'skipped-malformed'
+            : retry.source === 'http-date' && retry.retryAfterDelayMs === undefined
+              ? 'skipped-invalid-delay'
+              : 'skipped-over-limit'
+        });
+        break;
+      }
+      onSubstage?.('retry_wait', 'started', {
+        status: responseStatus,
+        upstreamAttemptId,
+        upstreamAttemptNumber,
+        retryAfterSource: retry.source,
+        ...(retry.retryAfterDelayMs !== undefined
+          ? { retryAfterDelayMs: retry.retryAfterDelayMs }
+          : {}),
+        retryDelayMs: retry.delayMs,
+        retryDecision: retry.source === 'missing' || retry.source === 'malformed'
+          ? 'bounded-backoff'
+          : 'scheduled'
+      });
       transientRetryUsed = true;
       await response.body?.cancel();
-      await waitForRetry(signal, delayMs);
-      if (signal.aborted) throw new CalendarReaderError('upstream-timeout');
+      await waitForRetry(signal, retry.delayMs);
+      if (signal.aborted) {
+        onSubstage?.('retry_wait', 'completed', {
+          status: responseStatus,
+          upstreamAttemptId,
+          upstreamAttemptNumber,
+          retryAfterSource: retry.source,
+          ...(retry.retryAfterDelayMs !== undefined
+            ? { retryAfterDelayMs: retry.retryAfterDelayMs }
+            : {}),
+          retryDelayMs: retry.delayMs,
+          retryDecision: 'cancelled'
+        });
+        throw new CalendarReaderError('upstream-timeout');
+      }
+      onSubstage?.('retry_wait', 'completed', {
+        status: responseStatus,
+        upstreamAttemptId,
+        upstreamAttemptNumber,
+        retryAfterSource: retry.source,
+        ...(retry.retryAfterDelayMs !== undefined
+          ? { retryAfterDelayMs: retry.retryAfterDelayMs }
+          : {}),
+        retryDelayMs: retry.delayMs,
+        retryDecision: 'executed'
+      });
     }
     if (!response) throw new CalendarReaderError('feed-retrieval-failed');
 

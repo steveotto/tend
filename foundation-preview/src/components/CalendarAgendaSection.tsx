@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   formatCalendarRangeLabel,
   getCalendarRangeWindow,
@@ -22,6 +22,17 @@ import {
 import { CalendarEventRow } from './CalendarEventRow.tsx';
 import { HealthScoreInfoButton } from './HealthScoreBreakdown.tsx';
 import { MoneyGoalDialog } from './MoneyGoalDialog.tsx';
+import { downloadText } from './preview-download.ts';
+import {
+  appendCalendarDiagnostic,
+  clearCalendarDiagnostics,
+  formatCalendarDiagnosticsExport,
+  readCalendarDiagnostics
+} from '../storage/calendar-diagnostics.ts';
+import type {
+  CalendarDiagnosticEntry,
+  CalendarDiagnosticInput
+} from '../storage/calendar-diagnostics.ts';
 
 type CalendarReaderState = {
   kind: 'idle' | 'loading' | 'ready' | 'error';
@@ -298,24 +309,41 @@ function parseHttpDate(value: string): number | undefined {
   return undefined;
 }
 
-function retryDelayMs(response: Response): number | null {
+type ReaderRetryDelay = {
+  source: 'delay-seconds' | 'http-date' | 'missing' | 'malformed';
+  delayMs: number | null;
+  retryAfterDelayMs?: number;
+};
+
+function retryDelay(response: Response): ReaderRetryDelay {
   const retryAfter = response.headers.get('retry-after');
-  if (retryAfter === null) return defaultReaderRetryDelayMs();
+  if (retryAfter === null) return { source: 'missing', delayMs: defaultReaderRetryDelayMs() };
   const value = retryAfter.trim();
-  if (value.length === 0) return defaultReaderRetryDelayMs();
+  if (value.length === 0) return { source: 'malformed', delayMs: defaultReaderRetryDelayMs() };
   if (/^\d+$/.test(value)) {
     const requestedDelay = Number(value) * 1_000;
-    return Number.isFinite(requestedDelay) && requestedDelay <= maximumRetryAfterMs
-      ? requestedDelay
-      : null;
+    return {
+      source: 'delay-seconds',
+      delayMs: Number.isFinite(requestedDelay) && requestedDelay <= maximumRetryAfterMs
+        ? requestedDelay
+        : null,
+      ...(Number.isSafeInteger(requestedDelay) && requestedDelay >= 0
+        ? { retryAfterDelayMs: requestedDelay }
+        : {})
+    };
   }
   const retryAt = parseHttpDate(value);
-  if (retryAt === undefined) return defaultReaderRetryDelayMs();
+  if (retryAt === undefined) return { source: 'malformed', delayMs: defaultReaderRetryDelayMs() };
   const requestedDelay = Math.max(0, retryAt - Date.now());
-  return Number.isFinite(requestedDelay)
-    && requestedDelay <= maximumRetryAfterMs
-    ? requestedDelay
-    : null;
+  return {
+    source: 'http-date',
+    delayMs: Number.isFinite(requestedDelay) && requestedDelay <= maximumRetryAfterMs
+      ? requestedDelay
+      : null,
+    ...(Number.isSafeInteger(requestedDelay) && requestedDelay >= 0
+      ? { retryAfterDelayMs: requestedDelay }
+      : {})
+  };
 }
 
 function waitForReaderRetry(signal: AbortSignal, delayMs: number): Promise<void> {
@@ -348,7 +376,12 @@ async function loadSource(
   now: number,
   range: { start: number; end: number },
   timeZone: string,
-  signal: AbortSignal
+  signal: AbortSignal,
+  diagnostic: {
+    correlationId: string;
+    selectionId: string;
+    record: (input: CalendarDiagnosticInput) => void;
+  }
 ): Promise<{ events: CalendarEvent[]; issueCount: number }> {
   const requestController = new AbortController();
   let requestId: string;
@@ -361,15 +394,45 @@ async function loadSource(
   }, 20_000);
   try {
     let retries = 0;
+    let retryStarted = false;
+    let attemptId: string;
     while (true) {
       requestId = createCalendarRequestId();
+      attemptId = createCalendarRequestId();
+      const attemptNumber = retries + 1;
+      const attemptStartedAt = Date.now();
+      if (retryStarted) {
+        diagnostic.record({
+          event: 'retry_started',
+          layer: 'browser',
+          timeZone,
+          selectionId: diagnostic.selectionId,
+          correlationId: diagnostic.correlationId,
+          attemptId,
+          requestId,
+          attemptNumber
+        });
+        retryStarted = false;
+      }
+      diagnostic.record({
+        event: 'request_started',
+        layer: 'browser',
+        timeZone,
+        selectionId: diagnostic.selectionId,
+        correlationId: diagnostic.correlationId,
+        attemptId,
+        requestId,
+        attemptNumber
+      });
       let response: Response;
       try {
         response = await fetch('/api/calendar/read', {
           method: 'POST',
           headers: {
             'content-type': 'application/json',
-            'x-tend-calendar-request-id': requestId
+            'x-tend-calendar-request-id': requestId,
+            'x-tend-calendar-correlation-id': diagnostic.correlationId,
+            'x-tend-calendar-attempt-id': attemptId
           },
           body: JSON.stringify({
             source,
@@ -381,18 +444,125 @@ async function loadSource(
           signal: requestController.signal
         });
       } catch (error) {
-        if (signal.aborted) throw error;
+        const durationMs = Math.max(0, Date.now() - attemptStartedAt);
+        if (signal.aborted) {
+          diagnostic.record({
+            event: 'request_cancelled',
+            layer: 'browser',
+            timeZone,
+            selectionId: diagnostic.selectionId,
+            correlationId: diagnostic.correlationId,
+            attemptId,
+            requestId,
+            attemptNumber,
+            durationMs
+          });
+          throw error;
+        }
+        if (timedOut) {
+          diagnostic.record({
+            event: 'request_timeout',
+            layer: 'browser',
+            timeZone,
+            selectionId: diagnostic.selectionId,
+            correlationId: diagnostic.correlationId,
+            attemptId,
+            requestId,
+            attemptNumber,
+            durationMs,
+            errorCode: 'reader-timeout'
+          });
+          throw new CalendarReadError('reader-timeout', undefined, undefined, undefined, undefined, undefined, requestId);
+        }
         if (!timedOut && error instanceof TypeError && retries < maximumReaderRetries) {
+          diagnostic.record({
+            event: 'request_failed',
+            layer: 'browser',
+            timeZone,
+            selectionId: diagnostic.selectionId,
+            correlationId: diagnostic.correlationId,
+            attemptId,
+            requestId,
+            attemptNumber,
+            durationMs,
+            errorCode: 'reader-network-failed'
+          });
           retries += 1;
-          await waitForReaderRetry(requestController.signal, defaultReaderRetryDelayMs());
-          if (signal.aborted) throw new DOMException('Calendar request was cancelled.', 'AbortError');
+          const delayMs = defaultReaderRetryDelayMs();
+          diagnostic.record({
+            event: 'retry_scheduled',
+            layer: 'browser',
+            timeZone,
+            selectionId: diagnostic.selectionId,
+            correlationId: diagnostic.correlationId,
+            attemptId,
+            requestId,
+            attemptNumber,
+            retryAfterSource: 'not-applicable',
+            retryDelayMs: delayMs,
+            retryDecision: 'bounded-backoff'
+          });
+          retryStarted = true;
+          await waitForReaderRetry(requestController.signal, delayMs);
+          if (signal.aborted) {
+            diagnostic.record({
+              event: 'request_cancelled',
+              layer: 'browser',
+              timeZone,
+              selectionId: diagnostic.selectionId,
+              correlationId: diagnostic.correlationId,
+              attemptId,
+              requestId,
+              attemptNumber
+            });
+            throw new DOMException('Calendar request was cancelled.', 'AbortError');
+          }
           if (timedOut) {
+            diagnostic.record({
+              event: 'request_timeout',
+              layer: 'browser',
+              timeZone,
+              selectionId: diagnostic.selectionId,
+              correlationId: diagnostic.correlationId,
+              attemptId,
+              requestId,
+              attemptNumber,
+              errorCode: 'reader-timeout'
+            });
             throw new CalendarReadError('reader-timeout', undefined, undefined, undefined, undefined, undefined, requestId);
           }
           continue;
         }
+        if (error instanceof TypeError) {
+          diagnostic.record({
+            event: 'request_failed',
+            layer: 'browser',
+            timeZone,
+            selectionId: diagnostic.selectionId,
+            correlationId: diagnostic.correlationId,
+            attemptId,
+            requestId,
+            attemptNumber,
+            durationMs,
+            errorCode: 'reader-network-failed'
+          });
+          if (retries >= maximumReaderRetries) {
+            diagnostic.record({
+              event: 'retry_exhausted',
+              layer: 'browser',
+              timeZone,
+              selectionId: diagnostic.selectionId,
+              correlationId: diagnostic.correlationId,
+              attemptId,
+              requestId,
+              attemptNumber,
+              retryAfterSource: 'not-applicable',
+              retryDecision: 'exhausted'
+            });
+          }
+        }
         throw new CalendarReadError(
-          timedOut ? 'reader-timeout' : 'reader-network-failed',
+          'reader-network-failed',
           undefined,
           undefined,
           undefined,
@@ -404,29 +574,160 @@ async function loadSource(
 
       const cloudflareRayId = getCloudflareRayId(response);
       const responseRequestId = getCalendarRequestId(response) ?? requestId;
+      const responseDurationMs = Math.max(0, Date.now() - attemptStartedAt);
       let result: unknown;
       try {
         result = await response.json();
       } catch {
-        if (signal.aborted) throw new DOMException('Calendar request was cancelled.', 'AbortError');
+        if (signal.aborted) {
+          diagnostic.record({
+            event: 'request_cancelled',
+            layer: 'browser',
+            timeZone,
+            selectionId: diagnostic.selectionId,
+            correlationId: diagnostic.correlationId,
+            attemptId,
+            requestId: responseRequestId,
+            attemptNumber,
+            durationMs: responseDurationMs,
+            browserHttpStatus: response.status,
+            rayId: cloudflareRayId
+          });
+          throw new DOMException('Calendar request was cancelled.', 'AbortError');
+        }
         if (timedOut) {
+          diagnostic.record({
+            event: 'request_timeout',
+            layer: 'browser',
+            timeZone,
+            selectionId: diagnostic.selectionId,
+            correlationId: diagnostic.correlationId,
+            attemptId,
+            requestId: responseRequestId,
+            attemptNumber,
+            durationMs: responseDurationMs,
+            browserHttpStatus: response.status,
+            rayId: cloudflareRayId,
+            errorCode: 'reader-timeout'
+          });
           throw new CalendarReadError(
             'reader-timeout', response.status, undefined, undefined, undefined, cloudflareRayId, responseRequestId
           );
         }
         if (retries < maximumReaderRetries && retryableReaderStatus(response.status)) {
-          const delay = retryDelayMs(response);
-          if (delay !== null) {
+          const retry = retryDelay(response);
+          if (retry.delayMs !== null) {
+            diagnostic.record({
+              event: 'request_failed',
+              layer: 'browser',
+              timeZone,
+              selectionId: diagnostic.selectionId,
+              correlationId: diagnostic.correlationId,
+              attemptId,
+              requestId: responseRequestId,
+              attemptNumber,
+              durationMs: responseDurationMs,
+              browserHttpStatus: response.status,
+              rayId: cloudflareRayId,
+              errorCode: 'reader-response-invalid'
+            });
+            diagnostic.record({
+              event: 'retry_scheduled',
+              layer: 'browser',
+              timeZone,
+              selectionId: diagnostic.selectionId,
+              correlationId: diagnostic.correlationId,
+              attemptId,
+              requestId: responseRequestId,
+              attemptNumber,
+              retryAfterSource: retry.source,
+              retryAfterDelayMs: retry.retryAfterDelayMs,
+              retryDelayMs: retry.delayMs,
+              retryDecision: retry.source === 'missing' || retry.source === 'malformed'
+                ? 'bounded-backoff'
+                : 'scheduled'
+            });
             retries += 1;
-            await waitForReaderRetry(requestController.signal, delay);
-            if (signal.aborted) throw new DOMException('Calendar request was cancelled.', 'AbortError');
+            retryStarted = true;
+            await waitForReaderRetry(requestController.signal, retry.delayMs);
+            if (signal.aborted) {
+              diagnostic.record({
+                event: 'request_cancelled',
+                layer: 'browser',
+                timeZone,
+                selectionId: diagnostic.selectionId,
+                correlationId: diagnostic.correlationId,
+                attemptId,
+                requestId: responseRequestId,
+                attemptNumber,
+                browserHttpStatus: response.status,
+                rayId: cloudflareRayId
+              });
+              throw new DOMException('Calendar request was cancelled.', 'AbortError');
+            }
             if (timedOut) {
+              diagnostic.record({
+                event: 'request_timeout',
+                layer: 'browser',
+                timeZone,
+                selectionId: diagnostic.selectionId,
+                correlationId: diagnostic.correlationId,
+                attemptId,
+                requestId: responseRequestId,
+                attemptNumber,
+                browserHttpStatus: response.status,
+                rayId: cloudflareRayId,
+                errorCode: 'reader-timeout'
+              });
               throw new CalendarReadError(
                 'reader-timeout', undefined, undefined, undefined, undefined, cloudflareRayId, responseRequestId
               );
             }
             continue;
           }
+          diagnostic.record({
+            event: 'retry_skipped',
+            layer: 'browser',
+            timeZone,
+            selectionId: diagnostic.selectionId,
+            correlationId: diagnostic.correlationId,
+            attemptId,
+            requestId: responseRequestId,
+            attemptNumber,
+            browserHttpStatus: response.status,
+            rayId: cloudflareRayId,
+            retryAfterSource: retry.source,
+            retryAfterDelayMs: retry.retryAfterDelayMs,
+            retryDecision: 'skipped-over-limit'
+          });
+        }
+        diagnostic.record({
+          event: 'request_failed',
+          layer: 'browser',
+          timeZone,
+          selectionId: diagnostic.selectionId,
+          correlationId: diagnostic.correlationId,
+          attemptId,
+          requestId: responseRequestId,
+          attemptNumber,
+          durationMs: responseDurationMs,
+          browserHttpStatus: response.status,
+          rayId: cloudflareRayId,
+          errorCode: response.ok ? 'reader-response-invalid' : 'reader-http-failed'
+        });
+        if (retries >= maximumReaderRetries && retryableReaderStatus(response.status)) {
+          diagnostic.record({
+            event: 'retry_exhausted',
+            layer: 'browser',
+            timeZone,
+            selectionId: diagnostic.selectionId,
+            correlationId: diagnostic.correlationId,
+            attemptId,
+            requestId: responseRequestId,
+            attemptNumber,
+            browserHttpStatus: response.status,
+            retryDecision: 'exhausted'
+          });
         }
         throw new CalendarReadError(
           response.ok ? 'reader-response-invalid' : 'reader-http-failed',
@@ -457,19 +758,143 @@ async function loadSource(
           : undefined;
         const authenticationFailure = upstreamStatus === 401 || upstreamStatus === 403;
         if (!authenticationFailure && retries < maximumReaderRetries && retryableReaderStatus(response.status)) {
-          const delay = retryDelayMs(response);
-          if (delay !== null) {
+          const retry = retryDelay(response);
+          if (retry.delayMs !== null) {
+            diagnostic.record({
+              event: 'request_failed',
+              layer: 'browser',
+              timeZone,
+              selectionId: diagnostic.selectionId,
+              correlationId: diagnostic.correlationId,
+              attemptId,
+              requestId: responseRequestId,
+              attemptNumber,
+              durationMs: responseDurationMs,
+              browserHttpStatus: response.status,
+              upstreamHttpStatus: upstreamStatus,
+              rayId: cloudflareRayId,
+              errorCode: code
+            });
+            diagnostic.record({
+              event: 'retry_scheduled',
+              layer: 'browser',
+              timeZone,
+              selectionId: diagnostic.selectionId,
+              correlationId: diagnostic.correlationId,
+              attemptId,
+              requestId: responseRequestId,
+              attemptNumber,
+              browserHttpStatus: response.status,
+              upstreamHttpStatus: upstreamStatus,
+              retryAfterSource: retry.source,
+              retryAfterDelayMs: retry.retryAfterDelayMs,
+              retryDelayMs: retry.delayMs,
+              retryDecision: retry.source === 'missing' || retry.source === 'malformed'
+                ? 'bounded-backoff'
+                : 'scheduled'
+            });
             retries += 1;
-            await waitForReaderRetry(requestController.signal, delay);
-            if (signal.aborted) throw new DOMException('Calendar request was cancelled.', 'AbortError');
+            retryStarted = true;
+            await waitForReaderRetry(requestController.signal, retry.delayMs);
+            if (signal.aborted) {
+              diagnostic.record({
+                event: 'request_cancelled',
+                layer: 'browser',
+                timeZone,
+                selectionId: diagnostic.selectionId,
+                correlationId: diagnostic.correlationId,
+                attemptId,
+                requestId: responseRequestId,
+                attemptNumber,
+                browserHttpStatus: response.status,
+                upstreamHttpStatus: upstreamStatus,
+                rayId: cloudflareRayId
+              });
+              throw new DOMException('Calendar request was cancelled.', 'AbortError');
+            }
             if (timedOut) {
+              diagnostic.record({
+                event: 'request_timeout',
+                layer: 'browser',
+                timeZone,
+                selectionId: diagnostic.selectionId,
+                correlationId: diagnostic.correlationId,
+                attemptId,
+                requestId: responseRequestId,
+                attemptNumber,
+                browserHttpStatus: response.status,
+                upstreamHttpStatus: upstreamStatus,
+                rayId: cloudflareRayId,
+                errorCode: 'reader-timeout'
+              });
               throw new CalendarReadError(
                 'reader-timeout', undefined, undefined, undefined, undefined, cloudflareRayId, responseRequestId
               );
             }
             continue;
           }
+          diagnostic.record({
+            event: 'retry_skipped',
+            layer: 'browser',
+            timeZone,
+            selectionId: diagnostic.selectionId,
+            correlationId: diagnostic.correlationId,
+            attemptId,
+            requestId: responseRequestId,
+            attemptNumber,
+            browserHttpStatus: response.status,
+            upstreamHttpStatus: upstreamStatus,
+            rayId: cloudflareRayId,
+            retryAfterSource: retry.source,
+            retryAfterDelayMs: retry.retryAfterDelayMs,
+            retryDecision: 'skipped-over-limit'
+          });
+        } else if (!authenticationFailure && retries >= maximumReaderRetries && retryableReaderStatus(response.status)) {
+          diagnostic.record({
+            event: 'retry_exhausted',
+            layer: 'browser',
+            timeZone,
+            selectionId: diagnostic.selectionId,
+            correlationId: diagnostic.correlationId,
+            attemptId,
+            requestId: responseRequestId,
+            attemptNumber,
+            browserHttpStatus: response.status,
+            upstreamHttpStatus: upstreamStatus,
+            retryDecision: 'exhausted'
+          });
+        } else if (authenticationFailure && retryableReaderStatus(response.status)) {
+          diagnostic.record({
+            event: 'retry_skipped',
+            layer: 'browser',
+            timeZone,
+            selectionId: diagnostic.selectionId,
+            correlationId: diagnostic.correlationId,
+            attemptId,
+            requestId: responseRequestId,
+            attemptNumber,
+            browserHttpStatus: response.status,
+            upstreamHttpStatus: upstreamStatus,
+            rayId: cloudflareRayId,
+            retryAfterSource: 'not-applicable',
+            retryDecision: 'not-retried'
+          });
         }
+        diagnostic.record({
+          event: 'request_failed',
+          layer: 'browser',
+          timeZone,
+          selectionId: diagnostic.selectionId,
+          correlationId: diagnostic.correlationId,
+          attemptId,
+          requestId: responseRequestId,
+          attemptNumber,
+          durationMs: responseDurationMs,
+          browserHttpStatus: response.status,
+          upstreamHttpStatus: upstreamStatus,
+          rayId: cloudflareRayId,
+          errorCode: code
+        });
         throw new CalendarReadError(
           code,
           response.status,
@@ -489,6 +914,20 @@ async function loadSource(
         || typeof result.issueCount !== 'number'
         || !Number.isSafeInteger(result.issueCount)
         || result.issueCount < 0) {
+          diagnostic.record({
+            event: 'request_failed',
+            layer: 'browser',
+            timeZone,
+            selectionId: diagnostic.selectionId,
+            correlationId: diagnostic.correlationId,
+            attemptId,
+            requestId: responseRequestId,
+            attemptNumber,
+            durationMs: responseDurationMs,
+            browserHttpStatus: response.status,
+            rayId: cloudflareRayId,
+            errorCode: 'reader-response-invalid'
+          });
         throw new CalendarReadError(
           'reader-response-invalid',
           response.status,
@@ -499,6 +938,19 @@ async function loadSource(
           responseRequestId
         );
       }
+      diagnostic.record({
+        event: 'request_completed',
+        layer: 'browser',
+        timeZone,
+        selectionId: diagnostic.selectionId,
+        correlationId: diagnostic.correlationId,
+        attemptId,
+        requestId: responseRequestId,
+        attemptNumber,
+        durationMs: responseDurationMs,
+        browserHttpStatus: response.status,
+        rayId: cloudflareRayId
+      });
       return { events: result.events, issueCount: result.issueCount };
     }
   } finally {
@@ -537,6 +989,40 @@ function formatAge(timestamp: number, now: number): string {
   return days === 1 ? '1 day ago' : `${days} days ago`;
 }
 
+function calendarQueryScope(queryKey: string | null): {
+  sourceIds: string[];
+  timeZone: string;
+  rangeStart: number;
+  rangeEnd: number;
+} | undefined {
+  if (!queryKey) return undefined;
+  try {
+    const value: unknown = JSON.parse(queryKey);
+    if (!value || typeof value !== 'object') return undefined;
+    const query = value as Record<string, unknown>;
+    if (!Array.isArray(query.sources)
+      || !query.sources.every(source =>
+        Array.isArray(source)
+        && typeof source[0] === 'string'
+        && typeof source[1] === 'string'
+        && typeof source[2] === 'string'
+      )
+      || typeof query.timeZone !== 'string'
+      || typeof query.rangeStart !== 'number'
+      || typeof query.rangeEnd !== 'number') {
+      return undefined;
+    }
+    return {
+      sourceIds: query.sources.map(source => source[0] as string).sort(),
+      timeZone: query.timeZone,
+      rangeStart: query.rangeStart,
+      rangeEnd: query.rangeEnd
+    };
+  } catch {
+    return undefined;
+  }
+}
+
 export function CalendarAgendaSection({
   sources,
   timeZone,
@@ -565,6 +1051,10 @@ export function CalendarAgendaSection({
   const [retryCount, setRetryCount] = useState(0);
   const [calendarErrorDetailsOpen, setCalendarErrorDetailsOpen] = useState(false);
   const [selectedRange, setSelectedRange] = useState<CalendarRange>('today');
+  const [diagnosticEntries, setDiagnosticEntries] = useState<CalendarDiagnosticEntry[]>([]);
+  const [diagnosticsStorageUnavailable, setDiagnosticsStorageUnavailable] = useState(false);
+  const [diagnosticsActionMessage, setDiagnosticsActionMessage] = useState('');
+  const selectionAliases = useRef(new Map<string, string>());
   const [state, setState] = useState<CalendarReaderState>({
     kind: 'idle',
     events: [],
@@ -573,12 +1063,32 @@ export function CalendarAgendaSection({
     queryKey: null,
     lastUpdatedAt: null
   });
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const recordDiagnostic = useCallback((input: CalendarDiagnosticInput) => {
+    try {
+      const result = appendCalendarDiagnostic(input);
+      setDiagnosticEntries(result.entries);
+      setDiagnosticsStorageUnavailable(result.status === 'unavailable');
+    } catch {
+      setDiagnosticsStorageUnavailable(true);
+    }
+  }, []);
   const now = useCurrentInstant().getTime();
   const calendarErrorDetailsId = useId();
   const enabledSources = useMemo(
     () => sources.filter(source => source.enabled !== false),
     [sources]
   );
+
+  useEffect(() => {
+    const result = readCalendarDiagnostics();
+    setDiagnosticEntries(result.entries);
+    setDiagnosticsStorageUnavailable(result.status === 'unavailable');
+    if (result.status === 'recovered') {
+      setDiagnosticsActionMessage('Unreadable diagnostic history was cleared.');
+    }
+  }, []);
 
   useEffect(() => {
     onEventsChange?.(
@@ -610,6 +1120,50 @@ export function CalendarAgendaSection({
       rangeStart: coverage.start,
       rangeEnd: coverage.end
     });
+    const selectionKey = JSON.stringify(enabledSources.map(source => source.id).sort());
+    let selectionId = selectionAliases.current.get(selectionKey);
+    if (!selectionId) {
+      selectionId = `cal_${createCalendarRequestId().replaceAll('-', '')}`;
+      selectionAliases.current.set(selectionKey, selectionId);
+    }
+    const correlationId = createCalendarRequestId();
+    const previousState = stateRef.current;
+    const previousScope = calendarQueryScope(previousState.queryKey);
+    const selectionScopeMatched = previousScope !== undefined
+      && JSON.stringify(previousScope.sourceIds) === selectionKey;
+    const timeZoneScopeMatched = previousScope?.timeZone === timeZone;
+    const coverageScopeMatched = previousScope?.rangeStart === coverage.start
+      && previousScope.rangeEnd === coverage.end;
+    const cacheScopeMatched = previousState.queryKey === queryKey && previousState.lastUpdatedAt !== null;
+    const cacheAgeMs = previousState.lastUpdatedAt !== null
+      ? Math.max(0, now - previousState.lastUpdatedAt)
+      : undefined;
+    recordDiagnostic({
+      event: 'cache_checked',
+      layer: 'cache',
+      timeZone,
+      selectionId,
+      correlationId,
+      cacheScopeMatched,
+      selectionScopeMatched,
+      timeZoneScopeMatched,
+      coverageScopeMatched,
+      ...(cacheAgeMs !== undefined ? { cacheAgeMs } : {})
+    });
+    if (cacheScopeMatched) {
+      recordDiagnostic({
+        event: 'cache_used',
+        layer: 'cache',
+        timeZone,
+        selectionId,
+        correlationId,
+        cacheScopeMatched: true,
+        selectionScopeMatched,
+        timeZoneScopeMatched,
+        coverageScopeMatched,
+        ...(cacheAgeMs !== undefined ? { cacheAgeMs } : {})
+      });
+    }
     setState(previous => ({
       kind: 'loading',
       events: previous.queryKey === queryKey ? previous.events : [],
@@ -622,10 +1176,26 @@ export function CalendarAgendaSection({
       try {
         return {
           source,
-          result: await loadSource(source, now, coverage, timeZone, controller.signal),
+          result: await loadSource(source, now, coverage, timeZone, controller.signal, {
+            correlationId,
+            selectionId,
+            record: recordDiagnostic
+          }),
           error: null
         };
       } catch (error) {
+        if (!(error instanceof CalendarReadError)
+          && !(error instanceof DOMException && error.name === 'AbortError')
+          && !controller.signal.aborted) {
+          recordDiagnostic({
+            event: 'request_failed',
+            layer: 'browser',
+            timeZone,
+            selectionId,
+            correlationId,
+            errorCode: 'reader-unavailable'
+          });
+        }
         return {
           source,
           result: null,
@@ -643,7 +1213,17 @@ export function CalendarAgendaSection({
         };
       }
     })).then(results => {
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted) {
+        recordDiagnostic({
+          event: 'obsolete_result_rejected',
+          layer: 'browser',
+          timeZone,
+          selectionId,
+          correlationId,
+          durationMs: Math.max(0, Date.now() - now)
+        });
+        return;
+      }
       const failures = results
         .filter(result => result.result === null)
         .map(result => ({
@@ -670,7 +1250,7 @@ export function CalendarAgendaSection({
     });
 
     return () => controller.abort();
-  }, [enabledSources, readerEnabled, retryCount, showCalendarEvents, sourcesLoading, timeZone]);
+  }, [enabledSources, readerEnabled, recordDiagnostic, retryCount, showCalendarEvents, sourcesLoading, timeZone]);
 
   const hasConfiguredSources = sources.length > 0;
   const hasEnabledSources = enabledSources.length > 0;
@@ -881,11 +1461,30 @@ export function CalendarAgendaSection({
             </span>
           </div>
         )}
-        {calendarErrorDetailsOpen && state.kind === 'error' && state.failures[0] && (
+        {calendarErrorDetailsOpen && state.failures[0] && (
           <CalendarErrorDetailsDialog
             id={calendarErrorDetailsId}
             failure={state.failures[0]}
             onClose={() => setCalendarErrorDetailsOpen(false)}
+            diagnosticEntries={diagnosticEntries}
+            diagnosticsStorageUnavailable={diagnosticsStorageUnavailable}
+            diagnosticsActionMessage={diagnosticsActionMessage}
+            onExport={() => {
+              const error = downloadText(
+                'tend-calendar-diagnostics.txt',
+                formatCalendarDiagnosticsExport(diagnosticEntries),
+                'text/plain;charset=utf-8'
+              );
+              setDiagnosticsActionMessage(error ?? 'Calendar diagnostics exported.');
+            }}
+            onClear={() => {
+              const result = clearCalendarDiagnostics();
+              setDiagnosticEntries(result.entries);
+              setDiagnosticsStorageUnavailable(result.status === 'unavailable');
+              setDiagnosticsActionMessage(result.status === 'unavailable'
+                ? 'Diagnostics could not be cleared because local storage is unavailable.'
+                : 'Calendar diagnostics cleared.');
+            }}
           />
         )}
         {busy && visibleEvents.length > 0 && state.lastUpdatedAt !== null && (
@@ -904,6 +1503,13 @@ export function CalendarAgendaSection({
             <p className="calendar-feed-failure calendar-feed-failure--partial">
               Some calendars could not be loaded.
             </p>
+            <HealthScoreInfoButton
+              label="Calendar error details"
+              expanded={calendarErrorDetailsOpen}
+              controls={calendarErrorDetailsId}
+              className="calendar-error-details-trigger"
+              onClick={() => setCalendarErrorDetailsOpen(true)}
+            />
             {state.failures[0] && (
               <span className="calendar-feed-diagnostic">
                 {failureDiagnostic(state.failures[0])}
@@ -935,11 +1541,21 @@ export function CalendarAgendaSection({
 function CalendarErrorDetailsDialog({
   id,
   failure,
-  onClose
+  onClose,
+  diagnosticEntries,
+  diagnosticsStorageUnavailable,
+  diagnosticsActionMessage,
+  onExport,
+  onClear
 }: {
   id: string;
   failure: CalendarReaderState['failures'][number];
   onClose: () => void;
+  diagnosticEntries: readonly CalendarDiagnosticEntry[];
+  diagnosticsStorageUnavailable: boolean;
+  diagnosticsActionMessage: string;
+  onExport: () => void;
+  onClear: () => void;
 }) {
   const titleId = `${id}-title`;
   return (
@@ -954,6 +1570,7 @@ function CalendarErrorDetailsDialog({
       stopEscapePropagation
       trapFocus
       portalToBody
+      scrollableBody
       dialogClassName="calendar-error-details-dialog"
       bodyClassName="calendar-error-details"
       onClose={onClose}
@@ -989,6 +1606,42 @@ function CalendarErrorDetailsDialog({
           </div>
         )}
       </dl>
+      <section className="calendar-error-details__history" aria-label="Recent Calendar diagnostics">
+        <h3>Recent technical timeline</h3>
+        {diagnosticEntries.length === 0
+          ? <p>No diagnostic events recorded.</p>
+          : (
+            <ol>
+              {diagnosticEntries.slice(-6).reverse().map((entry, index) => (
+                <li key={`${entry.timestamp}-${entry.event}-${index}`}>
+                  <time dateTime={entry.timestamp}>
+                    {new Intl.DateTimeFormat(undefined, {
+                      hour: 'numeric',
+                      minute: '2-digit',
+                      timeZone: entry.timeZone === 'unknown' ? undefined : entry.timeZone
+                    }).format(new Date(entry.timestamp))}
+                  </time>
+                  <span>{entry.event.replaceAll('_', ' ')} · {entry.layer}</span>
+                  {entry.browserHttpStatus !== undefined && <span>HTTP {entry.browserHttpStatus}</span>}
+                  {entry.errorCode && <span>{entry.errorCode}</span>}
+                </li>
+              ))}
+            </ol>
+          )}
+        <p>Technical diagnostics stay on this device unless exported. Exported logs contain no calendar events.</p>
+        {diagnosticsStorageUnavailable && (
+          <p role="status">Local diagnostics storage is unavailable; Calendar loading is unaffected.</p>
+        )}
+        {diagnosticsActionMessage && <p role="status">{diagnosticsActionMessage}</p>}
+        <div className="calendar-error-details__actions">
+          <button type="button" className="btn mini ghost" onClick={onExport}>
+            Export calendar diagnostics
+          </button>
+          <button type="button" className="btn mini ghost" onClick={onClear}>
+            Clear diagnostics
+          </button>
+        </div>
+      </section>
     </MoneyGoalDialog>
   );
 }

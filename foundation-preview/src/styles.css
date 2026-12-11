@@ -2843,6 +2843,55 @@ a:focus-visible {
     word-break: break-word;
   }
 
+  .calendar-error-details__history {
+    display: grid;
+    gap: calc(8px * var(--app-text-scale, 1));
+    min-width: 0;
+    border-top: 1px solid var(--line);
+    padding-top: calc(12px * var(--app-text-scale, 1));
+  }
+
+  .calendar-error-details__history h3,
+  .calendar-error-details__history p {
+    margin: 0;
+  }
+
+  .calendar-error-details__history h3 {
+    font-size: 1em;
+  }
+
+  .calendar-error-details__history ol {
+    display: grid;
+    gap: calc(5px * var(--app-text-scale, 1));
+    max-height: calc(150px * var(--app-text-scale, 1));
+    margin: 0;
+    overflow: auto;
+    padding-inline-start: calc(20px * var(--app-text-scale, 1));
+  }
+
+  .calendar-error-details__history li {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 calc(6px * var(--app-text-scale, 1));
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .calendar-error-details__history time {
+    color: var(--tend-secondary);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .calendar-error-details__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: calc(8px * var(--app-text-scale, 1));
+  }
+
+  .calendar-error-details__actions .btn {
+    min-height: calc(36px * var(--app-text-scale, 1));
+  }
+
   .calendar-event__loading-label {
     align-self: center;
     color: var(--ink-soft);
