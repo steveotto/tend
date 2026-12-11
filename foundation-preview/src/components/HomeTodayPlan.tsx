@@ -73,13 +73,13 @@ export function HomeTodayPlan({ rhythms, tendedIds, instant, localDate, settings
               early={early} timeLabel={label ?? 'Tended today'} dateTime={item?.dateTime}
               expanded={expanded} panelId={panelId} onToggle={() => toggle(rhythm.id)} /> : (
               <button type="button" className="home-today-plan__row"
-                aria-label={rhythm.title + ', ' + (group.range ?? 'Flexible')}
+                aria-label={rhythm.title + (group.category === 'scheduled' ? '' : ', Flexible')}
                 aria-expanded={expanded} aria-controls={panelId} onClick={() => toggle(rhythm.id)}>
                 <span className="home-today-plan__status" aria-hidden="true" />
                 <span className="home-today-plan__title">{rhythm.title}</span>
-                {group.category !== 'scheduled'
-                  ? <span className="home-today-plan__flexible">FLEXIBLE</span>
-                  : <span className="home-today-plan__time">{label}</span>}
+                {group.category !== 'scheduled' && (
+                  <span className="home-today-plan__flexible">FLEXIBLE</span>
+                )}
                 <span className="home-today-plan__chevron" aria-hidden="true">{expanded ? '⌃' : '›'}</span>
               </button>
             )}

@@ -1,6 +1,7 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { MoneyGoalDialog } from './MoneyGoalDialog.tsx';
+import { HealthScoreInfoButton } from './HealthScoreBreakdown.tsx';
 import { useScrollLock } from '../hooks/useScrollLock.ts';
 import { AnchoredPopover } from './AnchoredPopover.tsx';
 import { NumericControl } from './NumericControl.tsx';
@@ -119,10 +120,12 @@ export function StrengthGuidedSessionDialog({
   onEditExerciseDetails
 }: Props) {
   const [reviewing, setReviewing] = useState(false);
+  const [reviewDateEditorOpen, setReviewDateEditorOpen] = useState(false);
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   useScrollLock(true);
   const [timerOptionsOpen, setTimerOptionsOpen] = useState(false);
   const [exerciseMenuOpen, setExerciseMenuOpen] = useState(false);
+  const [exerciseDetailsOpen, setExerciseDetailsOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
   const [exerciseNotesDraft, setExerciseNotesDraft] = useState('');
   const [workoutNotesDraft, setWorkoutNotesDraft] = useState('');
@@ -135,6 +138,9 @@ export function StrengthGuidedSessionDialog({
   const [soundDraftEnabled, setSoundDraftEnabled] = useState(false);
   const [error, setError] = useState('');
   const workoutRhythmSelectionRef = useRef<HTMLFieldSetElement | null>(null);
+  const exerciseDetailsButtonRef = useRef<HTMLButtonElement | null>(null);
+  const exerciseDetailsDialogId = useId();
+  const exerciseDetailsTitleId = `${exerciseDetailsDialogId}-title`;
   const finishingRef = useRef(false);
   const exercise = session.exercises[session.currentExerciseIndex]!;
   const isWarmup = session.includeWarmup === true && session.currentItem === 'warmup';
@@ -986,7 +992,6 @@ export function StrengthGuidedSessionDialog({
   }
 
   const currentLoad = set.status === 'performed' ? set.actualLoad : set.targetLoad;
-  const loadInputLabel = isStrengthAddedLoadExercise(exercise) ? 'Added weight' : 'Weight';
   const exerciseExternalLoad = exercise.sets
     .map(item => item.targetLoad)
     .find((load): load is Extract<StrengthLoad, { kind: 'external' }> => load?.kind === 'external');
@@ -994,6 +999,9 @@ export function StrengthGuidedSessionDialog({
     ?? exerciseExternalLoad?.meaning
     ?? (set.targetLoad?.kind === 'bodyweight' ? 'bodyweight'
       : set.targetLoad?.kind === 'external' ? set.targetLoad.meaning : undefined);
+  const loadInputLabel = isStrengthAddedLoadExercise(exercise) ? 'Added weight'
+    : targetLoadMeaning === 'per-dumbbell' ? 'Per dumbbell'
+      : targetLoadMeaning === 'per-side' ? 'Per side' : 'Weight';
   const previousWorkout = previous?.workout;
   const previousWorkoutExercise = previousWorkout?.exercises?.find(item => item.id === exercise.id);
   const previousWorkoutSet = previousWorkoutExercise?.sets[setIndex];
@@ -1019,6 +1027,9 @@ export function StrengthGuidedSessionDialog({
     )
     : null;
   const superset = session.supersetGroups?.find(group => group.exerciseIds.includes(exercise.id));
+  const supersetPartner = superset
+    ? session.exercises.find(item => item.id === superset.exerciseIds.find(id => id !== exercise.id))
+    : undefined;
   const supersetRoundCount = superset
     ? Math.max(...superset.exerciseIds.map(id => session.exercises.find(item => item.id === id)?.sets.length ?? 0))
     : 0;
@@ -1056,31 +1067,60 @@ export function StrengthGuidedSessionDialog({
         intro={reviewing ? 'Review completed, skipped, and unfinished sets before saving.' : 'Guided workout'}
         labelledBy="strength-guided-session-title"
         titleId="strength-guided-session-title"
-        closeLabel="Pause and close workout"
+        {...(reviewing ? {
+          titleLeadingAction: (
+            <span className="strength-guided__review-check" aria-hidden="true">
+              <svg viewBox="0 0 24 24" focusable="false">
+                <path d="m7 12 3 3 7-7" />
+              </svg>
+            </span>
+          )
+        } : {})}
+        {...(reviewing ? { closeLabel: 'Pause and close workout' } : {})}
+        {...(!reviewing ? {
+          titleTrailingAction: (
+            <button
+              ref={exerciseMenuButtonRef}
+              type="button"
+              className="strength-guided__header-menu-trigger"
+              aria-haspopup="menu"
+              aria-expanded={exerciseMenuOpen}
+              onClick={() => setExerciseMenuOpen(true)}
+            >
+              {sequenceIndex + 1} of {sequenceLength}
+              <span aria-hidden="true">⌄</span>
+            </button>
+          )
+        } : {})}
         bodyClassName="strength-dialog-body strength-guided"
         dialogClassName={`strength-guided-dialog ${reviewing ? 'strength-guided-dialog--reviewing' : 'strength-guided-dialog--active'}`}
         phoneFullScreen
+        scrollableBody={!reviewing}
+        scrollHeaderWithBody={!reviewing}
         onClose={onClose}
       >
       {reviewing ? (
         <div className="strength-guided__review">
-          <div className="strength-guided__metadata strength-guided__review-metadata">
-            <label className="strength-form-field">Workout date
-              <input type="date" value={session.date} onChange={event => updateDateTime(event.currentTarget.value, timeFields.time)} />
-            </label>
-            <label className="strength-form-field">Start time
-              <input type="time" value={timeFields.time} onChange={event => updateDateTime(session.date, event.currentTarget.value)} />
-            </label>
-          </div>
-          <section aria-labelledby="guided-review-summary">
-            <h3 id="guided-review-summary">Session summary</h3>
+          <h3 id="guided-review-summary" className="visually-hidden">Session summary</h3>
+          <div className="strength-guided__review-summary">
+            <p>
+              {session.exercises.length} {session.exercises.length === 1 ? 'exercise' : 'exercises'}
+              {' · '}
+              {performedSetCount(session)} {performedSetCount(session) === 1 ? 'set' : 'sets'} completed
+              {countStatus(session, 'pending') > 0 && (
+                <> · {countStatus(session, 'pending')} {countStatus(session, 'pending') === 1 ? 'unfinished set' : 'unfinished sets'}</>
+              )}
+              {countStatus(session, 'skipped') > 0 && (
+                <> · {countStatus(session, 'skipped')} {countStatus(session, 'skipped') === 1 ? 'skipped set' : 'skipped sets'}</>
+              )}
+            </p>
             <div
-              className="strength-guided__summary-grid"
+              className="strength-guided__summary-grid visually-hidden"
               role="group"
               aria-label="Workout summary"
               aria-describedby="guided-review-summary-description"
             >
-              <p id="guided-review-summary-description" className="sr-only">
+              <p id="guided-review-summary-description" className="visually-hidden">
                 Sets counts include performed sets only; unfinished and skipped sets are counted separately.
               </p>
               <SummaryMetric count={session.exercises.length} singular="exercise" plural="exercises" />
@@ -1096,6 +1136,40 @@ export function StrengthGuidedSessionDialog({
                 plural="sets skipped"
               />
             </div>
+          </div>
+          <button
+            type="button"
+            className="strength-guided__review-date-row"
+            aria-expanded={reviewDateEditorOpen}
+            aria-controls="strength-guided-review-date-editor"
+            onClick={() => setReviewDateEditorOpen(open => !open)}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <rect x="3.5" y="5" width="17" height="16" rx="2" />
+              <path d="M7.5 3v4M16.5 3v4M3.5 9h17M8 14l2.5 2.5L16 12" />
+            </svg>
+            <span>{formatReviewDateTime(session)}</span>
+            <svg className="strength-guided__review-date-edit" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="m4 16.5-.8 4.3 4.3-.8L19.8 7.7a2.2 2.2 0 0 0-3.1-3.1L4 16.5Z" />
+              <path d="m14.9 6.4 3.1 3.1" />
+            </svg>
+            <span className="visually-hidden">Edit workout date and time</span>
+          </button>
+          {reviewDateEditorOpen && (
+            <div
+              id="strength-guided-review-date-editor"
+              className="strength-guided__metadata strength-guided__review-metadata"
+            >
+              <label className="strength-form-field">Workout date
+                <input type="date" value={session.date} onChange={event => updateDateTime(event.currentTarget.value, timeFields.time)} />
+              </label>
+              <label className="strength-form-field">Start time
+                <input type="time" value={timeFields.time} onChange={event => updateDateTime(session.date, event.currentTarget.value)} />
+              </label>
+            </div>
+          )}
+          {(session.sharedWith.length > 0 || session.notes) && (
+            <section aria-label="Workout details">
             {session.sharedWith.length > 0 && (
               <div className="strength-guided__participants" role="group" aria-label="Workout participants">
                 <span>Participants:</span>
@@ -1106,7 +1180,8 @@ export function StrengthGuidedSessionDialog({
               </div>
             )}
             {session.notes && <p>Workout notes: {session.notes}</p>}
-          </section>
+            </section>
+          )}
           <div className="strength-exercise-results-list">
             {session.exercises.map(item => {
               const group = session.supersetGroups?.find(candidate => candidate.exerciseIds.includes(item.id));
@@ -1148,43 +1223,33 @@ export function StrengthGuidedSessionDialog({
         <div className="strength-guided__content">
           <section className="strength-guided__exercise" aria-labelledby="strength-guided-exercise-heading">
             <div className="strength-guided__exercise-heading">
-              <div>
+              <div className="strength-guided__exercise-copy">
+                <div className="strength-guided__exercise-title-row">
                 <h3 id="strength-guided-exercise-heading">{isWarmup ? 'Warmup' : exercise.name}</h3>
-                <div className="strength-guided__equipment-line">
-                  <p className="strength-guided__equipment">{isWarmup
-                    ? `${warmupDurationMinutes} ${warmupDurationMinutes === 1 ? 'minute' : 'minutes'}`
-                    : exercise.loadMeaning === 'bodyweight'
-                      ? 'Bodyweight'
-                      : `${exercise.equipment}${exercise.loadMeaning
-                        ? ` · ${loadMeaningName(exercise.loadMeaning)} · ${exerciseExternalLoad?.unit ?? preferredWeightUnit}`
-                        : ' · Load meaning not set'}`}</p>
-                  {!isWarmup && superset && (
-                    <details className="strength-guided__superset-info">
-                      <summary aria-label="Superset" title="Superset">SS</summary>
-                      <span>
-                        Round {setIndex + 1} of {supersetRoundCount}
-                        {nextExecutionExercise && ` · Next: ${nextExecutionExercise.name}`}
-                      </span>
-                    </details>
-                  )}
+                {!isWarmup && (
+                  <HealthScoreInfoButton
+                    ref={exerciseDetailsButtonRef}
+                    label="Exercise details"
+                    expanded={exerciseDetailsOpen}
+                    controls={exerciseDetailsDialogId}
+                    onClick={() => setExerciseDetailsOpen(true)}
+                    className="strength-guided__exercise-details-trigger"
+                  />
+                )}
+                {!isWarmup && superset && (
+                  <details className="strength-guided__superset-info">
+                    <summary aria-label="Superset" title="Superset">SS</summary>
+                    <span>
+                      Round {setIndex + 1} of {supersetRoundCount}
+                      {nextExecutionExercise && ` · Next: ${nextExecutionExercise.name}`}
+                    </span>
+                  </details>
+                )}
                 </div>
                 {!isWarmup && exercise.notes && (
                   <p className="strength-guided__exercise-note">{exercise.notes}</p>
                 )}
               </div>
-              <nav className="strength-guided__exercise-nav" aria-label="Workout items">
-                <button
-                  ref={exerciseMenuButtonRef}
-                  type="button"
-                  className="strength-guided__exercise-menu-trigger"
-                  aria-haspopup="menu"
-                  aria-expanded={exerciseMenuOpen}
-                  onClick={() => setExerciseMenuOpen(true)}
-                >
-                  {sequenceIndex + 1} of {sequenceLength}
-                  <span aria-hidden="true">⌄</span>
-                </button>
-              </nav>
             </div>
             {exerciseMenuOpen && (
               <AnchoredPopover
@@ -1237,6 +1302,10 @@ export function StrengthGuidedSessionDialog({
                   setExerciseMenuOpen(false);
                   if (exerciseMenuButtonRef.current) onEditExerciseDetails(exercise.id, exerciseMenuButtonRef.current);
                 }}>Edit exercise details</button>}
+                <button type="button" role="menuitem" onClick={() => {
+                  setExerciseMenuOpen(false);
+                  onClose();
+                }}>Close</button>
               </AnchoredPopover>
             )}
             {isWarmup ? (
@@ -1303,6 +1372,52 @@ export function StrengthGuidedSessionDialog({
               </>
             )}
           </section>
+          {exerciseDetailsOpen && !isWarmup && (
+            <MoneyGoalDialog
+              dialogId={exerciseDetailsDialogId}
+              title="Exercise details"
+              labelledBy={exerciseDetailsTitleId}
+              titleId={exerciseDetailsTitleId}
+              initialFocusId={exerciseDetailsTitleId}
+              closeLabel="Close Exercise details"
+              closeOnEscape
+              stopEscapePropagation
+              dismissOnBackdrop
+              portalToBody
+              dialogClassName="strength-guided__exercise-details-dialog"
+              bodyClassName="strength-guided__exercise-details-content"
+              onClose={() => setExerciseDetailsOpen(false)}
+            >
+              <dl className="strength-guided__exercise-details-list">
+                <div>
+                  <dt>Equipment</dt>
+                  <dd>{exercise.equipment || 'Not specified'}</dd>
+                </div>
+                <div>
+                  <dt>Weight basis</dt>
+                  <dd>{targetLoadMeaning === 'bodyweight'
+                    ? 'Bodyweight'
+                    : targetLoadMeaning ? loadMeaningName(targetLoadMeaning) : 'Not set'}</dd>
+                </div>
+                <div>
+                  <dt>Units</dt>
+                  <dd>{targetLoadMeaning === 'bodyweight' ? 'Not applicable' : input.unit}</dd>
+                </div>
+                {superset && (
+                  <>
+                    <div>
+                      <dt>Superset partner</dt>
+                      <dd>{supersetPartner?.name ?? 'Exercise unavailable'}</dd>
+                    </div>
+                    <div>
+                      <dt>Pair rest</dt>
+                      <dd>{formatDuration(superset.restDurationSeconds)}</dd>
+                    </div>
+                  </>
+                )}
+              </dl>
+            </MoneyGoalDialog>
+          )}
           {!isWarmup && <section className="strength-rest-timer" aria-label="Rest timer">
             <div className={`strength-rest-timer__clock-wrap${restTimer.status === 'complete' && alertPlaying ? ' strength-rest-timer__clock-wrap--silence' : ''}`}>
               <button
@@ -1937,6 +2052,28 @@ function localSessionDateTime(session: StrengthGuidedSessionDraft): { date: stri
     date: `${value('year')}-${value('month')}-${value('day')}`,
     time: `${value('hour')}:${value('minute')}`
   };
+}
+
+function formatReviewDateTime(session: StrengthGuidedSessionDraft): string {
+  const { date, time } = localSessionDateTime(session);
+  const dateValue = new Date(`${date}T${time}:00`);
+  if (!Number.isFinite(dateValue.getTime())) return `${date} · ${time}`;
+  try {
+    const dateLabel = new Intl.DateTimeFormat('en-US', {
+      timeZone: session.timeZone,
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric'
+    }).format(new Date(session.startedAt));
+    const timeLabel = new Intl.DateTimeFormat('en-US', {
+      timeZone: session.timeZone,
+      hour: 'numeric',
+      minute: '2-digit'
+    }).format(new Date(session.startedAt));
+    return `${dateLabel} · ${timeLabel}`;
+  } catch {
+    return `${date} · ${time}`;
+  }
 }
 
 function formatLoad(load: StrengthLoad, preferredWeightUnit: 'lb' | 'kg' = 'lb'): string {

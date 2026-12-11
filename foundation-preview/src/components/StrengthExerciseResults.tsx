@@ -58,6 +58,15 @@ export function StrengthExerciseResults({
   const equipmentContext = loadMeaning && exercise.equipment.toLowerCase() !== loadMeaning.toLowerCase()
     ? `${exercise.equipment} · ${loadMeaning}`
     : exercise.equipment;
+  const hasConfiguredWeightBasis = loadMeaning !== null && loadMeaning !== 'bodyweight';
+  const hasExternalLoad = exercise.sets.some(set => set.targetLoad?.kind === 'external'
+    || set.status === 'performed' && set.actualLoad?.kind === 'external');
+  const equipmentLine = [
+    equipmentContext,
+    hasExternalLoad || hasConfiguredWeightBasis ? preferredWeightUnit : null
+  ]
+    .filter((part, index, parts) => part && (index === 0 || part !== parts[index - 1]))
+    .join(' · ');
 
   return (
     <section
@@ -67,7 +76,7 @@ export function StrengthExerciseResults({
       <h3>{exercise.name}</h3>
       {supersetContext && <p className="strength-exercise-results__superset">{supersetContext}</p>}
       <p className="strength-exercise-results__equipment">
-        {equipmentContext}
+        {equipmentLine}
       </p>
       <div className="strength-exercise-results__headline">
         <div className="strength-exercise-results__headline-main">
@@ -86,8 +95,41 @@ export function StrengthExerciseResults({
           {headline.text}
         </span>
       </div>
-      <ol className="strength-exercise-results__sets">
-        {exercise.sets.map((set, index) => {
+      {presentation === 'review' ? (
+        <table className="strength-exercise-results__table" aria-label={`${exercise.name} set results`}>
+          <thead>
+            <tr>
+              <th scope="col">Set</th>
+              <th scope="col">Weight × reps</th>
+              <th scope="col">Comparison</th>
+            </tr>
+          </thead>
+          <tbody>
+            {exercise.sets.map((set, index) => {
+              const setProgress = formatSetProgress(progress.sets[index]!, index + 1, preferredWeightUnit);
+              return (
+                <tr key={set.id} className={`strength-exercise-results__set-row strength-exercise-results__set-row--${set.status}`}>
+                  <td>{index + 1}</td>
+                  <td>
+                    {formatReviewSet(set, preferredWeightUnit)}
+                    {set.label && <span className="strength-exercise-results__set-label"> · {set.label}</span>}
+                  </td>
+                  <td>
+                    <span
+                      className={`strength-exercise-results__set-delta strength-exercise-results__set-delta--${setProgress.tone}`}
+                      aria-label={setProgress.accessibleName}
+                    >
+                      {setProgress.text}
+                    </span>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      ) : (
+        <ol className="strength-exercise-results__sets">
+          {exercise.sets.map((set, index) => {
           const value = set.status === 'performed'
             ? formatPerformedSet(set, preferredWeightUnit, exercise)
             : null;
@@ -113,13 +155,56 @@ export function StrengthExerciseResults({
               </span>
             </li>
           );
-        })}
-      </ol>
+          })}
+        </ol>
+      )}
       <div className="strength-exercise-results__volume" role="group" aria-label="Exercise volume comparison">
-        <strong className="strength-exercise-results__volume-heading">
-          {formatVolumeHeading(exercise, volume)}
-        </strong>
-        <div className="strength-exercise-results__volume-grid">
+        {presentation === 'review' ? (
+          <>
+            <div className="strength-exercise-results__volume-heading-row">
+              <strong className="strength-exercise-results__volume-heading">
+                {formatVolumeHeading(exercise, volume)}
+              </strong>
+              <details className="strength-exercise-results__volume-details">
+                <summary aria-label={`About ${formatVolumeHeading(exercise, volume).toLowerCase()}`}>
+                  <span aria-hidden="true">i</span>
+                </summary>
+                <p>{formatVolumeExplanation(exercise, volume)}</p>
+              </details>
+            </div>
+            <div className="strength-exercise-results__volume-line">
+              {previousVolume && <span className="strength-exercise-results__volume-old">{formatVolumeValue(previousVolume)}</span>}
+              {previousVolume && <span aria-hidden="true" className="strength-exercise-results__volume-arrow">→</span>}
+              <span className="strength-exercise-results__volume-current-value">
+                {volume ? formatVolumeValue(volume) : 'Unavailable'}
+              </span>
+              {volumeComparison?.changeValue !== undefined && (
+                <span
+                  className={`strength-exercise-results__volume-change${volumeComparison.changeValue <= 0
+                    ? ' strength-exercise-results__volume-change--muted'
+                    : ''}`}
+                  aria-label={formatVolumeDeltaDescription(
+                    volumeComparison.changeValue,
+                    preferredWeightUnit,
+                    volume?.meaning ?? previousVolume?.meaning
+                  )}
+                >
+                  {formatVolumeDelta(volumeComparison.changeValue, preferredWeightUnit)}
+                </span>
+              )}
+              {!previousVolume && (
+                <span className="strength-exercise-results__volume-missing">
+                  {progress.previousExercise ? 'No comparable previous session' : 'No previous session'}
+                </span>
+              )}
+            </div>
+          </>
+        ) : (
+          <>
+            <strong className="strength-exercise-results__volume-heading">
+              {formatVolumeHeading(exercise, volume)}
+            </strong>
+            <div className="strength-exercise-results__volume-grid">
           <div className="strength-exercise-results__volume-group">
             <span className="strength-exercise-results__volume-label">Last session</span>
             <span className="strength-exercise-results__volume-value">
@@ -152,7 +237,9 @@ export function StrengthExerciseResults({
               )}
             </span>
           </div>
-        </div>
+            </div>
+          </>
+        )}
         {roughEstimate && <span className="strength-exercise-results__footnote">* rough estimate at high rep ranges</span>}
       </div>
       {exercise.notes && <p className="strength-exercise-results__notes">Exercise notes: {exercise.notes}</p>}
@@ -182,6 +269,43 @@ function formatPerformedSet(
     : formatMeaning(load.meaning);
   const loadLabel = `${formatVolume(load.value, load.unit)}${isStrengthAddedLoadExercise(exercise) ? ' added' : meaning}`;
   return `${loadLabel} × ${reps}`;
+}
+
+function formatReviewSet(
+  set: StrengthWorkoutExerciseSnapshot['sets'][number],
+  preferredWeightUnit: 'lb' | 'kg'
+): string {
+  if (set.status === 'skipped') return 'Skipped';
+  if (set.status === 'pending') return 'Unfinished';
+  if (set.measurement?.kind === 'duration') {
+    const seconds = set.actualDurationSeconds ?? 0;
+    return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+  }
+  const reps = set.actualReps === undefined ? 'Reps unavailable' : `${set.actualReps} reps`;
+  if (set.actualLoad?.kind === 'bodyweight') return `Bodyweight × ${reps}`;
+  if (set.actualLoad?.kind !== 'external') return reps;
+  const load = set.actualLoad.unit === preferredWeightUnit
+    ? set.actualLoad
+    : convertStrengthLoad(set.actualLoad, preferredWeightUnit);
+  if (load.kind !== 'external') return reps;
+  return `${formatNumber(load.value)} ${load.unit} × ${reps}`;
+}
+
+function formatVolumeExplanation(
+  exercise: StrengthWorkoutExerciseSnapshot,
+  volume: ExerciseVolume | null
+): string {
+  if (!volume) return 'Volume is unavailable for this exercise configuration.';
+  if (isStrengthAddedLoadExercise(exercise)) {
+    return 'Added-load volume is the total added weight multiplied by repetitions across logged sets. Body weight is excluded.';
+  }
+  if (volume.meaning === 'per-dumbbell') {
+    return 'Per-dumbbell volume totals load per dumbbell multiplied by repetitions across logged sets.';
+  }
+  if (volume.meaning === 'per-side') {
+    return 'Per-side volume totals load per side multiplied by repetitions across logged sets.';
+  }
+  return 'Volume is total weight multiplied by repetitions across the logged sets.';
 }
 
 type ExerciseVolume = NonNullable<ReturnType<typeof selectStrengthExerciseVolume>>;

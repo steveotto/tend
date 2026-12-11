@@ -28,7 +28,7 @@ import {
   createSamplePeople,
   foundationCatalogue
 } from '../src/domain/preview-data.ts';
-import type { PersonId } from '../src/domain/preview-data.ts';
+import type { PersonId, PersonPreview } from '../src/domain/preview-data.ts';
 import type { TodayWeatherController } from '../src/components/useTodayWeather.ts';
 
 afterEach(() => {
@@ -67,12 +67,14 @@ function SparksHomeHarness({
   initialSparks,
   createError = '',
   personNotes = [],
-  preferences = defaultCategoryPreferences
+  preferences = defaultCategoryPreferences,
+  availablePeople = people
 }: {
   initialSparks: readonly PersonSpark[];
   createError?: string;
   personNotes?: readonly PersonNote[];
   preferences?: typeof defaultCategoryPreferences;
+  availablePeople?: readonly PersonPreview[];
 }) {
   const [sparks, setSparks] = useState([...initialSparks]);
   const [connectionDialog, setConnectionDialog] = useState<{ spark: PersonSpark; opener: HTMLButtonElement } | null>(null);
@@ -87,7 +89,7 @@ function SparksHomeHarness({
   }
 
   function updateSpark(sparkId: string, draft: PersonSparkDraft): string | null {
-    const result = updatePersonSpark(sparks, sparkId, draft, people.map(person => person.id));
+    const result = updatePersonSpark(sparks, sparkId, draft, availablePeople.map(person => person.id));
     if (!result.ok) return result.error;
     setSparks(result.value);
     return null;
@@ -104,7 +106,7 @@ function SparksHomeHarness({
     <CategoryAvailabilityProvider preferences={preferences}>
       <TimeBlocksProvider settings={createDefaultTimeBlockSettings()}>
         <TodayView
-          people={people}
+          people={availablePeople}
           peopleGroups={peopleGroups}
           personSparks={sparks}
           friendships={friendships}
@@ -203,7 +205,15 @@ describe('shared Spark cards and Home library', () => {
 
   it('retains Add Spark input and people selection after a failed save', async () => {
     const user = userEvent.setup();
-    render(<SparksHomeHarness initialSparks={[]} createError="Preview storage changed. No Spark was saved." />);
+    const availablePeople: PersonPreview[] = [
+      { ...people[0]!, avatarUrl: 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=' },
+      people[1]!
+    ];
+    render(<SparksHomeHarness
+      initialSparks={[]}
+      availablePeople={availablePeople}
+      createError="Preview storage changed. No Spark was saved."
+    />);
     await user.click(screen.getByRole('button', { name: '+ Add Spark' }));
     const editor = screen.getByRole('dialog', { name: 'Add Spark' });
     const title = within(editor).getByRole('textbox', { name: 'Title' }) as HTMLInputElement;
@@ -212,6 +222,12 @@ describe('shared Spark cards and Home library', () => {
     const picker = screen.getByRole('dialog', { name: 'Choose people' });
     await user.click(within(picker).getByRole('button', { name: 'Morgan Reed' }));
     await user.click(within(picker).getByRole('button', { name: 'Done' }));
+    const selectedPeople = within(editor).getByRole('button', {
+      name: 'Choose people, Avery Brooks and Morgan Reed'
+    });
+    expect(selectedPeople.querySelectorAll('.rhythm-person-badge--static')).toHaveLength(2);
+    expect(selectedPeople.querySelector('.person-badge-avatar img')).toBeTruthy();
+    expect(selectedPeople.querySelectorAll('.person-badge-avatar')[1]?.textContent).toContain('MR');
     await user.click(within(editor).getByRole('button', { name: 'Create Spark' }));
 
     expect(screen.getByRole('dialog', { name: 'Add Spark' })).toBeTruthy();

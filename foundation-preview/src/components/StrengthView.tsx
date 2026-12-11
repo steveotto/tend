@@ -27,6 +27,7 @@ import {
 } from './FitnessBodyMap.tsx';
 import { FitnessSessionResumeBanner } from './FitnessSessionResumeBanner.tsx';
 import { RhythmMetadataIcon } from './RhythmMetadataIcon.tsx';
+import { RhythmClockIcon } from './RhythmMetadata.tsx';
 import { ToolZone } from './ToolZone.tsx';
 import type { CategoryScoreSelection } from '../domain/category-scoring.ts';
 import { SettingsGearButton } from './SettingsGearButton.tsx';
@@ -56,7 +57,6 @@ import {
   deleteStrengthWorkoutLog,
   estimateStrengthWorkoutDurationMinutes,
   editStrengthWorkout,
-  rankStrengthWorkouts,
   defaultStrengthBetweenSetRestSeconds,
   defaultStrengthWarmupDurationMinutes,
   maxStrengthWarmupDurationMinutes,
@@ -65,6 +65,7 @@ import {
   saveStrengthWorkoutLog,
   selectStrengthWorkoutHistory,
   selectStrengthMuscleScores,
+  selectStrengthWorkoutRecommendations,
   saveStrengthScoringSetup,
   strengthMuscleName as muscleName,
   strengthMuscles,
@@ -326,7 +327,10 @@ export function StrengthView({
   const workoutChoiceDuration = dialog?.kind === 'workout-choice'
     ? estimateStrengthWorkoutDurationMinutes(dialog.workout, data.settings)
     : null;
-  const recommendations = useMemo(() => rankStrengthWorkouts(scores, data.savedWorkouts), [data.savedWorkouts, scores]);
+  const recommendations = useMemo(
+    () => selectStrengthWorkoutRecommendations(data, evaluationDate),
+    [data, evaluationDate]
+  );
   const recommendationChoices = useMemo(
     () => recommendations.flatMap(recommendation => {
       const workout = data.savedWorkouts.find(item => item.id === recommendation.id);
@@ -336,6 +340,10 @@ export function StrengthView({
   );
   const recommendationIndexByWorkoutId = useMemo(
     () => new Map(recommendations.map((recommendation, index) => [recommendation.id, index] as const)),
+    [recommendations]
+  );
+  const recommendationByWorkoutId = useMemo(
+    () => new Map(recommendations.map(recommendation => [recommendation.id, recommendation] as const)),
     [recommendations]
   );
   const orderedSavedWorkouts = useMemo(() => data.savedWorkouts
@@ -1674,11 +1682,21 @@ export function StrengthView({
               <div className="strength-template-list">
                 {orderedSavedWorkouts.map(workout => {
                   const estimatedDuration = estimateStrengthWorkoutDurationMinutes(workout, data.settings);
+                  const recommendation = recommendationByWorkoutId.get(workout.id);
                   return (
                   <article key={workout.id} className="strength-template">
                     <FoundationRoutineSummary
                       className="strength-template__content"
                       title={workout.name}
+                      titleAdornment={recommendation && (
+                        <span
+                          className={`strength-template__recommendation-badge strength-template__recommendation-badge--${recommendation.priority.status}`}
+                          role="note"
+                        >
+                          <RhythmClockIcon />
+                          {recommendation.priority.label}
+                        </span>
+                      )}
                       description={workout.muscleIds.map(id => muscleName(id)).join(' · ')
                         || 'Muscle selection unavailable'}
                       {...(workout.exercises && workout.exercises.length > 0 ? {
@@ -1695,8 +1713,8 @@ export function StrengthView({
                         metadataClassName: 'strength-template__exercise-summary'
                       } : {})}
                     >
-                      {recommendationIndexByWorkoutId.has(workout.id) && (
-                        <span className="strength-template__recommendation-badge">Recommended today</span>
+                      {recommendation && (
+                        <p className="strength-template__priority-reason">{recommendation.reason}</p>
                       )}
                       {workout.sharedWith.length > 0 && (
                         <div className="strength-template__people" role="group" aria-label={`People associated with ${workout.name}`}>

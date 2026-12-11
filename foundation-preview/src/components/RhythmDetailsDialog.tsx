@@ -40,6 +40,7 @@ type RhythmDetailsDialogProps = {
   evaluationInstant?: Date;
   healthWorkoutSetting?: { mode: StrengthMode; workoutName?: string };
   inline?: boolean;
+  presentation?: 'default' | 'full-card';
   initialView?: 'details' | 'history';
   statusLabel?: string;
   completionActionLabel?: string;
@@ -118,6 +119,7 @@ export function RhythmDetailsDialog({
   archived = false,
   embedded = false,
   inline = false,
+  presentation = 'default',
   initialView = 'details',
   statusLabel,
   completionActionLabel,
@@ -446,19 +448,21 @@ export function RhythmDetailsDialog({
                     </>
                   )}
                 </div>
-                <footer className="today-rhythm-details__footer">
-                  <RhythmMetadata
-                    variant="footer"
-                    cadence={rhythm.cadence}
-                    schedule={rhythm.schedule}
-                    timeLabel={timeLabel}
-                    lastTended={statusLabel ?? rhythmLastActivityLabel(rhythm, asOfDate)}
-                    rhythmTitle={rhythm.title}
-                    completed={completed}
-                    onUndo={inline && undoPlacement === 'actions' ? undefined : onUndo}
-                    tendButtonRef={tendButtonRef}
-                  />
-                </footer>
+                {presentation !== 'full-card' && (
+                  <footer className="today-rhythm-details__footer">
+                    <RhythmMetadata
+                      variant="footer"
+                      cadence={rhythm.cadence}
+                      schedule={rhythm.schedule}
+                      timeLabel={timeLabel}
+                      lastTended={statusLabel ?? rhythmLastActivityLabel(rhythm, asOfDate)}
+                      rhythmTitle={rhythm.title}
+                      completed={completed}
+                      onUndo={inline && undoPlacement === 'actions' ? undefined : onUndo}
+                      tendButtonRef={tendButtonRef}
+                    />
+                  </footer>
+                )}
               </>
             )}
         </div>
@@ -480,7 +484,9 @@ export function RhythmDetailsDialog({
   if (inline) {
     return (
       <article
-        className={`today-rhythm-details-dialog today-rhythm-details-dialog--inline${prioritized
+        className={`today-rhythm-details-dialog today-rhythm-details-dialog--inline${presentation === 'full-card'
+          ? ' today-rhythm-details-dialog--full-card'
+          : ''}${prioritized
           ? ' today-rhythm-details-dialog--prioritized'
           : ''}`}
         aria-labelledby={titleId}

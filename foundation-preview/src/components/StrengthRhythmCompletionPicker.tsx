@@ -50,6 +50,33 @@ export function StrengthRhythmCompletionPicker({
     throw new Error('Guided workout Rhythm selection requires a Workout only change handler.');
   }
 
+  if (noEligibleRhythms) {
+    return (
+      <fieldset
+        ref={fieldsetRef}
+        id="strength-workout-rhythm-selection"
+        className="strength-rhythm-completion strength-rhythm-completion--standalone"
+        tabIndex={-1}
+        aria-label="Count toward a Rhythm"
+      >
+        <legend className="visually-hidden">Workout completion</legend>
+        <div className="strength-rhythm-completion__standalone">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <circle cx="12" cy="12" r="9" />
+            <path d="m8 12 2.5 2.5L16 9" />
+          </svg>
+          <div>
+            <strong>Saving as a standalone workout</strong>
+            <span>No Rhythm will be marked complete.</span>
+          </div>
+        </div>
+        {selectionNotice && (
+          <p className="strength-rhythm-completion__context" role="status">{selectionNotice}</p>
+        )}
+      </fieldset>
+    );
+  }
+
   return (
     <fieldset
       ref={fieldsetRef}

@@ -7,6 +7,7 @@ export function FoundationRoutineSummary({
   description,
   metadata,
   metadataClassName,
+  titleAdornment,
   children
 }: {
   className: string;
@@ -15,11 +16,19 @@ export function FoundationRoutineSummary({
   description: ReactNode;
   metadata?: ReactNode;
   metadataClassName?: string;
+  titleAdornment?: ReactNode;
   children?: ReactNode;
 }) {
   return (
     <div className={className}>
-      <h3 id={titleId}>{title}</h3>
+      {titleAdornment === undefined ? (
+        <h3 id={titleId}>{title}</h3>
+      ) : (
+        <div className="foundation-routine-summary__title-row">
+          <h3 id={titleId}>{title}</h3>
+          {titleAdornment}
+        </div>
+      )}
       <p>{description}</p>
       {metadata !== undefined && (
         <p className={metadataClassName}>{metadata}</p>

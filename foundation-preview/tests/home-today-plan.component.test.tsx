@@ -36,7 +36,7 @@ describe('Home Today presentation', () => {
     expect(screen.getAllByText('NOW · LUNCH')).toHaveLength(2);
     expect(screen.queryByRole('tab')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Tend Evening' })).toBeNull();
-    const row = screen.getByRole('button', {name: /^Evening,/});
+    const row = screen.getByRole('button', {name: 'Evening'});
     fireEvent.click(row);
     expect(screen.getByRole('button', { name: 'Tend Evening' })).toBeTruthy();
     fireEvent.click(row);
@@ -57,6 +57,36 @@ describe('Home Today presentation', () => {
     render(<HomeTodayPlan rhythms={[completed]} tendedIds={new Set(['evening'])} instant={instant} localDate="2026-12-09" settings={settings} renderCard={() => null} />);
     expect(screen.getByText('EARLY')).toBeTruthy();
     expect(screen.getByRole('button', {name:/^Evening, Tended/})).toBeTruthy();
+  });
+  it('gives pending scheduled titles the former time-range space and preserves completed times', () => {
+    const longTitle = 'Breakfast Devotions with a long title that should use the entire row';
+    const pending = { ...rhythms[0]!, id: 'long-morning', title: longTitle, timeOfDay: 'morning' as const };
+    const completed = {
+      ...rhythms[2]!,
+      completionHistory: [{
+        id: 'early',
+        rhythmId: 'evening',
+        effectiveDate: '2026-12-09',
+        localTime: '10:00',
+        completedAt: '2026-12-09T15:00:00Z'
+      }]
+    };
+    render(<HomeTodayPlan
+      rhythms={[pending, completed]}
+      tendedIds={new Set(['evening'])}
+      instant={instant}
+      localDate="2026-12-09"
+      settings={settings}
+      renderCard={() => null}
+    />);
+
+    const pendingRow = screen.getByRole('button', { name: longTitle });
+    expect(pendingRow.querySelector('.home-today-plan__time')).toBeNull();
+    expect(pendingRow.textContent).not.toContain('–');
+
+    const completedRow = screen.getByRole('button', { name: /^Evening, Tended/ });
+    expect(screen.getByText('EARLY')).toBeTruthy();
+    expect(completedRow.querySelector('time')?.textContent).toContain('10');
   });
   it('keeps overdue rows accessible and picks the next item during overnight hours', () => {
     const late=selectHomeTodayPresentation(rhythms,new Set(),new Date(2026,11,9,23,0),settings);

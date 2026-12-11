@@ -37,6 +37,13 @@ const samples = (palette: typeof paletteOptions[number]) => tones.map((tone, ind
     <div class="dashboard-overall-heading"><h3>Sample</h3><span id="${palette}-${tone}-number" class="ov-score is-scored ${tone} score-presentation--plain">${score}</span></div>
     <section class="health-score-breakdown score-presentation--plain"><header class="health-score-breakdown__header"><span id="${palette}-${tone}-category-summary" class="${tone} score-presentation--plain">${score}</span></header></section>
     <section class="health-score-breakdown score-presentation--plain"><header class="health-score-breakdown__header"><span id="${palette}-${tone}-foundation-summary" class="${tone} score-presentation--plain">${score}</span></header></section>
+    <div class="person-profile-health-overview">
+      <section class="health-score-breakdown person-component-health-summary score-presentation--plain">
+        <header class="health-score-breakdown__header">
+          <span id="${palette}-${tone}-person-profile" class="person-profile-overall-score ${tone} score-presentation--plain" data-score-tone="${tone}">${score}</span>
+        </header>
+      </section>
+    </div>
     <span id="${palette}-${tone}-foundation-row" class="foundation-card__score ${tone} score-presentation--plain">${score}</span>
     <span class="rhythm-score-circle ${tone}">
       <svg aria-hidden="true" style="position:absolute;width:0;height:0"><circle id="${palette}-${tone}-ring" class="rhythm-score-circle__progress"></circle></svg>
@@ -104,6 +111,52 @@ try {
           <span class="category-health-spectrum"></span>
         </div>
         <span id="unbacked-score">55</span>
+        <div class="person-profile-health-overview">
+          <section class="health-score-breakdown person-component-health-summary score-presentation--plain">
+            <header class="health-score-breakdown__header">
+              <span id="unscored-person-profile" class="person-profile-overall-score neutral score-presentation--plain" data-score-tone="neutral">—</span>
+            </header>
+          </section>
+        </div>
+        <div class="person-spark-form" style="width:240px">
+          <button type="button" class="rhythm-editor__association-row" id="spark-association-row">
+            <span class="rhythm-editor__association-row-content">
+              <span class="rhythm-editor__association-row-title">People</span>
+              <span class="rhythm-editor__association-row-selection">
+                <span class="rhythm-editor__association-people" id="spark-selected-people" style="width:120px">
+                  <span class="rhythm-person-badge rhythm-person-badge--static" id="spark-chip-outer">
+                    <span class="person-badge-visual" id="spark-chip-visual">
+                      <span class="person-badge-avatar"><span>AB</span></span><span class="person-badge-name">Avery</span>
+                    </span>
+                  </span>
+                  <span class="rhythm-person-badge rhythm-person-badge--static">
+                    <span class="person-badge-visual"><span class="person-badge-avatar"><img alt="" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs="></span><span class="person-badge-name">Morgan</span></span>
+                  </span>
+                  <span class="rhythm-person-badge rhythm-person-badge--static">
+                    <span class="person-badge-visual"><span class="person-badge-avatar"><span>JB</span></span><span class="person-badge-name">Jordan</span></span>
+                  </span>
+                </span>
+              </span>
+            </span>
+            <span class="rhythm-editor__association-row-chevron" aria-hidden="true">›</span>
+          </button>
+        </div>
+        <div class="person-prayer-form prayer-theme" style="width:240px">
+          <button type="button" class="rhythm-editor__association-row">
+            <span class="rhythm-person-badge rhythm-person-badge--static" id="prayer-chip-outer">
+              <span class="person-badge-visual">Avery</span>
+            </span>
+          </button>
+        </div>
+        <section class="home-today-plan" style="width:320px">
+          <div class="home-today-plan__item">
+            <button type="button" class="home-today-plan__row" id="today-pending-row">
+              <span class="home-today-plan__status" aria-hidden="true"></span>
+              <span class="home-today-plan__title" id="today-pending-title">Breakfast Devotions with a long title that uses all the space formerly reserved for scheduled time</span>
+              <span class="home-today-plan__chevron" id="today-pending-chevron" aria-hidden="true">›</span>
+            </button>
+          </div>
+        </section>
         <div class="score-color-settings">
           <span id="score-band-chip" class="score-color-settings__band yellow">Yellow</span>
         </div>
@@ -155,7 +208,7 @@ try {
               const badge = style(`${prefix}-badge`);
               const scorebox = style(`${prefix}-scorebox`);
               const bar = style(`${prefix}-bar`);
-              const plainScores = ['number', 'category-summary', 'foundation-summary', 'foundation-row'].map(kind => {
+              const plainScores = ['number', 'category-summary', 'foundation-summary', 'person-profile', 'foundation-row'].map(kind => {
                 const element = style(`${prefix}-${kind}`);
                 return {
                   background: element.backgroundColor,
@@ -210,6 +263,35 @@ try {
             activeBar: getComputedStyle(document.querySelector('#active-meter .category-health-spectrum')!).backgroundImage,
             rainbowPreview: getComputedStyle(document.querySelector('#rainbow-preview .category-health-spectrum')!).backgroundImage,
             unbackedScoreText: getComputedStyle(document.querySelector('#unbacked-score')!).color,
+            unscoredPersonProfile: {
+              background: getComputedStyle(document.querySelector('#unscored-person-profile')!).backgroundColor,
+              color: getComputedStyle(document.querySelector('#unscored-person-profile')!).color,
+              border: getComputedStyle(document.querySelector('#unscored-person-profile')!).borderTopWidth,
+              padding: getComputedStyle(document.querySelector('#unscored-person-profile')!).padding
+            },
+            sparkChip: {
+              outerBackground: getComputedStyle(document.querySelector('#spark-chip-outer')!).backgroundColor,
+              outerBorder: getComputedStyle(document.querySelector('#spark-chip-outer')!).borderTopWidth,
+              visualBackground: getComputedStyle(document.querySelector('#spark-chip-visual')!).backgroundColor,
+              visualRadius: getComputedStyle(document.querySelector('#spark-chip-visual')!).borderTopLeftRadius,
+              wrappedRows: new Set([...document.querySelectorAll<HTMLElement>('#spark-selected-people > .rhythm-person-badge')]
+                .map(element => Math.round(element.getBoundingClientRect().top))).size,
+              prayerBackground: getComputedStyle(document.querySelector('#prayer-chip-outer')!).backgroundColor
+            },
+            pendingToday: (() => {
+              const row = document.querySelector<HTMLElement>('#today-pending-row')!;
+              const title = document.querySelector<HTMLElement>('#today-pending-title')!;
+              const chevron = document.querySelector<HTMLElement>('#today-pending-chevron')!;
+              return {
+                rowWidth: row.clientWidth,
+                rowScrollWidth: row.scrollWidth,
+                titleWidth: title.clientWidth,
+                titleScrollWidth: title.scrollWidth,
+                titleRight: title.getBoundingClientRect().right,
+                chevronLeft: chevron.getBoundingClientRect().left,
+                timeLabelCount: row.querySelectorAll('.home-today-plan__time').length
+              };
+            })(),
             scoreBandChip: {
               background: getComputedStyle(document.querySelector('#score-band-chip')!).backgroundColor,
               text: getComputedStyle(document.querySelector('#score-band-chip')!).color
@@ -272,6 +354,21 @@ try {
         }
 
         assert.equal(computed.unbackedScoreText, 'rgb(31, 42, 36)', 'White text remains scoped to backed score badges');
+        assert.equal(computed.unscoredPersonProfile.background, 'rgba(0, 0, 0, 0)', 'Unscored person Health has no fill');
+        assert.equal(computed.unscoredPersonProfile.color, 'rgb(31, 42, 36)', 'Unscored person Health remains neutral and readable');
+        assert.equal(computed.unscoredPersonProfile.border, '0px', 'Unscored person Health has no badge border');
+        assert.equal(computed.unscoredPersonProfile.padding, '0px', 'Unscored person Health has no badge padding');
+        assert.equal(computed.sparkChip.outerBackground, 'rgba(0, 0, 0, 0)', 'Spark person wrapper has no rectangular fill');
+        assert.equal(computed.sparkChip.outerBorder, '0px', 'Spark person wrapper has no duplicate border');
+        assert.notEqual(computed.sparkChip.visualBackground, 'rgba(0, 0, 0, 0)', 'Rounded Spark chip keeps its themed surface');
+        assert.equal(computed.sparkChip.visualRadius, '999px', 'Spark chip retains its rounded shape');
+        assert.ok(computed.sparkChip.wrappedRows > 1, `${size} Spark chips wrap within the available width`);
+        assert.notEqual(computed.sparkChip.prayerBackground, 'rgba(0, 0, 0, 0)', 'Prayer selector theme remains intact');
+        assert.equal(computed.pendingToday.rowWidth, computed.pendingToday.rowScrollWidth, `${size} pending Today row has no horizontal overflow`);
+        assert.equal(computed.pendingToday.titleScrollWidth, computed.pendingToday.titleWidth, `${size} long pending title wraps without clipping`);
+        assert.ok(computed.pendingToday.titleWidth > computed.pendingToday.rowWidth * 0.6, `${size} pending title uses the freed time column`);
+        assert.ok(computed.pendingToday.titleRight < computed.pendingToday.chevronLeft, `${size} pending title stays clear of the chevron`);
+        assert.equal(computed.pendingToday.timeLabelCount, 0, 'Pending Today row has no scheduled time label');
         assert.equal(computed.scoreBandChip.background, asRgb(colors[palette].yellow.fill), `${palette} yellow score band fill`);
         assert.equal(computed.scoreBandChip.text, asRgb(colors[palette].yellow.text), `${palette} yellow score band text`);
         const whiteYellow = computed.scores['bright-white']?.yellow;

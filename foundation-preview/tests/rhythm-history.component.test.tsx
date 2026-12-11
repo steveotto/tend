@@ -3118,6 +3118,52 @@ describe('shared Rhythm history', () => {
     expect(within(activity).queryByText('Walk')).toBeNull();
   });
 
+  it('omits same-day-trained Abs-only routines from Strength Rhythm recommendations', () => {
+    const rhythmId = 'same-day-abs-rhythm';
+    const workoutRhythm: RhythmPreview = {
+      ...todayConnection,
+      id: rhythmId,
+      title: 'Abs plan',
+      categoryIds: ['health'],
+      healthLogCapability: 'workout',
+      schedule: { frequency: 'daily' }
+    };
+    const data = createStrengthData();
+    data.savedWorkouts = [
+      { id: 'abs-only', name: 'Abs only', muscleIds: ['abs'], sharedWith: [] },
+      { id: 'mixed', name: 'Mixed routine', muscleIds: ['abs', 'chest'], sharedWith: [] }
+    ];
+    data.workouts = [{
+      id: 'abs-completed-today',
+      date: '2026-06-01',
+      muscleIds: ['abs'],
+      exercises: [{
+        id: 'abs-completed-today-exercise',
+        name: 'Sit-Up',
+        muscleIds: ['abs'],
+        equipment: 'Bodyweight',
+        restDurationSeconds: 0,
+        sets: [{
+          id: 'abs-completed-today-set',
+          targetReps: 8,
+          status: 'performed',
+          actualReps: 8,
+          confirmedAt: '2026-06-01T12:00:00.000Z'
+        }]
+      }]
+    }];
+
+    render(
+      <StrengthRhythmMetadataProvider data={data} date="2026-06-01" completions={[]}>
+        <RhythmActivityMetadata rhythm={workoutRhythm} />
+      </StrengthRhythmMetadataProvider>
+    );
+
+    const plan = screen.getByRole('group', { name: 'Workout plan' });
+    expect(within(plan).getByText('Mixed routine')).toBeTruthy();
+    expect(within(plan).queryByText('Abs only')).toBeNull();
+  });
+
   it('shows the workout name saved with the linked completion, not the renamed routine or current recommendation', async () => {
     const user = userEvent.setup();
     const asOfDate = localDateInTimeZone(new Date(), 'UTC');

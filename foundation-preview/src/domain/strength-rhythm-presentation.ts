@@ -1,9 +1,6 @@
 import type { DatedRhythmCompletion } from './rhythm-completion.ts';
 import { selectStrengthRotationAssignment } from './strength-rotation.ts';
-import {
-  rankStrengthWorkouts,
-  selectStrengthMuscleScores
-} from './strength.ts';
+import { selectStrengthWorkoutRecommendations } from './strength.ts';
 import type {
   StrengthData,
   StrengthMode,
@@ -34,10 +31,7 @@ export function selectStrengthRhythmWorkoutPresentation(input: {
   const mode = savedSetting?.mode ?? 'recommended';
 
   if (mode === 'recommended') {
-    const recommendations = rankStrengthWorkouts(
-      selectStrengthMuscleScores(input.data, input.date),
-      input.data.savedWorkouts
-    );
+    const recommendations = selectStrengthWorkoutRecommendations(input.data, input.date);
     const workouts = recommendations.flatMap(recommendation => {
       const workout = input.data.savedWorkouts.find(item => item.id === recommendation.id);
       return workout ? [workout] : [];

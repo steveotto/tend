@@ -31,6 +31,14 @@ import { localDateString } from '../src/domain/money-goals.ts';
 
 afterEach(cleanup);
 
+function expectPlainProfileHealth(summary: HTMLElement, tone: 'red' | 'yellow' | 'green' | 'neutral') {
+  const score = summary.querySelector<HTMLElement>('.person-profile-overall-score');
+  expect(score).toBeTruthy();
+  expect(score?.classList.contains('score-presentation--plain')).toBe(true);
+  expect(score?.classList.contains('score-number-badge')).toBe(false);
+  expect(score?.dataset.scoreTone).toBe(tone);
+}
+
 const linkedRhythm: RhythmPreview = {
   id: 'user-rhythm-33333333-3333-4333-8333-333333333333',
   title: 'Avery and Morgan walk',
@@ -482,6 +490,7 @@ describe('shared person profile', () => {
     expect(screen.queryByLabelText('Anniversary: Jun 12')).toBeNull();
     expect(screen.queryByLabelText('Connection cadence: Weekly')).toBeNull();
     const overallHealth = screen.getByRole('region', { name: 'Overall Health summary' });
+    expectPlainProfileHealth(overallHealth, 'green');
     const overallHeader = overallHealth.querySelector('.health-score-breakdown__header');
     expect(Array.from(overallHeader!.children).map(child => child.tagName)).toEqual(['DIV', 'SPAN', 'BUTTON']);
     expect(overallHeader?.querySelector('h3')?.textContent).toBe('Health');
@@ -801,6 +810,7 @@ describe('shared person profile', () => {
     );
     const profile = screen.getByRole('main', { name: 'Avery Brooks' });
     const overall = within(profile).getByRole('region', { name: 'Overall Health summary' });
+    expectPlainProfileHealth(overall, 'neutral');
     expect(within(overall).getByRole('meter', { name: 'Overall Health score' })
       .getAttribute('aria-valuetext')).toBe('Score unavailable');
     await user.click(within(overall).getByRole('button', {
@@ -832,6 +842,7 @@ describe('shared person profile', () => {
     render(<ProfileHarness rhythms={[linkedRhythm]} rhythmScores={rhythmScores} />);
     const profile = screen.getByRole('main', { name: 'Avery Brooks' });
     const overall = within(profile).getByRole('region', { name: 'Overall Health summary' });
+    expectPlainProfileHealth(overall, 'red');
     expect(within(overall).getByRole('meter', { name: 'Overall Health score' })
       .getAttribute('aria-valuenow')).toBe('0');
     expect(within(overall).getByRole('meter', { name: 'Overall Health progress score' })
@@ -1461,6 +1472,7 @@ describe('shared person profile', () => {
     expect(screen.queryByRole('button', { name: /Morgan-only connection/ })).toBeNull();
 
     const overall = screen.getByRole('region', { name: 'Overall Health summary' });
+    expectPlainProfileHealth(overall, 'yellow');
     expect(within(overall).getByRole('meter', {
       name: 'Overall Health progress score'
     }).getAttribute('aria-valuenow')).toBe('50');

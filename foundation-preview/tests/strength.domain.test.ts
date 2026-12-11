@@ -41,6 +41,7 @@ import {
   saveStrengthScoringSetup,
   selectStrengthConsistency,
   selectStrengthMuscleScores,
+  selectStrengthWorkoutRecommendations,
   selectPreviousStrengthSetValues,
   selectNextStrengthSessionSet,
   selectStrengthSessionExecutionOrder,
@@ -106,6 +107,28 @@ function confirmedChestLog(date: string, id: string): StrengthWorkoutLog {
       equipment: 'Barbell',
       loadMeaning: 'total',
       restDurationSeconds: 60,
+      sets: [{
+        id: `${id}-set`,
+        targetReps: 8,
+        status: 'performed',
+        actualReps: 8,
+        confirmedAt: `${date}T12:00:00.000Z`
+      }]
+    }]
+  };
+}
+
+function confirmedAbsLog(date: string, id: string): StrengthWorkoutLog {
+  return {
+    id,
+    date,
+    muscleIds: ['abs'],
+    exercises: [{
+      id: `${id}-exercise`,
+      name: 'Sit-Up',
+      muscleIds: ['abs'],
+      equipment: 'Bodyweight',
+      restDurationSeconds: 0,
       sets: [{
         id: `${id}-set`,
         targetReps: 8,
@@ -1474,7 +1497,102 @@ describe('Strength selector and command behavior', () => {
     expect(ranked.find(item => item.id === 'back-biceps')?.reason)
       .toContain('14 days beyond its 7-day training interval');
     expect(ranked.find(item => item.id === 'back-biceps')?.reason)
-      .toContain('5 days beyond its 7-day training interval');
+      .not.toContain('Biceps is 5 days beyond');
+    expect(ranked.find(item => item.id === 'back-biceps')?.priority.muscleId).toBe('back');
+  });
+
+  it('suppresses only Abs-only recommendations after qualifying same-day training and derives it from history', () => {
+    const data = syntheticData();
+    data.settings.muscleIntervals.abs = 1;
+    data.settings.preferredRestDays.abs = 0;
+    data.savedWorkouts = [
+      { id: 'abs-a', name: 'Abs A', muscleIds: ['abs'], sharedWith: [] },
+      { id: 'abs-b', name: 'Abs B', muscleIds: ['abs'], sharedWith: [] },
+      { id: 'mixed', name: 'Abs and Chest', muscleIds: ['abs', 'chest'], sharedWith: [] },
+      { id: 'chest', name: 'Chest', muscleIds: ['chest'], sharedWith: [] }
+    ];
+
+    expect(selectStrengthWorkoutRecommendations(data, '2026-10-22').map(item => item.id))
+      .toEqual(['abs-a', 'abs-b', 'mixed', 'chest']);
+
+    data.workouts = [confirmedAbsLog('2026-10-22', 'abs-today')];
+    expect(selectStrengthWorkoutRecommendations(data, '2026-10-22').map(item => item.id))
+      .toEqual(['mixed', 'chest']);
+    expect(selectStrengthWorkoutRecommendations(data, '2026-10-23').map(item => item.id))
+      .toContain('abs-a');
+
+    data.workouts = [confirmedAbsLog('2026-10-21', 'abs-yesterday')];
+    expect(selectStrengthWorkoutRecommendations(data, '2026-10-22').map(item => item.id))
+      .toContain('abs-a');
+  });
+
+  it('does not count non-performed or non-Abs exercise activity as qualifying Abs training', () => {
+    const data = syntheticData();
+    data.settings.muscleIntervals.abs = 1;
+    data.settings.preferredRestDays.abs = 0;
+    data.savedWorkouts = [
+      { id: 'abs', name: 'Abs', muscleIds: ['abs'], sharedWith: [] }
+    ];
+    const skippedAbsLog = confirmedAbsLog('2026-10-22', 'abs-skipped');
+    skippedAbsLog.exercises![0]!.sets[0] = {
+      id: 'abs-skipped-set',
+      targetReps: 8,
+      status: 'skipped'
+    };
+    const otherMuscleLog = confirmedAbsLog('2026-10-22', 'other-muscle');
+    const performedOtherMuscleLog: StrengthWorkoutLog = {
+      ...otherMuscleLog,
+      exercises: [{
+        ...otherMuscleLog.exercises![0]!,
+        muscleIds: ['chest']
+      }]
+    };
+
+    for (const log of [skippedAbsLog, performedOtherMuscleLog]) {
+      data.workouts = [log];
+      expect(selectStrengthWorkoutRecommendations(data, '2026-10-22').map(item => item.id))
+        .toContain('abs');
+    }
+
+    data.workouts = [confirmedAbsLog('2026-10-22', 'abs-performed')];
+    expect(selectStrengthWorkoutRecommendations(data, '2026-10-22')).toEqual([]);
+    data.workouts = [];
+    expect(selectStrengthWorkoutRecommendations(data, '2026-10-22').map(item => item.id))
+      .toContain('abs');
+
+    const template: StrengthSavedWorkout = {
+      ...data.savedWorkouts[0]!,
+      includeWarmup: false,
+      exercises: [{
+        id: 'unfinished-abs-exercise',
+        name: 'Crunch',
+        muscleIds: ['abs'],
+        equipment: 'Bodyweight',
+        loadMeaning: 'bodyweight',
+        restDurationSeconds: 0,
+        sets: [{ id: 'unfinished-abs-set', targetReps: 8 }]
+      }]
+    };
+    const created = createStrengthGuidedSession(template, {
+      id: 'unfinished-abs-session',
+      date: '2026-10-22',
+      startedAt: '2026-10-22T12:00:00.000Z',
+      timeZone: 'UTC'
+    });
+    expect(created.valid).toBe(true);
+    if (!created.valid) return;
+    const confirmedDraftSet = confirmStrengthSessionSet(
+      created.session,
+      'unfinished-abs-exercise',
+      'unfinished-abs-set',
+      8,
+      '2026-10-22T12:15:00.000Z'
+    );
+    expect(confirmedDraftSet.valid).toBe(true);
+    if (!confirmedDraftSet.valid) return;
+    data.guidedSessionDraft = confirmedDraftSet.session;
+    expect(selectStrengthWorkoutRecommendations(data, '2026-10-22').map(item => item.id))
+      .toContain('abs');
   });
 
   it('distinguishes never logged groups from known overdue duration', () => {
@@ -1488,8 +1606,85 @@ describe('Strength selector and command behavior', () => {
       data.savedWorkouts
     );
     expect(ranked).toHaveLength(1);
-    expect(ranked[0]?.reason).toContain('unlogged muscle group');
-    expect(ranked[0]?.reason).toContain('no known overdue duration');
+    expect(ranked[0]?.priority.label).toBe('Not trained yet');
+    expect(ranked[0]?.reason).toContain('no recorded training history');
+  });
+
+  it('ranks Chest and Biceps by relative interval urgency and formats their timing', () => {
+    const data = syntheticData();
+    data.settings.muscleIntervals.chest = 4;
+    data.settings.muscleIntervals.biceps = 3;
+    data.settings.preferredRestDays.chest = 1;
+    data.settings.preferredRestDays.biceps = 1;
+    data.savedWorkouts = [
+      { id: 'chest', name: 'Chest day', muscleIds: ['chest'], sharedWith: [] },
+      { id: 'biceps', name: 'Biceps day', muscleIds: ['biceps'], sharedWith: [] }
+    ];
+    data.workouts = [
+      confirmedChestLog('2026-10-19', 'chest-three-days-ago'),
+      { id: 'biceps-eight-days-ago', date: '2026-10-14', muscleIds: ['biceps'] }
+    ];
+
+    const ranked = rankStrengthWorkouts(selectStrengthMuscleScores(data, '2026-10-22'), data.savedWorkouts);
+    expect(ranked.map(item => item.id)).toEqual(['biceps', 'chest']);
+    expect(ranked[0]?.priority).toMatchObject({
+      status: 'overdue',
+      label: 'Overdue · 5 days',
+      muscleId: 'biceps'
+    });
+    expect(ranked[1]?.priority).toMatchObject({
+      status: 'ready',
+      label: 'Ready · due tomorrow',
+      muscleId: 'chest'
+    });
+  });
+
+  it('labels due-today and missing-history targets without inventing urgency', () => {
+    const data = syntheticData();
+    data.settings.muscleIntervals.chest = 4;
+    data.settings.muscleIntervals.biceps = 3;
+    data.settings.preferredRestDays.chest = 1;
+    data.settings.preferredRestDays.biceps = 1;
+    data.savedWorkouts = [
+      { id: 'chest', name: 'Chest day', muscleIds: ['chest'], sharedWith: [] },
+      { id: 'biceps', name: 'Biceps day', muscleIds: ['biceps'], sharedWith: [] },
+      { id: 'abs', name: 'Abs day', muscleIds: ['abs'], sharedWith: [] }
+    ];
+    data.workouts = [
+      confirmedChestLog('2026-10-18', 'chest-due-today'),
+      { id: 'biceps-overdue', date: '2026-10-14', muscleIds: ['biceps'] }
+    ];
+
+    const ranked = rankStrengthWorkouts(selectStrengthMuscleScores(data, '2026-10-22'), data.savedWorkouts);
+    expect(ranked.map(item => item.id)).toEqual(['biceps', 'chest', 'abs']);
+    expect(ranked.find(item => item.id === 'chest')?.priority.label).toBe('Due today');
+    expect(ranked.find(item => item.id === 'abs')?.priority.label).toBe('Not trained yet');
+  });
+
+  it('uses the single most urgent declared target, with deterministic ties and no target-count boost', () => {
+    const data = syntheticData();
+    data.settings.muscleIntervals.chest = 4;
+    data.settings.muscleIntervals.shoulders = 8;
+    data.settings.muscleIntervals.biceps = 3;
+    data.settings.preferredRestDays.chest = 1;
+    data.settings.preferredRestDays.shoulders = 1;
+    data.settings.preferredRestDays.biceps = 1;
+    data.savedWorkouts = [
+      { id: 'mixed', name: 'Chest and Shoulders', muscleIds: ['chest', 'shoulders'], sharedWith: [] },
+      { id: 'chest-a', name: 'Chest A', muscleIds: ['chest'], sharedWith: [] },
+      { id: 'chest-b', name: 'Chest B', muscleIds: ['chest'], sharedWith: [] },
+      { id: 'biceps', name: 'Biceps', muscleIds: ['biceps'], sharedWith: [] }
+    ];
+    data.workouts = [
+      confirmedChestLog('2026-10-19', 'chest-three-days-ago'),
+      { id: 'shoulders-six-days-ago', date: '2026-10-16', muscleIds: ['shoulders'] },
+      { id: 'biceps-eight-days-ago', date: '2026-10-14', muscleIds: ['biceps'] }
+    ];
+
+    const ranked = rankStrengthWorkouts(selectStrengthMuscleScores(data, '2026-10-22'), data.savedWorkouts);
+    expect(ranked.map(item => item.id)).toEqual(['biceps', 'mixed', 'chest-a', 'chest-b']);
+    expect(ranked.find(item => item.id === 'mixed')?.priority.muscleId).toBe('chest');
+    expect(ranked.find(item => item.id === 'mixed')?.reason).toContain('Chest');
   });
 
   it('preserves date-independent template history, identity, and unrelated logs through commands', () => {

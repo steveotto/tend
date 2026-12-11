@@ -8,6 +8,7 @@ import { formatScore } from '../domain/score-display.ts';
 import { useScoreTone } from './ScoreColorSettings.tsx';
 import { CategoryHealthBadge } from './Cards.tsx';
 import { HealthScoreBreakdown } from './HealthScoreBreakdown.tsx';
+import type { ScorePresentation } from './HealthScoreBreakdown.tsx';
 import { HealthScoreDetailsContent } from './HealthScoreDetailsContent.tsx';
 import { HealthInfoIdentityCard } from './HealthInfoIdentityCard.tsx';
 import { HealthScoringDetailsCard } from './HealthScoringDetailsCard.tsx';
@@ -46,6 +47,7 @@ type PersonHealthSummaryProps = {
   infoLabel?: string;
   scoreLabel?: string;
   progressLabel?: string;
+  scorePresentation?: ScorePresentation;
 };
 
 export function PersonHealthSummary({
@@ -72,7 +74,8 @@ export function PersonHealthSummary({
   summaryDisclosureLabel,
   infoLabel,
   scoreLabel,
-  progressLabel
+  progressLabel,
+  scorePresentation
 }: PersonHealthSummaryProps) {
   const [expanded, setExpanded] = useState(false);
   const [componentScoresExpanded, setComponentScoresExpanded] = useState(false);
@@ -106,6 +109,7 @@ export function PersonHealthSummary({
       showMeasureCaptions={showMeasureCaptions}
       showHealthMeter={showHealthMeter}
       headerStyle={headerStyle}
+      {...(scorePresentation === undefined ? {} : { scorePresentation })}
       summaryContent={summaryContent}
       {...(detailsContent === undefined ? {} : { detailsContent })}
       {...(detailsDialogTitle === undefined ? {} : { detailsDialogTitle })}

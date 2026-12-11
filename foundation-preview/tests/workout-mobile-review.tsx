@@ -31,12 +31,15 @@ document.documentElement.dataset.mobileTextSize = textSizes[size].mobile;
 document.documentElement.dataset.mobileTextSizeLevel = textSizes[size].level;
 
 const workoutState = params.get('state') ?? 'ordinary';
+const requestedExerciseName = params.get('exercise-name');
 const workoutName = params.get('workout-name') === 'long'
   ? 'Chest, Shoulders, and Triceps Strength and Conditioning Session'
   : workoutState === 'superset' ? 'Power Abs' : 'Chest & Triceps';
 const exerciseA: StrengthWorkoutExercise = {
   id: 'synthetic-workout-a',
-  name: workoutState === 'ordinary'
+  name: requestedExerciseName === 'short'
+    ? 'Bench Press'
+    : workoutState === 'ordinary'
     ? 'Incline Dumbbell Press — neutral-grip variation'
     : 'Weighted Decline Sit-Up',
   muscleIds: ['chest'],

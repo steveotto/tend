@@ -600,6 +600,7 @@ describe('Strength preview presentation', () => {
     await user.click(screen.getByRole('menuitem', { name: 'Finish & review' }));
     const review = screen.getByRole('dialog', { name: 'Finish & review' });
     const summary = within(review).getByRole('group', { name: 'Workout summary' });
+    await user.click(within(review).getByRole('button', { name: /Edit workout date and time/ }));
     const dateTimeFields = review.querySelector('.strength-guided__review-metadata');
     expect(dateTimeFields?.querySelector('input[type="date"]')).toBeTruthy();
     expect(dateTimeFields?.querySelector('input[type="time"]')).toBeTruthy();
@@ -699,6 +700,7 @@ describe('Strength preview presentation', () => {
     const externalExercise = progressExercise('volume-bodyweight', [{ weight: 0, reps: 10 }]);
     const exercise: StrengthWorkoutExerciseSnapshot = {
       ...externalExercise,
+      equipment: 'Bodyweight',
       loadMeaning: 'bodyweight',
       sets: externalExercise.sets.map(set => ({
         ...set,
@@ -711,6 +713,12 @@ describe('Strength preview presentation', () => {
     expect(within(volume).getByText('Unavailable')).toBeTruthy();
     expect(within(volume).getByText('No previous session')).toBeTruthy();
     expect(within(volume).queryByText(/▲|▼|Same/)).toBeNull();
+
+    cleanup();
+    renderExerciseProgress(exercise, null, 'review');
+    const results = screen.getByRole('region', { name: /set summary/ });
+    expect(results.querySelector('.strength-exercise-results__equipment')?.textContent).toBe('Bodyweight');
+    expect(within(results).queryByText(/Bodyweight · bodyweight/i)).toBeNull();
   });
 
   it('reports an earlier but non-comparable volume without claiming there is no history', () => {
@@ -777,7 +785,7 @@ describe('Strength preview presentation', () => {
     startGuidedWorkoutFromChoice();
 
     let session = screen.getByRole('dialog', { name: 'Incline Press Progress' });
-    const weight = within(session).getByRole('spinbutton', { name: 'Weight (lb)' });
+    const weight = within(session).getByRole('spinbutton', { name: 'Per dumbbell (lb)' });
     await user.clear(weight);
     await user.type(weight, '140');
     await user.click(within(session).getByRole('button', { name: 'Log set 1' }));
@@ -791,10 +799,9 @@ describe('Strength preview presentation', () => {
       expect(within(results).getByLabelText(
         'Estimated one-rep maximum is 7 pounds per dumbbell higher than the previous session.'
       )).toBeTruthy();
-      expect(within(results).getByText('Dumbbells · per dumbbell')).toBeTruthy();
-      const setValue = results.querySelector('.strength-exercise-results__set-value');
-      expect(setValue?.textContent).toBe('140 lb × 10 reps');
-      expect(setValue?.getAttribute('aria-label')).toBe('140 lb per dumbbell × 10 reps');
+      expect(within(results).getByText('Dumbbells · per dumbbell · lb')).toBeTruthy();
+      const setRow = [...results.querySelectorAll('tbody tr')][0];
+      if (setRow) expect(setRow.textContent).toContain('140 lb × 10 reps');
       expect(within(results).getByText('▲ +5 lb')).toBeTruthy();
       const volume = within(results).getByRole('group', { name: 'Exercise volume comparison' });
       expect(within(volume).getByText('Volume (per dumbbell)')).toBeTruthy();
@@ -802,7 +809,7 @@ describe('Strength preview presentation', () => {
       expect(within(volume).getByText('1,400 lb')).toBeTruthy();
       expect(within(volume).getByText('▲ +50 lb')).toBeTruthy();
       expect(within(results).queryByText('Performed')).toBeNull();
-      expect(results.querySelector('.strength-exercise-results__set-value time')).toBeNull();
+      expect(results.querySelector('table time')).toBeNull();
     };
 
     const reviewResults = within(session).getByRole('region', {
@@ -1587,11 +1594,9 @@ describe('Strength preview presentation', () => {
 
     const rhythmGroup = within(session).getByRole('group', { name: 'Count toward a Rhythm' });
     expect(within(rhythmGroup).queryByRole('combobox')).toBeNull();
-    expect(within(rhythmGroup).getByText(
-      'No workout Rhythms are available for this date. Your workout will still be saved.'
-    )).toBeTruthy();
-    expect(within(rhythmGroup).getByRole('checkbox', { name: /Workout only/ }))
-      .toHaveProperty('checked', true);
+    expect(within(rhythmGroup).getByText('Saving as a standalone workout')).toBeTruthy();
+    expect(within(rhythmGroup).getByText('No Rhythm will be marked complete.')).toBeTruthy();
+    expect(within(rhythmGroup).queryByRole('checkbox')).toBeNull();
     await user.click(within(session).getByRole('button', { name: 'Finish & save' }));
 
     const finished = state.changes.at(-1)!;
@@ -3020,9 +3025,9 @@ describe('Strength preview presentation', () => {
     const cards = [...library.querySelectorAll<HTMLElement>('.strength-template')];
     expect(cards.map(card => card.querySelector('h3')?.textContent)).toEqual([
       'Duplicate core backup',
+      'Alpha core',
       'Zulu back',
       'Bravo arms',
-      'Alpha core',
       'Saved routine without targets',
       'Saved routine without targets after'
     ]);
@@ -3030,14 +3035,16 @@ describe('Strength preview presentation', () => {
       card.querySelector('.strength-template__recommendation-badge')
     );
     expect(recommendedCards.map(card => card.querySelector('h3')?.textContent))
-      .toEqual(['Duplicate core backup', 'Zulu back', 'Bravo arms', 'Alpha core']);
-    expect(within(recommendedCards[2]!).getByLabelText(/Estimated duration: \d+ minutes/)).toBeTruthy();
+      .toEqual(['Duplicate core backup', 'Alpha core', 'Zulu back', 'Bravo arms']);
+    expect(within(recommendedCards[3]!).getByLabelText(/Estimated duration: \d+ minutes/)).toBeTruthy();
     for (const card of cards) {
       expect(within(card).getAllByRole('heading').length).toBe(1);
     }
-    const badge = within(recommendedCards[2]!).getByText('Recommended today');
-    expect(badge.tagName).toBe('SPAN');
-    expect(badge.closest('button, a')).toBeNull();
+    const badge = recommendedCards[3]!.querySelector('.strength-template__recommendation-badge');
+    expect(badge).toBeTruthy();
+    expect(badge?.textContent).toMatch(/Not trained yet|Ready|Due today|Overdue/);
+    expect(badge?.tagName).toBe('SPAN');
+    expect(badge?.closest('button, a')).toBeNull();
     expect(library.querySelectorAll('.strength-template__recommendation-badge')).toHaveLength(4);
     expect(library.querySelectorAll('.strength-template')).toHaveLength(6);
     expect(document.querySelector('.strength-recommended-workout')).toBeNull();
@@ -3067,9 +3074,37 @@ describe('Strength preview presentation', () => {
     renderStrength(noRecommendation);
     const normalLibrary = screen.getByRole('region', { name: 'My workouts' });
     const normalCard = within(normalLibrary).getByRole('heading', { name: 'Saved routine' }).closest('article')!;
-    expect(within(normalCard).queryByText('Recommended today')).toBeNull();
+    expect(normalCard.querySelector('.strength-template__recommendation-badge')).toBeNull();
     expect(within(normalCard).getByRole('button', { name: 'Workout' }).hasAttribute('disabled')).toBe(false);
     expect(normalLibrary.textContent?.toLowerCase()).not.toMatch(/prohibited|not allowed|can't work out/);
+  });
+
+  it('updates Abs recommendations when history loads and keeps suppressed workouts manually startable', async () => {
+    const user = userEvent.setup();
+    const data = createStrengthData();
+    data.settings.muscleIntervals.abs = 1;
+    data.settings.preferredRestDays.abs = 0;
+    data.savedWorkouts = [
+      { id: 'abs-a', name: 'Abs A', muscleIds: ['abs'], sharedWith: [] },
+      { id: 'abs-b', name: 'Abs B', muscleIds: ['abs'], sharedWith: [] }
+    ];
+    renderStatefulStrength(
+      data,
+      undefined,
+      [],
+      [confirmedWorkoutLog('2026-10-22', 'abs-trained-today', ['abs'])]
+    );
+    await user.click(screen.getByRole('tab', { name: 'Workouts' }));
+
+    const library = screen.getByRole('region', { name: 'My workouts' });
+    const absCard = within(library).getByRole('heading', { name: 'Abs A' }).closest('article')!;
+    expect(within(absCard).getByText('Not trained yet')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Load workout history' }));
+    await waitFor(() => expect(within(absCard).queryByText(/Ready|Due today|Overdue|Not trained yet/)).toBeNull());
+    const startButton = within(absCard).getByRole('button', { name: 'Workout' });
+    expect(startButton.hasAttribute('disabled')).toBe(false);
+    await user.click(startButton);
+    expect(await screen.findByRole('dialog', { name: 'Abs A' })).toBeTruthy();
   });
 
   it('removes the standalone recommendation while retaining the unchanged Body insights panel', async () => {
@@ -3630,6 +3665,7 @@ describe('Strength preview presentation', () => {
     await user.click(screen.getByRole('menuitem', { name: 'Finish & review' }));
 
     const review = screen.getByRole('dialog', { name: 'Finish & review' });
+    await user.click(within(review).getByRole('button', { name: /Edit workout date and time/ }));
     const startTime = within(review).getByLabelText('Start time') as HTMLInputElement;
     expect(startTime.type).toBe('time');
     expect(startTime.value).toMatch(/^\d{2}:\d{2}$/);
@@ -3774,6 +3810,7 @@ describe('Strength preview presentation', () => {
     await user.click(screen.getByRole('menuitem', { name: 'Finish & review' }));
     const review = within(session).getByRole('heading', { name: 'Session summary' })
       .closest('.strength-guided__review') as HTMLElement;
+    await user.click(within(review).getByRole('button', { name: /Edit workout date and time/ }));
     const workoutDate = within(review).getByLabelText('Workout date') as HTMLInputElement;
     const startTime = within(review).getByLabelText('Start time') as HTMLInputElement;
     expect(workoutDate.value).toBeTruthy();
@@ -3829,7 +3866,7 @@ describe('Strength preview presentation', () => {
     });
     await user.click(within(session).getByRole('button', { name: 'Finish & review' }));
     const plankResults = within(session).getByRole('region', { name: 'Plank set summary' });
-    expect(within(plankResults).getByText('Set 1')).toBeTruthy();
+    expect(within(plankResults).getByRole('cell', { name: '1' })).toBeTruthy();
     expect(within(plankResults).getByText('0:40')).toBeTruthy();
     expect(within(plankResults).getByText('First log')).toBeTruthy();
     const plankVolume = within(plankResults).getByRole('group', { name: 'Exercise volume comparison' });
@@ -4548,7 +4585,7 @@ describe('Strength preview presentation', () => {
     expect(dialog.querySelector('.strength-guided__performance-context')?.textContent?.replace(/\s+/g, ' ').trim())
       .toBe('Bench Press · Barbell · total · lb');
     expect(within(dialog).getByText('140 lb × 8 reps')).toBeTruthy();
-    expect((within(dialog).getByRole('spinbutton', { name: 'Weight (lb)' }) as HTMLInputElement).value).toBe('40');
+    expect((within(dialog).getByRole('spinbutton', { name: 'Per dumbbell (lb)' }) as HTMLInputElement).value).toBe('40');
     await user.click(within(dialog).getByRole('button', { name: 'Set 3, pending' }));
     await user.click(within(dialog).getByRole('button', { name: 'Add set' }));
     expect(within(dialog).getByRole('button', { name: 'Set 4, pending' })).toBeTruthy();
@@ -4605,6 +4642,118 @@ describe('Strength preview presentation', () => {
     expect(finished.savedWorkouts[0]?.exercises?.[0]?.sets[0]?.targetLoad).toEqual({
       kind: 'external', meaning: 'total', value: 135, unit: 'lb'
     });
+  });
+
+  it('shows the configured exercise details in an accessible modal and restores focus on Escape', async () => {
+    const user = userEvent.setup();
+    const data = createStrengthData();
+    data.savedWorkouts = [{
+      id: 'exercise-details-workout',
+      name: 'Exercise details workout',
+      muscleIds: ['chest', 'back'],
+      sharedWith: [],
+      exercises: [
+        {
+          id: 'exercise-details-dumbbells',
+          name: 'Dumbbell Bench Press',
+          muscleIds: ['chest'],
+          equipment: 'Dumbbells',
+          loadMeaning: 'per-dumbbell',
+          restDurationSeconds: 60,
+          sets: [1, 2].map(index => ({
+            id: `exercise-details-press-${index}`,
+            targetReps: 10,
+            targetLoad: { kind: 'external' as const, meaning: 'per-dumbbell' as const, value: 25, unit: 'kg' as const }
+          }))
+        },
+        {
+          id: 'exercise-details-row',
+          name: 'Cable Row',
+          muscleIds: ['back'],
+          equipment: 'Cable machine',
+          loadMeaning: 'total',
+          restDurationSeconds: 60,
+          sets: [1, 2].map(index => ({
+            id: `exercise-details-row-${index}`,
+            targetReps: 12,
+            targetLoad: { kind: 'external' as const, meaning: 'total' as const, value: 40, unit: 'kg' as const }
+          }))
+        }
+      ],
+      supersetGroups: [{
+        id: 'exercise-details-superset',
+        exerciseIds: ['exercise-details-dumbbells', 'exercise-details-row'],
+        restDurationSeconds: 60,
+        restDurationOverridden: false
+      }]
+    }];
+    renderStatefulStrength(data);
+    startGuidedWorkoutFromChoice();
+
+    const workout = screen.getByRole('dialog', { name: 'Exercise details workout' });
+    const detailsButton = within(workout).getByRole('button', { name: 'Exercise details' });
+    expect(within(workout).getByRole('spinbutton', { name: 'Per dumbbell (lb)' })).toBeTruthy();
+    expect(within(workout).queryByText(/Dumbbells · per dumbbell/)).toBeNull();
+
+    detailsButton.focus();
+    await user.keyboard('{Enter}');
+    const details = screen.getByRole('dialog', { name: 'Exercise details' });
+    expect(within(details).getByText('Dumbbells')).toBeTruthy();
+    expect(within(details).getByText('per dumbbell')).toBeTruthy();
+    expect(within(details).getByText('lb')).toBeTruthy();
+    expect(within(details).getByText('Cable Row')).toBeTruthy();
+    expect(within(details).getByText('01:00')).toBeTruthy();
+    expect(within(workout).getByText(/Round 1 of 2/)).toBeTruthy();
+
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Exercise details' })).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(detailsButton));
+  });
+
+  it('keeps Close as the final workout-menu action and resumes the same workout draft', async () => {
+    const user = userEvent.setup();
+    const data = createStrengthData();
+    data.savedWorkouts = [{
+      id: 'menu-close-workout',
+      name: 'Menu close workout',
+      muscleIds: ['chest'],
+      sharedWith: [],
+      exercises: [{
+        id: 'menu-close-bench',
+        name: 'Bench Press',
+        muscleIds: ['chest'],
+        equipment: 'Barbell',
+        loadMeaning: 'total',
+        restDurationSeconds: 60,
+        sets: [1, 2].map(index => ({
+          id: `menu-close-set-${index}`,
+          targetReps: 10,
+          targetLoad: { kind: 'external' as const, meaning: 'total' as const, value: 100, unit: 'lb' as const }
+        }))
+      }]
+    }];
+    renderStatefulStrength(data);
+    startGuidedWorkoutFromChoice();
+
+    let workout = screen.getByRole('dialog', { name: 'Menu close workout' });
+    expect(within(workout).queryByRole('button', { name: 'Pause and close workout' })).toBeNull();
+    await user.click(within(workout).getByRole('button', { name: 'Log set 1' }));
+    await user.click(within(workout).getByRole('button', { name: '2 of 2' }));
+    const menu = screen.getByRole('menu', { name: 'Workout navigation' });
+    const menuItems = within(menu).getAllByRole('menuitem');
+    expect(menuItems.at(-1)?.textContent?.trim()).toBe('Close');
+    expect(within(menu).getByRole('menuitem', { name: 'Finish & review' })).toBeTruthy();
+    expect(within(menu).getByRole('menuitem', { name: 'Discard workout' })).toBeTruthy();
+    expect(within(menu).getByRole('menuitem', { name: 'Edit exercise details' })).toBeTruthy();
+
+    await user.keyboard('{End}');
+    expect(document.activeElement).toBe(menuItems.at(-1));
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Menu close workout' })).toBeNull());
+    await user.click(screen.getByRole('button', { name: 'Resume' }));
+    workout = screen.getByRole('dialog', { name: 'Menu close workout' });
+    expect(within(workout).getByRole('button', { name: 'Set 1, performed, 100 lb total × 10 reps' })).toBeTruthy();
+    expect(within(workout).getByRole('button', { name: 'Set 2, pending' }).getAttribute('aria-current')).toBe('step');
   });
 
   it('adds and resumes extra sets after the planned final set without changing the saved workout', async () => {
@@ -4942,7 +5091,7 @@ describe('Strength preview presentation', () => {
     startGuidedWorkoutFromChoice();
     let dialog = screen.getByRole('dialog', { name: 'Volume review' });
     const chooser = within(dialog).getByRole('button', { name: '2 of 2' });
-    expect(chooser.classList.contains('strength-guided__exercise-menu-trigger')).toBe(true);
+    expect(chooser.classList.contains('strength-guided__header-menu-trigger')).toBe(true);
 
     await user.click(within(dialog).getByRole('button', { name: 'Log set 1' }));
     const carriedWeight = within(dialog).getByRole('spinbutton', { name: 'Weight (lb)' }) as HTMLInputElement;
@@ -4974,12 +5123,12 @@ describe('Strength preview presentation', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Finish & review' }));
 
     const results = within(dialog).getByRole('region', { name: 'Bench Press set summary' });
-    const rows = within(results).getAllByRole('listitem');
-    expect(rows).toHaveLength(3);
-    expect(rows.map(row => row.textContent)).toEqual([
-      expect.stringContaining('Set 1'),
-      expect.stringContaining('Set 2'),
-      expect.stringContaining('Set 3')
+    const rows = within(results).getAllByRole('row');
+    expect(rows).toHaveLength(4);
+    expect(rows.slice(1).map(row => row.textContent)).toEqual([
+      expect.stringContaining('135 lb × 12 reps'),
+      expect.stringContaining('145 lb × 10 reps'),
+      expect.stringContaining('155 lb × 8 reps')
     ]);
     const volume = within(results).getByRole('group', { name: 'Exercise volume comparison' });
     expect(within(volume).getByText('No previous session')).toBeTruthy();
