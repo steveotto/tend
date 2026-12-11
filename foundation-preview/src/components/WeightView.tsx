@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent, MouseEvent } from 'react';
-import { formatScore } from '../domain/score-display.ts';
 import {
   deleteWeightMeasurement,
   formatWeight,
@@ -50,6 +49,7 @@ import { SegmentedTabs } from './SegmentedTabs.tsx';
 import type { SegmentedTab } from './SegmentedTabs.tsx';
 import type { HealthAggregateEvidence } from './HealthScoringDetailsCard.tsx';
 import { ToolZone, ToolZoneTrendingUpIcon } from './ToolZone.tsx';
+import { WeightInsightsSection } from './WeightInsightsSection.tsx';
 
 export type WeightViewProps = {
   data: WeightData;
@@ -149,7 +149,6 @@ export function WeightView({
   const wasFoundationActiveRef = useRef(false);
   const progress = selectWeightProgress(data, today);
   const measurements = validWeightMeasurements(data, today);
-  const trackingSetupRequired = !weightGoalSettings(data.goals) && measurements.records.length === 0;
   const activeWeightRhythms = rhythms.filter(rhythm => foundationRhythmIds(rhythm).includes('health-weight'));
   const archivedWeightRhythms = archivedRhythms.filter(rhythm => foundationRhythmIds(rhythm).includes('health-weight'));
   const weightFoundation = foundations.find(foundation => foundation.id === 'health-weight');
@@ -206,6 +205,17 @@ export function WeightView({
       return;
     }
     setActionError('');
+  }
+
+  function viewAllHistory() {
+    if (foundationNavigation) {
+      setSelectedTab('measurements');
+      return;
+    }
+    document.getElementById('weight-history-heading')?.scrollIntoView?.({
+      behavior: 'smooth',
+      block: 'start'
+    });
   }
 
   return (
@@ -274,61 +284,14 @@ export function WeightView({
               />
             }
           >
-            <section className="weight-latest-section" aria-labelledby="weight-latest-heading">
-              <h2 id="weight-latest-heading">Latest weigh-in</h2>
-              {progress.latest ? (
-                <div className="weight-latest-record" aria-label="Latest weigh-in">
-                  <strong>{formatWeight(progress.latest.weightKg, weightUnit(data.displayUnit))} {weightUnit(data.displayUnit)}</strong>
-                  <time dateTime={progress.latest.date}>{formatDate(progress.latest.date)}</time>
-                </div>
-              ) : (
-                <p className="weight-empty" role="status">No valid weigh-in recorded yet.</p>
-              )}
-              {progress.latest && (progress.latestAge ?? 0) > 0 && (
-                <p className="weight-stale-notice">
-                  The estimate is based on the latest weigh-in, not today’s weight.
-                </p>
-              )}
-            </section>
-            <section className="weight-summary-section" aria-label="Weight summary">
-              <dl className="weight-metrics">
-                <div><dt>Expected today</dt>
-                  <dd><strong>{progress.expectedWeightKg === null ? '—' : `${formatWeight(progress.expectedWeightKg, weightUnit(data.displayUnit))} ${weightUnit(data.displayUnit)}`}</strong>
-                    <small>{progress.latest ? 'Goal-path estimate' : progress.status}</small></dd>
-                </div>
-                <div><dt>Goal-path progress</dt>
-                  <dd><strong>{progress.score === null ? '—' : `${formatScore(progress.score)} / 100`}</strong>
-                    <small>{progress.goalStatus ?? progress.status}</small></dd>
-                </div>
-                <div><dt>Goal weight</dt>
-                  <dd><strong>{weightGoalSettings(data.goals)
-                    ? `${formatWeight(weightGoalSettings(data.goals)!.targetWeightKg, weightUnit(data.displayUnit))} ${weightUnit(data.displayUnit)}`
-                    : '—'}</strong>
-                    <small>{weightGoalSettings(data.goals)?.goalDate
-                      ? `By ${formatDate(weightGoalSettings(data.goals)!.goalDate)}`
-                      : 'Set a complete goal'}</small></dd>
-                </div>
-              </dl>
-            </section>
-            <section className="weight-chart-section" aria-labelledby="weight-chart-heading">
-              <h2 id="weight-chart-heading">Weight chart</h2>
-              {trackingSetupRequired ? (
-                <p className="weight-chart-empty" role="status">
-                  Use Weight tracking settings (gear) to set a goal, or add a weigh-in to begin tracking progress.
-                </p>
-              ) : (
-                <WeightChart
-                  data={data}
-                  today={today}
-                  measurements={measurements.records}
-                  expectedWeightKg={progress.expectedWeightKg}
-                />
-              )}
-              <details className="weight-calculation-info">
-                <summary>How the estimate is calculated</summary>
-                <p>The estimate follows a straight goal path between the dates you set. Progress compares that estimate with your latest valid recorded measurement. The score is unavailable without a complete goal and a valid measurement, and is reduced by five points per day behind, down to zero.</p>
-              </details>
-            </section>
+            <WeightInsightsSection
+              data={data}
+              today={today}
+              measurements={measurements.records}
+              progress={progress}
+              onLogWeight={event => openDialog({ kind: 'weigh-in' }, event)}
+              onViewAllHistory={viewAllHistory}
+            />
           </ToolZone>
         </section>
 
@@ -774,80 +737,6 @@ function WeightLogDialog({
   );
 }
 
-function WeightChart({
-  data,
-  today,
-  measurements,
-  expectedWeightKg
-}: {
-  data: WeightData;
-  today: string;
-  measurements: readonly WeightMeasurement[];
-  expectedWeightKg: number | null;
-}) {
-  const goals = weightGoalSettings(data.goals);
-  const unit = weightUnit(data.displayUnit);
-  const dates = [
-    ...(goals ? [goals.startDate, goals.goalDate] : []),
-    ...measurements.map(item => item.date),
-    ...(expectedWeightKg !== null && goals ? [today] : [])
-  ].sort();
-  if (!dates.length) {
-    return <p className="weight-chart-empty">Set a complete goal or add a valid weigh-in to see the chart.</p>;
-  }
-  const start = dates[0]!;
-  const end = dates.at(-1)!;
-  const startNumber = dayNumber(start);
-  const endNumber = Math.max(startNumber + 1, dayNumber(end));
-  const visibleValues = [
-    ...measurements.map(item => weightValueInUnit(item.weightKg, unit)),
-    ...(goals ? [weightValueInUnit(goals.startWeightKg, unit), weightValueInUnit(goals.targetWeightKg, unit)] : []),
-    ...(expectedWeightKg === null ? [] : [weightValueInUnit(expectedWeightKg, unit)])
-  ];
-  const low = Math.min(...visibleValues);
-  const high = Math.max(...visibleValues);
-  const pad = Math.max((high - low) * 0.15, 1);
-  const min = low - pad;
-  const max = high + pad;
-  const x = (date: string) => 56 + (dayNumber(date) - startNumber) / (endNumber - startNumber) * 344;
-  const y = (kg: number) => 18 + (max - weightValueInUnit(kg, unit)) / (max - min) * 176;
-  const goalPath = goals
-    ? `M ${x(goals.startDate)} ${y(goals.startWeightKg)} L ${x(goals.goalDate)} ${y(goals.targetWeightKg)}`
-    : null;
-  const showExpected = goals && expectedWeightKg !== null;
-  return (
-    <div className="weight-chart-wrap">
-      <svg className="weight-chart" viewBox="0 0 420 240" role="img"
-        aria-label={`Weight chart in ${unit}. Dots are recorded weigh-ins. Dashed line is the goal path${showExpected ? ' with an expected-today marker' : ''}.`}>
-        {[0, 1, 2, 3].map(index => {
-          const value = max - (max - min) * index / 3;
-          const py = 18 + 176 * index / 3;
-          return <g key={index}><line x1="56" y1={py} x2="400" y2={py} className="weight-chart__grid" />
-            <text x="49" y={py + 4} textAnchor="end">{value.toFixed(1)}</text></g>;
-        })}
-        {goalPath && <path className="weight-chart__goal" d={goalPath}><title>Planned goal path</title></path>}
-        {measurements.map(item => (
-          <circle key={item.id} className="weight-chart__record" cx={x(item.date)} cy={y(item.weightKg)} r="5">
-            <title>{`${formatDate(item.date)}: ${formatWeight(item.weightKg, unit)} ${unit}, recorded`}</title>
-          </circle>
-        ))}
-        {showExpected && <g className="weight-chart__expected">
-          <circle cx={x(today)} cy={y(expectedWeightKg!)} r="7" />
-          <title>{`${formatDate(today)} expected: ${formatWeight(expectedWeightKg!, unit)} ${unit}; based on the goal path`}</title>
-        </g>}
-        <text x="56" y="221">{formatAxisDate(start)}</text>
-        <text x="400" y="221" textAnchor="end">{formatAxisDate(end)}</text>
-      </svg>
-      <div className="weight-chart-legend" aria-label="Chart legend">
-        <span><i className="weight-chart-legend__record" />Recorded weigh-in</span>
-        {goals && <span><i className="weight-chart-legend__goal" />Goal path</span>}
-        {showExpected && <span><i className="weight-chart-legend__expected" />Expected today</span>}
-        <span className="weight-chart-legend__unit">Values in {unit}</span>
-      </div>
-    </div>
-  );
-}
-
 function weightLinkIssues(
   data: WeightData,
   rhythms: readonly RhythmPreview[],
@@ -879,13 +768,4 @@ function formatDate(value: string): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
   return new Intl.DateTimeFormat('en-US', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' })
     .format(new Date(`${value}T00:00:00Z`));
-}
-
-function formatAxisDate(value: string): string {
-  return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
-    .format(new Date(`${value}T00:00:00Z`));
-}
-
-function dayNumber(value: string): number {
-  return Math.floor(Date.parse(`${value}T00:00:00Z`) / 86_400_000);
 }

@@ -151,6 +151,7 @@ export default defineConfig(({ mode }) => {
     test: {
       environment: 'jsdom',
       include: ['tests/**/*.component.test.tsx', 'tests/**/*.domain.test.ts'],
+      setupFiles: [path.resolve(projectRoot, 'tests/setup.ts')],
       restoreMocks: true
     }
   };
