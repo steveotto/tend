@@ -97,6 +97,11 @@ export function RhythmActivityMetadata({ rhythm }: { rhythm: RhythmPreview }) {
             ? <span>{presentation.workouts[0]!.name}</span>
             : <span>{presentation.workouts.length} options</span>
       )}
+      {presentation.mode === 'recommended' && presentation.recommendationReason && (
+        <span className="today-rhythm-details__workout-priority-reason">
+          {presentation.recommendationReason}
+        </span>
+      )}
       {presentation.mode === 'rotation' && (
         <span>Next: {presentation.workoutName ?? 'Unavailable'}</span>
       )}

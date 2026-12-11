@@ -695,6 +695,7 @@ export function PersonProfileView({
               showMeasures={false}
               showHealthMeter
               headerStyle="category"
+              scorePresentation="plain"
               detailsDialogTitle={`${personFirstName(person.displayName)}’s Overall Health details`}
               detailsLabel={`${person.displayName}’s Overall Health scoring explanation`}
               detailsContent={(

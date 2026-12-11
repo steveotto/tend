@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
-import type { ReactNode } from 'react';
+import type { KeyboardEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { RefObject } from 'react';
 import { calculateAnchoredPopoverPosition } from './AnchoredPopover.tsx';
@@ -9,6 +9,7 @@ type MoneyGoalDialogProps = {
   eyebrow?: string;
   title?: string;
   titleLeadingAction?: ReactNode;
+  titleTrailingAction?: ReactNode;
   intro?: string;
   children: ReactNode;
   footer?: ReactNode;
@@ -26,6 +27,7 @@ type MoneyGoalDialogProps = {
   dialogClassName?: string;
   phoneFullScreen?: boolean;
   scrollableBody?: boolean;
+  scrollHeaderWithBody?: boolean;
   inert?: boolean;
   surfaceClassName?: string;
   bodyClassName?: string;
@@ -37,6 +39,7 @@ export function MoneyGoalDialog({
   eyebrow,
   title,
   titleLeadingAction,
+  titleTrailingAction,
   intro,
   children,
   footer,
@@ -54,6 +57,7 @@ export function MoneyGoalDialog({
   dialogClassName,
   phoneFullScreen = false,
   scrollableBody = false,
+  scrollHeaderWithBody = false,
   inert = false,
   surfaceClassName,
   bodyClassName,
@@ -241,6 +245,30 @@ export function MoneyGoalDialog({
     </h2>
   ));
   const dialogContent = bodyClassName ? <div className={bodyClassName}>{children}</div> : children;
+  const persistentHeader = (
+    <header className="money-goal-dialog__persistent-header">
+      <div className="money-goal-dialog__heading">
+        {eyebrow && <p className="money-goal-dialog__eyebrow">{eyebrow}</p>}
+        {titleContent}
+      </div>
+      {titleTrailingAction ?? closeControl}
+    </header>
+  );
+  const handleScrollRegionKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.target !== event.currentTarget) return;
+    const region = event.currentTarget;
+    const pageStep = Math.max(40, region.clientHeight - 32);
+    const maximum = Math.max(0, region.scrollHeight - region.clientHeight);
+    const key = event.key;
+    if (key === 'ArrowDown') region.scrollTop = Math.min(maximum, region.scrollTop + 40);
+    else if (key === 'ArrowUp') region.scrollTop = Math.max(0, region.scrollTop - 40);
+    else if (key === 'PageDown') region.scrollTop = Math.min(maximum, region.scrollTop + pageStep);
+    else if (key === 'PageUp') region.scrollTop = Math.max(0, region.scrollTop - pageStep);
+    else if (key === 'Home') region.scrollTop = 0;
+    else if (key === 'End') region.scrollTop = maximum;
+    else return;
+    event.preventDefault();
+  };
 
   const dialog = (
     <dialog
@@ -294,37 +322,33 @@ export function MoneyGoalDialog({
       <div className={['money-goal-dialog__surface', surfaceClassName].filter(Boolean).join(' ')}>
         {scrollableBody ? (
           <>
-            <header className="money-goal-dialog__persistent-header">
-              <div className="money-goal-dialog__heading">
-                {eyebrow && <p className="money-goal-dialog__eyebrow">{eyebrow}</p>}
-                {titleContent}
+            {scrollHeaderWithBody ? (
+              <div
+                className="money-goal-dialog__scroll-region money-goal-dialog__scroll-region--header-flow"
+                role="region"
+                aria-label={title ? `${title} content` : 'Dialog content'}
+                tabIndex={0}
+                onKeyDown={handleScrollRegionKeyDown}
+              >
+                {persistentHeader}
+                {intro && <p className="money-goal-dialog__intro">{intro}</p>}
+                {dialogContent}
               </div>
-              {closeControl}
-            </header>
-            <div
-              className="money-goal-dialog__scroll-region"
-              role="region"
-              aria-label={title ? `${title} content` : 'Dialog content'}
-              tabIndex={0}
-              onKeyDown={event => {
-                if (event.target !== event.currentTarget) return;
-                const region = event.currentTarget;
-                const pageStep = Math.max(40, region.clientHeight - 32);
-                const maximum = Math.max(0, region.scrollHeight - region.clientHeight);
-                const key = event.key;
-                if (key === 'ArrowDown') region.scrollTop = Math.min(maximum, region.scrollTop + 40);
-                else if (key === 'ArrowUp') region.scrollTop = Math.max(0, region.scrollTop - 40);
-                else if (key === 'PageDown') region.scrollTop = Math.min(maximum, region.scrollTop + pageStep);
-                else if (key === 'PageUp') region.scrollTop = Math.max(0, region.scrollTop - pageStep);
-                else if (key === 'Home') region.scrollTop = 0;
-                else if (key === 'End') region.scrollTop = maximum;
-                else return;
-                event.preventDefault();
-              }}
-            >
-              {intro && <p className="money-goal-dialog__intro">{intro}</p>}
-              {dialogContent}
-            </div>
+            ) : (
+              <>
+                {persistentHeader}
+                <div
+                  className="money-goal-dialog__scroll-region"
+                  role="region"
+                  aria-label={title ? `${title} content` : 'Dialog content'}
+                  tabIndex={0}
+                  onKeyDown={handleScrollRegionKeyDown}
+                >
+                  {intro && <p className="money-goal-dialog__intro">{intro}</p>}
+                  {dialogContent}
+                </div>
+              </>
+            )}
             {footer}
           </>
         ) : (

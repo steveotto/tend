@@ -277,7 +277,7 @@ describe('Today time-frame interaction', () => {
     const plan = todayPlan();
     expect(within(plan).getAllByRole('article')).toHaveLength(2);
     expect(within(plan).getAllByText('NOW · MORNING')).toHaveLength(2);
-    expect(within(plan).getByRole('button', {name: /^Later,/}).getAttribute('aria-expanded')).toBe('false');
+    expect(within(plan).getByRole('button', {name: 'Later'}).getAttribute('aria-expanded')).toBe('false');
     expect(within(plan).getByText('0 of 4 tended')).toBeTruthy();
     expect(plan.querySelector('[role="tablist"]')).toBeNull();
   });
@@ -286,7 +286,7 @@ describe('Today time-frame interaction', () => {
     const user = userEvent.setup();
     const rhythms = [makeRhythm('a','Morning','morning'),makeRhythm('b','Evening','evening'),makeRhythm('c','Flexible','anytime')];
     const {rerender} = renderToday({rhythms, satisfiedRhythmIds: new Set()});
-    const evening = within(todayPlan()).getByRole('button', {name: /^Evening,/});
+    const evening = within(todayPlan()).getByRole('button', {name: 'Evening'});
     const flexible = within(todayPlan()).getByRole('button', {name: /^Flexible,/});
     await user.click(evening); await user.click(flexible);
     rerender(<TodayHarness rhythms={rhythms} satisfiedRhythmIds={new Set()} />);
@@ -311,7 +311,7 @@ describe('Today time-frame interaction', () => {
     expect(within(todayPlan()).getByText('NOW · MORNING')).toBeTruthy();
     rerender(<TodayHarness rhythms={rhythms} satisfiedRhythmIds={new Set()} timeBlockSettings={settings} evaluationInstant={new Date(2026,9,31,12,15)} />);
     expect(within(todayPlan()).getByText('NOW · MIDDAY')).toBeTruthy();
-    expect(within(todayPlan()).getByRole('button',{name:/^Morning,/})).toBeTruthy();
+    expect(within(todayPlan()).getByRole('button',{name:'Morning'})).toBeTruthy();
   });
 
   it('folds completion immediately, retains Undo, and returns the rhythm to its current block', async () => {

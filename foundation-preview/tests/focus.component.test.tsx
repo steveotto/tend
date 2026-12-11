@@ -3,9 +3,9 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MouseEvent } from 'react';
 import { FocusView } from '../src/components/FocusView.tsx';
-import { RhythmDetailsDialog } from '../src/components/RhythmDetailsDialog.tsx';
 import type { FocusBlock, FocusData } from '../src/domain/focus.ts';
 import type { RhythmPreview } from '../src/domain/preview-data.ts';
+import type { RhythmScoreResult, RhythmScoreSelection } from '../src/domain/rhythm-scoring.ts';
 import type { Destination } from '../src/components/AppNavigation.tsx';
 
 afterEach(cleanup);
@@ -61,6 +61,46 @@ const rhythm: RhythmPreview = {
   timeOfDay: 'morning'
 };
 
+function scoredRhythm(value: number): RhythmScoreSelection {
+  const consistencyEvidence = {
+    frequency: 'daily' as const,
+    windowStartDate: '2026-10-01',
+    windowEndDate: '2026-10-27',
+    eligibleDueCount: 1,
+    completedCount: 1,
+    notCompletedCount: 0,
+    limitedHistoryDays: null,
+    todayIncluded: true,
+    occurrences: []
+  };
+  return {
+    kind: 'rhythm-score',
+    asOfDate: '2026-10-27',
+    timeZone: 'UTC',
+    trackingStartDate: '2026-10-01',
+    consistency: {
+      kind: 'scored',
+      score: value,
+      exactPercent: value,
+      evidence: consistencyEvidence
+    },
+    onTrack: {
+      kind: 'scored',
+      score: value,
+      evidence: {
+        lastQualifyingCompletionDate: '2026-10-27',
+        missedOccurrenceCount: 0,
+        pointsPerMissedOccurrence: 10,
+        deduction: 0,
+        occurrences: [],
+        repeatedZeroScoreSpans: [],
+        scheduleChanges: []
+      }
+    },
+    healthScore: value
+  };
+}
+
 function renderFocus(
   data: FocusData,
   handlers: Partial<{
@@ -75,6 +115,7 @@ function renderFocus(
   extra: Partial<{
     rhythms: readonly RhythmPreview[];
     undoableRhythmIds: ReadonlySet<string>;
+    rhythmScores: ReadonlyMap<string, RhythmScoreResult>;
   }> = {}
 ) {
   return render(
@@ -86,7 +127,7 @@ function renderFocus(
       ]}
       rhythms={extra.rhythms ?? [rhythm]}
       foundations={[]}
-      rhythmScores={new Map()}
+      rhythmScores={extra.rhythmScores ?? new Map()}
       categoryHealthScores={new Map()}
       undoableRhythmIds={extra.undoableRhythmIds ?? new Set()}
       todayDate="2026-11-22"
@@ -165,6 +206,177 @@ describe('Focus page', () => {
     expect(onPersonSelect).toHaveBeenCalledWith('person-a');
   });
 
+  it('uses the full-card Rhythm presentation for ordinary, activity, and completed items', async () => {
+    const user = userEvent.setup();
+    const onTendRhythm = vi.fn();
+    const onUndoRhythm = vi.fn();
+    const onPersonSelect = vi.fn();
+    const onRhythmHistory = vi.fn();
+    const ordinary: RhythmPreview = {
+      ...rhythm,
+      id: 'ordinary-focus-rhythm',
+      title: 'Quiet morning',
+      description: 'Read for ten minutes.',
+      personIds: []
+    };
+    const run: RhythmPreview = {
+      ...rhythm,
+      id: 'activity-focus-rhythm',
+      title: 'Five kilometre run',
+      description: 'Keep an easy pace.',
+      personIds: ['person-a'],
+      healthLogCapability: 'cardio',
+      healthCardioActivityType: 'run',
+      healthRunTarget: { distance: 5, unit: 'km' },
+      categoryIds: ['health']
+    };
+    const completed: RhythmPreview = {
+      ...rhythm,
+      id: 'completed-focus-rhythm',
+      title: 'Evening reflection',
+      personIds: ['person-a', 'person-b']
+    };
+    renderFocus(
+      focusData({
+        blocks: [
+          block({
+            rhythms: [{
+              rhythmId: ordinary.id,
+              personIds: [],
+              time: Date.parse('2026-11-22T10:15:00Z'),
+              healthScore: null,
+              completed: false
+            }]
+          }),
+          block({
+            id: 'lunch',
+            name: 'Lunch',
+            rhythms: [{
+              rhythmId: run.id,
+              personIds: ['person-a'],
+              time: Date.parse('2026-11-22T12:15:00Z'),
+              healthScore: 86,
+              completed: false
+            }]
+          }),
+          block({
+            id: 'afternoon',
+            name: 'Afternoon',
+            rhythms: [{
+              rhythmId: completed.id,
+              personIds: ['person-a', 'person-b'],
+              time: Date.parse('2026-11-22T15:15:00Z'),
+              healthScore: 72,
+              completed: true
+            }]
+          })
+        ]
+      }),
+      { onTendRhythm, onUndoRhythm, onPersonSelect, onRhythmHistory },
+      {
+        rhythms: [ordinary, run, completed],
+        undoableRhythmIds: new Set([completed.id]),
+        rhythmScores: new Map([[run.id, scoredRhythm(86)], [completed.id, scoredRhythm(72)]])
+      }
+    );
+
+    const ordinaryCard = screen.getByRole('article', { name: ordinary.title });
+    expect(ordinaryCard.classList.contains('today-rhythm-details-dialog--full-card')).toBe(true);
+    expect(within(ordinaryCard).getByText(ordinary.description!)).toBeTruthy();
+    expect(within(ordinaryCard).getByRole('button', {
+      name: /View scores and history for Quiet morning, Health unavailable/
+    })).toBeTruthy();
+    expect(ordinaryCard.querySelector('.today-rhythm-details__footer')).toBeNull();
+    expect(ordinaryCard.querySelector('.today-rhythm-details__association-people')).toBeNull();
+    await user.click(within(ordinaryCard).getByRole('button', { name: 'Tend Quiet morning' }));
+    expect(onTendRhythm).toHaveBeenCalledWith(ordinary.id, expect.objectContaining({ type: 'click' }));
+
+    const runCard = screen.getByRole('article', { name: run.title });
+    expect(runCard.classList.contains('today-rhythm-details-dialog--full-card')).toBe(true);
+    expect(within(runCard).getByText('Target · 5 km')).toBeTruthy();
+    expect(within(runCard).getByRole('button', {
+      name: /View scores and history for Five kilometre run, Health 86 out of 100/
+    })).toBeTruthy();
+    expect(within(runCard).getByRole('button', { name: 'Start run Five kilometre run' })).toBeTruthy();
+    expect(runCard.querySelectorAll('.today-rhythm-details__association-people .rhythm-person-badge'))
+      .toHaveLength(1);
+    expect(runCard.querySelector('.today-rhythm-details__footer')).toBeNull();
+    await user.click(within(runCard).getByRole('button', { name: 'Open synthetic profile for Avery' }));
+    expect(onPersonSelect).toHaveBeenCalledWith('person-a');
+    await user.click(within(runCard).getByRole('button', {
+      name: /View scores and history for Five kilometre run/
+    }));
+    expect(onRhythmHistory).toHaveBeenCalledWith(run.id, expect.objectContaining({ type: 'click' }));
+    expect(onTendRhythm).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: /Evening reflection, Tended/ }));
+    const completedCard = screen.getByRole('article', { name: completed.title });
+    expect(completedCard.classList.contains('today-rhythm-details-dialog--full-card')).toBe(true);
+    expect(completedCard.querySelector('.today-rhythm-details__footer')).toBeNull();
+    expect(completedCard.querySelectorAll('.today-rhythm-details__association-people .rhythm-person-badge'))
+      .toHaveLength(2);
+    expect(within(completedCard).getByRole('button', { name: 'Tended Evening reflection' }).hasAttribute('disabled'))
+      .toBe(true);
+    expect(within(completedCard).getByRole('button', {
+      name: 'Undo completion for Evening reflection'
+    })).toBeTruthy();
+    expect(onUndoRhythm).not.toHaveBeenCalled();
+  });
+
+  it('omits the Sleep block while retaining full-card presentation for prayer Rhythms', () => {
+    const sleepRhythm: RhythmPreview = {
+      ...rhythm,
+      id: 'sleep-rhythm',
+      title: 'Sleep meditation'
+    };
+    const prayerRhythm: RhythmPreview = {
+      ...rhythm,
+      id: 'bedtime-prayer',
+      title: 'Bedtime Prayer + Chat',
+      categoryIds: ['faith'],
+      timeOfDay: 'evening'
+    };
+    const data = focusData({
+      blocks: [
+        block({
+          id: 'sleep',
+          name: 'Sleep',
+          rangeLabel: '10:00pm–4:00am',
+          dateLabel: 'Overnight · into tomorrow',
+          rhythms: [{
+            rhythmId: sleepRhythm.id,
+            personIds: [],
+            time: Date.parse('2026-11-22T23:00:00Z'),
+            healthScore: null,
+            completed: false
+          }]
+        }),
+        block({
+          id: 'morning',
+          name: 'Morning',
+          rhythms: [{
+            rhythmId: prayerRhythm.id,
+            personIds: [],
+            time: Date.parse('2026-11-22T09:15:00Z'),
+            healthScore: null,
+            completed: false
+          }]
+        }),
+        block({ id: 'lunch', name: 'Lunch' })
+      ]
+    });
+
+    renderFocus(data, {}, { rhythms: [sleepRhythm, prayerRhythm] });
+
+    expect(screen.queryByRole('heading', { name: 'Sleep' })).toBeNull();
+    expect(screen.queryByText('10:00pm–4:00am')).toBeNull();
+    expect(screen.queryByText('Overnight · into tomorrow')).toBeNull();
+    const prayerCard = screen.getByRole('article', { name: prayerRhythm.title });
+    expect(prayerCard.classList.contains('today-rhythm-details-dialog--full-card')).toBe(true);
+    expect(prayerCard.querySelector('.today-rhythm-details__footer')).toBeNull();
+    expect(prayerCard.querySelector('.rhythm-metadata-schedule-group')).toBeNull();
+  });
+
   it('keeps completed rows expandable and routes Undo through the shared Rhythm action', async () => {
     const user = userEvent.setup();
     const onUndoRhythm = vi.fn();
@@ -194,7 +406,7 @@ describe('Focus page', () => {
     expect(onUndoRhythm).toHaveBeenCalledWith(rhythm.id);
   });
 
-  it('preserves shared schedule and last-tended metadata without an Overdue section', () => {
+  it('omits Rhythm schedule and last-tended footers without adding an Overdue section', () => {
     const eveningRhythm: RhythmPreview = {
       id: 'daily-connection',
       title: 'Daily connection',
@@ -233,30 +445,13 @@ describe('Focus page', () => {
       { rhythms }
     );
 
-    const readMetadata = (root: ParentNode) => {
-      const footer = root.querySelector('.today-rhythm-details__footer');
-      if (!footer) throw new Error('Expected the shared Rhythm metadata footer.');
-      return {
-        schedule: footer.querySelector('.rhythm-metadata-schedule-group')?.textContent?.trim(),
-        lastTended: footer.querySelector('.rhythm-metadata-status')?.textContent?.trim(),
-        calendarIcon: footer.querySelector('.rhythm-metadata-status-group svg')?.outerHTML
-      };
-    };
-
-    for (const [item, expectedLastTended] of [
-      [eveningRhythm, 'Oct 20, 2020'],
-      [neverTendedRhythm, 'Not yet']
-    ] as const) {
+    for (const item of [eveningRhythm, neverTendedRhythm]) {
       const focusCard = screen.getByRole('article', { name: item.title });
       expect(focusCard.closest('.focus-horizon')).toBeTruthy();
-
-      const normalCard = render(
-        <RhythmDetailsDialog rhythm={item} inline onClose={() => undefined} />
-      );
-      expect(readMetadata(focusCard)).toEqual(readMetadata(normalCard.container));
-      expect(readMetadata(focusCard).schedule).toContain('Evening');
-      expect(readMetadata(focusCard).lastTended).toBe(expectedLastTended);
-      normalCard.unmount();
+      expect(focusCard.classList.contains('today-rhythm-details-dialog--full-card')).toBe(true);
+      expect(focusCard.querySelector('.today-rhythm-details__footer')).toBeNull();
+      expect(focusCard.querySelector('.rhythm-metadata-schedule-group')).toBeNull();
+      expect(focusCard.querySelector('.rhythm-metadata-status')).toBeNull();
     }
 
     expect(screen.queryByRole('heading', { name: 'Overdue' })).toBeNull();

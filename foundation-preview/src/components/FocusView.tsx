@@ -117,12 +117,14 @@ export function FocusView({
               <RhythmDetailsDialog
                 rhythm={rhythm}
                 inline
+                presentation="full-card"
                 headingId={`focus-${group.localDate}-${group.id}-${rhythm.id}`}
                 people={people}
                 foundations={foundations}
                 relatedRhythms={rhythms}
                 rhythmScores={rhythmScores}
                 categoryHealthScores={categoryHealthScores}
+                undoPlacement="actions"
                 onPersonSelect={onPersonSelect}
                 onOpenFoundation={onOpenFoundation}
                 onOpenCategory={onOpenCategory}
@@ -175,6 +177,7 @@ export function FocusView({
   }
 
   function renderTimeBlock(block: FocusBlock) {
+    if (block.id === 'sleep') return null;
     const blockRhythms = block.rhythms
       .map(item => rhythmsById.get(item.rhythmId))
       .filter((rhythm): rhythm is RhythmPreview => Boolean(rhythm));

@@ -754,12 +754,27 @@ export type StrengthMuscleScore = {
   consistencyStatus: string;
 };
 
+export type StrengthWorkoutPriorityStatus =
+  | 'not-trained'
+  | 'ready'
+  | 'due-today'
+  | 'overdue'
+  | 'unavailable';
+
+export type StrengthWorkoutPriority = {
+  status: StrengthWorkoutPriorityStatus;
+  label: string;
+  muscleId: StrengthMuscleId;
+  muscleName: string;
+  reason: string;
+};
+
 export type StrengthWorkoutRecommendation = {
   id: string;
   name: string;
   muscleIds: StrengthMuscleId[];
   muscles: { id: StrengthMuscleId; name: string }[];
-  averageNeed: number;
+  priority: StrengthWorkoutPriority;
   reason: string;
 };
 
@@ -1303,15 +1318,103 @@ export function selectStrengthScore(scores: readonly StrengthMuscleScore[]): num
   return available.length ? available.reduce((total, score) => total + score, 0) / available.length : null;
 }
 
+type RankedStrengthWorkout = StrengthWorkoutRecommendation & {
+  relativeIntervalProgress: number | null;
+  daysUntilDue: number | null;
+  savedOrder: number;
+};
+
+type StrengthTargetPriority = StrengthWorkoutPriority & {
+  relativeIntervalProgress: number | null;
+  daysUntilDue: number | null;
+};
+
+function strengthTargetPriority(score: StrengthMuscleScore): StrengthTargetPriority {
+  if (score.historyState === 'never-trained' || score.lastTrained === null) {
+    return {
+      status: 'not-trained',
+      label: 'Not trained yet',
+      muscleId: score.id,
+      muscleName: score.name,
+      reason: `${score.name} has no recorded training history, so no overdue duration is known.`,
+      relativeIntervalProgress: null,
+      daysUntilDue: null
+    };
+  }
+  if (score.intervalDays === null || score.daysSince === null || score.daysUntilDue === null) {
+    return {
+      status: 'unavailable',
+      label: 'Interval unavailable',
+      muscleId: score.id,
+      muscleName: score.name,
+      reason: `${score.name}'s training interval is unavailable.`,
+      relativeIntervalProgress: null,
+      daysUntilDue: null
+    };
+  }
+  if (score.daysUntilDue < 0) {
+    const daysOverdue = Math.abs(score.daysUntilDue);
+    return {
+      status: 'overdue',
+      label: `Overdue · ${daysOverdue} ${daysOverdue === 1 ? 'day' : 'days'}`,
+      muscleId: score.id,
+      muscleName: score.name,
+      reason: `${score.name} is ${daysOverdue} ${daysOverdue === 1 ? 'day' : 'days'} beyond its ${score.intervalDays}-day training interval.`,
+      relativeIntervalProgress: score.daysSince / score.intervalDays,
+      daysUntilDue: score.daysUntilDue
+    };
+  }
+  if (score.daysUntilDue === 0) {
+    return {
+      status: 'due-today',
+      label: 'Due today',
+      muscleId: score.id,
+      muscleName: score.name,
+      reason: `${score.name} is due today on its ${score.intervalDays}-day training interval.`,
+      relativeIntervalProgress: score.daysSince / score.intervalDays,
+      daysUntilDue: score.daysUntilDue
+    };
+  }
+  return {
+    status: 'ready',
+    label: score.daysUntilDue === 1
+      ? 'Ready · due tomorrow'
+      : `Ready · due in ${score.daysUntilDue} days`,
+    muscleId: score.id,
+    muscleName: score.name,
+    reason: `${score.name} is due in ${score.daysUntilDue} ${score.daysUntilDue === 1 ? 'day' : 'days'} on its ${score.intervalDays}-day training interval.`,
+    relativeIntervalProgress: score.daysSince / score.intervalDays,
+    daysUntilDue: score.daysUntilDue
+  };
+}
+
+function compareStrengthTargetPriority(left: StrengthTargetPriority, right: StrengthTargetPriority): number {
+  if (left.relativeIntervalProgress !== null && right.relativeIntervalProgress !== null) {
+    const progressDifference = right.relativeIntervalProgress - left.relativeIntervalProgress;
+    if (progressDifference !== 0) return progressDifference;
+  } else if (left.relativeIntervalProgress !== null) {
+    return -1;
+  } else if (right.relativeIntervalProgress !== null) {
+    return 1;
+  }
+  if (left.daysUntilDue !== null && right.daysUntilDue !== null
+    && left.daysUntilDue !== right.daysUntilDue) {
+    return left.daysUntilDue - right.daysUntilDue;
+  }
+  return compareText(left.muscleName, right.muscleName);
+}
+
+/**
+ * Ranks each eligible workout by its most urgent declared target's interval progress
+ * (days since training / configured interval), not by target count. Unknown history
+ * ranks after known intervals; ties use days-to-due, target name, then saved-workout order.
+ */
 export function rankStrengthWorkouts(
   scores: readonly StrengthMuscleScore[],
   savedWorkouts: readonly StrengthSavedWorkout[]
 ): StrengthWorkoutRecommendation[] {
   const scoreById = new Map(scores.map(item => [item.id, item]));
-  const ranked: (StrengthWorkoutRecommendation & {
-    urgencyVector: number[];
-    savedOrder: number;
-  })[] = [];
+  const ranked: RankedStrengthWorkout[] = [];
   savedWorkouts.forEach((workout, savedOrder) => {
     if (!workout || workout.invalidMuscleIds || !workout.id.trim() || !workout.name.trim()
       || !Array.isArray(workout.muscleIds)) return;
@@ -1319,56 +1422,59 @@ export function rankStrengthWorkouts(
     if (!muscleIds.length || muscleIds.some(id => !scoreById.has(id))) return;
     const muscles = muscleIds.map(id => scoreById.get(id)!);
     if (muscles.some(item => item.eligible !== true || item.historyState === 'invalid')) return;
-    const urgencyVector = muscles
-      .map(item => item.historyState === 'never-trained'
-        || item.lastTrained === null
-        || item.intervalDays === null
-        || item.daysSince === null
-        ? 0
-        : Math.max(0, item.daysSince - item.intervalDays))
-      .sort((left, right) => right - left);
-    const averageNeed = urgencyVector.length
-      ? urgencyVector.reduce<number>((total, urgency) => total + urgency, 0) / urgencyVector.length
-      : 0;
-    const neverTrained = muscles.filter(item => item.historyState === 'never-trained'
-      || item.lastTrained === null && item.score === null).length;
-    const overdue = muscles
-      .map(item => ({
-        item,
-        days: item.lastTrained !== null && item.intervalDays !== null && item.daysSince !== null
-          ? Math.max(0, item.daysSince - item.intervalDays)
-          : 0
-      }))
-      .filter(entry => entry.days > 0)
-      .sort((left, right) => right.days - left.days
-        || compareText(left.item.name, right.item.name));
-    const reason = overdue.length
-      ? `${overdue.map(entry =>
-        `${entry.item.name} is ${entry.days} day${entry.days === 1 ? '' : 's'} beyond its ${entry.item.intervalDays}-day training interval`
-      ).join('; ')}.`
-      : neverTrained
-        ? `Targets ${neverTrained} unlogged muscle group${neverTrained === 1 ? '' : 's'}; no known overdue duration is available.`
-        : 'The covered muscle groups have no known overdue duration.';
+    const priority = muscles
+      .map(strengthTargetPriority)
+      .sort(compareStrengthTargetPriority)[0]!;
     ranked.push({
       id: workout.id,
       name: workout.name.trim(),
       muscleIds,
       muscles: muscles.map(item => ({ id: item.id, name: item.name })),
-      averageNeed,
-      reason,
-      urgencyVector,
+      priority: {
+        status: priority.status,
+        label: priority.label,
+        muscleId: priority.muscleId,
+        muscleName: priority.muscleName,
+        reason: priority.reason
+      },
+      reason: `Most urgent target: ${priority.reason}`,
+      relativeIntervalProgress: priority.relativeIntervalProgress,
+      daysUntilDue: priority.daysUntilDue,
       savedOrder
     });
   });
   ranked.sort((left, right) => {
-    const length = Math.max(left.urgencyVector.length, right.urgencyVector.length);
-    for (let index = 0; index < length; index += 1) {
-      const difference = (right.urgencyVector[index] ?? 0) - (left.urgencyVector[index] ?? 0);
-      if (difference !== 0) return difference;
-    }
+    const priorityDifference = compareStrengthTargetPriority(
+      { ...left.priority, relativeIntervalProgress: left.relativeIntervalProgress, daysUntilDue: left.daysUntilDue },
+      { ...right.priority, relativeIntervalProgress: right.relativeIntervalProgress, daysUntilDue: right.daysUntilDue }
+    );
+    if (priorityDifference !== 0) return priorityDifference;
     return left.savedOrder - right.savedOrder;
   });
-  return ranked.map(({ urgencyVector: _urgencyVector, savedOrder: _savedOrder, ...item }) => item);
+  return ranked.map(({
+    relativeIntervalProgress: _relativeIntervalProgress,
+    daysUntilDue: _daysUntilDue,
+    savedOrder: _savedOrder,
+    ...item
+  }) => item);
+}
+
+export function selectStrengthWorkoutRecommendations(
+  data: Pick<StrengthData, 'settings' | 'workouts' | 'savedWorkouts'>
+    & Partial<Pick<StrengthData, 'trackingStartDate' | 'scoringSettingsHistory'>>,
+  evaluationDate: string
+): StrengthWorkoutRecommendation[] {
+  const recommendations = rankStrengthWorkouts(
+    selectStrengthMuscleScores(data, evaluationDate),
+    data.savedWorkouts
+  );
+  const absTrainedToday = data.workouts.some(workout =>
+    workout.date === evaluationDate && workoutHasConfirmedPerformedMuscle(workout, 'abs')
+  );
+  if (!absTrainedToday) return recommendations;
+  return recommendations.filter(workout =>
+    !workout.muscleIds.every(muscleId => muscleId === 'abs')
+  );
 }
 
 export function createStrengthWorkout(

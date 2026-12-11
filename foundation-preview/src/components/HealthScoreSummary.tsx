@@ -11,6 +11,7 @@ import { formatScore } from '../domain/score-display.ts';
 import { HealthScoreDetailsDialog } from './HealthScoreDetailsDialog.tsx';
 import { HealthScoreDetailsContent } from './HealthScoreDetailsContent.tsx';
 import { useScoreTone } from './ScoreColorSettings.tsx';
+import type { ScorePresentation } from './HealthScoreBreakdown.tsx';
 
 type HealthScoreSummaryProps = {
   title: string;
@@ -41,6 +42,7 @@ type HealthScoreSummaryProps = {
   consistencyDescription?: string;
   onTrackDescription?: string;
   headerStyle?: 'summary' | 'category';
+  scorePresentation?: ScorePresentation;
 };
 
 export function HealthScoreSummary({
@@ -67,7 +69,8 @@ export function HealthScoreSummary({
   showHealthMeter = false,
   consistencyDescription,
   onTrackDescription,
-  headerStyle = 'summary'
+  headerStyle = 'summary',
+  scorePresentation = 'filled'
 }: HealthScoreSummaryProps) {
   const id = useId();
   const headingId = `${id}-heading`;
@@ -89,7 +92,7 @@ export function HealthScoreSummary({
     <section
       className={`${headerStyle === 'category'
         ? 'health-score-breakdown rhythm-history-view__score-card category-health-summary'
-        : 'card category-health-card category-health-summary health-score-summary'} ${className}`.trim()}
+        : 'card category-health-card category-health-summary health-score-summary'}${scorePresentation === 'plain' ? ' score-presentation--plain' : ''} ${className}`.trim()}
       aria-label={ariaLabel}
       aria-labelledby={ariaLabel ? undefined : headingId}
       onKeyDown={handleKeyDown}
@@ -116,6 +119,7 @@ export function HealthScoreSummary({
             score={score}
             className="person-profile-overall-score"
             decorative={expanded}
+            presentation={scorePresentation}
           />
           <HealthScoreInfoButton
             ref={toggleRef}
@@ -144,6 +148,7 @@ export function HealthScoreSummary({
             score={score}
             className="category-health-score"
             decorative={expanded}
+            presentation={scorePresentation}
           />
         </div>
       )}
@@ -197,22 +202,27 @@ function HealthSummaryValue({
   label,
   score,
   className,
-  decorative = false
+  decorative = false,
+  presentation = 'filled'
 }: {
   label: string;
   score: number | null;
   className: string;
   decorative?: boolean;
+  presentation?: ScorePresentation;
 }) {
   const scoreTone = useScoreTone();
   const usableScore = score !== null && Number.isFinite(score)
     ? Math.max(0, Math.min(100, score))
     : null;
   const tone = usableScore === null ? 'neutral' : scoreTone(usableScore);
+  const scoreClassName = presentation === 'plain'
+    ? `${className} ${tone} score-presentation--plain`
+    : `${className}${usableScore === null ? ' neutral' : ' score-number-badge'}`;
 
   if (decorative) {
     return (
-      <span className={`${className}${usableScore === null ? ' neutral' : ' score-number-badge'}`} data-score-tone={tone} aria-hidden="true">
+      <span className={scoreClassName} data-score-tone={tone} aria-hidden="true">
         {formatScore(usableScore)}
       </span>
     );
@@ -220,7 +230,7 @@ function HealthSummaryValue({
 
   return (
     <span
-      className={`${className}${usableScore === null ? ' neutral' : ' score-number-badge'}`}
+      className={scoreClassName}
       data-score-tone={tone}
       role="meter"
       aria-label={label}
