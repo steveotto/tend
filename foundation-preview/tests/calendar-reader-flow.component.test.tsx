@@ -133,8 +133,12 @@ describe('Calendar settings to local-reader flow', () => {
     fireEvent.click(infoButton);
     const details = screen.getByRole('dialog', { name: 'Calendar error details' });
     expect(within(details).getByText('The Calendar service returned a temporary server error.')).toBeTruthy();
-    expect(within(details).getByText('reader-http-failed')).toBeTruthy();
-    expect(within(details).getByText('503')).toBeTruthy();
+    const diagnosticValues = Array.from(
+      details.querySelectorAll('.calendar-error-details__diagnostics dd'),
+      value => value.textContent
+    );
+    expect(diagnosticValues).toContain('reader-http-failed');
+    expect(diagnosticValues).toContain('503');
     expect(within(details).getByText('1111111111111111-LAX')).toBeTruthy();
     expect(within(details).getByText('11111111-2222-4333-8444-555555555555')).toBeTruthy();
     infoButton.focus();
