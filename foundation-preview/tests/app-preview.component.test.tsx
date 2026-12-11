@@ -132,6 +132,8 @@ function schema58PreviewRaw(data: ReturnType<typeof createSamplePreviewData>): s
 }
 
 function expandAllTodayGroups(container: ParentNode) {
+  const fullDayButton = container.querySelector<HTMLButtonElement>('.home-today-plan__view-switch button:last-child');
+  if (fullDayButton?.getAttribute('aria-pressed') !== 'true' && fullDayButton) fireEvent.click(fullDayButton);
   for (const button of container.querySelectorAll<HTMLButtonElement>('.today-timeframe-header__disclosure, .home-today-plan__row:not(.home-today-plan__row--tended)')) {
     if (button.getAttribute('aria-expanded') === 'false') fireEvent.click(button);
   }
@@ -7445,17 +7447,15 @@ describe('Tend Today preview', () => {
     expect(screen.getByRole('tab', { name: 'Connections' }).getAttribute('aria-selected')).toBe('true');
   });
 
-  it('opens and closes a compact Today row with the keyboard', async () => {
+  it('switches Today views with Enter and keeps focus on the selected control', async () => {
     const user = userEvent.setup();
     testingRender(<App />);
-    const row = document.querySelector<HTMLButtonElement>('.home-today-plan__row[aria-expanded="false"]')!;
-    expect(row).toBeTruthy();
-    row.focus();
+    const viewGroup = screen.getByRole('group', { name: 'Today schedule view' });
+    const fullDay = within(viewGroup).getByRole('button', { name: 'Full day' });
+    fullDay.focus();
     await user.keyboard('{Enter}');
-    expect(row.getAttribute('aria-expanded')).toBe('true');
-    expect(document.getElementById(row.getAttribute('aria-controls')!)).toBeTruthy();
-    await user.keyboard(' ');
-    expect(row.getAttribute('aria-expanded')).toBe('false');
+    expect(fullDay.getAttribute('aria-pressed')).toBe('true');
+    expect(document.activeElement).toBe(fullDay);
   });
 
   it('saves a Rhythm from schema 58 only after exact recovery succeeds, preserving the draft and preventing duplicates', async () => {

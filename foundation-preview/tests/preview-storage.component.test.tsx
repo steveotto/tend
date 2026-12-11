@@ -134,6 +134,8 @@ function render(ui: Parameters<typeof testingRender>[0]) {
 }
 
 function expandAllTodayGroups() {
+  const fullDayButton = document.querySelector<HTMLButtonElement>('.home-today-plan__view-switch button:last-child');
+  if (fullDayButton?.getAttribute('aria-pressed') !== 'true' && fullDayButton) fireEvent.click(fullDayButton);
   for (const button of document.querySelectorAll<HTMLButtonElement>('.home-today-plan__row:not(.home-today-plan__row--tended)')) {
     if (button.getAttribute('aria-expanded') === 'false') fireEvent.click(button);
   }

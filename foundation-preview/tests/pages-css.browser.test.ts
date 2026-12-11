@@ -725,6 +725,7 @@ async function verifyScoringFeedbackResponsiveLayout(browser: Browser, baseUrl: 
     await page.route('https://fonts.gstatic.com/**', route => route.abort());
     await page.goto(`${baseUrl}/app-preview.html?identity=dashboard`);
     await page.locator('.home-today-plan').waitFor({ state: 'visible' });
+    await page.getByRole('button', { name: 'Full day', exact: true }).click();
     await page.locator('.home-today-plan__row[aria-expanded="false"]').evaluateAll(buttons => {
       for (const button of buttons) (button as HTMLButtonElement).click();
     });
@@ -830,6 +831,7 @@ async function verifySeasonImpactResponsiveLayout(
     await page.goto(`${baseUrl}/app-preview.html?identity=dashboard`);
     await page.locator('.home-dashboard').waitFor();
     await setPreviewTextSize(page, 'large');
+    await page.getByRole('button', { name: 'Full day', exact: true }).click();
     await page.locator('.home-today-plan__row[aria-expanded="false"]').evaluateAll(buttons => {
       for (const button of buttons) (button as HTMLButtonElement).click();
     });
@@ -7624,6 +7626,7 @@ async function main() {
         const allItemsPresentation = await rhythmPresentation(allItemsRhythm);
 
         await page.getByRole('button', { name: 'Today', exact: true }).click();
+        await page.getByRole('button', { name: 'Full day', exact: true }).click();
         await page.locator('.home-today-plan__row[aria-expanded="false"]').evaluateAll(buttons => {
       for (const button of buttons) (button as HTMLButtonElement).click();
     });
@@ -9641,6 +9644,7 @@ async function main() {
               &&               document.activeElement.matches('[data-prayer-session-start]')
             )), true);
             const plan = page.locator('.home-today-plan');
+            await plan.getByRole('button', { name: 'Full day', exact: true }).click();
             assert.equal(await plan.getByRole('tab').count(), 0);
             assert.equal(await plan.locator('.home-today-plan__group').evaluateAll(groups =>
               groups.every(group => group.querySelectorAll('.home-today-plan__row').length > 0)), true);
@@ -15938,6 +15942,7 @@ async function main() {
       await donePage.route('https://fonts.gstatic.com/**', route => route.abort());
       await donePage.goto(`${baseUrl}/app-preview.html?identity=dashboard`);
       await donePage.locator('.home-dashboard').waitFor();
+      await donePage.getByRole('button', { name: 'Full day', exact: true }).click();
       const doneRows = donePage.locator('.home-today-plan__row--tended');
       await doneRows.first().waitFor();
       assert.equal(await doneRows.count(), 2);

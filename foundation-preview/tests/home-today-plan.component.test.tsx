@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { HomeTodayPlan } from '../src/components/HomeTodayPlan.tsx';
 import { selectHomeTodayPresentation } from '../src/domain/home-today-presentation.ts';
@@ -36,6 +36,7 @@ describe('Home Today presentation', () => {
     expect(screen.getAllByText('NOW · LUNCH')).toHaveLength(2);
     expect(screen.queryByRole('tab')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Tend Evening' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Full day' }));
     const row = screen.getByRole('button', {name: 'Evening'});
     fireEvent.click(row);
     expect(screen.getByRole('button', { name: 'Tend Evening' })).toBeTruthy();
@@ -46,6 +47,7 @@ describe('Home Today presentation', () => {
   it('folds a just-tended card immediately and promotes the upcoming item', () => {
     const props = { rhythms, instant, localDate: '2026-12-09', settings, renderCard: (item: RhythmPreview) => <article aria-label={item.title} /> };
     const view = render(<HomeTodayPlan {...props} tendedIds={new Set()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Full day' }));
     view.rerender(<HomeTodayPlan {...props} tendedIds={new Set(['lunch-a', 'lunch-b'])} />);
     expect(screen.getByText('UP NEXT · EVENING')).toBeTruthy();
     expect(screen.queryByRole('article', {name: 'Lunch A'})).toBeNull();
@@ -55,6 +57,7 @@ describe('Home Today presentation', () => {
   it('marks an actual same-day early completion without changing eligibility', () => {
     const completed = {...rhythms[2]!, completionHistory: [{id:'early',rhythmId:'evening',effectiveDate:'2026-12-09',localTime:'10:00',completedAt:'2026-12-09T15:00:00Z'}]};
     render(<HomeTodayPlan rhythms={[completed]} tendedIds={new Set(['evening'])} instant={instant} localDate="2026-12-09" settings={settings} renderCard={() => null} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Full day' }));
     expect(screen.getByText('EARLY')).toBeTruthy();
     expect(screen.getByRole('button', {name:/^Evening, Tended/})).toBeTruthy();
   });
@@ -79,6 +82,7 @@ describe('Home Today presentation', () => {
       settings={settings}
       renderCard={() => null}
     />);
+    fireEvent.click(screen.getByRole('button', { name: 'Full day' }));
 
     const pendingRow = screen.getByRole('button', { name: longTitle });
     expect(pendingRow.querySelector('.home-today-plan__time')).toBeNull();
@@ -100,5 +104,42 @@ describe('Home Today presentation', () => {
     expect(screen.queryByText(/of .* tended/)).toBeNull();
     expect(container.querySelector('.home-today-plan__featured')).toBeNull();
     expect(container.querySelector('.home-today-plan__group')).toBeNull();
+    expect(screen.getByRole('status').textContent).toBe('No Rhythms scheduled today.');
+  });
+  it('defaults to Now, hides Full day rows, and reveals the complete schedule locally', () => {
+    render(<HomeTodayPlan rhythms={rhythms} tendedIds={new Set()} instant={instant} localDate="2026-12-09" settings={settings}
+      renderCard={item => <article aria-label={item.title} />} />);
+    const group = screen.getByRole('group', { name: 'Today schedule view' });
+    const now = within(group).getByRole('button', { name: 'Now' });
+    const full = within(group).getByRole('button', { name: 'Full day' });
+    const dailyCount = screen.getByText('0 of 4 tended').textContent;
+    expect(now.getAttribute('aria-pressed')).toBe('true');
+    expect(full.getAttribute('aria-pressed')).toBe('false');
+    expect(screen.queryByRole('heading', { name: 'EVENING' })).toBeNull();
+    expect(screen.getByRole('article', { name: 'Lunch A' })).toBeTruthy();
+    fireEvent.click(full);
+    expect(full.getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getAllByText('NOW · LUNCH')).toHaveLength(2);
+    expect(screen.getByRole('heading', { name: /EVENING/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Flexible idea, Flexible' })).toBeTruthy();
+    expect(screen.getByText(dailyCount!)).toBeTruthy();
+    expect(screen.getAllByRole('article', { name: 'Lunch A' })).toHaveLength(1);
+  });
+  it('shows Nothing due now and the next labeled Up Next card', () => {
+    render(<HomeTodayPlan rhythms={rhythms} tendedIds={new Set(['lunch-a', 'lunch-b'])} instant={instant} localDate="2026-12-09" settings={settings}
+      renderCard={item => <article aria-label={item.title} />} />);
+    expect(screen.getByRole('status').textContent).toBe('Nothing due now');
+    expect(screen.getByText('UP NEXT · EVENING')).toBeTruthy();
+  });
+  it('shows all-set and View full day empty states', () => {
+    const allIds = new Set(rhythms.map(item => item.id));
+    const completed = render(<HomeTodayPlan rhythms={rhythms} tendedIds={allIds} instant={instant} localDate="2026-12-09" settings={settings} renderCard={() => null} />);
+    expect(screen.getByRole('status').textContent).toBe('You’re all set for today.');
+    completed.unmount();
+    const earlier = [rhythms[0]!, rhythms[1]!];
+    render(<HomeTodayPlan rhythms={earlier} tendedIds={new Set()} instant={new Date(2026,11,9,18,0)} localDate="2026-12-09" settings={settings} renderCard={() => null} />);
+    expect(screen.getByRole('status').textContent).toBe('Nothing else scheduled');
+    fireEvent.click(screen.getByRole('button', { name: 'View full day' }));
+    expect(screen.getByRole('heading', { name: /LUNCH/ })).toBeTruthy();
   });
 });

@@ -139,6 +139,9 @@ jobs:
       - name: Test score palette and numeric badge contracts
         working-directory: foundation-preview
         run: npm run test:score-color-browser
+      - name: Test Today Now and Full day browser states
+        working-directory: foundation-preview
+        run: npm run test:today-view-browser
       - name: Test nested Health and workout styles
         working-directory: foundation-preview
         run: npm run test:nested-health-workout-browser
