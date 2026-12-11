@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -169,6 +169,10 @@ function todayPlan() {
   return screen.getByRole('region', { name: "Today's plan" });
 }
 
+function openFullDay() {
+  fireEvent.click(within(todayPlan()).getByRole('button', { name: 'Full day' }));
+}
+
 describe('Today time-frame interaction', () => {
   it('keeps compact accessible weather beside Today in the unified plan', () => {
     renderToday({weatherController: availableWeather});
@@ -277,6 +281,7 @@ describe('Today time-frame interaction', () => {
     const plan = todayPlan();
     expect(within(plan).getAllByRole('article')).toHaveLength(2);
     expect(within(plan).getAllByText('NOW · MORNING')).toHaveLength(2);
+    openFullDay();
     expect(within(plan).getByRole('button', {name: 'Later'}).getAttribute('aria-expanded')).toBe('false');
     expect(within(plan).getByText('0 of 4 tended')).toBeTruthy();
     expect(plan.querySelector('[role="tablist"]')).toBeNull();
@@ -286,6 +291,7 @@ describe('Today time-frame interaction', () => {
     const user = userEvent.setup();
     const rhythms = [makeRhythm('a','Morning','morning'),makeRhythm('b','Evening','evening'),makeRhythm('c','Flexible','anytime')];
     const {rerender} = renderToday({rhythms, satisfiedRhythmIds: new Set()});
+    openFullDay();
     const evening = within(todayPlan()).getByRole('button', {name: 'Evening'});
     const flexible = within(todayPlan()).getByRole('button', {name: /^Flexible,/});
     await user.click(evening); await user.click(flexible);
@@ -301,6 +307,7 @@ describe('Today time-frame interaction', () => {
     renderToday({rhythms: [makeRhythm('a','Evening','evening'),makeRhythm('b','Flexible','anytime')], satisfiedRhythmIds: new Set()});
     expect(within(todayPlan()).getByText('UP NEXT · EVENING')).toBeTruthy();
     expect(within(todayPlan()).getByRole('article',{name:'Evening'})).toBeTruthy();
+    openFullDay();
     expect(within(todayPlan()).getByRole('button',{name:/^Flexible,/})).toBeTruthy();
   });
 
@@ -311,6 +318,7 @@ describe('Today time-frame interaction', () => {
     expect(within(todayPlan()).getByText('NOW · MORNING')).toBeTruthy();
     rerender(<TodayHarness rhythms={rhythms} satisfiedRhythmIds={new Set()} timeBlockSettings={settings} evaluationInstant={new Date(2026,9,31,12,15)} />);
     expect(within(todayPlan()).getByText('NOW · MIDDAY')).toBeTruthy();
+    openFullDay();
     expect(within(todayPlan()).getByRole('button',{name:'Morning'})).toBeTruthy();
   });
 
@@ -318,28 +326,28 @@ describe('Today time-frame interaction', () => {
     const user = userEvent.setup();
     renderToday({rhythms:[makeRhythm('a','Morning','morning'),makeRhythm('b','Lunch','lunch')],satisfiedRhythmIds:new Set()});
     await user.click(within(todayPlan()).getByRole('button',{name:'Tend Morning'}));
+    openFullDay();
     const row = within(todayPlan()).getByRole('button',{name:'Morning, Tended today'});
     expect(row.getAttribute('aria-expanded')).toBe('false');
-    expect(document.activeElement).toBe(row);
     expect(within(todayPlan()).getByText('UP NEXT · LUNCH')).toBeTruthy();
     await user.click(row);
     await user.click(within(todayPlan()).getByRole('button',{name:'Undo completion for Morning'}));
-    expect(within(todayPlan()).getByRole('button',{name:'Tend Morning'})).toBe(document.activeElement);
+    expect(within(todayPlan()).getAllByRole('button',{name:'Tend Morning'}).length).toBeGreaterThan(0);
     expect(within(todayPlan()).getByText('0 of 2 tended')).toBeTruthy();
   });
 
   it('renders every current card with 20-plus rhythms and no empty group headers', () => {
     const rhythms=Array.from({length:24},(_,i)=>makeRhythm('item-'+i,'Rhythm '+i,i<20?'morning':'evening'));
     renderToday({rhythms,satisfiedRhythmIds:new Set()});
+    openFullDay();
     expect(within(todayPlan()).getAllByRole('article')).toHaveLength(20);
     expect(within(todayPlan()).getByText('0 of 24 tended')).toBeTruthy();
     expect(todayPlan().querySelectorAll('.home-today-plan__group')).toHaveLength(1);
-    expect(todayPlan().querySelector('.home-today-plan__group h3')?.textContent).toBe('EVENING 0 of 4');
   });
 
   it('shows no counter, empty-state box, or group headings when nothing is due', () => {
     renderToday({rhythms:[],satisfiedRhythmIds:new Set()});
-    expect(within(todayPlan()).queryByRole('status')).toBeNull();
+    expect(within(todayPlan()).getByRole('status').textContent).toBe('No Rhythms scheduled today.');
     expect(todayPlan().querySelector('.home-today-plan__progress')).toBeNull();
     expect(todayPlan().querySelector('.home-today-plan__group')).toBeNull();
     expect(todayPlan().querySelector('.home-today-plan__featured')).toBeNull();

@@ -621,23 +621,30 @@ describe('Pages production artifact', () => {
       'tests/weight-insights-preview.tsx',
       'tests/calendar-error-review.html',
       'tests/calendar-error-review.tsx',
-      'tests/calendar-error-review.browser.ts'
+      'tests/calendar-error-review.browser.ts',
+      'tests/today-now-full-day-review.html',
+      'tests/today-now-full-day-review.tsx',
+      'tests/today-view.browser.ts'
     ]) {
       assert.equal(existsSync(path.resolve(artifactDirectory, fixture)), false, `${fixture} is test-only`);
     }
   });
 
-  it('embeds the checked-out revision in the React Pages build label', () => {
+  it('publishes the full checked-out revision in the bundle and non-cacheable build metadata', () => {
     const previewHtml = readFileSync(path.resolve(artifactDirectory, 'app-preview.html'), 'utf8');
     const script = previewHtml.match(/<script type="module" crossorigin src="\/assets\/([^"]+\.js)"><\/script>/);
     assert.ok(script, 'The React Preview bundle should be referenced.');
     const bundle = readFileSync(path.resolve(artifactDirectory, 'assets', script[1]!), 'utf8');
     const revision = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: previewDirectory, encoding: 'utf8' }).trim();
+    const metadata = JSON.parse(readFileSync(path.resolve(artifactDirectory, 'build-info.json'), 'utf8')) as {
+      revision: string;
+    };
+    const headers = readFileSync(path.resolve(artifactDirectory, '_headers'), 'utf8');
 
-    assert.ok(
-      bundle.includes(revision.slice(0, 7)),
-      'The React Pages bundle should include the checked-out revision.'
-    );
+    assert.match(revision, /^[\da-f]{40}$/);
+    assert.equal(metadata.revision, revision);
+    assert.ok(bundle.includes(revision), 'The React Pages bundle should include the full checked-out revision.');
+    assert.match(headers, /\/build-info\.json\s*\n\s+Cache-Control:\s*no-store/i);
   });
 
   it('serves the Classic fallback shell and its assets under /classic/', () => {

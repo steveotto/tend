@@ -52,6 +52,19 @@ function cloudflarePreviewPlugin(includeSupabaseClient: boolean): Plugin {
   };
 }
 
+function buildMetadataPlugin(buildId: string): Plugin {
+  return {
+    name: 'tend-build-metadata',
+    generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'build-info.json',
+        source: JSON.stringify({ revision: buildId }) + '\n'
+      });
+    }
+  };
+}
+
 function legacyShellPlugin(): Plugin {
   return {
     name: 'package-production-and-classic-shells',
@@ -112,6 +125,7 @@ export default defineConfig(({ mode }) => {
     },
     plugins: [
       react(),
+      buildMetadataPlugin(buildId),
       legacyStylesPlugin(isPagesBuild),
       ...(isPagesBuild
         ? [cloudflarePreviewPlugin(includeSupabaseClient), legacyShellPlugin()]
