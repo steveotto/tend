@@ -1572,9 +1572,7 @@ export function StrengthGuidedSessionDialog({
                 <span>Previous set</span>
                 {lastSet?.exercise.id !== exercise.id && lastSet && (
                   <span className="strength-guided__performance-context">
-                    {lastSet.exercise.name} · {formatReferenceExerciseContext(
-                      lastSet.exercise, lastSet.set, preferredWeightUnit
-                    )}
+                    {lastSet.exercise.name}
                   </span>
                 )}
                 <strong className={lastSet ? undefined : 'strength-guided__previous-value--empty'}>
@@ -2120,30 +2118,12 @@ function formatReferencePerformance(
   if (set.actualLoad?.kind !== 'external') return `${label}${reps}`;
   const displayLoad = convertStrengthLoad(set.actualLoad, preferredWeightUnit);
   return displayLoad.kind === 'external'
-    ? `${label}${displayLoad.value} ${displayLoad.unit} × ${reps}`
+    ? displayLoad.meaning === 'per-dumbbell'
+      ? `${label}${displayLoad.value} ${displayLoad.unit} each × ${reps}`
+      : displayLoad.meaning === 'per-side'
+        ? `${label}${displayLoad.value} ${displayLoad.unit} per side × ${reps}`
+        : `${label}${displayLoad.value} ${displayLoad.unit} × ${reps}`
     : `${label}${reps}`;
-}
-
-function formatReferenceExerciseContext(
-  exercise: StrengthGuidedSessionDraft['exercises'][number],
-  set: StrengthGuidedSessionDraft['exercises'][number]['sets'][number],
-  preferredWeightUnit: 'lb' | 'kg'
-): string {
-  const actualLoad = set.status === 'performed' ? set.actualLoad : undefined;
-  const load = actualLoad ?? set.targetLoad;
-  if (load?.kind === 'bodyweight' || exercise.loadMeaning === 'bodyweight') {
-    return `${exercise.equipment} · Bodyweight`;
-  }
-  const externalLoad = load?.kind === 'external'
-    ? convertStrengthLoad(load, preferredWeightUnit)
-    : undefined;
-  const meaning = exercise.loadMeaning
-    ?? (externalLoad?.kind === 'external' ? externalLoad.meaning : undefined);
-  return [
-    exercise.equipment,
-    meaning ? loadMeaningName(meaning) : 'Load meaning not set',
-    externalLoad?.kind === 'external' ? externalLoad.unit : undefined
-  ].filter(Boolean).join(' · ');
 }
 
 function performedSetCount(session: StrengthGuidedSessionDraft): number {

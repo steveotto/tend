@@ -11,7 +11,9 @@ import type {
   StrengthLoadMeaning,
   StrengthMuscleId,
   StrengthSettings,
-  StrengthWorkoutExercise
+  StrengthWorkoutExercise,
+  StrengthWorkoutExerciseSnapshot,
+  StrengthWorkoutSetSnapshot
 } from '../domain/strength.ts';
 
 type ExerciseEditorSet = {
@@ -40,10 +42,14 @@ type ExerciseEditorDraft = {
 };
 
 type StrengthExerciseEditorProps = {
-  exercise: StrengthWorkoutExercise;
+  exercise: StrengthWorkoutExercise | StrengthWorkoutExerciseSnapshot;
+  context?: 'template' | 'session' | 'history';
   weightUnit?: 'lb' | 'kg';
   settings: Pick<StrengthSettings, 'betweenSetRestSeconds'>;
-  onDone: (exercise: StrengthWorkoutExercise) => void;
+  onDone: (
+    exercise: StrengthWorkoutExercise,
+    scope: 'template' | 'session' | 'completed' | 'completed-template'
+  ) => void;
   onCancel: () => void;
 };
 
@@ -59,8 +65,21 @@ function isStrengthLoad(value: StrengthLoad | undefined): value is Extract<Stren
   return value?.kind === 'external';
 }
 
-function initialDraft(exercise: StrengthWorkoutExercise, preferredWeightUnit: 'lb' | 'kg' = 'lb'): ExerciseEditorDraft {
-  const firstLoad = exercise.sets.find(set => set.targetLoad !== undefined)?.targetLoad;
+function isStrengthSnapshotSet(set: StrengthWorkoutExercise['sets'][number] | StrengthWorkoutSetSnapshot): set is StrengthWorkoutSetSnapshot {
+  return 'status' in set;
+}
+
+function initialDraft(
+  exercise: StrengthWorkoutExercise | StrengthWorkoutExerciseSnapshot,
+  preferredWeightUnit: 'lb' | 'kg' = 'lb'
+): ExerciseEditorDraft {
+  const firstLoadSet = exercise.sets.find(set =>
+    (isStrengthSnapshotSet(set) && set.status === 'performed' && set.actualLoad !== undefined)
+    || set.targetLoad !== undefined
+  );
+  const firstLoad = firstLoadSet && isStrengthSnapshotSet(firstLoadSet) && firstLoadSet.status === 'performed'
+    ? firstLoadSet.actualLoad ?? firstLoadSet.targetLoad
+    : firstLoadSet?.targetLoad;
   const externalLoad = isStrengthLoad(firstLoad) ? firstLoad : undefined;
   return {
     id: exercise.id,
@@ -87,7 +106,12 @@ function initialDraft(exercise: StrengthWorkoutExercise, preferredWeightUnit: 'l
         ? String(Math.floor(set.measurement.targetDurationSeconds / 60)) : '',
       durationSeconds: set.measurement?.kind === 'duration'
         ? String(set.measurement.targetDurationSeconds % 60) : '',
-      load: isStrengthLoad(set.targetLoad) ? String(set.targetLoad.value) : ''
+      load: (() => {
+        const load = isStrengthSnapshotSet(set) && set.status === 'performed'
+          ? set.actualLoad ?? set.targetLoad
+          : set.targetLoad;
+        return isStrengthLoad(load) ? String(load.value) : '';
+      })()
     }))
   };
 }
@@ -105,6 +129,7 @@ function makeSet(): ExerciseEditorSet {
 
 export function StrengthExerciseEditor({
   exercise,
+  context = 'template',
   weightUnit = 'lb',
   settings,
   onDone,
@@ -112,7 +137,16 @@ export function StrengthExerciseEditor({
 }: StrengthExerciseEditorProps) {
   const [draft, setDraft] = useState(() => initialDraft(exercise, weightUnit));
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [scope, setScope] = useState<'template' | 'session' | 'completed' | 'completed-template'>(
+    context === 'history' ? 'completed' : context === 'session' ? 'session' : 'template'
+  );
+  const [confirmedSetInterpretation, setConfirmedSetInterpretation] = useState(false);
   const isRestPreset = draft.restChoice !== 'custom';
+  const originalExternalLoad = exercise.sets.map(set => set.targetLoad).find(isStrengthLoad);
+  const originalMeaning = exercise.loadMeaning ?? originalExternalLoad?.meaning;
+  const originalEquipment = (exercise.equipment ?? '').trim();
+  const interpretationChanged = (Boolean(originalEquipment) && draft.equipment.trim() !== originalEquipment)
+    || (Boolean(originalMeaning) && draft.meaning !== originalMeaning);
   const loadMeaningSummary = draft.meaning === 'bodyweight'
     ? 'Bodyweight'
     : draft.meaning === 'total'
@@ -202,9 +236,11 @@ export function StrengthExerciseEditor({
   function save() {
     const nextErrors: Record<string, string> = {};
     if (!draft.name.trim()) nextErrors.name = 'Enter an exercise name.';
-    if (!draft.equipment.trim()) nextErrors.equipment = 'Enter the equipment or Bodyweight.';
     if (!draft.muscleIds.length) nextErrors.muscles = 'Choose at least one muscle group.';
     if (!draft.meaning) nextErrors.meaning = 'Choose how this exercise load is measured.';
+    if (interpretationChanged && !confirmedSetInterpretation) {
+      nextErrors.interpretation = 'Confirm or correct the set values before changing equipment or weight basis.';
+    }
     const restMinutes = draft.restMinutes.trim() === '' ? Number.NaN : Number(draft.restMinutes);
     const restSeconds = draft.restSeconds.trim() === '' ? Number.NaN : Number(draft.restSeconds);
     const restDurationSeconds = restMinutes * 60 + restSeconds;
@@ -222,6 +258,7 @@ export function StrengthExerciseEditor({
     }
 
     const sets = draft.sets.map((set, index) => {
+      const originalSet = exercise.sets[index];
       let measurement: NonNullable<StrengthWorkoutExercise['sets'][number]['measurement']> = { kind: 'reps' };
       let targetReps: number | undefined;
       if (draft.measurement === 'duration') {
@@ -246,18 +283,30 @@ export function StrengthExerciseEditor({
         measurement = { kind: 'reps' };
       }
       if (draft.meaning === 'bodyweight') {
+        const snapshotSet = originalSet && isStrengthSnapshotSet(originalSet) ? originalSet : undefined;
         return {
           id: set.id,
           measurement,
           ...(set.label.trim() ? { label: set.label.trim() } : {}),
           ...(targetReps === undefined ? {} : { targetReps }),
-          targetLoad: { kind: 'bodyweight' as const }
+          targetLoad: { kind: 'bodyweight' as const },
+          ...(snapshotSet ? {
+            status: snapshotSet.status,
+            ...(snapshotSet.status === 'performed'
+              ? {
+                  actualReps: targetReps,
+                  actualLoad: { kind: 'bodyweight' as const },
+                  confirmedAt: snapshotSet.confirmedAt
+                }
+              : {})
+          } : {})
         };
       }
       const load = set.load.trim() === '' ? undefined : Number(set.load);
       if (load !== undefined && (!Number.isFinite(load) || load < 0 || load > 10000)) {
         nextErrors[`load-${index}`] = 'Enter a load from 0 to 10000, or leave it blank.';
       }
+      const snapshotSet = originalSet && isStrengthSnapshotSet(originalSet) ? originalSet : undefined;
       return {
         id: set.id,
         measurement,
@@ -266,7 +315,24 @@ export function StrengthExerciseEditor({
         ...(draft.meaning === ''
           || load === undefined || !Number.isFinite(load) || load < 0 || load > 10000
           ? {}
-          : { targetLoad: { kind: 'external' as const, meaning: draft.meaning, value: load, unit: draft.unit } })
+          : { targetLoad: { kind: 'external' as const, meaning: draft.meaning, value: load, unit: draft.unit } }),
+        ...(snapshotSet ? {
+          status: snapshotSet.status,
+          ...(snapshotSet.status === 'performed'
+            ? {
+                actualReps: targetReps,
+                ...(draft.meaning !== ''
+                  && load !== undefined
+                  && Number.isFinite(load)
+                  && load >= 0
+                  && load <= 10000
+                  ? { actualLoad: { kind: 'external' as const, meaning: draft.meaning, value: load, unit: draft.unit } }
+                  : snapshotSet.actualLoad === undefined ? {} : { actualLoad: snapshotSet.actualLoad })
+                ,
+                confirmedAt: snapshotSet.confirmedAt
+              }
+            : {})
+        } : {})
       };
     });
 
@@ -281,9 +347,18 @@ export function StrengthExerciseEditor({
       restDurationOverridden: draft.restDurationOverridden,
       sets
     };
-    if (!validateStrengthWorkoutExercise(next)) {
+    const validationExercise: StrengthWorkoutExercise = {
+      ...next,
+      sets: next.sets.map(set => ({
+        id: set.id,
+        ...(set.measurement === undefined ? {} : { measurement: set.measurement }),
+        ...(set.label === undefined ? {} : { label: set.label }),
+        ...(set.targetReps === undefined ? {} : { targetReps: set.targetReps }),
+        ...(set.targetLoad === undefined ? {} : { targetLoad: set.targetLoad })
+      }))
+    };
+    if (!validateStrengthWorkoutExercise(validationExercise)) {
       if (!nextErrors.name && !draft.name.trim()) nextErrors.name = 'Enter an exercise name.';
-      if (!nextErrors.equipment && !draft.equipment.trim()) nextErrors.equipment = 'Enter the equipment or Bodyweight.';
       if (!nextErrors.muscles && !draft.muscleIds.length) nextErrors.muscles = 'Choose at least one muscle group.';
       if (!Object.keys(nextErrors).length) nextErrors.sets = 'Add a valid planned set.';
     }
@@ -292,7 +367,7 @@ export function StrengthExerciseEditor({
       return;
     }
     setErrors({});
-    onDone(next);
+    onDone(next, scope);
   }
 
   return (
@@ -324,8 +399,8 @@ export function StrengthExerciseEditor({
             {errors.name && <span id="strength-exercise-name-error" className="strength-form-error">{errors.name}</span>}
           </label>
           <label className="strength-form-field">
-            Equipment
-            <input value={draft.equipment} maxLength={80} placeholder="For example, Barbell"
+            Equipment <span className="strength-form-optional">(optional)</span>
+            <input aria-label="Equipment" value={draft.equipment} maxLength={80} placeholder="For example, Barbell"
               aria-invalid={Boolean(errors.equipment)}
               aria-describedby={errors.equipment ? 'strength-exercise-equipment-error' : undefined}
               onChange={event => update('equipment', event.currentTarget.value)} />
@@ -365,7 +440,7 @@ export function StrengthExerciseEditor({
             </summary>
             <div className="strength-exercise-editor__details-content">
               <label className="strength-form-field">
-                Weight measured as
+                Record weight as
                 <select aria-label="Load meaning" value={draft.meaning}
                   aria-invalid={Boolean(errors.meaning)}
                   aria-describedby={errors.meaning ? 'strength-exercise-meaning-error' : undefined}
@@ -391,7 +466,15 @@ export function StrengthExerciseEditor({
               <tr>
                 <th scope="col">Set</th>
                 <th scope="col">Set label</th>
-                <th scope="col">{draft.meaning !== 'bodyweight' ? `Weight (${weightUnit})` : 'Weight'}</th>
+                <th scope="col">{draft.meaning === 'per-dumbbell'
+                  ? `Per dumbbell (${draft.unit})`
+                  : draft.meaning === 'per-side'
+                    ? `Per side (${draft.unit})`
+                    : draft.meaning === 'bodyweight'
+                      ? 'Bodyweight / reps'
+                      : draft.meaning === 'total'
+                        ? `Weight (${draft.unit})`
+                        : `Weight (${draft.unit})`}</th>
                 <th scope="col">{draft.measurement === 'duration' ? 'Time target' : 'Reps'}</th>
                 <th scope="col"><span className="visually-hidden">Remove</span></th>
               </tr>
@@ -464,6 +547,51 @@ export function StrengthExerciseEditor({
             + Add set
           </button>
         </section>
+
+        {context !== 'template' && (
+          <section className="strength-exercise-editor__group" aria-labelledby="strength-exercise-edit-scope-title">
+            <h3 id="strength-exercise-edit-scope-title">Apply changes</h3>
+            {context === 'session' ? (
+              <>
+                <p>Previously completed workouts remain unchanged.</p>
+                <label><input type="radio" name="strength-exercise-edit-scope" value="session"
+                  checked={scope === 'session'} onChange={() => setScope('session')} /> This workout only</label>
+                <label><input type="radio" name="strength-exercise-edit-scope" value="template"
+                  checked={scope === 'template'} onChange={() => setScope('template')} /> This workout and future workouts</label>
+              </>
+            ) : (
+              <>
+                <p>Previously completed workouts remain unchanged.</p>
+                <label><input type="radio" name="strength-exercise-edit-scope" value="completed"
+                  checked={scope === 'completed'} onChange={() => setScope('completed')} /> This completed workout only</label>
+                <label><input type="radio" name="strength-exercise-edit-scope" value="completed-template"
+                  checked={scope === 'completed-template'} onChange={() => setScope('completed-template')} /> This completed workout and future workouts</label>
+              </>
+            )}
+          </section>
+        )}
+        {context === 'template' && (
+          <p className="strength-exercise-editor__scope-note">Changes apply to future workouts. Completed workouts remain unchanged.</p>
+        )}
+        {interpretationChanged && (
+          <section className="strength-exercise-editor__group" aria-labelledby="strength-exercise-value-confirmation-title">
+            <h3 id="strength-exercise-value-confirmation-title">Confirm set meaning</h3>
+            <p>Changing equipment or weight basis does not convert existing values. Review every affected set before saving.</p>
+            <label>
+              <input type="checkbox" checked={confirmedSetInterpretation}
+                onChange={event => {
+                  setConfirmedSetInterpretation(event.currentTarget.checked);
+                  setErrors(current => {
+                    const next = { ...current };
+                    delete next.interpretation;
+                    return next;
+                  });
+                }} />
+              I confirmed or corrected the set weights and meaning.
+            </label>
+            {errors.interpretation && <p className="strength-form-error" role="alert">{errors.interpretation}</p>}
+          </section>
+        )}
 
         <section className="strength-exercise-editor__group" aria-labelledby="strength-exercise-rest-title">
           <h3 id="strength-exercise-rest-title">Rest and notes</h3>

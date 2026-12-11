@@ -3170,7 +3170,7 @@ function validateExercises(value: unknown, snapshots: boolean, requireV25 = fals
       || !Array.isArray(exercise.muscleIds) || exercise.muscleIds.length === 0
       || !exercise.muscleIds.every(isStrengthMuscleId)
       || new Set(exercise.muscleIds).size !== exercise.muscleIds.length
-      || !isNonEmptyText(exercise.equipment, 80)
+      || exercise.equipment !== undefined && !isOptionalText(exercise.equipment, 80)
       || exercise.loadMeaning !== undefined && !isStrengthLoadMeaning(exercise.loadMeaning)
       || !isOptionalText(exercise.notes, 1000)
       || !Number.isInteger(exercise.restDurationSeconds)
