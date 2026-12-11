@@ -799,7 +799,7 @@ describe('Strength preview presentation', () => {
       expect(within(results).getByLabelText(
         'Estimated one-rep maximum is 7 pounds per dumbbell higher than the previous session.'
       )).toBeTruthy();
-      expect(within(results).getByText('Dumbbells · per dumbbell · lb')).toBeTruthy();
+      expect(within(results).getByText('Dumbbells')).toBeTruthy();
       const setRow = [...results.querySelectorAll('tbody tr')][0];
       if (setRow) expect(setRow.textContent).toContain('140 lb × 10 reps');
       expect(within(results).getByText('▲ +5 lb')).toBeTruthy();
@@ -4583,7 +4583,7 @@ describe('Strength preview presentation', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Next exercise' }));
     expect(within(dialog).getByRole('heading', { name: 'Tricep Extensions' })).toBeTruthy();
     expect(dialog.querySelector('.strength-guided__performance-context')?.textContent?.replace(/\s+/g, ' ').trim())
-      .toBe('Bench Press · Barbell · total · lb');
+      .toBe('Bench Press');
     expect(within(dialog).getByText('140 lb × 8 reps')).toBeTruthy();
     expect((within(dialog).getByRole('spinbutton', { name: 'Per dumbbell (lb)' }) as HTMLInputElement).value).toBe('40');
     await user.click(within(dialog).getByRole('button', { name: 'Set 3, pending' }));

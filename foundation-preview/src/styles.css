@@ -15982,6 +15982,7 @@ html[data-mobile-text-size="larger"] .tend-app-preview .calendar-event--occasion
 .strength-history-detail {
   display: grid;
   gap: calc(16px * var(--app-text-scale, 1));
+  padding-bottom: calc(16px * var(--app-text-scale, 1));
 }
 
 .strength-history-detail > section h3,
@@ -16003,6 +16004,12 @@ html[data-mobile-text-size="larger"] .tend-app-preview .calendar-event--occasion
 .strength-exercise-results-list {
   display: grid;
   gap: calc(var(--tend-space-unit, calc(8px * var(--app-text-scale, 1))) * 1.5);
+}
+
+.strength-history-detail__exercise-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: calc(8px * var(--app-text-scale, 1));
 }
 
 .strength-history-detail__unavailable {

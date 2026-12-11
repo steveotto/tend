@@ -82,7 +82,9 @@ import type {
   StrengthSupersetGroup,
   StrengthWorkoutSuggestion,
   StrengthWorkoutHistory,
-  StrengthWorkoutLog
+  StrengthWorkoutLog,
+  StrengthWorkoutExerciseSnapshot,
+  StrengthWorkoutSetSnapshot
 } from '../domain/strength.ts';
 import type { StrengthGuidedSessionDraft } from '../domain/strength.ts';
 import {
@@ -185,7 +187,8 @@ type FitnessDialog =
   | { kind: 'mode'; setting: StrengthRhythm };
 
 type ExerciseEditorState = {
-  exercise: StrengthWorkoutExercise;
+  exercise: StrengthWorkoutExercise | StrengthWorkoutExerciseSnapshot;
+  context: 'template' | 'session' | 'history';
 };
 
 type QuickLogEditor =
@@ -198,6 +201,32 @@ type PendingGuidedStart = {
   requestId?: number;
   returnToWorkoutChoice?: WorkoutChoiceDialog;
 };
+
+function mergeEditedStrengthSnapshotSet(
+  original: StrengthWorkoutSetSnapshot,
+  edited: StrengthWorkoutExercise['sets'][number]
+): StrengthWorkoutSetSnapshot {
+  const common = {
+    id: edited.id,
+    ...(edited.measurement === undefined ? {} : { measurement: edited.measurement }),
+    ...(edited.label === undefined ? {} : { label: edited.label }),
+    ...(edited.targetReps === undefined ? {} : { targetReps: edited.targetReps }),
+    ...(edited.targetLoad === undefined ? {} : { targetLoad: edited.targetLoad })
+  };
+  if (original.status === 'performed') {
+    return {
+      ...common,
+      status: 'performed',
+      ...(edited.targetReps === undefined ? {} : { actualReps: edited.targetReps }),
+      ...(edited.measurement?.kind === 'duration'
+        ? { actualDurationSeconds: edited.measurement.targetDurationSeconds }
+        : {}),
+      ...(edited.targetLoad === undefined ? {} : { actualLoad: edited.targetLoad }),
+      confirmedAt: original.confirmedAt
+    };
+  }
+  return { ...common, status: original.status };
+}
 
 const strengthTabs = [
   { id: 'body', label: 'Insights', tabId: 'strength-tab-body', panelId: 'strength-panel-body' },
@@ -716,14 +745,14 @@ export function StrengthView({
   }
 
   function editGuidedExerciseDetails(exerciseId: string, opener: HTMLButtonElement) {
-    const workout = data.savedWorkouts.find(item => item.id === data.guidedSessionDraft?.templateId);
-    const exercise = workout?.exercises?.find(item => item.id === exerciseId);
-    if (!workout || !exercise) {
-      setGuidedSessionError('The saved workout template is unavailable. Use Exercise details in the session to set this snapshot.');
+    const exercise = data.guidedSessionDraft?.exercises.find(item => item.id === exerciseId);
+    if (!exercise) {
+      setGuidedSessionError('The exercise is unavailable in this workout session.');
       return;
     }
     setGuidedSessionOpen(false);
-    openDialog({ kind: 'workout', workout }, undefined, opener);
+    exerciseEditorOpenerRef.current = opener;
+    setExerciseEditor({ exercise, context: 'session' });
   }
 
   function saveGuidedWorkout(log: StrengthWorkoutLog): string | null {
@@ -1141,6 +1170,7 @@ export function StrengthView({
   function addExercise(event: MouseEvent<HTMLButtonElement>) {
     exerciseEditorOpenerRef.current = event.currentTarget;
     setExerciseEditor({
+      context: 'template',
       exercise: {
         id: `strength-exercise-${globalThis.crypto.randomUUID()}`,
         name: '',
@@ -1155,10 +1185,112 @@ export function StrengthView({
 
   function editExercise(exercise: StrengthWorkoutExercise, event: MouseEvent<HTMLButtonElement>) {
     exerciseEditorOpenerRef.current = event.currentTarget;
-    setExerciseEditor({ exercise });
+    setExerciseEditor({ exercise, context: 'template' });
   }
 
-  function finishExerciseEditor(exercise: StrengthWorkoutExercise) {
+  function finishExerciseEditor(
+    exercise: StrengthWorkoutExercise,
+    scope: 'template' | 'session' | 'completed' | 'completed-template'
+  ) {
+    const editorContext = exerciseEditor?.context ?? 'template';
+    if (editorContext === 'session') {
+      const session = data.guidedSessionDraft;
+      if (!session) {
+        setGuidedSessionError('The active workout session is unavailable.');
+        return;
+      }
+      const original = session.exercises.find(item => item.id === exercise.id);
+      if (!original) {
+        setGuidedSessionError('The exercise is unavailable in this workout session.');
+        return;
+      }
+      const editedSets = exercise.sets.map((set, index): StrengthWorkoutSetSnapshot => {
+        const originalSet = original.sets[index];
+        return originalSet
+          ? mergeEditedStrengthSnapshotSet(originalSet, set)
+          : { ...set, status: 'pending' };
+      });
+      const snapshot: StrengthWorkoutExerciseSnapshot = { ...exercise, sets: editedSets };
+      const nextSession: StrengthGuidedSessionDraft = {
+        ...session,
+        exercises: session.exercises.map(item => item.id === exercise.id ? snapshot : item)
+      };
+      let savedWorkouts = data.savedWorkouts;
+      if (scope === 'template') {
+        const template = savedWorkouts.find(item => item.id === session.templateId);
+        if (template?.exercises) {
+          const updatedTemplate = {
+            ...template,
+            exercises: template.exercises.map(item => item.id === exercise.id ? exercise : item)
+          };
+          const result = editStrengthWorkout(savedWorkouts, updatedTemplate);
+          if (!result.valid) {
+            setGuidedSessionError(result.error);
+            return;
+          }
+          savedWorkouts = result.workouts;
+        }
+      }
+      const saveError = onChange({
+        ...data,
+        savedWorkouts,
+        guidedSessionDraft: nextSession
+      });
+      if (saveError) {
+        setGuidedSessionError(saveError);
+        return;
+      }
+      setExerciseEditor(null);
+      setGuidedSessionOpen(true);
+      return;
+    }
+    if (editorContext === 'history') {
+      const log = detailLog;
+      if (!log?.exercises) return;
+      const original = log.exercises.find(item => item.id === exercise.id);
+      if (!original) return;
+      const editedSets = exercise.sets.map((set, index): StrengthWorkoutSetSnapshot => {
+        const originalSet = original.sets[index];
+        return originalSet
+          ? mergeEditedStrengthSnapshotSet(originalSet, set)
+          : { ...set, status: 'pending' };
+      });
+      const snapshot: StrengthWorkoutExerciseSnapshot = { ...exercise, sets: editedSets };
+      const correctedLog: StrengthWorkoutLog = {
+        ...log,
+        exercises: log.exercises.map(item => item.id === exercise.id ? snapshot : item)
+      };
+      const validation = saveStrengthWorkoutLog(data.workouts, correctedLog);
+      if (!validation.valid) {
+        setError(validation.error);
+        return;
+      }
+      let savedWorkouts = data.savedWorkouts;
+      if (scope === 'completed-template' && log.savedWorkoutId) {
+        const template = savedWorkouts.find(item => item.id === log.savedWorkoutId);
+        if (template?.exercises) {
+          const updatedTemplate = {
+            ...template,
+            exercises: template.exercises.map(item => item.id === exercise.id ? exercise : item)
+          };
+          const result = editStrengthWorkout(savedWorkouts, updatedTemplate);
+          if (!result.valid) {
+            setError(result.error);
+            return;
+          }
+          savedWorkouts = result.workouts;
+        }
+      }
+      const saveError = onChange({ ...data, savedWorkouts, workouts: validation.workouts });
+      if (saveError) {
+        setError(saveError);
+        return;
+      }
+      setExerciseEditor(null);
+      setDialog({ kind: 'history', log: validation.workouts.find(item => item.id === log.id) ?? correctedLog });
+      setHistoryAnnouncement('Workout correction saved.');
+      return;
+    }
     const index = draftExercises.findIndex(item => item.id === exercise.id);
     const next = index < 0
       ? [...draftExercises, exercise]
@@ -1311,22 +1443,9 @@ export function StrengthView({
       setError(result.error);
       return;
     }
-    const updatedTemplate = result.workouts.find(item => item.id === workout.id);
-    const guidedSessionDraft = data.guidedSessionDraft?.templateId === workout.id && updatedTemplate?.exercises
-      ? {
-          ...data.guidedSessionDraft,
-          exercises: data.guidedSessionDraft.exercises.map(sessionExercise => {
-            const templateExercise = updatedTemplate.exercises?.find(item => item.id === sessionExercise.id);
-            return templateExercise?.loadMeaning === undefined
-              ? sessionExercise
-              : { ...sessionExercise, loadMeaning: templateExercise.loadMeaning };
-          })
-        }
-      : data.guidedSessionDraft;
     const saveError = onChange({
       ...data,
-      savedWorkouts: result.workouts,
-      ...(guidedSessionDraft === undefined ? {} : { guidedSessionDraft })
+      savedWorkouts: result.workouts
     });
     if (saveError) setError(saveError);
     else closeDialog();
@@ -2060,7 +2179,7 @@ export function StrengthView({
               </p>
             )}
             {error && <p className="strength-form-error" role="alert">{error}</p>}
-            <div className="money-goal-dialog__actions">
+            <div className="strength-history-detail__exercise-actions">
               {dialog.setting.mode === 'rotation' && onEditRhythm && (
                 <button
                   type="button"
@@ -2356,10 +2475,11 @@ export function StrengthView({
           </form>
         </MoneyGoalDialog>
       )}
-      {exerciseEditor && dialog?.kind === 'workout' && (
+      {exerciseEditor && (
         <StrengthExerciseEditor
           key={exerciseEditor.exercise.id}
           exercise={exerciseEditor.exercise}
+          context={exerciseEditor.context}
           weightUnit={data.settings.weightUnit}
           settings={data.settings}
           onDone={finishExerciseEditor}
@@ -2392,17 +2512,24 @@ export function StrengthView({
                     ? detailLog.exercises?.find(item => item.id === group.exerciseIds[1 - memberIndex])
                     : undefined;
                   return (
-                    <StrengthExerciseResults
-                      key={exercise.id}
-                      exercise={exercise}
-                      workouts={data.workouts}
-                      reference={detailLog}
-                      preferredWeightUnit={data.settings.weightUnit}
-                      presentation="history"
-                      {...(group ? {
-                        supersetContext: `Superset with ${partner?.name ?? 'exercise unavailable'} · Pair rest ${formatStrengthRest(group.restDurationSeconds)}`
-                      } : {})}
-                    />
+                    <section key={exercise.id} className="strength-history-detail__exercise">
+                      <StrengthExerciseResults
+                        exercise={exercise}
+                        workouts={data.workouts}
+                        reference={detailLog}
+                        preferredWeightUnit={data.settings.weightUnit}
+                        presentation="history"
+                        {...(group ? {
+                          supersetContext: `Superset with ${partner?.name ?? 'exercise unavailable'} · Pair rest ${formatStrengthRest(group.restDurationSeconds)}`
+                        } : {})}
+                      />
+                      <div className="money-goal-dialog__actions">
+                        <button type="button" className="btn mini ghost" onClick={() => setExerciseEditor({
+                          exercise,
+                          context: 'history'
+                        })}>Edit {exercise.name}</button>
+                      </div>
+                    </section>
                   );
                 })}
               </div>

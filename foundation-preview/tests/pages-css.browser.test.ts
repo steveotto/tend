@@ -3750,7 +3750,9 @@ async function verifyFoundationAlignmentAndDialogScrolling(browser: Browser, bas
     return region !== null && region.scrollTop >= region.scrollHeight - region.clientHeight;
   });
   const finalContent = await scrollRegion.evaluate(region => {
-    const lastAction = region.querySelector<HTMLElement>('.money-goal-dialog__actions button:last-child');
+    const lastAction = region.querySelector<HTMLElement>(
+      '.strength-history-detail > .money-goal-dialog__actions button:last-child'
+    );
     const notes = region.querySelector<HTMLElement>('.strength-history-detail__notes');
     if (!lastAction || !notes) throw new Error('History is missing its final actions or synthetic note.');
     const regionRect = region.getBoundingClientRect();

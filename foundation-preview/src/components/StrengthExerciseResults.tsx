@@ -55,18 +55,13 @@ export function StrengthExerciseResults({
   const loadMeaning = isStrengthAddedLoadExercise(exercise)
     ? 'added weight'
     : exercise.loadMeaning ? loadMeaningLabels[exercise.loadMeaning] : null;
-  const equipmentContext = loadMeaning && exercise.equipment.toLowerCase() !== loadMeaning.toLowerCase()
-    ? `${exercise.equipment} · ${loadMeaning}`
-    : exercise.equipment;
-  const hasConfiguredWeightBasis = loadMeaning !== null && loadMeaning !== 'bodyweight';
-  const hasExternalLoad = exercise.sets.some(set => set.targetLoad?.kind === 'external'
-    || set.status === 'performed' && set.actualLoad?.kind === 'external');
-  const equipmentLine = [
-    equipmentContext,
-    hasExternalLoad || hasConfiguredWeightBasis ? preferredWeightUnit : null
-  ]
-    .filter((part, index, parts) => part && (index === 0 || part !== parts[index - 1]))
-    .join(' · ');
+  const equipmentLine = exercise.equipment || (
+    loadMeaning === 'bodyweight'
+      ? 'Bodyweight'
+      : loadMeaning === 'added weight'
+        ? 'Added weight'
+        : ''
+  );
 
   return (
     <section

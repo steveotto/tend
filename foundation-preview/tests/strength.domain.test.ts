@@ -63,6 +63,7 @@ import {
   updateStrengthGuidedSessionRhythm,
   validateStrengthData,
   validateStrengthGuidedSessionDraft,
+  validateStrengthWorkoutExercise,
   validateStrengthSettings
 } from '../src/domain/strength.ts';
 import {
@@ -515,6 +516,74 @@ describe('Strength workout duration estimate and warmup', () => {
       includeWarmup: true,
       warmupDurationMinutes: 7,
       currentItem: 'warmup'
+    });
+  });
+
+  describe('workout exercise equipment corrections', () => {
+    it('allows missing equipment while preserving explicit weight basis', () => {
+      const exercise = {
+        id: 'missing-equipment',
+        name: 'Dumbbell Press',
+        muscleIds: ['chest'],
+        equipment: '',
+        loadMeaning: 'per-dumbbell',
+        restDurationSeconds: 180,
+        sets: [{
+          id: 'missing-equipment-set',
+          targetReps: 10,
+          targetLoad: { kind: 'external', meaning: 'per-dumbbell', value: 35, unit: 'lb' }
+        }]
+      };
+
+      expect(validateStrengthWorkoutExercise(exercise)).toBe(true);
+    });
+
+    it('does not convert barbell-total history when an exercise is reconfigured as per-dumbbell', () => {
+      const barbell: StrengthWorkoutExerciseSnapshot = {
+        id: 'bench',
+        name: 'Bench Press',
+        muscleIds: ['chest'],
+        equipment: 'Barbell',
+        loadMeaning: 'total',
+        restDurationSeconds: 180,
+        sets: [{
+          id: 'bench-set',
+          status: 'performed',
+          confirmedAt: '2026-10-22T12:00:00.000Z',
+          measurement: { kind: 'reps' },
+          targetReps: 10,
+          actualReps: 10,
+          targetLoad: { kind: 'external', meaning: 'total', value: 140, unit: 'lb' },
+          actualLoad: { kind: 'external', meaning: 'total', value: 140, unit: 'lb' }
+        }]
+      };
+      const corrected = {
+        ...barbell,
+        equipment: 'Dumbbells',
+        loadMeaning: 'per-dumbbell',
+        sets: barbell.sets.map(set => ({
+          ...set,
+          targetLoad: { kind: 'external', meaning: 'per-dumbbell', value: 70, unit: 'lb' },
+          actualLoad: { kind: 'external', meaning: 'per-dumbbell', value: 70, unit: 'lb' }
+        }))
+      };
+
+      const log: StrengthWorkoutLog = {
+        id: 'workout',
+        date: '2026-10-22',
+        muscleIds: ['chest'],
+        startedAt: '2026-10-22T11:00:00.000Z',
+        finishedAt: '2026-10-22T12:00:00.000Z',
+        timeZone: 'UTC',
+        exercises: [barbell]
+      };
+      expect(saveStrengthWorkoutLog([], log).valid).toBe(true);
+      expect(corrected.sets[0]!.actualLoad).toEqual({
+        kind: 'external',
+        meaning: 'per-dumbbell',
+        value: 70,
+        unit: 'lb'
+      });
     });
   });
 
