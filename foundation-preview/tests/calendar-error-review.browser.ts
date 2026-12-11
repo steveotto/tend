@@ -53,6 +53,7 @@ try {
       await card.waitFor();
       assert.equal(await card.getByText('Calendar events could not be loaded.').count(), 1);
       assert.equal(await card.getByRole('button', { name: 'Retry' }).count(), 1);
+      assert.equal(await page.getByText('No upcoming occasions or calendar events in this range.').count(), 0);
       assert.equal(await card.getByText(/The Calendar reader|Code:|HTTP|Ray ID|Request ID/).count(), 0,
         `${size}/${diagnostics} card contains no technical explanation or diagnostics`);
       assert.equal(await page.getByText('Do not expose fixture response details.').count(), 0);
@@ -65,10 +66,16 @@ try {
       await page.keyboard.press('Enter');
       const dialog = page.getByRole('dialog', { name: 'Calendar error details' });
       await dialog.waitFor();
-      assert.equal(await dialog.getByText('The Calendar reader returned an unsuccessful response.').count(), diagnostics === 'long' ? 1 : 0);
+      assert.equal(await dialog.getByText('The Calendar service returned a temporary server error.').count(), diagnostics === 'long' ? 1 : 0);
       assert.equal(await dialog.getByText('reader-http-failed').count(), diagnostics === 'long' ? 1 : 0);
-      assert.equal(await dialog.getByText('503').count(), diagnostics === 'long' ? 1 : 0);
+      assert.equal(await dialog.getByText('HTTP status', { exact: true }).count(), diagnostics === 'long' ? 1 : 0);
+      assert.equal(await dialog.getByText('Calendar server HTTP status', { exact: true }).count(), diagnostics === 'long' ? 1 : 0);
       assert.equal(await dialog.getByText('0123456789abcdef-SJC').count(), diagnostics === 'long' ? 1 : 0);
+      if (diagnostics === 'long') {
+        const statusValues = await dialog.locator('dd').allTextContents();
+        assert.ok(statusValues.includes('502'));
+        assert.ok(statusValues.includes('503'));
+      }
       const requestId = await dialog.getByText(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i).textContent();
       assert.match(requestId ?? '', /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
       const modalMetrics = await dialog.evaluate(element => {
@@ -102,9 +109,13 @@ try {
       await page.keyboard.press('Escape');
       await dialog.waitFor({ state: 'detached' });
       await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === 'Calendar error details');
-      assert.equal(await page.locator('[data-fetch-attempts]').innerText(), '1');
+      const attemptsBeforeManualRetry = diagnostics === 'missing' ? '2' : '1';
+      assert.equal(await page.locator('[data-fetch-attempts]').innerText(), attemptsBeforeManualRetry);
       await page.getByRole('button', { name: 'Retry' }).click();
-      await page.waitForFunction(() => document.querySelector('[data-fetch-attempts]')?.textContent === '2');
+      const attemptsAfterManualRetry = diagnostics === 'missing' ? '4' : '2';
+      await page.waitForFunction(expected => document.querySelector('[data-fetch-attempts]')?.textContent === expected,
+        attemptsAfterManualRetry);
+      assert.equal(await page.getByText('No upcoming occasions or calendar events in this range.').count(), 0);
       assert.equal(await page.getByRole('button', { name: 'Retry' }).count(), 1);
       await infoButton.click();
       const reopenedDialog = page.getByRole('dialog', { name: 'Calendar error details' });

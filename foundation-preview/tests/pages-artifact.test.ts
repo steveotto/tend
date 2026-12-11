@@ -614,11 +614,14 @@ describe('Pages production artifact', () => {
     }
   });
 
-  it('keeps the Weight Insights synthetic browser fixture out of the Pages artifact', () => {
+  it('keeps synthetic browser fixtures out of the Pages artifact', () => {
     for (const fixture of [
       'tests/weight-insights-preview.html',
       'tests/weight-insights-preview.css',
-      'tests/weight-insights-preview.tsx'
+      'tests/weight-insights-preview.tsx',
+      'tests/calendar-error-review.html',
+      'tests/calendar-error-review.tsx',
+      'tests/calendar-error-review.browser.ts'
     ]) {
       assert.equal(existsSync(path.resolve(artifactDirectory, fixture)), false, `${fixture} is test-only`);
     }

@@ -365,9 +365,9 @@ describe('upcoming calendar agenda', () => {
     vi.stubGlobal('fetch', fetchMock);
     renderCalendar([{ id: 'calendar', name: 'Home', url: 'https://p.icloud.com/a' }]);
 
-    expect(screen.getByRole('status').classList.contains('calendar-event--status')).toBe(true);
-    const loadingStatus = screen.getByRole('status');
-    expect(loadingStatus.getAttribute('aria-live')).toBe('polite');
+    const loadingStatus = screen.getByText('Loading calendar events…').closest('[role="status"]');
+    expect(loadingStatus?.classList.contains('calendar-event--status')).toBe(true);
+    expect(loadingStatus?.getAttribute('aria-live')).toBe('polite');
     expect(screen.getByText('Loading calendar events…')).toBeTruthy();
     expect(screen.getByRole('group', { name: 'Coming Up date range' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Today' }).getAttribute('aria-pressed')).toBe('true');
@@ -417,7 +417,9 @@ describe('upcoming calendar agenda', () => {
     );
 
     expect(screen.getByText(firstEvent.title)).toBeTruthy();
-    expect(screen.getByRole('status').textContent).toMatch(/^Showing stale events from .+ while updating\.$/);
+    expect(screen.getByRole('status').textContent).toMatch(
+      /^Showing stale events · last updated .+ \(.+\) while updating\.$/
+    );
     expect(screen.queryByText('Loading calendar events…')).toBeNull();
     expect(screen.getByRole('list', { name: 'Coming Up items for today' })).toBeTruthy();
 
@@ -426,6 +428,48 @@ describe('upcoming calendar agenda', () => {
       await Promise.resolve();
     });
     await waitFor(() => expect(screen.queryByText(/Showing stale events from .* while updating\./)).toBeNull());
+  });
+
+  it('does not reuse cached events after the calendar selection changes', async () => {
+    const oldSource = { id: 'old', name: 'Old', url: 'https://p.icloud.com/old' };
+    const newSource = { id: 'new', name: 'New', url: 'https://p.icloud.com/new' };
+    const oldEvent = event('old-event', 'Synthetic prior selection event', oldSource.id, Date.now() + 60_000);
+    const newEvent = event('new-event', 'Synthetic current selection event', newSource.id, Date.now() + 90_000);
+    let resolveNewRead!: (value: Response) => void;
+    const fetchMock = vi.fn((_input: RequestInfo | URL, init?: RequestInit) => {
+      const request = JSON.parse(String(init?.body)) as { source: CalendarSource };
+      return request.source.id === oldSource.id
+        ? Promise.resolve(response({ events: [oldEvent], issueCount: 0 }))
+        : new Promise<Response>(resolve => {
+          resolveNewRead = resolve;
+        });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const view = renderCalendar([oldSource]);
+    expect(await screen.findByText(oldEvent.title)).toBeTruthy();
+
+    view.rerender(
+      <CalendarAgendaSection
+        sources={[newSource]}
+        timeZone="UTC"
+        readerEnabled
+        showCalendarEvents
+        sourcesLoading={false}
+        people={[]}
+        personDetails={[]}
+        peopleGroups={[]}
+        onPersonSelect={vi.fn()}
+      />
+    );
+
+    expect(screen.queryByText(oldEvent.title)).toBeNull();
+    expect(screen.getByText('Loading calendar events…')).toBeTruthy();
+    expect(screen.queryByText('Showing stale events')).toBeNull();
+    await act(async () => {
+      resolveNewRead(response({ events: [newEvent], issueCount: 0 }));
+      await Promise.resolve();
+    });
+    expect(screen.getByText(newEvent.title)).toBeTruthy();
   });
 
   it('uses identical calendar outlines with the requested Today, Week, and Month marks', () => {
@@ -622,6 +666,368 @@ describe('upcoming calendar agenda', () => {
     expectNoCalendarOuterCard();
   });
 
+  it('retries one transient reader failure and clears the error after recovery', async () => {
+    const source = { id: 'home', name: 'Home', url: 'https://p.icloud.com/private' };
+    const recovered = event('recovered', 'Synthetic recovered event', source.id, Date.now() + 60_000);
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(response({ error: 'temporary failure' }, 503, { 'retry-after': '0' }))
+      .mockResolvedValueOnce(response({ events: [recovered], issueCount: 0 }));
+    vi.stubGlobal('fetch', fetchMock);
+    renderCalendar([source]);
+
+    expect(await screen.findByText(recovered.title)).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText('Calendar events could not be loaded.')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  });
+
+  it('retries one transient browser network failure', async () => {
+    const source = { id: 'home', name: 'Home', url: 'https://p.icloud.com/private' };
+    const recovered = event('network-recovered', 'Synthetic network recovery', source.id, Date.now() + 60_000);
+    const fetchMock = vi.fn()
+      .mockRejectedValueOnce(new TypeError('Network request failed'))
+      .mockResolvedValueOnce(response({ events: [recovered], issueCount: 0 }));
+    vi.stubGlobal('fetch', fetchMock);
+    renderCalendar([source]);
+
+    expect(await screen.findByText(recovered.title)).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText('Calendar events could not be loaded.')).toBeNull();
+  });
+
+  it('waits the full valid delay-seconds value', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    const now = Date.parse('2026-11-14T10:00:00Z');
+    vi.setSystemTime(now);
+    const source = { id: 'home', name: 'Home', url: 'https://p.icloud.com/private' };
+    const recovered = event('retry-seconds', 'Synthetic Retry-After event', source.id, now + 60_000);
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(response({ error: 'temporary failure' }, 503, { 'retry-after': '1' }))
+      .mockResolvedValueOnce(response({ events: [recovered], issueCount: 0 }));
+    vi.stubGlobal('fetch', fetchMock);
+    renderCalendar([source]);
+
+    await act(async () => {
+      for (let index = 0; index < 5; index++) await Promise.resolve();
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(999);
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+      for (let index = 0; index < 5; index++) await Promise.resolve();
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(screen.getByText(recovered.title)).toBeTruthy();
+  });
+
+  it.each([
+    new Date('2026-11-14T10:00:01Z').toUTCString(),
+    'Saturday, 14-Nov-26 10:00:01 GMT',
+    'Sat Nov 14 10:00:01 2026'
+  ])('waits the full valid HTTP-date Retry-After value: %s', async retryAfter => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    const now = Date.parse('2026-11-14T10:00:00Z');
+    vi.setSystemTime(now);
+    const source = { id: 'home', name: 'Home', url: 'https://p.icloud.com/private' };
+    const recovered = event('retry-after-date', 'Synthetic Retry-After event', source.id, now + 60_000);
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(response({ error: 'temporary failure' }, 503, { 'retry-after': retryAfter }))
+      .mockResolvedValueOnce(response({ events: [recovered], issueCount: 0 }));
+    vi.stubGlobal('fetch', fetchMock);
+    renderCalendar([source]);
+
+    await act(async () => {
+      for (let index = 0; index < 5; index++) await Promise.resolve();
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(999);
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+      for (let index = 0; index < 5; index++) await Promise.resolve();
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(screen.getByText(recovered.title)).toBeTruthy();
+  });
+
+  it.each([
+    ['missing', undefined],
+    ['malformed', '0.5']
+  ])('uses the bounded backoff for a %s Retry-After value', async (_label, retryAfter) => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    const now = Date.parse('2026-11-14T10:00:00Z');
+    vi.setSystemTime(now);
+    const source = { id: 'home', name: 'Home', url: 'https://p.icloud.com/private' };
+    const recovered = event('retry-fallback', 'Synthetic fallback recovery', source.id, now + 60_000);
+    const headers = retryAfter === undefined ? {} : { 'retry-after': retryAfter };
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(response({ error: 'temporary failure' }, 503, headers))
+      .mockResolvedValueOnce(response({ events: [recovered], issueCount: 0 }));
+    vi.stubGlobal('fetch', fetchMock);
+    renderCalendar([source]);
+
+    await act(async () => {
+      for (let index = 0; index < 5; index++) await Promise.resolve();
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(199);
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+      for (let index = 0; index < 5; index++) await Promise.resolve();
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(screen.getByText(recovered.title)).toBeTruthy();
+  });
+
+  it('bounds persistent transient failures and lets manual retry recover', async () => {
+    const user = userEvent.setup();
+    const source = { id: 'home', name: 'Home', url: 'https://p.icloud.com/private' };
+    const recovered = event('manual-recovery', 'Synthetic manual recovery', source.id, Date.now() + 60_000);
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(response({ error: 'temporary failure' }, 503, { 'retry-after': '0' }))
+      .mockResolvedValueOnce(response({ error: 'temporary failure' }, 503, { 'retry-after': '0' }))
+      .mockResolvedValueOnce(response({ error: 'temporary failure' }, 503, { 'retry-after': '0' }))
+      .mockResolvedValueOnce(response({ events: [recovered], issueCount: 0 }));
+    vi.stubGlobal('fetch', fetchMock);
+    renderCalendar([source]);
+
+    expect(await screen.findByText('Calendar events could not be loaded.')).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+
+    expect(await screen.findByText(recovered.title)).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(screen.queryByText('Calendar events could not be loaded.')).toBeNull();
+  });
+
+  it.each([401, 403])('does not retry an upstream authentication failure (%i)', async upstreamStatus => {
+    const fetchMock = vi.fn(async () => response({
+      code: 'feed-http-rejected',
+      upstreamStatus
+    }, 502, { 'retry-after': '0' }));
+    vi.stubGlobal('fetch', fetchMock);
+    renderCalendar([{ id: 'home', name: 'Home', url: 'https://p.icloud.com/private' }]);
+
+    expect(await screen.findByText('Calendar events could not be loaded.')).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Calendar error details' }));
+    const dialog = screen.getByRole('dialog', { name: 'Calendar error details' });
+    expect(dialog.textContent).toContain(
+      'The calendar server denied access to this feed. Check the saved link or its access settings.'
+    );
+    expect(dialog.textContent).toContain(`Calendar server HTTP status${upstreamStatus}`);
+    expect(dialog.textContent).toContain('HTTP status502');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close Calendar error details' }));
+  });
+
+  it.each([
+    ['delay-seconds', '2'],
+    ['HTTP-date', 'Sat, 14 Nov 2026 10:00:02 GMT']
+  ])('does not shorten a Retry-After %s that exceeds the bounded wait', async (_kind, retryAfter) => {
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-11-14T10:00:00Z'));
+    const fetchMock = vi.fn(async () => response(
+      { error: 'temporary failure' },
+      503,
+      { 'retry-after': retryAfter }
+    ));
+    vi.stubGlobal('fetch', fetchMock);
+    renderCalendar([{ id: 'home', name: 'Home', url: 'https://p.icloud.com/private' }]);
+
+    expect(await screen.findByText('Calendar events could not be loaded.')).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
+  });
+
+  it('applies the selected date range when an in-flight calendar read completes', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-11-08T12:00:00Z'));
+    let resolveRead!: (value: Response) => void;
+    const fetchMock = vi.fn(() => new Promise<Response>(resolve => {
+      resolveRead = resolve;
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+    renderCalendar([{ id: 'home', name: 'Home', url: 'https://p.icloud.com/private' }]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Week' }));
+    await act(async () => {
+      resolveRead(response({
+        events: [
+          event('next-week', 'Synthetic next week event', 'home', Date.parse('2026-11-09T12:00:00Z'))
+        ],
+        issueCount: 0
+      }));
+      await Promise.resolve();
+    });
+
+    expect(screen.getByText('Synthetic next week event')).toBeTruthy();
+    expect(screen.getByRole('list', { name: 'Coming Up items for week' })).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores a cancelled source request after the calendar selection changes', async () => {
+    let resolveOldRead!: (value: Response) => void;
+    const oldSource = { id: 'old', name: 'Old', url: 'https://p.icloud.com/old' };
+    const newSource = { id: 'new', name: 'New', url: 'https://p.icloud.com/new' };
+    const newEvent = event('new-event', 'Synthetic new calendar event', newSource.id, Date.now() + 60_000);
+    const fetchMock = vi.fn((_input: RequestInfo | URL, init?: RequestInit) => {
+      const request = JSON.parse(String(init?.body)) as { source: CalendarSource };
+      if (request.source.id === oldSource.id) {
+        return new Promise<Response>(resolve => {
+          resolveOldRead = resolve;
+        });
+      }
+      return Promise.resolve(response({ events: [newEvent], issueCount: 0 }));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const view = renderCalendar([oldSource]);
+
+    view.rerender(
+      <CalendarAgendaSection
+        sources={[newSource]}
+        timeZone="UTC"
+        readerEnabled
+        showCalendarEvents
+        sourcesLoading={false}
+        people={[]}
+        personDetails={[]}
+        peopleGroups={[]}
+        onPersonSelect={vi.fn()}
+      />
+    );
+
+    expect(await screen.findByText(newEvent.title)).toBeTruthy();
+    await act(async () => {
+      resolveOldRead(response({
+        events: [event('old-event', 'Synthetic obsolete calendar event', oldSource.id, Date.now() + 60_000)],
+        issueCount: 0
+      }));
+      await Promise.resolve();
+    });
+    expect(screen.queryByText('Synthetic obsolete calendar event')).toBeNull();
+    expect(screen.getByText(newEvent.title)).toBeTruthy();
+  });
+
+  it('cancels a pending retry when the calendar selection changes', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    vi.setSystemTime(new Date('2026-11-14T10:00:00Z'));
+    const oldSource = { id: 'old', name: 'Old', url: 'https://p.icloud.com/old' };
+    const newSource = { id: 'new', name: 'New', url: 'https://p.icloud.com/new' };
+    const newEvent = event('new-event', 'Synthetic selected calendar event', newSource.id, Date.now() + 60_000);
+    const fetchMock = vi.fn((_input: RequestInfo | URL, init?: RequestInit) => {
+      const request = JSON.parse(String(init?.body)) as { source: CalendarSource };
+      return Promise.resolve(request.source.id === oldSource.id
+        ? response({ error: 'temporary failure' }, 503, { 'retry-after': '1' })
+        : response({ events: [newEvent], issueCount: 0 }));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const view = renderCalendar([oldSource]);
+
+    await act(async () => {
+      for (let index = 0; index < 5; index++) await Promise.resolve();
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    view.rerender(
+      <CalendarAgendaSection
+        sources={[newSource]}
+        timeZone="UTC"
+        readerEnabled
+        showCalendarEvents
+        sourcesLoading={false}
+        people={[]}
+        personDetails={[]}
+        peopleGroups={[]}
+        onPersonSelect={vi.fn()}
+      />
+    );
+    await act(async () => {
+      for (let index = 0; index < 5; index++) await Promise.resolve();
+    });
+    expect(screen.getByText(newEvent.title)).toBeTruthy();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000);
+      for (let index = 0; index < 5; index++) await Promise.resolve();
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText('Calendar events could not be loaded.')).toBeNull();
+    expect(screen.queryByText('No upcoming occasions or calendar events in this range.')).toBeNull();
+  });
+
+  it('cancels a pending retry when the component unmounts', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    vi.setSystemTime(new Date('2026-11-14T10:00:00Z'));
+    const source = { id: 'home', name: 'Home', url: 'https://p.icloud.com/home' };
+    const fetchMock = vi.fn(async () => response(
+      { error: 'temporary failure' },
+      503,
+      { 'retry-after': '1' }
+    ));
+    vi.stubGlobal('fetch', fetchMock);
+    const view = renderCalendar([source]);
+    await act(async () => {
+      for (let index = 0; index < 5; index++) await Promise.resolve();
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    view.unmount();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000);
+      for (let index = 0; index < 5; index++) await Promise.resolve();
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores an obsolete time-zone request after the local time zone changes', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-11-14T10:00:00Z'));
+    let resolveOldRead!: (value: Response) => void;
+    const source = { id: 'calendar', name: 'Home', url: 'https://p.icloud.com/home' };
+    const newEvent = event('timezone-event', 'Synthetic updated time-zone event', source.id, Date.parse('2026-11-14T18:00:00Z'));
+    const fetchMock = vi.fn((_input: RequestInfo | URL, init?: RequestInit) => {
+      const request = JSON.parse(String(init?.body)) as { timeZone: string };
+      if (request.timeZone === 'UTC') {
+        return new Promise<Response>(resolve => {
+          resolveOldRead = resolve;
+        });
+      }
+      return Promise.resolve(response({ events: [newEvent], issueCount: 0 }));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const view = renderCalendar([source]);
+
+    view.rerender(
+      <CalendarAgendaSection
+        sources={[source]}
+        timeZone="America/Los_Angeles"
+        readerEnabled
+        showCalendarEvents
+        sourcesLoading={false}
+        people={[]}
+        personDetails={[]}
+        peopleGroups={[]}
+        onPersonSelect={vi.fn()}
+      />
+    );
+
+    expect(await screen.findByText(newEvent.title)).toBeTruthy();
+    await act(async () => {
+      resolveOldRead(response({
+        events: [event('obsolete-timezone', 'Synthetic obsolete time-zone event', source.id, Date.parse('2026-11-14T18:00:00Z'))],
+        issueCount: 0
+      }));
+      await Promise.resolve();
+    });
+    expect(screen.queryByText('Synthetic obsolete time-zone event')).toBeNull();
+    expect(screen.getByText(newEvent.title)).toBeTruthy();
+  });
+
   it.each([
     ['reader-unavailable', 'The Calendar reader could not be reached.'],
     ['invalid-request', 'The calendar request was rejected as invalid.'],
@@ -679,9 +1085,9 @@ describe('upcoming calendar agenda', () => {
     renderCalendar([{ id: 'home', name: 'Home', url: 'https://p.icloud.com/private' }]);
 
     expect(await screen.findByText('Calendar events could not be loaded.')).toBeTruthy();
-    expect(screen.queryByText('The Calendar reader returned an unsuccessful response.')).toBeNull();
+    expect(screen.queryByText('The Calendar service returned a temporary server error.')).toBeNull();
     expectDiagnostic('Code: reader-http-failed · HTTP 503 · Ray ID: a5b065bcd9fadc42-EWR',
-      'The Calendar reader returned an unsuccessful response.');
+      'The Calendar service returned a temporary server error.');
     expect(screen.queryByText(/upstream response/)).toBeNull();
   });
 
@@ -738,9 +1144,9 @@ describe('upcoming calendar agenda', () => {
     renderCalendar([{ id: 'home', name: 'Home', url: 'https://p.icloud.com/private' }]);
 
     expect(await screen.findByText('Calendar events could not be loaded.')).toBeTruthy();
-    expect(screen.queryByText('The Calendar reader returned an unsuccessful response.')).toBeNull();
+    expect(screen.queryByText('The Calendar service returned a temporary server error.')).toBeNull();
     expectDiagnostic('Code: reader-http-failed · HTTP 503',
-      'The Calendar reader returned an unsuccessful response.');
+      'The Calendar service returned a temporary server error.');
   });
 
   it('reports a malformed successful payload as a reader response error', async () => {

@@ -38,7 +38,7 @@ window.fetch = async input => {
     feedBytes: 1200,
     limitBytes: 1000,
     error: 'Do not expose fixture response details.'
-  }), { status: 503, headers });
+  }), { status: 502, headers });
 };
 
 const sources = [{
