@@ -37,6 +37,8 @@ type CalendarReaderState = {
     requestId?: string;
   }>;
   issueCount: number;
+  queryKey: string | null;
+  lastUpdatedAt: number | null;
 };
 
 type CalendarReadFailureCode =
@@ -100,8 +102,10 @@ function isCalendarReadFailureCode(value: unknown): value is CalendarReadFailure
     || value === 'feed-expansion-limit';
 }
 
-function failureDescription(code: CalendarReadFailureCode): string {
-  switch (code) {
+function failureDescription(
+  failure: Pick<CalendarReaderState['failures'][number], 'code' | 'httpStatus' | 'upstreamStatus'>
+): string {
+  switch (failure.code) {
     case 'reader-unavailable':
       return 'The Calendar reader could not be reached.';
     case 'reader-network-failed':
@@ -111,6 +115,12 @@ function failureDescription(code: CalendarReadFailureCode): string {
     case 'reader-response-invalid':
       return 'The Calendar reader returned an invalid response.';
     case 'reader-http-failed':
+      if (failure.httpStatus === 401 || failure.httpStatus === 403) {
+        return 'The Calendar reader request was not authorized.';
+      }
+      if (failure.httpStatus !== undefined && failure.httpStatus >= 500) {
+        return 'The Calendar service returned a temporary server error.';
+      }
       return 'The Calendar reader returned an unsuccessful response.';
     case 'reader-internal-error':
       return 'The Calendar reader encountered an internal error.';
@@ -131,6 +141,12 @@ function failureDescription(code: CalendarReadFailureCode): string {
     case 'upstream-network-failed':
       return 'The calendar server could not be reached from this network.';
     case 'feed-http-rejected':
+      if (failure.upstreamStatus === 401 || failure.upstreamStatus === 403) {
+        return 'The calendar server denied access to this feed. Check the saved link or its access settings.';
+      }
+      if (failure.upstreamStatus !== undefined && failure.upstreamStatus >= 500) {
+        return 'The calendar server returned a temporary server error.';
+      }
       return 'The calendar server returned an unsuccessful HTTP response.';
     case 'feed-type-rejected':
       return 'The calendar server response was not identified as a calendar feed.';
@@ -186,6 +202,147 @@ function createCalendarRequestId(): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
+const maximumReaderRetries = 1;
+const maximumRetryAfterMs = 1_000;
+const httpMonths = new Map([
+  ['Jan', 0], ['Feb', 1], ['Mar', 2], ['Apr', 3], ['May', 4], ['Jun', 5],
+  ['Jul', 6], ['Aug', 7], ['Sep', 8], ['Oct', 9], ['Nov', 10], ['Dec', 11]
+]);
+const httpWeekdays = new Map([
+  ['Sun', 0], ['Mon', 1], ['Tue', 2], ['Wed', 3], ['Thu', 4], ['Fri', 5], ['Sat', 6]
+]);
+const fullHttpWeekdays: Record<string, string> = {
+  Sunday: 'Sun',
+  Monday: 'Mon',
+  Tuesday: 'Tue',
+  Wednesday: 'Wed',
+  Thursday: 'Thu',
+  Friday: 'Fri',
+  Saturday: 'Sat'
+};
+
+function retryableReaderStatus(status: number): boolean {
+  return status === 408 || status === 429 || status === 500 || status === 503 || status === 504;
+}
+
+function defaultReaderRetryDelayMs(): number {
+  return 200 + Math.floor(Math.random() * 200);
+}
+
+function httpDateTimestamp(
+  weekday: string,
+  day: string,
+  month: string,
+  year: number,
+  time: string
+): number | undefined {
+  const monthIndex = httpMonths.get(month);
+  const weekdayIndex = httpWeekdays.get(weekday);
+  const [hours, minutes, seconds] = time.split(':').map(Number);
+  const dayNumber = Number(day);
+  if (monthIndex === undefined || weekdayIndex === undefined
+    || !Number.isInteger(year)
+    || dayNumber < 1 || dayNumber > 31
+    || hours === undefined || hours < 0 || hours > 23
+    || minutes === undefined || minutes < 0 || minutes > 59
+    || seconds === undefined || seconds < 0 || seconds > 59) {
+    return undefined;
+  }
+  const date = new Date(0);
+  date.setUTCFullYear(year, monthIndex, dayNumber);
+  date.setUTCHours(hours, minutes, seconds, 0);
+  return date.getUTCFullYear() === year
+    && date.getUTCMonth() === monthIndex
+    && date.getUTCDate() === dayNumber
+    && date.getUTCDay() === weekdayIndex
+    ? date.getTime()
+    : undefined;
+}
+
+function parseHttpDate(value: string): number | undefined {
+  const imfFixdate = value.match(
+    /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun), (\d{2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{4}) (\d{2}:\d{2}:\d{2}) GMT$/
+  );
+  if (imfFixdate) {
+    return httpDateTimestamp(imfFixdate[1]!, imfFixdate[2]!, imfFixdate[3]!, Number(imfFixdate[4]), imfFixdate[5]!);
+  }
+
+  const rfc850Date = value.match(
+    /^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), (\d{2})-(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)-(\d{2}) (\d{2}:\d{2}:\d{2}) GMT$/
+  );
+  if (rfc850Date) {
+    const currentYear = new Date().getUTCFullYear();
+    let year = Math.floor(currentYear / 100) * 100 + Number(rfc850Date[4]);
+    if (year > currentYear + 50) year -= 100;
+    return httpDateTimestamp(
+      fullHttpWeekdays[rfc850Date[1]!]!,
+      rfc850Date[2]!,
+      rfc850Date[3]!,
+      year,
+      rfc850Date[5]!
+    );
+  }
+
+  const asctimeDate = value.match(
+    /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) ( [1-9]|\d{2}) (\d{2}:\d{2}:\d{2}) (\d{4})$/
+  );
+  if (asctimeDate) {
+    return httpDateTimestamp(
+      asctimeDate[1]!,
+      asctimeDate[3]!.trim(),
+      asctimeDate[2]!,
+      Number(asctimeDate[5]),
+      asctimeDate[4]!
+    );
+  }
+  return undefined;
+}
+
+function retryDelayMs(response: Response): number | null {
+  const retryAfter = response.headers.get('retry-after');
+  if (retryAfter === null) return defaultReaderRetryDelayMs();
+  const value = retryAfter.trim();
+  if (value.length === 0) return defaultReaderRetryDelayMs();
+  if (/^\d+$/.test(value)) {
+    const requestedDelay = Number(value) * 1_000;
+    return Number.isFinite(requestedDelay) && requestedDelay <= maximumRetryAfterMs
+      ? requestedDelay
+      : null;
+  }
+  const retryAt = parseHttpDate(value);
+  if (retryAt === undefined) return defaultReaderRetryDelayMs();
+  const requestedDelay = Math.max(0, retryAt - Date.now());
+  return Number.isFinite(requestedDelay)
+    && requestedDelay <= maximumRetryAfterMs
+    ? requestedDelay
+    : null;
+}
+
+function waitForReaderRetry(signal: AbortSignal, delayMs: number): Promise<void> {
+  if (signal.aborted) return Promise.resolve();
+  return new Promise(resolve => {
+    let timeoutId: ReturnType<typeof setTimeout>;
+    const finish = () => {
+      clearTimeout(timeoutId);
+      signal.removeEventListener('abort', finish);
+      resolve();
+    };
+    timeoutId = setTimeout(finish, delayMs);
+    signal.addEventListener('abort', finish, { once: true });
+  });
+}
+
+function upstreamStatusFrom(value: unknown): number | undefined {
+  if (!value || typeof value !== 'object' || !('upstreamStatus' in value)) return undefined;
+  const upstreamStatus = value.upstreamStatus;
+  return typeof upstreamStatus === 'number'
+    && Number.isInteger(upstreamStatus)
+    && upstreamStatus >= 100
+    && upstreamStatus <= 599
+    ? upstreamStatus
+    : undefined;
+}
+
 async function loadSource(
   source: CalendarSource,
   now: number,
@@ -194,7 +351,7 @@ async function loadSource(
   signal: AbortSignal
 ): Promise<{ events: CalendarEvent[]; issueCount: number }> {
   const requestController = new AbortController();
-  const requestId = createCalendarRequestId();
+  let requestId: string;
   let timedOut = false;
   const abortForLifecycle = () => requestController.abort();
   signal.addEventListener('abort', abortForLifecycle, { once: true });
@@ -203,110 +360,147 @@ async function loadSource(
     requestController.abort();
   }, 20_000);
   try {
-    let response: Response;
-    try {
-      response = await fetch('/api/calendar/read', {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          'x-tend-calendar-request-id': requestId
-        },
-        body: JSON.stringify({
-          source,
-          now,
-          rangeStart: range.start,
-          rangeEnd: range.end,
-          timeZone
-        }),
-        signal: requestController.signal
-      });
-    } catch (error) {
-      if (signal.aborted) throw error;
-      throw new CalendarReadError(
-        timedOut ? 'reader-timeout' : 'reader-network-failed',
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        requestId
-      );
-    }
+    let retries = 0;
+    while (true) {
+      requestId = createCalendarRequestId();
+      let response: Response;
+      try {
+        response = await fetch('/api/calendar/read', {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'x-tend-calendar-request-id': requestId
+          },
+          body: JSON.stringify({
+            source,
+            now,
+            rangeStart: range.start,
+            rangeEnd: range.end,
+            timeZone
+          }),
+          signal: requestController.signal
+        });
+      } catch (error) {
+        if (signal.aborted) throw error;
+        if (!timedOut && error instanceof TypeError && retries < maximumReaderRetries) {
+          retries += 1;
+          await waitForReaderRetry(requestController.signal, defaultReaderRetryDelayMs());
+          if (signal.aborted) throw new DOMException('Calendar request was cancelled.', 'AbortError');
+          if (timedOut) {
+            throw new CalendarReadError('reader-timeout', undefined, undefined, undefined, undefined, undefined, requestId);
+          }
+          continue;
+        }
+        throw new CalendarReadError(
+          timedOut ? 'reader-timeout' : 'reader-network-failed',
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          requestId
+        );
+      }
 
-    const cloudflareRayId = getCloudflareRayId(response);
-    const responseRequestId = getCalendarRequestId(response) ?? requestId;
-    let result: unknown;
-    try {
-      result = await response.json();
-    } catch {
-      if (signal.aborted) throw new DOMException('Calendar request was cancelled.', 'AbortError');
-      throw new CalendarReadError(
-        timedOut
-          ? 'reader-timeout'
-          : response.ok
-            ? 'reader-response-invalid'
-            : 'reader-http-failed',
-        response.status,
-        undefined,
-        undefined,
-        undefined,
-        cloudflareRayId,
-        responseRequestId
-      );
+      const cloudflareRayId = getCloudflareRayId(response);
+      const responseRequestId = getCalendarRequestId(response) ?? requestId;
+      let result: unknown;
+      try {
+        result = await response.json();
+      } catch {
+        if (signal.aborted) throw new DOMException('Calendar request was cancelled.', 'AbortError');
+        if (timedOut) {
+          throw new CalendarReadError(
+            'reader-timeout', response.status, undefined, undefined, undefined, cloudflareRayId, responseRequestId
+          );
+        }
+        if (retries < maximumReaderRetries && retryableReaderStatus(response.status)) {
+          const delay = retryDelayMs(response);
+          if (delay !== null) {
+            retries += 1;
+            await waitForReaderRetry(requestController.signal, delay);
+            if (signal.aborted) throw new DOMException('Calendar request was cancelled.', 'AbortError');
+            if (timedOut) {
+              throw new CalendarReadError(
+                'reader-timeout', undefined, undefined, undefined, undefined, cloudflareRayId, responseRequestId
+              );
+            }
+            continue;
+          }
+        }
+        throw new CalendarReadError(
+          response.ok ? 'reader-response-invalid' : 'reader-http-failed',
+          response.status,
+          undefined,
+          undefined,
+          undefined,
+          cloudflareRayId,
+          responseRequestId
+        );
+      }
+      if (!response.ok) {
+        const code = result && typeof result === 'object' && 'code' in result && isCalendarReadFailureCode(result.code)
+          ? result.code
+          : 'reader-http-failed';
+        const upstreamStatus = upstreamStatusFrom(result);
+        const feedBytes = result && typeof result === 'object' && 'feedBytes' in result
+          && typeof result.feedBytes === 'number'
+          && Number.isSafeInteger(result.feedBytes)
+          && result.feedBytes >= 0
+          ? result.feedBytes
+          : undefined;
+        const limitBytes = result && typeof result === 'object' && 'limitBytes' in result
+          && typeof result.limitBytes === 'number'
+          && Number.isSafeInteger(result.limitBytes)
+          && result.limitBytes > 0
+          ? result.limitBytes
+          : undefined;
+        const authenticationFailure = upstreamStatus === 401 || upstreamStatus === 403;
+        if (!authenticationFailure && retries < maximumReaderRetries && retryableReaderStatus(response.status)) {
+          const delay = retryDelayMs(response);
+          if (delay !== null) {
+            retries += 1;
+            await waitForReaderRetry(requestController.signal, delay);
+            if (signal.aborted) throw new DOMException('Calendar request was cancelled.', 'AbortError');
+            if (timedOut) {
+              throw new CalendarReadError(
+                'reader-timeout', undefined, undefined, undefined, undefined, cloudflareRayId, responseRequestId
+              );
+            }
+            continue;
+          }
+        }
+        throw new CalendarReadError(
+          code,
+          response.status,
+          upstreamStatus,
+          feedBytes,
+          limitBytes,
+          cloudflareRayId,
+          responseRequestId
+        );
+      }
+      if (!result
+        || typeof result !== 'object'
+        || !('events' in result)
+        || !Array.isArray(result.events)
+        || !result.events.every(isCalendarEvent)
+        || !('issueCount' in result)
+        || typeof result.issueCount !== 'number'
+        || !Number.isSafeInteger(result.issueCount)
+        || result.issueCount < 0) {
+        throw new CalendarReadError(
+          'reader-response-invalid',
+          response.status,
+          undefined,
+          undefined,
+          undefined,
+          cloudflareRayId,
+          responseRequestId
+        );
+      }
+      return { events: result.events, issueCount: result.issueCount };
     }
-    if (!response.ok) {
-      const code = result && typeof result === 'object' && 'code' in result && isCalendarReadFailureCode(result.code)
-        ? result.code
-        : 'reader-http-failed';
-      const upstreamStatus = result && typeof result === 'object' && 'upstreamStatus' in result
-        && typeof result.upstreamStatus === 'number'
-        && Number.isInteger(result.upstreamStatus)
-        && result.upstreamStatus >= 100
-        && result.upstreamStatus <= 599
-        ? result.upstreamStatus
-        : undefined;
-      const feedBytes = result && typeof result === 'object' && 'feedBytes' in result
-        && typeof result.feedBytes === 'number'
-        && Number.isSafeInteger(result.feedBytes)
-        && result.feedBytes >= 0
-        ? result.feedBytes
-        : undefined;
-      const limitBytes = result && typeof result === 'object' && 'limitBytes' in result
-        && typeof result.limitBytes === 'number'
-        && Number.isSafeInteger(result.limitBytes)
-        && result.limitBytes > 0
-        ? result.limitBytes
-        : undefined;
-      throw new CalendarReadError(
-        code,
-        response.status,
-        upstreamStatus,
-        feedBytes,
-        limitBytes,
-        cloudflareRayId,
-        responseRequestId
-      );
-    }
-    if (!result
-      || typeof result !== 'object'
-      || !('events' in result)
-      || !Array.isArray(result.events)
-      || !result.events.every(isCalendarEvent)
-      || !('issueCount' in result)
-      || typeof result.issueCount !== 'number'
-      || !Number.isSafeInteger(result.issueCount)
-      || result.issueCount < 0) {
-      throw new CalendarReadError(
-        'reader-response-invalid',
-        response.status,
-        undefined,
-        undefined,
-        undefined,
-        cloudflareRayId,
-        responseRequestId
-      );
-    }
-    return { events: result.events, issueCount: result.issueCount };
   } finally {
     clearTimeout(timeoutId);
     signal.removeEventListener('abort', abortForLifecycle);
@@ -329,6 +523,18 @@ function formatLastUpdatedAt(timestamp: number): string {
     dateStyle: 'medium',
     timeStyle: 'short'
   }).format(timestamp);
+}
+
+function formatAge(timestamp: number, now: number): string {
+  const minutes = Math.max(0, Math.floor((now - timestamp) / 60_000));
+  if (minutes === 0) return 'just now';
+  if (minutes === 1) return '1 minute ago';
+  if (minutes < 60) return `${minutes} minutes ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours === 1) return '1 hour ago';
+  if (hours < 24) return `${hours} hours ago`;
+  const days = Math.floor(hours / 24);
+  return days === 1 ? '1 day ago' : `${days} days ago`;
 }
 
 export function CalendarAgendaSection({
@@ -363,9 +569,10 @@ export function CalendarAgendaSection({
     kind: 'idle',
     events: [],
     failures: [],
-    issueCount: 0
+    issueCount: 0,
+    queryKey: null,
+    lastUpdatedAt: null
   });
-  const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(null);
   const now = useCurrentInstant().getTime();
   const calendarErrorDetailsId = useId();
   const enabledSources = useMemo(
@@ -383,19 +590,33 @@ export function CalendarAgendaSection({
 
   useEffect(() => {
     if (!showCalendarEvents || sourcesLoading || !readerEnabled || enabledSources.length === 0) {
-      setState({ kind: 'ready', events: [], failures: [], issueCount: 0 });
-      setLastUpdatedAt(null);
+      setState({
+        kind: 'ready',
+        events: [],
+        failures: [],
+        issueCount: 0,
+        queryKey: null,
+        lastUpdatedAt: null
+      });
       return;
     }
 
     const controller = new AbortController();
     const now = Date.now();
     const coverage = getCalendarRangeWindow('month', now, timeZone);
+    const queryKey = JSON.stringify({
+      sources: enabledSources.map(source => [source.id, source.name, source.url]),
+      timeZone,
+      rangeStart: coverage.start,
+      rangeEnd: coverage.end
+    });
     setState(previous => ({
-      ...previous,
       kind: 'loading',
+      events: previous.queryKey === queryKey ? previous.events : [],
       failures: [],
-      issueCount: 0
+      issueCount: previous.queryKey === queryKey ? previous.issueCount : 0,
+      queryKey,
+      lastUpdatedAt: previous.queryKey === queryKey ? previous.lastUpdatedAt : null
     }));
     void Promise.all(enabledSources.map(async source => {
       try {
@@ -438,12 +659,13 @@ export function CalendarAgendaSection({
       const events = results.flatMap(result => result.result?.events ?? [])
         .sort((left, right) => left.startsAt - right.startsAt);
       const issueCount = results.reduce((count, result) => count + (result.result?.issueCount ?? 0), 0);
-      if (results.some(result => result.result !== null)) setLastUpdatedAt(Date.now());
       setState({
         kind: events.length > 0 || failures.length === 0 ? 'ready' : 'error',
         events,
         failures,
-        issueCount
+        issueCount,
+        queryKey,
+        lastUpdatedAt: results.some(result => result.result !== null) ? Date.now() : null
       });
     });
 
@@ -536,7 +758,7 @@ export function CalendarAgendaSection({
             : state.kind === 'error'
               ? {
                 title: 'Calendar events could not be loaded.',
-                description: failureDescription(state.failures[0]?.code ?? 'reader-unavailable')
+                description: failureDescription(state.failures[0] ?? { code: 'reader-unavailable' })
               }
               : null;
   const canShowEmptyState = agendaItems.length === 0
@@ -666,11 +888,10 @@ export function CalendarAgendaSection({
             onClose={() => setCalendarErrorDetailsOpen(false)}
           />
         )}
-        {busy && visibleEvents.length > 0 && (
+        {busy && visibleEvents.length > 0 && state.lastUpdatedAt !== null && (
           <p className="calendar-updating" role="status" aria-live="polite">
-            {lastUpdatedAt === null
-              ? 'Updating calendar events…'
-              : `Showing stale events from ${formatLastUpdatedAt(lastUpdatedAt)} while updating.`}
+            Showing stale events · last updated {formatAge(state.lastUpdatedAt, now)}
+            {' '}({formatLastUpdatedAt(state.lastUpdatedAt)}) while updating.
           </p>
         )}
         {showCalendarEvents && state.issueCount > 0 && (
@@ -737,7 +958,7 @@ function CalendarErrorDetailsDialog({
       bodyClassName="calendar-error-details"
       onClose={onClose}
     >
-      <p>{failureDescription(failure.code)}</p>
+      <p>{failureDescription(failure)}</p>
       <dl className="calendar-error-details__diagnostics">
         <div>
           <dt>Error code</dt>
@@ -747,6 +968,12 @@ function CalendarErrorDetailsDialog({
           <div>
             <dt>HTTP status</dt>
             <dd>{failure.httpStatus}</dd>
+          </div>
+        )}
+        {failure.upstreamStatus !== undefined && failure.upstreamStatus !== failure.httpStatus && (
+          <div>
+            <dt>Calendar server HTTP status</dt>
+            <dd>{failure.upstreamStatus}</dd>
           </div>
         )}
         {failure.cloudflareRayId && (

@@ -78,6 +78,14 @@ describe('Calendar settings to local-reader flow', () => {
       .mockResolvedValueOnce(eventResponse)
       .mockImplementationOnce(() => new Promise(resolve => {
         refreshCompletion.resolve = resolve;
+      }))
+      .mockResolvedValueOnce(new Response('temporary provider failure', {
+        status: 503,
+        headers: {
+          'retry-after': '0',
+          'cf-ray': '1111111111111111-LAX',
+          'x-tend-calendar-request-id': '11111111-2222-4333-8444-555555555555'
+        }
       }));
     vi.stubGlobal('fetch', fetchImpl);
     const view = render(
@@ -97,7 +105,7 @@ describe('Calendar settings to local-reader flow', () => {
     expect(await screen.findByText('Synthetic appointment')).toBeTruthy();
     view.rerender(
       <CalendarAgendaSection
-        sources={[{ ...source, name: 'Refreshed test calendar' }]}
+        sources={[{ ...source }]}
         timeZone="UTC"
         readerEnabled
         showCalendarEvents
@@ -108,7 +116,7 @@ describe('Calendar settings to local-reader flow', () => {
         onPersonSelect={() => {}}
       />
     );
-    expect(await screen.findByText(/Showing stale events from .* while updating\./)).toBeTruthy();
+    expect(await screen.findByText(/Showing stale events · last updated .* while updating\./)).toBeTruthy();
 
     refreshCompletion.resolve?.(new Response('temporary provider failure', {
       status: 503,
@@ -119,10 +127,12 @@ describe('Calendar settings to local-reader flow', () => {
     }));
 
     expect(await screen.findByText('Calendar events could not be loaded.')).toBeTruthy();
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    expect(screen.queryByText('No upcoming occasions or calendar events in this range.')).toBeNull();
     const infoButton = screen.getByRole('button', { name: 'Calendar error details' });
     fireEvent.click(infoButton);
     const details = screen.getByRole('dialog', { name: 'Calendar error details' });
-    expect(within(details).getByText('The Calendar reader returned an unsuccessful response.')).toBeTruthy();
+    expect(within(details).getByText('The Calendar service returned a temporary server error.')).toBeTruthy();
     expect(within(details).getByText('reader-http-failed')).toBeTruthy();
     expect(within(details).getByText('503')).toBeTruthy();
     expect(within(details).getByText('1111111111111111-LAX')).toBeTruthy();
@@ -131,7 +141,7 @@ describe('Calendar settings to local-reader flow', () => {
     fireEvent.click(within(details).getByRole('button', { name: 'Close Calendar error details' }));
     await waitFor(() => expect(document.activeElement).toBe(infoButton));
     expect(screen.queryByText('No upcoming occasions or calendar events in this range.')).toBeNull();
-    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
   });
 
   it('uses a test-only controlled source fixture to read ICS over HTTP and display parsed events', async () => {
