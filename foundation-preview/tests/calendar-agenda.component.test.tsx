@@ -7,13 +7,40 @@ import type { PersonDetails } from '../src/domain/person-details.ts';
 import type { PersonPreview } from '../src/domain/preview-data.ts';
 import type { CalendarEvent } from '../src/domain/calendar-events.ts';
 import type { CalendarSource } from '../src/domain/calendar-sources.ts';
+import {
+  CALENDAR_DIAGNOSTICS_STORAGE_KEY,
+  formatCalendarDiagnosticsExport,
+  readCalendarDiagnostics
+} from '../src/storage/calendar-diagnostics.ts';
+
+let restoreCalendarDiagnosticStorage: (() => void) | undefined;
 
 afterEach(() => {
   cleanup();
+  restoreCalendarDiagnosticStorage?.();
+  restoreCalendarDiagnosticStorage = undefined;
   vi.unstubAllGlobals();
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
+
+function installCalendarDiagnosticStorage(): Map<string, string> {
+  const previousStorage = Object.getOwnPropertyDescriptor(window, 'localStorage');
+  const values = new Map<string, string>();
+  Object.defineProperty(window, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => values.set(key, value),
+      removeItem: (key: string) => values.delete(key)
+    }
+  });
+  restoreCalendarDiagnosticStorage = () => {
+    if (previousStorage) Object.defineProperty(window, 'localStorage', previousStorage);
+    else Reflect.deleteProperty(window, 'localStorage');
+  };
+  return values;
+}
 
 function response(body: unknown, status = 200, headers: HeadersInit = {}): Response {
   return {
@@ -657,6 +684,10 @@ describe('upcoming calendar agenda', () => {
     expect(screen.queryByRole('img')).toBeNull();
     expect(screen.getByText('Some calendars could not be loaded.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Retry calendars' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Calendar error details' }));
+    const diagnostics = screen.getByRole('dialog', { name: 'Calendar error details' });
+    expect(within(diagnostics).getByRole('button', { name: 'Export calendar diagnostics' })).toBeTruthy();
+    await user.click(within(diagnostics).getByRole('button', { name: 'Close Calendar error details' }));
     expect(fetchMock).toHaveBeenCalledTimes(2);
 
     expectNoCalendarOuterCard();
@@ -667,6 +698,7 @@ describe('upcoming calendar agenda', () => {
   });
 
   it('retries one transient reader failure and clears the error after recovery', async () => {
+    const values = installCalendarDiagnosticStorage();
     const source = { id: 'home', name: 'Home', url: 'https://p.icloud.com/private' };
     const recovered = event('recovered', 'Synthetic recovered event', source.id, Date.now() + 60_000);
     const fetchMock = vi.fn()
@@ -679,6 +711,25 @@ describe('upcoming calendar agenda', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(screen.queryByText('Calendar events could not be loaded.')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    const stored = JSON.parse(values.get(CALENDAR_DIAGNOSTICS_STORAGE_KEY) ?? '{"entries":[]}') as {
+      entries: Array<Record<string, unknown>>;
+    };
+    expect(stored.entries.some(entry =>
+      entry.event === 'retry_scheduled'
+      && entry.retryAfterSource === 'delay-seconds'
+      && entry.retryAfterDelayMs === 0
+      && entry.retryDelayMs === 0
+      && entry.retryDecision === 'scheduled'
+    )).toBe(true);
+    expect(stored.entries.some(entry => entry.event === 'retry_started')).toBe(true);
+    expect(stored.entries.some(entry =>
+      entry.event === 'request_completed' && entry.attemptNumber === 2
+    )).toBe(true);
+    const correlationIds = stored.entries
+      .filter(entry => entry.event === 'request_started')
+      .map(entry => entry.correlationId);
+    expect(correlationIds.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(correlationIds).size).toBe(1);
   });
 
   it('retries one transient browser network failure', async () => {
@@ -757,8 +808,9 @@ describe('upcoming calendar agenda', () => {
 
   it.each([
     ['missing', undefined],
-    ['malformed', '0.5']
+    ['malformed', '0.25']
   ])('uses the bounded backoff for a %s Retry-After value', async (_label, retryAfter) => {
+    const values = installCalendarDiagnosticStorage();
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
     vi.spyOn(Math, 'random').mockReturnValue(0);
     const now = Date.parse('2026-11-14T10:00:00Z');
@@ -786,9 +838,23 @@ describe('upcoming calendar agenda', () => {
     });
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(screen.getByText(recovered.title)).toBeTruthy();
+    if (retryAfter !== undefined) {
+      const entries = JSON.parse(values.get(CALENDAR_DIAGNOSTICS_STORAGE_KEY) ?? '{"entries":[]}') as {
+        entries: Array<Record<string, unknown>>;
+      };
+      expect(entries.entries).toContainEqual(expect.objectContaining({
+        event: 'retry_scheduled',
+        retryAfterSource: 'malformed',
+        retryDelayMs: 200,
+        retryDecision: 'bounded-backoff'
+      }));
+      const scheduled = entries.entries.find(entry => entry.event === 'retry_scheduled');
+      expect(scheduled).not.toHaveProperty('retryAfterDelayMs');
+    }
   });
 
   it('bounds persistent transient failures and lets manual retry recover', async () => {
+    const values = installCalendarDiagnosticStorage();
     const user = userEvent.setup();
     const source = { id: 'home', name: 'Home', url: 'https://p.icloud.com/private' };
     const recovered = event('manual-recovery', 'Synthetic manual recovery', source.id, Date.now() + 60_000);
@@ -808,6 +874,15 @@ describe('upcoming calendar agenda', () => {
     expect(await screen.findByText(recovered.title)).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledTimes(4);
     expect(screen.queryByText('Calendar events could not be loaded.')).toBeNull();
+    const stored = JSON.parse(values.get(CALENDAR_DIAGNOSTICS_STORAGE_KEY) ?? '{"entries":[]}') as {
+      entries: Array<Record<string, unknown>>;
+    };
+    expect(stored.entries.some(entry =>
+      entry.event === 'retry_exhausted' && entry.retryDecision === 'exhausted'
+    )).toBe(true);
+    expect(stored.entries.some(entry =>
+      entry.event === 'request_completed' && entry.attemptNumber === 2
+    )).toBe(true);
   });
 
   it.each([401, 403])('does not retry an upstream authentication failure (%i)', async upstreamStatus => {
@@ -914,6 +989,137 @@ describe('upcoming calendar agenda', () => {
     });
     expect(screen.queryByText('Synthetic obsolete calendar event')).toBeNull();
     expect(screen.getByText(newEvent.title)).toBeTruthy();
+  });
+
+  it('records safe cancellation and cache-scope diagnostics when selections change', async () => {
+    const values = installCalendarDiagnosticStorage();
+
+    const oldSource = {
+      id: 'acct_PRIVATE_ACCOUNT_7429',
+      name: 'SECRET_CALENDAR_TITLE',
+      url: 'https://p.icloud.com/private-path?token=SECRET_QUERY_123&key=SECRET_FEED_KEY_456'
+    };
+    const pendingSource = { id: 'pending-source', name: 'Pending', url: 'https://p.icloud.com/pending' };
+    const newSource = { id: 'new-source', name: 'New', url: 'https://p.icloud.com/new' };
+    const oldEvent = event('old-event', 'SECRET_EVENT_TITLE', oldSource.id, Date.now() + 60_000);
+    const newEvent = event('new-event', 'Synthetic selected calendar event', newSource.id, Date.now() + 60_000);
+    const fetchMock = vi.fn((_input: RequestInfo | URL, init?: RequestInit) => {
+      const request = JSON.parse(String(init?.body)) as { source: CalendarSource };
+      if (request.source.id === pendingSource.id) {
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')), {
+            once: true
+          });
+        });
+      }
+      if (request.source.id === oldSource.id) {
+        return Promise.resolve(response({ events: [oldEvent], issueCount: 0 }));
+      }
+      return Promise.resolve(response({ events: [newEvent], issueCount: 0 }));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const view = renderCalendar([oldSource]);
+
+    expect(await screen.findByText(oldEvent.title)).toBeTruthy();
+    view.rerender(
+      <CalendarAgendaSection
+        sources={[oldSource]}
+        timeZone="America/Los_Angeles"
+        readerEnabled
+        showCalendarEvents
+        sourcesLoading={false}
+        people={[]}
+        personDetails={[]}
+        peopleGroups={[]}
+        onPersonSelect={vi.fn()}
+      />
+    );
+    await waitFor(() => {
+      const entries = JSON.parse(values.get(CALENDAR_DIAGNOSTICS_STORAGE_KEY) ?? '{"entries":[]}') as {
+        entries: Array<Record<string, unknown>>;
+      };
+      expect(entries.entries.some(entry =>
+        entry.event === 'cache_checked'
+        && entry.selectionScopeMatched === true
+        && entry.timeZoneScopeMatched === false
+      )).toBe(true);
+    });
+    const callsBeforePending = fetchMock.mock.calls.length;
+    view.rerender(
+      <CalendarAgendaSection
+        sources={[pendingSource]}
+        timeZone="America/Los_Angeles"
+        readerEnabled
+        showCalendarEvents
+        sourcesLoading={false}
+        people={[]}
+        personDetails={[]}
+        peopleGroups={[]}
+        onPersonSelect={vi.fn()}
+      />
+    );
+    await waitFor(() => expect(fetchMock.mock.calls.length).toBeGreaterThan(callsBeforePending));
+    view.rerender(
+      <CalendarAgendaSection
+        sources={[newSource]}
+        timeZone="America/Los_Angeles"
+        readerEnabled
+        showCalendarEvents
+        sourcesLoading={false}
+        people={[]}
+        personDetails={[]}
+        peopleGroups={[]}
+        onPersonSelect={vi.fn()}
+      />
+    );
+    expect(await screen.findByText(newEvent.title)).toBeTruthy();
+    await waitFor(() => {
+      const stored = JSON.parse(values.get(CALENDAR_DIAGNOSTICS_STORAGE_KEY) ?? '{"entries":[]}') as {
+        entries: Array<Record<string, unknown>>;
+      };
+      expect(stored.entries.some(entry => entry.event === 'request_cancelled')).toBe(true);
+      expect(stored.entries.some(entry => entry.event === 'obsolete_result_rejected')).toBe(true);
+    });
+
+    const stored = values.get(CALENDAR_DIAGNOSTICS_STORAGE_KEY) ?? '';
+    expect(stored).not.toContain('SECRET_CALENDAR_TITLE');
+    expect(stored).not.toContain('SECRET_QUERY_123');
+    expect(stored).not.toContain('SECRET_FEED_KEY_456');
+    expect(stored).not.toContain('PRIVATE_ACCOUNT_7429');
+    expect(stored).not.toContain('SECRET_EVENT_TITLE');
+    const selectionChange = JSON.parse(stored) as { entries: Array<Record<string, unknown>> };
+    const persistedAliases = selectionChange.entries
+      .map(entry => entry.selectionId)
+      .filter((id): id is string => typeof id === 'string');
+    expect(persistedAliases.length).toBeGreaterThan(0);
+    expect(persistedAliases.every(id => /^cal_[0-9a-f]{32}$/.test(id))).toBe(true);
+    expect(persistedAliases).not.toContain(oldSource.id);
+    const exported = formatCalendarDiagnosticsExport(readCalendarDiagnostics().entries);
+    expect(exported).not.toContain('SECRET_CALENDAR_TITLE');
+    expect(exported).not.toContain('SECRET_QUERY_123');
+    expect(exported).not.toContain('SECRET_FEED_KEY_456');
+    expect(exported).not.toContain('PRIVATE_ACCOUNT_7429');
+    expect(exported).not.toContain('SECRET_EVENT_TITLE');
+    const cacheCheck = selectionChange.entries.filter(entry =>
+      entry.event === 'cache_checked' && entry.selectionScopeMatched === false
+    ).at(-1);
+    expect(cacheCheck).toMatchObject({
+      cacheScopeMatched: false,
+      selectionScopeMatched: false,
+      timeZoneScopeMatched: true,
+      coverageScopeMatched: true
+    });
+    const timeZoneCheck = selectionChange.entries.find(entry =>
+      entry.event === 'cache_checked'
+      && entry.selectionScopeMatched === true
+      && entry.timeZoneScopeMatched === false
+    );
+    expect(timeZoneCheck).toMatchObject({
+      cacheScopeMatched: false,
+      selectionScopeMatched: true,
+      timeZoneScopeMatched: false,
+      coverageScopeMatched: false
+    });
   });
 
   it('cancels a pending retry when the calendar selection changes', async () => {
@@ -1103,10 +1309,49 @@ describe('upcoming calendar agenda', () => {
 
     expect(await screen.findByText('Calendar events could not be loaded.')).toBeTruthy();
     const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
-    expect(new Headers(init.headers).get('x-tend-calendar-request-id')).toMatch(
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
-    );
+    const headers = new Headers(init.headers);
+    for (const header of [
+      'x-tend-calendar-request-id',
+      'x-tend-calendar-correlation-id',
+      'x-tend-calendar-attempt-id'
+    ]) {
+      expect(headers.get(header)).toMatch(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+      );
+    }
+    expect(headers.get('x-tend-calendar-correlation-id'))
+      .not.toBe(headers.get('x-tend-calendar-attempt-id'));
     expectDiagnostic(`Code: reader-http-failed · HTTP 503 · Request ID: ${requestId}`);
+  });
+
+  it('keeps logging failures from interrupting Calendar loading', async () => {
+    const previousDescriptor = Object.getOwnPropertyDescriptor(window, 'localStorage');
+    Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: () => null,
+        setItem: () => {
+          throw new DOMException('Synthetic quota failure', 'QuotaExceededError');
+        },
+        removeItem: () => {}
+      }
+    });
+    restoreCalendarDiagnosticStorage = () => {
+      if (previousDescriptor) Object.defineProperty(window, 'localStorage', previousDescriptor);
+      else Reflect.deleteProperty(window, 'localStorage');
+    };
+    vi.stubGlobal('fetch', vi.fn(async () => response(
+      { error: 'safe generic error' },
+      503,
+      { 'retry-after': '2' }
+    )));
+    renderCalendar([{ id: 'home', name: 'Home', url: 'https://p.icloud.com/private' }]);
+
+    expect(await screen.findByText('Calendar events could not be loaded.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Calendar error details' }));
+    const dialog = screen.getByRole('dialog', { name: 'Calendar error details' });
+    expect(dialog.textContent).toContain('Local diagnostics storage is unavailable');
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
   });
 
   it('omits malformed Cloudflare ray identifiers from diagnostics', async () => {

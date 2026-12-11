@@ -2,12 +2,17 @@ import { handleCalendarRead } from '../../../src/domain/calendar-reader.ts';
 
 const requestIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+function validRequestHeader(request: Request, name: string): string | undefined {
+  const value = request.headers.get(name);
+  return value && requestIdPattern.test(value) ? value : undefined;
+}
+
 function safeExceptionType(error: unknown): string {
   const type = error instanceof Error ? error.constructor.name : typeof error;
   return /^[A-Za-z][A-Za-z0-9]{0,39}$/.test(type) ? type : 'UnknownError';
 }
 
-function errorResponse(requestId: string): Response {
+function errorResponse(requestId: string, correlationId: string, attemptId: string): Response {
   return new Response(JSON.stringify({
     code: 'reader-internal-error',
     error: 'The Calendar reader encountered an internal error.'
@@ -17,7 +22,9 @@ function errorResponse(requestId: string): Response {
       'content-type': 'application/json; charset=utf-8',
       'cache-control': 'no-store',
       'x-content-type-options': 'nosniff',
-      'x-tend-calendar-request-id': requestId
+      'x-tend-calendar-request-id': requestId,
+      'x-tend-calendar-correlation-id': correlationId,
+      'x-tend-calendar-attempt-id': attemptId
     }
   });
 }
@@ -27,6 +34,10 @@ export async function onRequest(context: { request: Request }): Promise<Response
   const requestId = providedRequestId && requestIdPattern.test(providedRequestId)
     ? providedRequestId
     : globalThis.crypto.randomUUID();
+  const correlationId = validRequestHeader(context.request, 'x-tend-calendar-correlation-id')
+    ?? globalThis.crypto.randomUUID();
+  const attemptId = validRequestHeader(context.request, 'x-tend-calendar-attempt-id')
+    ?? globalThis.crypto.randomUUID();
   const requestStartedAt = performance.now();
   let stage: string | null = null;
   let stageStartedAt = requestStartedAt;
@@ -34,6 +45,9 @@ export async function onRequest(context: { request: Request }): Promise<Response
     console.log(JSON.stringify({
       event: 'calendar_reader',
       requestId,
+      correlationId,
+      attemptId,
+      layer: 'reader',
       ...entry
     }));
   };
@@ -59,6 +73,7 @@ export async function onRequest(context: { request: Request }): Promise<Response
           stage: 'upstream_fetch',
           substage,
           outcome,
+          ...(details?.status !== undefined ? { statusLayer: 'upstream' } : {}),
           ...details
         });
       },
@@ -85,9 +100,12 @@ export async function onRequest(context: { request: Request }): Promise<Response
     finishStage('completed');
     const headers = new Headers(response.headers);
     headers.set('x-tend-calendar-request-id', requestId);
+    headers.set('x-tend-calendar-correlation-id', correlationId);
+    headers.set('x-tend-calendar-attempt-id', attemptId);
     log({
       stage: 'request_complete',
       outcome: response.ok ? 'ok' : 'http_failure',
+      statusLayer: 'reader',
       status: response.status,
       elapsedMs: Math.max(0, Math.round(performance.now() - requestStartedAt))
     });
@@ -106,9 +124,10 @@ export async function onRequest(context: { request: Request }): Promise<Response
     log({
       stage: 'request_complete',
       outcome: 'runtime_exception',
+      statusLayer: 'reader',
       status: 500,
       elapsedMs: Math.max(0, Math.round(performance.now() - requestStartedAt))
     });
-    return errorResponse(requestId);
+    return errorResponse(requestId, correlationId, attemptId);
   }
 }

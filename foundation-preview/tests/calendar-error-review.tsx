@@ -43,8 +43,8 @@ window.fetch = async input => {
 
 const sources = [{
   id: 'calendar-source-review-fixture',
-  name: 'Synthetic review source',
-  url: 'https://calendar.example.test/private-path'
+  name: 'SECRET_CALENDAR_TITLE',
+  url: 'https://calendar.example.test/private-path?token=SECRET_QUERY_123'
 }];
 
 createRoot(root).render(
