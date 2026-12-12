@@ -277,6 +277,7 @@ export function TodayView({
         renderCard={rhythm => (
           <RhythmDetailsDialog
             rhythm={rhythm}
+            evaluationInstant={evaluationInstant}
             inline
             undoPlacement="actions"
             headingId={`today-rhythm-${rhythm.id}-title`}

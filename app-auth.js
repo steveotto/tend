@@ -286,7 +286,7 @@
     var status = cloud.getStatus();
     return '<div class="settings-row-static"><span><strong>Account</strong><small>' + html(email) + '</small></span></div>' +
       '<div class="settings-row-static"><span><strong>Account sync</strong><small class="tend-cloud-status" id="cloudAccountStatus" role="status">' + html(cloud.getAccountSyncMessage()) + '</small></span>' +
-      (status === "Needs attention" && cloud.hasPendingChanges() && !cloud.isConflicted() ? '<button type="button" class="btn mini ghost" data-account-retry-save>Retry save</button>' : '') + '</div>' +
+      (status === "Needs attention" && cloud.hasPendingChanges() && !cloud.isConflicted() && !cloud.isCompatibilityRejected() ? '<button type="button" class="btn mini ghost" data-account-retry-save>Retry save</button>' : '') + '</div>' +
       '<div class="settings-row-static"><span><strong>Automatic backup</strong><div id="cloudBackupStatus" role="status">' + accountBackupStatusHTML() + '</div>' +
       '<details><summary>Diagnostic report</summary><pre id="cloudBackupDiagnosticReport">' + html(backupDiagnosticReport(cloud.getBackupProtection())) + '</pre><button type="button" class="btn mini ghost" data-backup-diagnostic-copy>Copy diagnostic report</button></details></span></div>' +
       '<div class="settings-row-static settings-signout-row"><span><strong>Sign out</strong></span><button type="button" class="btn mini ghost" data-account-sign-out>Sign out</button></div>';

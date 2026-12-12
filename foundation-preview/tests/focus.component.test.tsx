@@ -47,6 +47,7 @@ function focusData(overrides: Partial<FocusData> = {}): FocusData {
       })
     ],
     people: [],
+    snoozedRhythmIds: [],
     ...overrides
   };
 }
@@ -116,6 +117,7 @@ function renderFocus(
     rhythms: readonly RhythmPreview[];
     undoableRhythmIds: ReadonlySet<string>;
     rhythmScores: ReadonlyMap<string, RhythmScoreResult>;
+    evaluationInstant: Date;
   }> = {}
 ) {
   return render(
@@ -131,6 +133,7 @@ function renderFocus(
       categoryHealthScores={new Map()}
       undoableRhythmIds={extra.undoableRhythmIds ?? new Set()}
       todayDate="2026-11-22"
+      {...(extra.evaluationInstant ? { evaluationInstant: extra.evaluationInstant } : {})}
       timeZone="UTC"
       onPersonSelect={handlers.onPersonSelect ?? (() => undefined)}
       onOpenFoundation={handlers.onOpenFoundation ?? (() => undefined)}
@@ -144,6 +147,33 @@ function renderFocus(
 }
 
 describe('Focus page', () => {
+  it('keeps snoozed Rhythms out of recommendations and reveals their bordered cards on demand', async () => {
+    const user = userEvent.setup();
+    const snoozedRhythm: RhythmPreview = {
+      ...rhythm,
+      snoozePeriods: [{
+        id: 'focus-snooze',
+        startDate: '2026-11-22',
+        endDateExclusive: '2026-11-25',
+        timeZone: 'UTC',
+        startsAt: '2026-11-22T00:00:00.000Z',
+        scorePauseStartDate: '2026-11-22'
+      }]
+    };
+    const data = focusData({ snoozedRhythmIds: [rhythm.id] });
+    const { container } = renderFocus(data, {}, {
+      rhythms: [snoozedRhythm],
+      evaluationInstant: new Date('2026-11-22T10:00:00.000Z')
+    });
+
+    expect(screen.queryByRole('button', { name: /Morning walk/ })).toBeNull();
+    const disclosure = screen.getByRole('button', { name: 'Snoozed · 1' });
+    expect(disclosure.getAttribute('aria-expanded')).toBe('false');
+    await user.click(disclosure);
+    expect(screen.getByText('Morning walk')).toBeTruthy();
+    expect(container.querySelector('.today-rhythm-details-dialog--snoozed')).toBeTruthy();
+  });
+
   it('renders the three-block horizon and compact people cards with profile navigation', async () => {
     const user = userEvent.setup();
     const onPersonSelect = vi.fn();

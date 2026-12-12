@@ -60,6 +60,8 @@ jobs:
           mkdir -p "$install_dir"
           tar --extract --xz --file "$archive" --directory "$install_dir"
           echo "$install_dir" >> "$GITHUB_PATH"
+      - name: Run disposable save and backup compatibility integration
+        run: bash supabase/tests/run-tend-save-user-state-compatibility-guard.sh
       - name: Run synthetic authenticated history-to-preview integration
         run: bash supabase/tests/run-automatic-account-backup-rpc.sh
 

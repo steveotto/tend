@@ -56,6 +56,11 @@ import {
 } from '../src/storage/preview-storage.ts';
 import type { PreviewStorage } from '../src/storage/preview-storage.ts';
 import {
+  compatibilityFixtureRhythmId,
+  compatibilityFixtureSparkId,
+  createBackupCompatibilityEnvelope
+} from './backup-compatibility-fixture.ts';
+import {
   brokenLowerBodyWorkoutData,
   repairedAccountWithHistory
 } from './fixtures/account-restore.ts';
@@ -466,6 +471,32 @@ async function openTechnicalAlert() {
 }
 
 describe('Preview account sync', () => {
+  it('round-trips Snooze snapshots and occurrence plans through a mocked account sync', async () => {
+    const parsed = parsePreviewBackup(
+      JSON.stringify(createBackupCompatibilityEnvelope(68)),
+      currentDate
+    );
+    expect(parsed.valid).toBe(true);
+    if (!parsed.valid) throw new Error('The synthetic v68 sync fixture did not parse.');
+    const data = parsed.envelope.data;
+    const service = backend(cloudRecord(data));
+    const storage = makeStorage(data);
+
+    render(<Browser api={service.api} storage={storage.storage} />);
+
+    await screen.findByText('Saved to your account');
+    expect(service.record?.schemaVersion).toBe(PREVIEW_SCHEMA_VERSION);
+    const synced = parsePreviewBackup(JSON.stringify(service.record?.document), currentDate);
+    expect(synced.valid).toBe(true);
+    if (!synced.valid) throw new Error('The synchronized v68 envelope did not parse.');
+    const rhythm = synced.envelope.data.savedRhythms.find(item => item.id === compatibilityFixtureRhythmId());
+    expect(rhythm?.snoozePeriods?.[0]?.scoreSnapshot?.score.healthScore).toBe(77.5);
+    expect(rhythm?.snoozePeriods?.[0]?.timeZone).toBe('UTC');
+    expect(synced.envelope.data.planningSettings).toEqual(data.planningSettings);
+    expect(synced.envelope.data.planningPlans).toEqual(data.planningPlans);
+    expect(synced.envelope.data.planningPlans[0]?.linkedSparkId).toBe(compatibilityFixtureSparkId());
+  });
+
   it('shows sanitized canonical-read diagnostics without saving or changing device storage', async () => {
     const data = createSamplePreviewData();
     const { storage, values } = makeStorage(data);

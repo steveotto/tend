@@ -36,7 +36,8 @@ type ReviewCategoryScore = {
 
 const periodTabs = [
   { id: 'week', label: 'Week', tabId: 'review-period-week', panelId: 'weekly-review-period-results' },
-  { id: 'month', label: 'Month', tabId: 'review-period-month', panelId: 'weekly-review-period-results' }
+  { id: 'month', label: 'Month', tabId: 'review-period-month', panelId: 'weekly-review-period-results' },
+  { id: 'three-month', label: '3 months', tabId: 'review-period-three-month', panelId: 'weekly-review-period-results' }
 ] as const;
 
 function dateParts(value: string) {
@@ -496,9 +497,13 @@ export function WeeklyReviewView({
     : formatHealthPercentResult(selection.followThroughPercent);
   const rangeLabel = periodRangeLabel(selection.firstDate, selection.lastDate);
   const currentMonthStart = `${currentDate.slice(0, 7)}-01`;
+  const currentQuarterMonth = `${String(Math.floor((Number(currentDate.slice(5, 7)) - 1) / 3) * 3 + 1).padStart(2, '0')}`;
+  const currentQuarterStart = `${currentDate.slice(0, 4)}-${currentQuarterMonth}-01`;
   const isCurrentPeriod = scope === 'week'
     ? selection.firstDate >= currentWeekStartDate
-    : selection.firstDate >= currentMonthStart;
+    : scope === 'three-month'
+      ? selection.firstDate >= currentQuarterStart
+      : selection.firstDate >= currentMonthStart;
   const isPartialCurrentWeek = scope === 'week'
     && selection.firstDate === currentWeekStartDate
     && currentDate < selection.lastDate;
@@ -507,7 +512,9 @@ export function WeeklyReviewView({
     && selection.lastDate < monthEndDate(selection.firstDate);
   const relativeLabel = scope === 'week'
     ? relativeWeekLabel(selection.firstDate, currentWeekStartDate, currentDate, selection.lastDate)
-    : relativeMonthLabel(monthAnchorDate, currentDate);
+    : scope === 'three-month'
+      ? 'Last 3 months'
+      : relativeMonthLabel(monthAnchorDate, currentDate);
   const eligibleCount = selection.tended.length + selection.missed.length;
   const comparisonLabel = isPartialCurrentWeek
     ? `the same weekday last week (${fullDateLabel(comparisonDate)})`
@@ -533,7 +540,7 @@ export function WeeklyReviewView({
             aria-label={`Previous ${scope}`}
             onClick={() => scope === 'week'
               ? onWeekChange(addCalendarDays(selection.firstDate, -7))
-              : onMonthChange(shiftSurveyMonth(selection.firstDate, -1))}
+              : onMonthChange(shiftSurveyMonth(selection.firstDate, scope === 'three-month' ? -3 : -1))}
           >
             <span aria-hidden="true">‹</span>
           </button>
@@ -548,7 +555,7 @@ export function WeeklyReviewView({
             disabled={isCurrentPeriod}
             onClick={() => scope === 'week'
               ? onWeekChange(addCalendarDays(selection.firstDate, 7))
-              : onMonthChange(shiftSurveyMonth(selection.firstDate, 1))}
+              : onMonthChange(shiftSurveyMonth(selection.firstDate, scope === 'three-month' ? 3 : 1))}
           >
             <span aria-hidden="true">›</span>
           </button>
@@ -559,7 +566,13 @@ export function WeeklyReviewView({
         className="weekly-review__period-results"
         id="weekly-review-period-results"
         role="tabpanel"
-        aria-labelledby={scope === 'week' ? 'review-period-week' : 'review-period-month'}
+        aria-labelledby={
+          scope === 'week'
+            ? 'review-period-week'
+            : scope === 'month'
+              ? 'review-period-month'
+              : 'review-period-three-month'
+        }
       >
         <section className="weekly-review__section weekly-review__period-summary" aria-labelledby="weekly-review-summary-title">
           <header className="weekly-review__section-heading">

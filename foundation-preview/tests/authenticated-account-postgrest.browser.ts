@@ -1,0 +1,521 @@
+import assert from 'node:assert/strict';
+import { createReadStream } from 'node:fs';
+import { stat } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { Locator } from 'playwright';
+import { launchTestBrowser } from './browser-runtime.ts';
+import { parsePreviewBackup } from '../src/domain/preview-state.ts';
+
+const userId = process.env.TEND_E2E_USER_ID;
+const token = process.env.TEND_E2E_TOKEN;
+const postgrestUrl = process.env.TEND_E2E_POSTGREST_URL;
+const olderBackupId = process.env.TEND_E2E_V65_BACKUP_LABEL_ID;
+const olderBackupHash = process.env.TEND_E2E_V65_BACKUP_HASH;
+if (!userId || !token || !postgrestUrl || !olderBackupId || !olderBackupHash) {
+  throw new Error('Authenticated PostgREST browser test requires its synthetic account and backup inputs.');
+}
+
+const appDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../dist');
+const contentTypes: Record<string, string> = {
+  '.css': 'text/css; charset=utf-8',
+  '.html': 'text/html; charset=utf-8',
+  '.ico': 'image/x-icon',
+  '.js': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+  '.svg': 'image/svg+xml'
+};
+
+type BrowserSnooze = {
+  startDate: string;
+  endedAt?: string;
+  scoreSnapshot?: { score?: { kind?: string } };
+};
+type BrowserRhythm = {
+  id: string;
+  title?: string;
+  priority?: { startDate?: string };
+  snoozePeriods?: BrowserSnooze[];
+};
+type BrowserSetting = { sourceId: string; leadTime?: { kind?: string } };
+type BrowserPlan = { sourceId: string; firstStep?: string; linkedSparkId?: string };
+type BrowserEnvelope = {
+  schemaVersion: number;
+  data: {
+    people: Array<Record<string, unknown>>;
+    personSparks: Array<Record<string, unknown>>;
+    savedRhythms: BrowserRhythm[];
+    planningSettings: BrowserSetting[];
+    planningPlans: BrowserPlan[];
+  };
+};
+type BrowserAccountRow = {
+  state: Record<string, unknown>;
+  revision: number;
+  schema_version: number;
+  updated_at: string;
+};
+
+async function accountRow(): Promise<BrowserAccountRow> {
+  const query = new URLSearchParams({
+    select: 'state,revision,schema_version,updated_at',
+    user_id: `eq.${userId}`
+  });
+  const response = await fetch(`${postgrestUrl}/tend_user_state?${query}`, {
+    headers: {
+      accept: 'application/vnd.pgrst.object+json',
+      authorization: `Bearer ${token}`
+    }
+  });
+  if (!response.ok) throw new Error(`Synthetic account read returned HTTP ${response.status}.`);
+  return await response.json() as BrowserAccountRow;
+}
+
+function accountEnvelope(row: BrowserAccountRow): BrowserEnvelope {
+  const envelope = row.state.tend2AuthenticatedEnvelope;
+  assert.ok(envelope && typeof envelope === 'object' && !Array.isArray(envelope));
+  return envelope as BrowserEnvelope;
+}
+
+async function waitForAccount(
+  predicate: (row: BrowserAccountRow) => boolean,
+  description: string
+) {
+  for (let attempt = 0; attempt < 80; attempt += 1) {
+    const row = await accountRow();
+    if (predicate(row)) return row;
+    await new Promise(resolve => setTimeout(resolve, 250));
+  }
+  throw new Error(`Timed out waiting for ${description}.`);
+}
+
+function browserAuthShim(): string {
+  return `
+    (() => {
+      const userId = ${JSON.stringify(userId)};
+      const token = ${JSON.stringify(token)};
+      const storageKey = 'tend-postgrest-e2e-session';
+      const callbacks = new Set();
+      const currentSession = () => {
+        try { return JSON.parse(localStorage.getItem(storageKey) || 'null'); }
+        catch { return null; }
+      };
+      const emit = (event, session) => callbacks.forEach(callback => callback(event, session));
+      const makeSession = () => ({
+        access_token: token,
+        refresh_token: 'synthetic-only-refresh-token',
+        token_type: 'bearer',
+        expires_in: 3600,
+        expires_at: Math.floor(Date.now() / 1000) + 3600,
+        user: {
+          id: userId,
+          email: 'backup-compatibility@example.test',
+          aud: 'authenticated',
+          role: 'authenticated',
+          app_metadata: { provider: 'email', providers: ['email'] },
+          user_metadata: {}
+        }
+      });
+      async function request(path, body, accept = 'application/json') {
+        const response = await fetch('/__test_backend' + path, {
+          method: body === undefined ? 'GET' : 'POST',
+          headers: {
+            authorization: 'Bearer ' + token,
+            accept,
+            ...(body === undefined ? {} : { 'content-type': 'application/json' })
+          },
+          ...(body === undefined ? {} : { body: JSON.stringify(body) })
+        });
+        const data = await response.json().catch(() => null);
+        return { data: response.ok ? data : null, error: response.ok ? null : data };
+      }
+      const client = {
+        auth: {
+          onAuthStateChange(callback) {
+            callbacks.add(callback);
+            queueMicrotask(() => callback('INITIAL_SESSION', currentSession()));
+            return { data: { subscription: { unsubscribe: () => callbacks.delete(callback) } } };
+          },
+          async getSession() {
+            return { data: { session: currentSession() }, error: null };
+          },
+          async signInWithPassword() {
+            const session = makeSession();
+            localStorage.setItem(storageKey, JSON.stringify(session));
+            emit('SIGNED_IN', session);
+            return { data: { session }, error: null };
+          },
+          async signOut() {
+            localStorage.removeItem(storageKey);
+            emit('SIGNED_OUT', null);
+            return { error: null };
+          },
+          async signUp() { return { data: { session: null }, error: null }; },
+          async resetPasswordForEmail() { return { error: null }; },
+          async updateUser() { return { error: null }; }
+        },
+        from(table) {
+          if (table !== 'tend_user_state') throw new Error('Unexpected synthetic table request.');
+          let columns = 'state,revision,schema_version,updated_at';
+          return {
+            select(value) {
+              columns = value;
+              return {
+                async maybeSingle() {
+                  const query = new URLSearchParams({
+                    select: columns,
+                    user_id: 'eq.' + userId
+                  });
+                  return request('/tend_user_state?' + query, undefined, 'application/vnd.pgrst.object+json');
+                }
+              };
+            }
+          };
+        },
+        rpc(functionName, parameters) {
+          if (!/^tend_[a-z0-9_]+$/.test(functionName)) {
+            throw new Error('Unexpected synthetic RPC.');
+          }
+          return request('/rpc/' + functionName, parameters);
+        }
+      };
+      Object.assign(window, {
+        supabase: { createClient: () => client },
+        __tendPostgrestE2E: { client }
+      });
+    })();
+  `;
+}
+
+const server = createServer(async (request, response) => {
+  try {
+    const pathname = new URL(request.url ?? '/', 'http://localhost').pathname;
+    const relative = pathname === '/' || pathname === '/classic'
+      ? 'index.html'
+      : pathname === '/classic/'
+        ? 'classic/index.html'
+        : pathname === '/app-preview'
+          ? 'app-preview.html'
+          : decodeURIComponent(pathname.slice(1));
+    const filename = path.resolve(appDirectory, relative);
+    if (!filename.startsWith(appDirectory + path.sep)) {
+      response.writeHead(403).end();
+      return;
+    }
+    const file = await stat(filename);
+    if (!file.isFile()) {
+      response.writeHead(404).end();
+      return;
+    }
+    response.writeHead(200, {
+      'cache-control': 'no-store',
+      'content-length': file.size,
+      'content-type': contentTypes[path.extname(filename)] ?? 'application/octet-stream'
+    });
+    createReadStream(filename).pipe(response);
+  } catch {
+    response.writeHead(404).end();
+  }
+});
+
+await new Promise<void>((resolve, reject) => {
+  server.once('error', reject);
+  server.listen(0, '127.0.0.1', resolve);
+});
+const address = server.address();
+if (!address || typeof address === 'string') throw new Error('Could not open the synthetic Pages test server.');
+const appUrl = `http://127.0.0.1:${address.port}`;
+const browser = await launchTestBrowser();
+const context = await browser.newContext({ viewport: { width: 375, height: 812 } });
+const backendTrace: string[] = [];
+await context.addInitScript(browserAuthShim());
+await context.route('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0', route => route.abort());
+await context.route('**/__test_backend/**', async route => {
+  const request = route.request();
+  const requestUrl = new URL(request.url());
+  const backendPath = requestUrl.pathname.replace(/^\/__test_backend/, '');
+  const headers = request.headers();
+  const upstream = await fetch(`${postgrestUrl}${backendPath}${requestUrl.search}`, {
+    method: request.method(),
+    headers: {
+      authorization: `Bearer ${token}`,
+      ...(headers.accept ? { accept: headers.accept } : {}),
+      ...(headers['content-type'] ? { 'content-type': headers['content-type'] } : {})
+    },
+    ...(request.postData() === null ? {} : { body: request.postData() })
+  });
+  const upstreamBody = await upstream.text();
+  backendTrace.push(upstream.status >= 400
+    ? `${request.method()} ${backendPath} ${upstream.status} ${upstreamBody.slice(0, 500)}`
+    : `${request.method()} ${backendPath} ${upstream.status}`);
+  await route.fulfill({
+    status: upstream.status,
+    headers: {
+      'content-type': upstream.headers.get('content-type') ?? 'application/json'
+    },
+    body: upstreamBody
+  });
+});
+
+const page = await context.newPage();
+page.setDefaultTimeout(15_000);
+page.on('pageerror', error => console.error(`Synthetic browser page error: ${error.message}`));
+try {
+  await page.clock.install({ time: new Date('2026-12-18T12:00:00.000Z') });
+  await page.goto(`${appUrl}/app-preview`);
+  try {
+    await page.getByRole('heading', { name: 'Sign in with Tend' }).waitFor();
+  } catch (error) {
+    console.error(`Synthetic page title: ${await page.title()}`);
+    console.error(`Synthetic page URL: ${page.url()}`);
+    console.error(`Synthetic page text: ${(await page.locator('body').innerText()).slice(0, 1200)}`);
+    throw error;
+  }
+  await page.getByLabel('Email address').fill('backup-compatibility@example.test');
+  await page.locator('input[name="password"]').fill('synthetic-only-password');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.getByRole('button', { name: 'Survey' }).waitFor();
+  assert.equal(accountEnvelope(await accountRow()).schemaVersion, 68);
+
+  await page.getByRole('button', { name: 'Survey' }).click();
+  await page.getByRole('tab', { name: 'Ahead' }).click();
+  await page.getByRole('heading', { name: 'Make room for what matters.' }).waitFor();
+
+  await page.getByRole('button', { name: 'Snooze Daily connection' }).first().click();
+  const snoozeDialog = page.getByRole('dialog', { name: 'Snooze for Daily connection' });
+  await snoozeDialog.getByRole('radio', { name: 'Today' }).check();
+  await snoozeDialog.getByRole('button', { name: 'Snooze', exact: true }).click();
+  await page.clock.runFor(1_000);
+  let saved: BrowserAccountRow;
+  try {
+    saved = await waitForAccount(row => {
+      const rhythm = accountEnvelope(row).data.savedRhythms.find(item => item.title === 'Daily connection');
+      return Array.isArray(rhythm?.snoozePeriods)
+        && rhythm.snoozePeriods.some(period => period.startDate === '2026-12-18');
+    }, 'the Snooze period to sync');
+  } catch (error) {
+    console.error(`Synthetic backend request trace: ${backendTrace.join('; ') || 'none'}`);
+    const localRaw = await page.evaluate(accountId => {
+      return localStorage.getItem(`tend2:preview:account:${accountId}`);
+    }, userId);
+    if (localRaw) {
+      const parsed = parsePreviewBackup(localRaw, '2026-12-18');
+      console.error(`Synthetic local envelope parse: ${JSON.stringify(parsed.valid
+        ? { valid: true, sourceSchemaVersion: parsed.sourceSchemaVersion }
+        : { valid: false, kind: parsed.kind, diagnostic: parsed.diagnostic })}`);
+      console.error(`Synthetic local raw length and saved Rhythms: ${JSON.stringify({
+        length: localRaw.length,
+        rhythms: (JSON.parse(localRaw).data?.savedRhythms ?? []).map((rhythm: { title?: string; snoozePeriods?: unknown[]; priority?: unknown }) =>
+          ({ title: rhythm.title, snoozePeriods: rhythm.snoozePeriods, priority: rhythm.priority }))
+      })}`);
+    }
+    await page.getByRole('button', { name: 'Open settings menu' }).click();
+    await page.getByRole('button', { name: 'Save & sync' }).click();
+    await page.getByRole('heading', { name: 'Save & sync' }).waitFor();
+    console.error(`Synthetic account sync status: ${
+      await page.locator('.preview-account-sync__status-row').innerText()
+    }`);
+    await page.getByText('Sync diagnostics', { exact: true }).click();
+    console.error(`Synthetic browser save diagnostics: ${
+      (await page.locator('.preview-account-sync').innerText()).slice(0, 900)
+    }`);
+    await page.locator('.preview-diagnostic-report > summary').click();
+    console.error(`Synthetic diagnostic summary: ${
+      (await page.getByLabel('Diagnostic report preview').inputValue()).slice(0, 500)
+    }`);
+    throw error;
+  }
+  let envelope = accountEnvelope(saved);
+  let rhythm = envelope.data.savedRhythms.find(item => item.title === 'Daily connection')!;
+  const newSnooze = (rhythm.snoozePeriods ?? []).find(period => period.startDate === '2026-12-18')!;
+  assert.equal(newSnooze.scoreSnapshot?.score?.kind, 'rhythm-score');
+
+  await page.getByRole('button', { name: 'Set priority for Daily connection' }).first().click();
+  const priorityDialog = page.getByRole('dialog', { name: 'Set priority for Daily connection' });
+  await priorityDialog.getByText('This period overlaps an existing Snooze').waitFor();
+  await priorityDialog.getByRole('checkbox', { name: 'Replace the overlapping Snooze period' }).check();
+  await priorityDialog.getByRole('button', { name: 'Set priority' }).click();
+  await page.clock.runFor(1_000);
+  saved = await waitForAccount(row => {
+    const current = accountEnvelope(row).data.savedRhythms.find(item => item.title === 'Daily connection');
+    return current?.priority?.startDate === '2026-12-18'
+      && (current.snoozePeriods ?? []).some(period =>
+        period.startDate === '2026-12-18'
+        && period.endedAt !== undefined
+        && period.scoreSnapshot?.score?.kind === 'rhythm-score'
+      );
+  }, 'Priority conflict resolution and frozen Snooze snapshot persistence');
+  envelope = accountEnvelope(saved);
+  rhythm = envelope.data.savedRhythms.find(item => item.title === 'Daily connection')!;
+
+  const planCandidate = page.locator('.ahead-view__plan-button')
+    .filter({ hasText: 'Daily connection' })
+    .first();
+  await planCandidate.waitFor();
+  await planCandidate.click();
+  const planDialog = page.getByRole('dialog', { name: 'Daily connection' });
+  await planDialog.getByLabel('Start planning').selectOption('two-weeks');
+  await planDialog.getByLabel('First step').fill('Synthetic browser-to-PostgREST plan');
+  await planDialog.getByLabel('Revisit').fill('2026-12-20');
+  await planDialog.getByRole('button', { name: 'Make a plan' }).click();
+  await page.clock.runFor(1_000);
+  saved = await waitForAccount(row => {
+    const data = accountEnvelope(row).data;
+    return data.planningSettings.some(setting =>
+      setting.sourceId === rhythm.id && setting.leadTime?.kind === 'two-weeks'
+    ) && data.planningPlans.some(plan =>
+      plan.sourceId === rhythm.id && plan.firstStep === 'Synthetic browser-to-PostgREST plan'
+    );
+  }, 'the planning setting and occurrence plan to sync');
+
+  const plansBeforeReload = accountEnvelope(saved).data.planningPlans;
+  assert.ok(plansBeforeReload.some(plan => plan.linkedSparkId === 'spark-backup-compatibility'));
+  await page.reload();
+  await page.getByRole('button', { name: 'Survey' }).waitFor();
+  const reloaded = await accountRow();
+  const reloadedEnvelope = accountEnvelope(reloaded);
+  const reloadedRhythm = reloadedEnvelope.data.savedRhythms.find(item => item.title === 'Daily connection')!;
+  assert.equal(reloadedRhythm.priority?.startDate, '2026-12-18');
+  assert.ok((reloadedRhythm.snoozePeriods ?? []).some(period =>
+    period.startDate === '2026-12-18'
+    && period.scoreSnapshot?.score?.kind === 'rhythm-score'
+  ));
+  assert.ok(reloadedEnvelope.data.planningSettings.some(setting =>
+    setting.sourceId === reloadedRhythm.id && setting.leadTime?.kind === 'two-weeks'
+  ));
+  assert.ok(reloadedEnvelope.data.planningPlans.some(plan =>
+    plan.firstStep === 'Synthetic browser-to-PostgREST plan'
+  ));
+  assert.ok(reloadedEnvelope.data.planningPlans.some(plan =>
+    plan.linkedSparkId === 'spark-backup-compatibility'
+  ));
+
+  await page.getByRole('button', { name: 'Open settings menu' }).click();
+  const settings = page.getByRole('dialog', { name: 'Settings' });
+  await settings.getByRole('button', { name: 'Save & sync' }).click();
+  await page.getByRole('heading', { name: 'Save & sync' }).waitFor();
+  await page.getByRole('button', { name: 'Backup & recovery' }).click();
+  await page.getByRole('heading', { name: 'Backup & recovery' }).waitFor();
+  await page.getByRole('heading', { name: 'Saved versions' }).waitFor();
+
+  let oldBackupDetail: Locator | null = null;
+  await page.getByRole('button', { name: 'View backup' }).first().waitFor({ timeout: 15_000 });
+  const viewButtons = page.getByRole('button', { name: 'View backup' });
+  const availableBackupDetails: string[] = [];
+  console.error(`Synthetic backup page text: ${(await page.locator('body').innerText()).slice(-1500).replace(/\s+/g, ' ')}`);
+  console.error(`Synthetic backup view buttons: ${await viewButtons.count()}`);
+  for (let index = 0; index < await viewButtons.count(); index += 1) {
+    await viewButtons.nth(index).click();
+    const detail = page.getByRole('dialog', { name: 'Backup details' });
+    await detail.waitFor();
+    await page.waitForTimeout(500);
+    await detail.getByText('Saved schema', { exact: true }).waitFor({ timeout: 5_000 }).catch(() => undefined);
+    const detailText = await detail.innerText();
+    availableBackupDetails.push(detailText.replace(/\s+/g, ' ').slice(0, 500));
+    if (/Saved schema\s*v65/i.test(detailText) || /Saved schema\s*65/i.test(detailText)) {
+      oldBackupDetail = detail;
+      break;
+    }
+    await detail.getByRole('button', { name: 'Close', exact: true }).click();
+  }
+  assert.ok(
+    oldBackupDetail,
+    `The saved v65 backup should be available through the authenticated UI. Available details: ${availableBackupDetails.join(' | ')}`
+  );
+  assert.match(await oldBackupDetail.innerText(), /Snooze history and frozen scores/);
+  await oldBackupDetail.getByRole('button', { name: 'Restore this backup' }).click();
+  const restoreReview = page.getByRole('dialog', { name: 'Restore this backup?' });
+  await restoreReview.waitFor();
+  assert.match(await restoreReview.innerText(), /This replaces your account data across devices/);
+  assert.match(await restoreReview.innerText(), /The selected saved version stays unchanged/);
+  assert.match(await restoreReview.innerText(), /v65 to v68/);
+  await restoreReview.getByRole('button', { name: 'Restore this backup', exact: true }).click();
+  let restored: BrowserAccountRow;
+  try {
+    restored = await waitForAccount(row => row.revision > reloaded.revision
+      && accountEnvelope(row).schemaVersion === 68
+      && accountEnvelope(row).data.savedRhythms.every(item =>
+        item.snoozePeriods === undefined
+        || (Array.isArray(item.snoozePeriods) && item.snoozePeriods.length === 0)
+      )
+      && accountEnvelope(row).data.planningPlans.length === 0
+      && accountEnvelope(row).data.planningSettings.length === 0,
+    'the confirmed older-backup upgrade restore');
+  } catch (error) {
+    const current = await accountRow();
+    console.error(`Synthetic post-restore account: ${JSON.stringify({
+      revision: current.revision,
+      schemaVersion: accountEnvelope(current).schemaVersion,
+      planningPlans: accountEnvelope(current).data.planningPlans.length,
+      planningSettings: accountEnvelope(current).data.planningSettings.length,
+      rhythms: accountEnvelope(current).data.savedRhythms.map(item => ({
+        title: item.title,
+        snoozePeriods: item.snoozePeriods?.length ?? null
+      }))
+    })}`);
+    console.error(`Synthetic backup request trace: ${backendTrace.join('; ') || 'none'}`);
+    throw error;
+  }
+  assert.ok(restored.revision > reloaded.revision);
+  assert.ok(accountEnvelope(restored).data.people.length > 0);
+
+  const originalBackup = await fetch(`${postgrestUrl}/rpc/tend_preview_account_backup`, {
+    method: 'POST',
+    headers: {
+      authorization: `Bearer ${token}`,
+      'content-type': 'application/json'
+    },
+    body: JSON.stringify({ p_label_id: olderBackupId })
+  });
+  assert.equal(originalBackup.status, 200);
+  const originalPreview = await originalBackup.json() as { sourcePayloadHash: string };
+  assert.equal(originalPreview.sourcePayloadHash, olderBackupHash, 'The original backup remains immutable.');
+  const backupListResponse = await fetch(`${postgrestUrl}/rpc/tend_list_account_backups`, {
+    method: 'POST',
+    headers: {
+      authorization: `Bearer ${token}`,
+      'content-type': 'application/json'
+    },
+    body: '{}'
+  });
+  assert.equal(backupListResponse.status, 200);
+  const backupList = await backupListResponse.json() as {
+    labels: Array<{ kind: string; restoreSourceLabelId?: string; protected: boolean }>;
+  };
+  assert.ok(backupList.labels.some(label =>
+    label.kind === 'pre-restore'
+    && label.restoreSourceLabelId === olderBackupId
+    && label.protected
+  ), 'The confirmed restore creates a protected safety copy.');
+
+  const oldClientWrite = await fetch(`${postgrestUrl}/rpc/tend_save_user_state`, {
+    method: 'POST',
+    headers: {
+      authorization: `Bearer ${token}`,
+      'content-type': 'application/json'
+    },
+    body: JSON.stringify({
+      p_state: {
+        ...restored.state,
+        tend2AuthenticatedEnvelope: {
+          ...accountEnvelope(restored),
+          schemaVersion: 66
+        }
+      },
+      p_expected_revision: restored.revision,
+      p_schema_version: 1
+    })
+  });
+  assert.ok(oldClientWrite.status >= 400 && oldClientWrite.status < 500);
+  const rejectedBody = await oldClientWrite.text();
+  assert.match(rejectedBody, /TEND_COMPATIBILITY:/);
+  assert.equal((await accountRow()).revision, restored.revision, 'Rejected older-client writes do not advance revision.');
+
+  console.log('PASS: synthetic browser sign-in, real PostgREST save/reload, Snooze/priority conflict and snapshot, planning/Spark persistence, confirmed v65 upgrade restore, immutable source, safety copy, and old-client rejection.');
+} finally {
+  await context.close();
+  await browser.close();
+  await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+}

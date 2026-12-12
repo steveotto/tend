@@ -6,11 +6,13 @@ import {
   rhythmOccurrencePeriod,
   isScheduledDate
 } from './rhythm-occurrences.ts';
+import { isValidTimeZone } from './rhythm-schedule.ts';
 import type { RhythmSchedule } from './rhythm-schedule.ts';
 
 export type RhythmPriorityPeriod = {
   startDate: string;
-  endDateExclusive: string;
+  endDateExclusive: string | null;
+  timeZone?: string;
 };
 
 function mondayStart(value: string): string {
@@ -35,12 +37,16 @@ function maximumDate(left: string, right: string): string {
 export function isRhythmPriorityPeriod(value: unknown): value is RhythmPriorityPeriod {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
   const record = value as Record<string, unknown>;
-  return Object.keys(record).every(key => key === 'startDate' || key === 'endDateExclusive')
+  return Object.keys(record).every(key =>
+    key === 'startDate' || key === 'endDateExclusive' || key === 'timeZone')
     && typeof record.startDate === 'string'
     && isValidDate(record.startDate)
-    && typeof record.endDateExclusive === 'string'
-    && isValidDate(record.endDateExclusive)
-    && record.startDate < record.endDateExclusive;
+    && (record.endDateExclusive === null
+      || typeof record.endDateExclusive === 'string'
+        && isValidDate(record.endDateExclusive)
+        && record.startDate < record.endDateExclusive)
+    && (record.timeZone === undefined
+      || typeof record.timeZone === 'string' && isValidTimeZone(record.timeZone));
 }
 
 export function isRhythmPriorityActiveOnDate(
@@ -50,7 +56,7 @@ export function isRhythmPriorityActiveOnDate(
   return priority !== undefined
     && isValidDate(date)
     && date >= priority.startDate
-    && date < priority.endDateExclusive;
+    && (priority.endDateExclusive === null || date < priority.endDateExclusive);
 }
 
 export function requiresCustomPriorityEndDate(schedule: RhythmSchedule): boolean {
@@ -150,6 +156,6 @@ export function formatRhythmPriorityDate(value: string, options: Intl.DateTimeFo
   }).format(new Date(Date.UTC(year!, month! - 1, day!, 12)));
 }
 
-export function inclusivePriorityEndDate(period: RhythmPriorityPeriod): string {
-  return addCalendarDays(period.endDateExclusive, -1);
+export function inclusivePriorityEndDate(period: RhythmPriorityPeriod): string | null {
+  return period.endDateExclusive === null ? null : addCalendarDays(period.endDateExclusive, -1);
 }

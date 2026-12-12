@@ -72,7 +72,7 @@ type ConflictResolutionProgress = {
 
 type ConflictReadOnlyCheckReport = {
   phase: 'account-read' | 'identity-change' | 'revision-conflict' | 'recovery-archive' | 'unexpected';
-  errorCode: 'none' | 'request' | 'invalid' | 'stale' | 'recovery-conflict' | 'unknown' | 'storage-unavailable' | 'archive-invalid' | 'archive-mismatch' | 'unexpected';
+  errorCode: 'none' | 'request' | 'invalid' | 'unsupported' | 'stale' | 'recovery-conflict' | 'unknown' | 'storage-unavailable' | 'archive-invalid' | 'archive-mismatch' | 'unexpected';
   revisionMatch: 'match' | 'mismatch' | 'not-checked';
   archiveMatch: 'match' | 'mismatch' | 'missing' | 'invalid' | 'unavailable' | 'not-checked';
 };

@@ -1,12 +1,13 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { MouseEvent } from 'react';
-import type { FocusBlock, FocusData } from '../domain/focus.ts';
+import type { FocusBlock, FocusData, FocusRhythmItem } from '../domain/focus.ts';
 import {
   type FoundationPreview,
   type PersonPreview,
   type RhythmPreview
 } from '../domain/preview-data.ts';
 import type { RhythmScoreResult } from '../domain/rhythm-scoring.ts';
+import { rhythmHealthScore } from '../domain/rhythm-scoring.ts';
 import { formatScore } from '../domain/score-display.ts';
 import { CategoryHealthBadge } from './Cards.tsx';
 import { PersonAvatar } from './PersonBadge.tsx';
@@ -24,6 +25,8 @@ type FocusViewProps = {
   categoryHealthScores: ReadonlyMap<string, number | null>;
   undoableRhythmIds: ReadonlySet<string>;
   todayDate: string;
+  evaluationInstant?: Date;
+  completedRhythmIds?: ReadonlySet<string>;
   timeZone: string;
   initializing?: boolean;
   onPersonSelect: (personId: string) => void;
@@ -52,6 +55,8 @@ export function FocusView({
   categoryHealthScores,
   undoableRhythmIds,
   todayDate,
+  evaluationInstant = new Date(),
+  completedRhythmIds = new Set(),
   timeZone,
   initializing = false,
   onPersonSelect,
@@ -63,6 +68,7 @@ export function FocusView({
   onUndoRhythm
 }: FocusViewProps) {
   const titleRef = useRef<HTMLHeadingElement>(null);
+  const [showSnoozed, setShowSnoozed] = useState(false);
 
   useEffect(() => {
     titleRef.current?.focus({ preventScroll: true });
@@ -70,9 +76,24 @@ export function FocusView({
 
   const peopleById = new Map(people.map(person => [person.id, person]));
   const rhythmsById = new Map(rhythms.map(rhythm => [rhythm.id, rhythm]));
+  const snoozedRhythms = [...new Set(data.snoozedRhythmIds)]
+    .map(rhythmId => rhythmsById.get(rhythmId))
+    .filter((rhythm): rhythm is RhythmPreview => Boolean(rhythm));
+  const snoozedGroup = {
+    id: 'snoozed',
+    localDate: todayDate,
+    rhythms: snoozedRhythms.map(rhythm => ({
+      rhythmId: rhythm.id,
+      personIds: rhythm.personIds ?? [],
+      time: evaluationInstant.getTime(),
+      healthScore: rhythmHealthScore(rhythmScores.get(rhythm.id)),
+      completed: completedRhythmIds.has(rhythm.id)
+        || (rhythm.completionHistory ?? []).some(record => record.effectiveDate === todayDate)
+    }))
+  };
 
   function renderRhythmItems(
-    group: Pick<FocusBlock, 'id' | 'localDate' | 'rhythms'>,
+    group: { id: string; localDate: string; rhythms: readonly FocusRhythmItem[] },
     options: { emptyMessage?: string } = {}
   ) {
     const groupRhythms = group.rhythms
@@ -116,6 +137,7 @@ export function FocusView({
             return (
               <RhythmDetailsDialog
                 rhythm={rhythm}
+                evaluationInstant={evaluationInstant}
                 inline
                 presentation="full-card"
                 headingId={`focus-${group.localDate}-${group.id}-${rhythm.id}`}
@@ -167,6 +189,7 @@ export function FocusView({
               expandedRhythmIds={expandedTendedRhythmIds}
               onToggleRhythm={onToggleTendedRhythm}
               itemProps={itemProps}
+              statusInstant={evaluationInstant}
               renderRhythmCard={renderRhythmCard}
               renderExpandedRhythm={item => renderRhythmCard(item.rhythm)}
             />
@@ -240,6 +263,20 @@ export function FocusView({
         <h3 id="focus-coming-up">Coming up</h3>
         {data.blocks.slice(1).map(block => renderTimeBlock(block))}
       </section>
+
+      {snoozedRhythms.length > 0 && (
+        <section className="focus-snoozed" aria-label="Snoozed Rhythms">
+          <button
+            type="button"
+            className="focus-snoozed__toggle"
+            aria-expanded={showSnoozed}
+            onClick={() => setShowSnoozed(value => !value)}
+          >
+            Snoozed · {snoozedRhythms.length}
+          </button>
+          {showSnoozed && renderRhythmItems(snoozedGroup)}
+        </section>
+      )}
 
       <section className="focus-people" aria-labelledby="focus-people-heading">
         <div className="focus-section-heading">

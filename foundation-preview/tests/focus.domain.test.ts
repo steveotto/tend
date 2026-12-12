@@ -99,6 +99,53 @@ describe('Focus horizon selector', () => {
     ).map(item => item.id)).toEqual(['active', 'cross-category', 'standalone']);
   });
 
+  it('moves an active Anytime Snooze out of recommendations and keeps a future Snooze inactive', () => {
+    const activeSnooze: RhythmPreview = {
+      ...rhythm('active-snooze', 'Paused anytime Rhythm', 'anytime'),
+      snoozePeriods: [{
+        id: 'active-snooze-period',
+        startDate: '2026-11-22',
+        endDateExclusive: '2026-11-25',
+        timeZone: 'UTC',
+        startsAt: '2026-11-22T00:00:00.000Z',
+        scorePauseStartDate: '2026-11-22'
+      }]
+    };
+    const futureSnooze: RhythmPreview = {
+      ...rhythm('future-snooze', 'Future pause Rhythm', 'morning'),
+      snoozePeriods: [{
+        id: 'future-snooze-period',
+        startDate: '2026-11-23',
+        endDateExclusive: '2026-11-26',
+        timeZone: 'UTC',
+        startsAt: '2026-11-23T00:00:00.000Z',
+        scorePauseStartDate: '2026-11-23'
+      }]
+    };
+    const settings = createDefaultTimeBlockSettings();
+    const data = selectFocusData({
+      instant: new Date('2026-11-22T10:15:00Z'),
+      timeZone: 'UTC',
+      settings,
+      rhythms: [activeSnooze, futureSnooze],
+      rhythmScores: new Map(),
+      people: [],
+      friendships: createFriendshipData(),
+      personHealthScores: new Map(),
+      calendarAvailable: false,
+      calendarEvents: [],
+      completedRhythmIds: new Set(),
+      datedCompletions: []
+    });
+
+    expect(data?.snoozedRhythmIds).toContain(activeSnooze.id);
+    expect(data?.blocks.flatMap(block => block.rhythms.map(item => item.rhythmId)))
+      .not.toContain(activeSnooze.id);
+    expect(data?.snoozedRhythmIds).not.toContain(futureSnooze.id);
+    expect(data?.blocks.flatMap(block => block.rhythms.map(item => item.rhythmId)))
+      .toContain(futureSnooze.id);
+  });
+
   it('selects Now and the next two configured blocks and sorts each block by available Health', () => {
     const settings = createDefaultTimeBlockSettings();
     settings.blocks = settings.blocks.map(block =>

@@ -566,6 +566,7 @@ export function PersonProfileView({
       <RhythmDetailsDialog
         key={rhythm.id}
         rhythm={rhythm}
+        evaluationInstant={prayerHealthInstant}
         inline
         headingId={`person-profile-rhythm-${personId}-${rhythm.id}`}
         people={people}
@@ -799,6 +800,7 @@ export function PersonProfileView({
                               expandedRhythmIds={expandedTendedRhythmIds}
                               onToggleRhythm={onToggleTendedRhythm}
                               itemProps={itemProps}
+                              statusInstant={prayerHealthInstant}
                               renderRhythmCard={rhythm => renderPersonRhythm(
                                 rhythm,
                                 displayedTendedIds.has(rhythm.id)

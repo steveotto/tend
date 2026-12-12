@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { RhythmPriorityStar } from './RhythmPriorityStar.tsx';
 
 /** Presentation-only: preserve the full accessible title while fitting its visible copy. */
-export function HomeTendedRow({ rhythmId, title, prioritized, early, timeLabel, dateTime, expanded, panelId, onToggle }: {
+export function HomeTendedRow({ rhythmId, title, prioritized, early, timeLabel, dateTime, expanded, panelId, onToggle, snoozeLabel }: {
   rhythmId: string;
   title: string;
   prioritized: boolean;
@@ -12,6 +12,7 @@ export function HomeTendedRow({ rhythmId, title, prioritized, early, timeLabel, 
   expanded: boolean;
   panelId: string;
   onToggle: () => void;
+  snoozeLabel?: string;
 }) {
   const row = useRef<HTMLButtonElement>(null);
   const copy = useRef<HTMLSpanElement>(null);
@@ -42,14 +43,15 @@ export function HomeTendedRow({ rhythmId, title, prioritized, early, timeLabel, 
   }, [title, timeLabel, early, prioritized]);
   const time = timeLabel.replace(/^Tended\s+/i, '');
   return <button ref={row} type="button"
-    className={'home-today-plan__row home-today-plan__row--tended' + (twoLines ? ' home-today-plan__row--two-lines' : '') + (prioritized ? ' home-today-plan__row--prioritized' : '')}
+    className={'home-today-plan__row home-today-plan__row--tended' + (twoLines ? ' home-today-plan__row--two-lines' : '')}
     data-tended-rhythm-done-button={rhythmId}
-    aria-label={`${title}${prioritized ? ', prioritized' : ''}, ${timeLabel}${early ? ', early' : ''}`}
+    aria-label={`${title}${prioritized ? ', prioritized' : ''}${snoozeLabel ? `, ${snoozeLabel}` : ''}, ${timeLabel}${early ? ', early' : ''}`}
     aria-expanded={expanded} aria-controls={panelId} onClick={onToggle}>
     <span className="home-today-plan__status" aria-hidden="true">✓</span>
     <span className="home-today-plan__row-copy" ref={copy}>
       <span className="home-today-plan__title" ref={titleElement}>
         {prioritized && <RhythmPriorityStar filled className="home-today-plan__priority" />}{title}
+        {snoozeLabel && <span className="home-today-plan__snooze-label">Zzz · {snoozeLabel}</span>}
       </span>
       <span className="home-today-plan__meta" ref={meta}>
         {early && <span className="home-today-plan__early">EARLY</span>}

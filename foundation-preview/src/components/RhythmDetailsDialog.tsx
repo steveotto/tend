@@ -29,11 +29,13 @@ import { useRhythmTimeOptions } from './TimeBlocksContext.tsx';
 import { useScoreTone } from './ScoreColorSettings.tsx';
 import { rhythmHealthScore } from '../domain/rhythm-scoring.ts';
 import { isRhythmPriorityActiveOnDate } from '../domain/rhythm-priority.ts';
+import { activeRhythmSnooze } from '../domain/rhythm-snooze.ts';
 import type { RhythmScoreResult } from '../domain/rhythm-scoring.ts';
 import type { StrengthMode } from '../domain/strength.ts';
 import { RhythmActivityMetadata } from './StrengthRhythmMetadata.tsx';
 import { useScrollLock } from '../hooks/useScrollLock.ts';
 import { RhythmPriorityIndicator } from './RhythmPriorityStar.tsx';
+import { RhythmSnoozeIndicator } from './RhythmSnoozeIndicator.tsx';
 
 type RhythmDetailsDialogProps = {
   rhythm: RhythmPreview;
@@ -200,8 +202,10 @@ export function RhythmDetailsDialog({
   const scoringTimeZone = rhythm.scoring?.timeZone
     ?? rhythm.createdTimeZone
     ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const asOfDate = localDateInTimeZone(new Date(), scoringTimeZone);
+  const statusInstant = evaluationInstant ?? new Date();
+  const asOfDate = localDateInTimeZone(statusInstant, scoringTimeZone);
   const prioritized = isRhythmPriorityActiveOnDate(rhythm.priority, asOfDate);
+  const snoozePeriod = activeRhythmSnooze(rhythm.snoozePeriods, statusInstant);
   const currentHealthScore = rhythmHealthScore(rhythmScores?.get(rhythm.id));
   const usesRegularTend = rhythm.healthLogCapability === 'none';
   const configuredActionLabels = rhythm.healthLogCapability === 'workout'
@@ -313,6 +317,7 @@ export function RhythmDetailsDialog({
                     <div className={`today-rhythm-details__title-score-row${prioritized ? ' is-prioritized' : ''}`}>
                       <h3 ref={titleRef} id={titleId}>{rhythm.title}</h3>
                       {prioritized && <RhythmPriorityIndicator />}
+                      {snoozePeriod && <RhythmSnoozeIndicator period={snoozePeriod} />}
                       {historyAction}
                     </div>
                     {hasInlineDescription && (
@@ -324,6 +329,7 @@ export function RhythmDetailsDialog({
                   <h2 ref={titleRef} id={titleId} tabIndex={embedded ? -1 : undefined}>
                     {rhythm.title}
                     {prioritized && <RhythmPriorityIndicator />}
+                    {snoozePeriod && <RhythmSnoozeIndicator period={snoozePeriod} />}
                   </h2>
                 )}
               {(!inline || showInlineEdit) && editButton}
@@ -488,7 +494,7 @@ export function RhythmDetailsDialog({
           ? ' today-rhythm-details-dialog--full-card'
           : ''}${prioritized
           ? ' today-rhythm-details-dialog--prioritized'
-          : ''}`}
+          : ''}${snoozePeriod ? ' today-rhythm-details-dialog--snoozed' : ''}`}
         aria-labelledby={titleId}
       >
         {surface}

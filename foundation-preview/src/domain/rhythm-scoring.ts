@@ -36,6 +36,7 @@ import type {
   RhythmTimeValue
 } from './rhythm-schedule.ts';
 import { rhythmSeasonForDate, rhythmSeasonInclusiveEndDate } from './rhythm-seasons.ts';
+import type { PausedRhythmOccurrenceRange } from './rhythm-snooze.ts';
 
 export type UnscoredReasonCode =
   | 'ready-for-first-tend'
@@ -197,6 +198,7 @@ export type SelectRhythmScoreInput = {
   asOfDate: string;
   asOfTime?: string;
   dueTime?: string;
+  pausedOccurrenceRanges?: readonly PausedRhythmOccurrenceRange[];
   timeZone: string;
 };
 
@@ -402,6 +404,7 @@ function buildScoringOccurrences(input: {
   records: readonly RhythmCompletionRecord[];
   scheduleForDate: (date: string) => RhythmSchedule | undefined;
   segments: readonly RhythmScheduleHistorySegment[];
+  pausedOccurrenceRanges?: readonly PausedRhythmOccurrenceRange[];
   includeCurrentDueDate?: boolean;
   includeCurrentOpportunity?: boolean;
 }): ScoringOccurrence[] {
@@ -454,6 +457,9 @@ function buildScoringOccurrences(input: {
       }
     }
     for (const record of matchedRecords) assignedRecordIds.add(record.id);
+
+    if (matchedRecords.length === 0 && input.pausedOccurrenceRanges?.some(range =>
+      date >= range.startDate && date < range.endDateExclusive)) continue;
 
     const includeCurrentDueDate = input.includeCurrentDueDate && date === input.asOfDate;
     const currentOpportunityStartedByDate = input.includeCurrentOpportunity === true
@@ -564,6 +570,9 @@ export function selectRhythmOccurrencesInRange(input: SelectRhythmScoreInput & {
     records: datedRecords,
     scheduleForDate,
     segments,
+    ...(input.pausedOccurrenceRanges === undefined
+      ? {}
+      : { pausedOccurrenceRanges: input.pausedOccurrenceRanges }),
     includeCurrentOpportunity: true
   }).map(occurrence => {
     const historicalSegment = rhythmSeasonForDate(segments, occurrence.date);
@@ -777,6 +786,9 @@ export function selectRhythmScore(input: SelectRhythmScoreInput): RhythmScoreRes
           records: datedRecords,
           scheduleForDate,
           segments,
+          ...(input.pausedOccurrenceRanges === undefined
+            ? {}
+            : { pausedOccurrenceRanges: input.pausedOccurrenceRanges }),
           ...(firstDueIsScorableToday ? { includeCurrentDueDate: true } : {})
         });
         const occurrences = scoringOccurrences.filter(occurrence => {
@@ -861,6 +873,9 @@ export function selectRhythmScore(input: SelectRhythmScoreInput): RhythmScoreRes
         records: datedRecords,
         scheduleForDate,
         segments,
+        ...(input.pausedOccurrenceRanges === undefined
+          ? {}
+          : { pausedOccurrenceRanges: input.pausedOccurrenceRanges }),
         includeCurrentOpportunity: true
       });
       const completedOccurrences = scoringOccurrences.filter(item => item.status === 'completed');
@@ -1253,6 +1268,7 @@ export function selectSharedEngineRhythmScore(input: SelectRhythmScoreInput): Rh
       return invalid(input, 'The current schedule does not match the schedule effective today.');
     }
   }
+  if (input.pausedOccurrenceRanges?.length) return selectRhythmScore(input);
   const records = input.records.filter(record =>
     record.rhythmId === input.rhythmId && record.effectiveDate <= input.asOfDate
   );

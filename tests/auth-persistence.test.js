@@ -402,6 +402,36 @@ test("an unrelated P0001 error is not treated as a save conflict", async () => {
   assert.equal(harness.rows.size, 0);
 });
 
+test("the compatibility guard preserves Classic device edits and stops unsafe retry loops", async () => {
+  const harness = cloudHarness();
+  await harness.cloud.initializeState("user-a", { marker: "server state" });
+  const initialRevision = harness.rows.get("user-a").revision;
+  harness.setNextRpcError({
+    code: "22023",
+    message: "TEND_COMPATIBILITY: a newer account envelope is already saved."
+  });
+  harness.cloud.queue({ marker: "local draft" });
+  await harness.cloud.flush();
+
+  assert.equal(harness.cloud.getStatus(), "Needs attention");
+  assert.equal(harness.cloud.isCompatibilityRejected(), true);
+  assert.match(harness.cloud.getAccountSyncMessage(), /cannot sync the account’s newer data/i);
+  assert.match(harness.cloud.getAccountSyncMessage(), /remain in this device’s cache but were not synced/i);
+  assert.match(harness.cloud.getAccountSyncMessage(), /Export your data before switching apps/i);
+  assert.equal(harness.rows.get("user-a").revision, initialRevision);
+  assert.equal(harness.rows.get("user-a").state.marker, "server state");
+  assert.equal(harness.cloud.readCache("user-a").state.marker, "local draft");
+
+  const attempts = harness.rpcCalls.filter(call => call.name === "tend_save_user_state").length;
+  await harness.cloud.flush();
+  harness.cloud.queue({ marker: "later local edit" });
+  await harness.cloud.flush();
+  harness.fire("online");
+
+  assert.equal(harness.rpcCalls.filter(call => call.name === "tend_save_user_state").length, attempts);
+  assert.equal(harness.cloud.readCache("user-a").state.marker, "later local edit");
+});
+
 test("exports and cloud saves strip legacy sync secrets without changing ordinary fields", async () => {
   const harness = cloudHarness();
   const state = {

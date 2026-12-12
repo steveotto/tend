@@ -60,8 +60,9 @@ export function RhythmPriorityAction({
     currentDate,
     needsCustomEndDate ? customEndDate : undefined
   );
+  const proposedEndDate = proposedPeriod ? inclusivePriorityEndDate(proposedPeriod) : null;
   const endDate = proposedPeriod
-    ? inclusivePriorityEndDate(proposedPeriod)
+    ? proposedEndDate
     : needsCustomEndDate ? customEndDate : '';
 
   function chooseAction() {
@@ -100,6 +101,8 @@ export function RhythmPriorityAction({
         className={`ahead-view__priority-action${activeForOccurrence ? ' is-prioritized' : ''}`}
         aria-label={`${activeForOccurrence ? 'Remove prioritization for' : 'Prioritize'} ${rhythm.title}`}
         aria-pressed={activeForOccurrence}
+        title={activeForOccurrence ? `Remove prioritization for ${rhythm.title}` : `Prioritize ${rhythm.title}`}
+        data-tooltip={activeForOccurrence ? 'Remove priority' : 'Set priority'}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? confirmationId : undefined}
@@ -140,7 +143,9 @@ export function RhythmPriorityAction({
             {proposedPeriod && (
               <p className="ahead-priority-popover__period">
                 Period: {formatRhythmPriorityDate(proposedPeriod.startDate)} through{' '}
-                {formatRhythmPriorityDate(inclusivePriorityEndDate(proposedPeriod))}
+                {proposedEndDate
+                  ? formatRhythmPriorityDate(proposedEndDate)
+                  : 'until you turn it off'}
               </p>
             )}
             <p className="ahead-priority-popover__copy">

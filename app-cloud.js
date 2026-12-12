@@ -27,6 +27,7 @@ window.TendCloudPersistence = (function () {
   var conflictDraft = null;
   var workingState = null;
   var accountSaveOutcome = "unknown";
+  var compatibilityRejected = false;
   var deviceSaveOutcome = "not-attempted";
   var backupProtection = { state: "unknown", reasonCode: null, latestAccountRevision: null, latestSourceRevision: null, hasUnresolvedCaptureGap: false };
   var backupStatusRequest = 0;
@@ -176,6 +177,11 @@ window.TendCloudPersistence = (function () {
     });
   }
   function accountSyncMessage() {
+    if (compatibilityRejected) {
+      return deviceSaveOutcome === "saved"
+        ? "This Classic version cannot sync the account’s newer data. Your changes remain in this device’s cache but were not synced. Export your data before switching apps, and keep this browser data until you verify the copy."
+        : "This Classic version cannot sync the account’s newer data, and local persistence could not be confirmed. Export your data if available, and do not sign out or clear site data until you have a verified copy.";
+    }
     if (accountSaveOutcome === "saved") {
       return deviceSaveOutcome === "saved"
         ? "Saved to your account."
@@ -208,6 +214,10 @@ window.TendCloudPersistence = (function () {
       return error.message === "Stale revision; reload or resolve the device draft";
     }
     return /revision conflict|stale revision/i.test(error.message || "");
+  }
+  function isCompatibilityError(error) {
+    return !!error && typeof error.message === "string"
+      && error.message.indexOf("TEND_COMPATIBILITY:") === 0;
   }
   async function fetchUserState(userId) {
     if (!client) throw new Error("Supabase is not configured.");
@@ -253,6 +263,7 @@ window.TendCloudPersistence = (function () {
     window._tendDirty = pending;
     var cached = writeCache({ state: state, revision: revision, pending: pending, conflict: null });
     accountSaveOutcome = pending ? "pending" : "saved";
+    compatibilityRejected = false;
     deviceSaveOutcome = cached ? "saved" : "unknown";
     backupProtection = { state: "unknown", reasonCode: null, latestAccountRevision: null, latestSourceRevision: null, hasUnresolvedCaptureGap: false };
     emitStatus(!cached ? "Needs attention" : pending ? (isOnline() ? "Saving" : "Offline") : (isOnline() ? "Saved" : "Offline"));
@@ -291,12 +302,16 @@ window.TendCloudPersistence = (function () {
       emitStatus(cached ? "Offline" : "Needs attention");
       return;
     }
+    if (compatibilityRejected) {
+      emitStatus("Needs attention");
+      return;
+    }
     emitStatus(cached ? "Saving" : "Needs attention");
     if (!legacyTransfer) scheduleFlush(850);
   }
   async function flush() {
     if (inFlight) return inFlight;
-    if (!active || !pending || conflicted || legacyTransfer || !isOnline()) {
+    if (!active || !pending || conflicted || compatibilityRejected || legacyTransfer || !isOnline()) {
       if (active && pending && !isOnline()) emitStatus("Offline");
       return;
     }
@@ -331,9 +346,20 @@ window.TendCloudPersistence = (function () {
             ? "saved"
             : "unknown";
           accountSaveOutcome = stillCurrent ? "saved" : "pending";
+          compatibilityRejected = false;
           emitStatus(pending ? "Saving" : "Saved");
           refreshBackupProtection();
         } catch (error) {
+          if (isCompatibilityError(error)) {
+            compatibilityRejected = true;
+            accountSaveOutcome = "rejected";
+            var incompatibleCache = readCache(saveUserId);
+            deviceSaveOutcome = incompatibleCache && !incompatibleCache.corrupt && incompatibleCache.state
+              ? "saved"
+              : "unknown";
+            emitStatus("Needs attention");
+            return;
+          }
           if (isConflictError(error)) {
             var latest;
             try {
@@ -365,6 +391,7 @@ window.TendCloudPersistence = (function () {
                 conflict: null
               }) ? "saved" : "unknown";
               accountSaveOutcome = "saved";
+              compatibilityRejected = false;
               emitStatus(deviceSaveOutcome === "saved" ? "Saved" : "Needs attention");
               refreshBackupProtection();
               return;
@@ -405,6 +432,7 @@ window.TendCloudPersistence = (function () {
     conflicted = true;
     revision = Number(cloudRevision) || 0;
     pending = false;
+    compatibilityRejected = false;
     deviceSaveOutcome = writeCache({ state: cloudState || undefined, conflict: { draft: conflictDraft, cloudState: cloudState || null, revision: null, cloudRevision: revision }, pending: false })
       ? "saved"
       : "unknown";
@@ -422,6 +450,7 @@ window.TendCloudPersistence = (function () {
     conflictDraft = null;
     revision = Number(cloudRevision) || 0;
     pending = false;
+    compatibilityRejected = false;
     workingState = sanitize(state);
     window._tendDirty = false;
     generation++;
@@ -461,7 +490,8 @@ window.TendCloudPersistence = (function () {
     if (active && pending && !conflicted && isOnline()) {
       emitStatus("Saving");
       scheduleFlush(0);
-    } else if (active && !conflicted) emitStatus(isOnline() ? "Saved" : "Offline");
+    } else if (active && compatibilityRejected) emitStatus("Needs attention");
+    else if (active && !conflicted) emitStatus(isOnline() ? "Saved" : "Offline");
   }
   function deactivate() {
     clearTimeout(timer);
@@ -474,6 +504,7 @@ window.TendCloudPersistence = (function () {
     conflictDraft = null;
     workingState = null;
     accountSaveOutcome = "unknown";
+    compatibilityRejected = false;
     deviceSaveOutcome = "not-attempted";
     backupProtection = { state: "unknown", reasonCode: null, latestAccountRevision: null, latestSourceRevision: null, hasUnresolvedCaptureGap: false };
     backupStatusRequest++;
@@ -483,10 +514,10 @@ window.TendCloudPersistence = (function () {
   }
   window.addEventListener("online", function () {
     if (!active) return;
-    if (pending && !conflicted) {
+    if (pending && !conflicted && !compatibilityRejected) {
       emitStatus("Saving");
       scheduleFlush(0);
-    } else if (conflicted) emitStatus("Needs attention");
+    } else if (conflicted || compatibilityRejected) emitStatus("Needs attention");
     else emitStatus("Saved");
   });
   window.addEventListener("offline", function () {
@@ -519,6 +550,7 @@ window.TendCloudPersistence = (function () {
     isConflicted: function () { return conflicted; },
     getStatus: function () { return status; },
     getAccountSaveOutcome: function () { return accountSaveOutcome; },
+    isCompatibilityRejected: function () { return compatibilityRejected; },
     getDeviceSaveOutcome: function () { return deviceSaveOutcome; },
     getBackupProtection: function () { return backupProtection; },
     getAccountSyncMessage: accountSyncMessage,
