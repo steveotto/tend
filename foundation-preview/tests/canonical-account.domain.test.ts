@@ -22,10 +22,14 @@ import {
 } from '../src/domain/person-prayers.ts';
 import type { PersonPrayerRequest } from '../src/domain/person-prayers.ts';
 
-function clientFor(state: Record<string, unknown>, saveResult: unknown = { revision: 2, updated_at: '2026-11-24T12:00:00Z' }) {
+function clientFor(
+  state: Record<string, unknown>,
+  saveResult: unknown = { revision: 2, updated_at: '2026-11-24T12:00:00Z' },
+  saveError: unknown = null
+) {
   const rpc = vi.fn(async (_functionName: string, _params: Record<string, unknown>) => ({
     data: [saveResult],
-    error: null
+    error: saveError
   }));
   const from = vi.fn(() => ({
     select: vi.fn(() => ({
@@ -193,6 +197,28 @@ describe('canonical authenticated account adapter', () => {
 
     expect(state).toEqual(originalState);
     expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('surfaces the safe compatibility error returned by the canonical save guard', async () => {
+    const state = { people: [], prayers: [] };
+    const { client, rpc } = clientFor(
+      state,
+      null,
+      {
+        code: 'P0001',
+        message: 'TEND_COMPATIBILITY: account data must not be exposed'
+      }
+    );
+    const api = createCanonicalAccountApi(client, () => '2026-11-25');
+
+    await expect(api.save(createPreviewEnvelope(createEmptyPreviewData()), 1))
+      .rejects.toMatchObject({
+        kind: 'unsupported',
+        message: 'This account contains data this version cannot safely replace. Update Tend and reload with a compatible version before saving. No data was changed.'
+      });
+
+    expect(rpc).toHaveBeenCalledOnce();
+    expect(state).toEqual({ people: [], prayers: [] });
   });
 
   it('validates legacy owner membership on a fresh device without rewriting its raw association', () => {
@@ -1138,6 +1164,83 @@ describe('canonical authenticated account adapter', () => {
     const next = createPreviewEnvelope({ ...previous, prayerRequests: [] });
     const merged = mergePrayerRequestsIntoClassicState(classic, next);
     expect(merged.prayers).toEqual([]);
+  });
+
+  it('round-trips Snooze and planning metadata through the canonical account envelope', async () => {
+    const data = createEmptyPreviewData();
+    data.people = [{
+      id: 'p1',
+      displayName: 'Alex'
+    }];
+    data.savedRhythms = [{
+      id: 'user-rhythm-00000000-0000-4000-8000-000000000012',
+      title: 'Daily connection',
+      cadence: 'Daily',
+      timeLabel: 'Anytime',
+      personIds: ['p1'],
+      categoryIds: ['marriage'],
+      schedule: { frequency: 'daily' },
+      snoozePeriods: [{
+        id: 'snooze-1',
+        startDate: '2026-12-12',
+        endDateExclusive: '2026-12-13',
+        timeZone: 'UTC',
+        startsAt: '2026-12-12T12:00:00.000Z',
+        scorePauseStartDate: '2026-12-12'
+      }]
+    }];
+    data.planningSettings = [{
+      id: 'planning-setting:rhythm:user-rhythm-00000000-0000-4000-8000-000000000012',
+      sourceKind: 'rhythm',
+      sourceId: 'user-rhythm-00000000-0000-4000-8000-000000000012',
+      leadTime: { kind: 'one-week' }
+    }];
+    data.planningPlans = [{
+      id: 'planning-plan:rhythm:user-rhythm-00000000-0000-4000-8000-000000000012:2026-12-20',
+      sourceKind: 'rhythm',
+      sourceId: 'user-rhythm-00000000-0000-4000-8000-000000000012',
+      occurrenceDate: '2026-12-20',
+      firstStep: 'Choose a shared evening',
+      revisitDate: '2026-12-15',
+      linkedSparkId: 'spark-1'
+    }];
+    data.personSparks = [{
+      id: 'spark-1',
+      ownerId: 'p1',
+      title: 'Choose a shared evening',
+      sharedWith: [],
+      archived: false,
+      completed: false,
+      completionHistory: []
+    }];
+
+    const canonicalState: Record<string, unknown> = { prayers: [] };
+    const { client, rpc } = clientFor(canonicalState);
+    const api = createCanonicalAccountApi(client);
+    const envelope = createPreviewEnvelope(data);
+    await expect(api.save(envelope, 1)).resolves.toBe(2);
+    const params = rpc.mock.calls[0]?.[1] as { p_state: Record<string, unknown> };
+    const stored = params.p_state[CANONICAL_PREVIEW_ENVELOPE_KEY] as PreviewEnvelope;
+    expect(stored.schemaVersion).toBe(PREVIEW_SCHEMA_VERSION);
+    expect(stored.data.savedRhythms[0]?.snoozePeriods).toEqual(data.savedRhythms[0]?.snoozePeriods);
+    expect(stored.data.planningSettings).toEqual(data.planningSettings);
+    expect(stored.data.planningPlans).toEqual(data.planningPlans);
+  });
+
+  it('blocks an older Preview document from replacing a newer embedded envelope', async () => {
+    const newerData = createEmptyPreviewData();
+    const newerEnvelope = createPreviewEnvelope(newerData);
+    const v67Envelope = JSON.parse(JSON.stringify(newerEnvelope)) as PreviewEnvelope;
+    Object.assign(v67Envelope, { schemaVersion: 67 });
+    delete (v67Envelope.data as Record<string, unknown>).planningSettings;
+    delete (v67Envelope.data as Record<string, unknown>).planningPlans;
+
+    const { client } = clientFor({
+      prayers: [],
+      [CANONICAL_PREVIEW_ENVELOPE_KEY]: newerEnvelope
+    });
+    const api = createCanonicalAccountApi(client);
+    await expect(api.save(v67Envelope, 1)).rejects.toMatchObject({ kind: 'unsupported' });
   });
 
   it('checks the account revision before RPC and never retries a stale envelope write', async () => {

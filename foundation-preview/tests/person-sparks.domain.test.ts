@@ -92,7 +92,7 @@ describe('person Sparks', () => {
     const parsed = parsePreviewBackup(JSON.stringify(envelope), connection.date);
     expect(parsed.valid).toBe(true);
     if (!parsed.valid) return;
-    expect(parsed.envelope.schemaVersion).toBe(66);
+    expect(parsed.envelope.schemaVersion).toBe(PREVIEW_SCHEMA_VERSION);
     expect(parsed.envelope.data.personSparks).toEqual(data.personSparks);
     expect(parsed.envelope.data.friendships).toEqual(data.friendships);
     const oldVersionWithNewField = { ...envelope, data: { ...data,

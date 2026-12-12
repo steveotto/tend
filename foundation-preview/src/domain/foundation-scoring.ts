@@ -25,6 +25,12 @@ import {
 } from './time-blocks.ts';
 import type { TimeBlockSettings } from './time-blocks.ts';
 import { zonedWallTimeToInstant } from './calendar-events.ts';
+import {
+  activeRhythmSnooze,
+  endInstantForSnooze,
+  pausedOccurrenceRanges
+} from './rhythm-snooze.ts';
+import type { RhythmSnoozePeriod } from './rhythm-snooze.ts';
 
 export type FoundationScoreSelection = {
   foundationId: string;
@@ -132,11 +138,78 @@ export function selectFoundationRhythmScores(
       localTimeZone,
       timeBlockSettings
     });
+    const activeSnooze = activeRhythmSnooze(rhythm.snoozePeriods, evaluationInstant);
+    if (activeSnooze) {
+      if (activeSnooze.scoreSnapshot) {
+        return [rhythm.id, activeSnooze.scoreSnapshot.score] as const;
+      }
+      return [
+        rhythm.id,
+        scoreRhythmAtSnoozeStart({
+          rhythm,
+          period: activeSnooze,
+          records,
+          recordsAvailable: scoreInput.recordsAvailable,
+          archived: archived.has(rhythm.id),
+          localTimeZone,
+          timeBlockSettings
+        })
+      ] as const;
+    }
     return [
       rhythm.id,
-      selectSharedEngineRhythmScore(scoreInput)
+      selectSharedEngineRhythmScore({
+        ...scoreInput,
+        pausedOccurrenceRanges: pausedOccurrenceRanges(rhythm.snoozePeriods, scoreInput.asOfDate)
+      })
     ] as const;
   }));
+}
+
+export function scoreRhythmAtSnoozeStart(input: {
+  rhythm: RhythmPreview;
+  period: RhythmSnoozePeriod;
+  records?: SelectRhythmScoreInput['records'];
+  recordsAvailable?: boolean;
+  archived?: boolean;
+  localTimeZone: string;
+  timeBlockSettings?: TimeBlockSettings;
+}): RhythmScoreResult {
+  const capturedAt = new Date(input.period.startsAt);
+  if (!Number.isFinite(capturedAt.getTime())) {
+    throw new RangeError('The Snooze start instant is invalid.');
+  }
+  const captureDate = localDateInTimeZone(capturedAt, input.period.timeZone);
+  const records = (input.records ?? (input.rhythm.completionHistory ?? []).map(record => ({
+    ...record,
+    rhythmId: input.rhythm.id
+  }))).filter(record => {
+    if (record.completedAt) {
+      const completedAt = Date.parse(record.completedAt);
+      return Number.isFinite(completedAt) && completedAt <= capturedAt.getTime();
+    }
+    return record.effectiveDate < captureDate;
+  });
+  const scoreInput = createRhythmScoreInput({
+    rhythm: input.rhythm,
+    records,
+    recordsAvailable: input.recordsAvailable ?? input.rhythm.completionHistory !== undefined,
+    ...(input.archived === undefined ? {} : { archived: input.archived }),
+    evaluationInstant: capturedAt,
+    localTimeZone: input.localTimeZone,
+    ...(input.timeBlockSettings ? { timeBlockSettings: input.timeBlockSettings } : {})
+  });
+  const priorPeriods = input.rhythm.snoozePeriods?.filter(period => {
+    if (period.id === input.period.id || Date.parse(period.startsAt) >= capturedAt.getTime()) return false;
+    const endedAt = period.endedAt ? Date.parse(period.endedAt) : null;
+    const endsAt = endInstantForSnooze(period);
+    return endedAt !== null && endedAt <= capturedAt.getTime()
+      || endsAt !== null && endsAt <= capturedAt.getTime();
+  });
+  return selectSharedEngineRhythmScore({
+    ...scoreInput,
+    pausedOccurrenceRanges: pausedOccurrenceRanges(priorPeriods, scoreInput.asOfDate)
+  });
 }
 
 export function selectFoundationRhythmScoresAtLocalDate(

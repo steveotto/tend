@@ -11,14 +11,20 @@ export function selectHomeTodayPresentation(
   settings: TimeBlockSettings
 ) {
   const sections = selectTodayPlanSections(rhythms, 'all-today', instant, settings);
-  const knownIds = new Set(sections.flatMap(section => section.rhythms.map(rhythm => rhythm.id)));
+  const activeSections = sections.filter(section => section.category !== 'snoozed');
+  const snoozedSections = sections.filter(section => section.category === 'snoozed');
+  const activeRhythmIds = new Set(activeSections.flatMap(section => section.rhythms.map(rhythm => rhythm.id)));
+  const snoozedIds = new Set(snoozedSections.flatMap(section => section.rhythms.map(rhythm => rhythm.id)));
   const flexible: TodayPlanSection = {
     id: 'flexible', title: 'Flexible', category: 'anytime',
-    rhythms: [...sections.filter(section => section.category !== 'scheduled').flatMap(section => section.rhythms),
-      ...rhythms.filter(rhythm => !knownIds.has(rhythm.id))]
+    rhythms: [...activeSections.filter(section => section.category !== 'scheduled').flatMap(section => section.rhythms),
+      ...rhythms.filter(rhythm => !activeRhythmIds.has(rhythm.id) && !snoozedIds.has(rhythm.id))]
   };
-  const groups = [...sections.filter(section => section.category === 'scheduled'), flexible]
-    .filter(section => section.rhythms.length > 0);
+  const groups = [
+    ...activeSections.filter(section => section.category === 'scheduled'),
+    flexible,
+    ...snoozedSections
+  ].filter(section => section.rhythms.length > 0);
   const currentId = currentTodayBlock(instant, settings);
   const dueNow = groups.find(group => group.id === currentId)?.rhythms.filter(rhythm => !tendedIds.has(rhythm.id)) ?? [];
   let featured = dueNow;
@@ -38,7 +44,9 @@ export function selectHomeTodayPresentation(
   const featuredIds = new Set(featured.map(rhythm => rhythm.id));
   return {
     featured, featuredGroup, featuredKind,
-    groups: groups.map(group => ({ ...group, rhythms: group.rhythms.filter(rhythm => !featuredIds.has(rhythm.id)),
+    groups: groups.map(group => ({ ...group, rhythms: group.category === 'snoozed'
+      ? group.rhythms
+      : group.rhythms.filter(rhythm => !featuredIds.has(rhythm.id)),
       total: group.rhythms.length,
       tended: group.rhythms.filter(rhythm => tendedIds.has(rhythm.id)).length
     })).filter(group => group.rhythms.length > 0)

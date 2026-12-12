@@ -9,6 +9,7 @@ import {
   timeBlockRange
 } from './time-blocks.ts';
 import type { TimeBlockId, TimeBlockSettings } from './time-blocks.ts';
+import { isRhythmSnoozedAt } from './rhythm-snooze.ts';
 
 const defaultTimeBlocks = createDefaultTimeBlockSettings();
 
@@ -29,7 +30,7 @@ export type TodayPlanGroup = {
 };
 
 export type TodayPlanSection = TodayPlanGroup & {
-  category: TodayItemType;
+  category: TodayItemType | 'snoozed';
   range?: string;
 };
 
@@ -83,12 +84,13 @@ export function selectTodayPlanGroups(
   instant: Date,
   settings: TimeBlockSettings = defaultTimeBlocks
 ): TodayPlanGroup[] {
+  const activeRhythms = rhythms.filter(rhythm => !isRhythmSnoozedAt(rhythm.snoozePeriods, instant));
   if (itemType === 'anytime') {
-    const items = rhythms.filter(rhythm => rhythmTimeValue(rhythm, settings) === 'anytime');
+    const items = activeRhythms.filter(rhythm => rhythmTimeValue(rhythm, settings) === 'anytime');
     return items.length ? [{ id: 'anytime', title: '', rhythms: items }] : [];
   }
   if (itemType === 'all-day') {
-    const items = rhythms.filter(rhythm => rhythmTimeValue(rhythm, settings) === 'all-day');
+    const items = activeRhythms.filter(rhythm => rhythmTimeValue(rhythm, settings) === 'all-day');
     return items.length ? [{ id: 'all-day', title: '', rhythms: items }] : [];
   }
 
@@ -101,7 +103,7 @@ export function selectTodayPlanGroups(
   return blockIds.flatMap(blockId => {
     const block = settings.blocks.find(candidate => candidate.id === blockId);
     if (!block) return [];
-    const items = rhythms.filter(rhythm => scheduledInBlock(rhythm, blockId, currentBlockId, settings));
+    const items = activeRhythms.filter(rhythm => scheduledInBlock(rhythm, blockId, currentBlockId, settings));
     return items.length ? [{ id: blockId, title: focus === 'everything-today' ? block.name : '', rhythms: items }] : [];
   });
 }
@@ -125,6 +127,12 @@ export function selectTodayPlanSections(
     .map(group => ({ ...group, title: 'Anytime', category: 'anytime' as const }));
   const allDayGroups = selectTodayPlanGroups(rhythms, 'all-day', 'now', instant, settings)
     .map(group => ({ ...group, title: 'All-day', category: 'all-day' as const }));
+  const snoozed = view === 'all-today'
+    ? rhythms.filter(rhythm => isRhythmSnoozedAt(rhythm.snoozePeriods, instant))
+    : [];
+  const snoozedGroup: TodayPlanSection[] = snoozed.length > 0
+    ? [{ id: 'snoozed', title: `Snoozed · ${snoozed.length}`, rhythms: snoozed, category: 'snoozed' }]
+    : [];
 
   if (view === 'now') {
     const currentBlockId = currentTodayBlock(instant, settings);
@@ -133,7 +141,7 @@ export function selectTodayPlanSections(
       : [];
   }
   if (view === 'flexible') return [...anytimeGroups, ...allDayGroups];
-  return [...scheduledGroups, ...anytimeGroups, ...allDayGroups];
+  return [...scheduledGroups, ...anytimeGroups, ...allDayGroups, ...snoozedGroup];
 }
 
 export function todayFocusContext(

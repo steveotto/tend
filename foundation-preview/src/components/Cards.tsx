@@ -24,6 +24,8 @@ import {
 } from '../domain/preview-data.ts';
 import { localDateInTimeZone } from '../domain/rhythm-occurrences.ts';
 import { isRhythmPriorityActiveOnDate } from '../domain/rhythm-priority.ts';
+import { activeRhythmSnooze } from '../domain/rhythm-snooze.ts';
+import type { RhythmSnoozePeriod } from '../domain/rhythm-snooze.ts';
 import { RhythmAssociationRows } from './RhythmAssociationRows.tsx';
 import { RhythmArchivedBadge } from './RhythmArchivedBadge.tsx';
 import { RhythmPersonalBadge } from './RhythmPersonalBadge.tsx';
@@ -35,6 +37,7 @@ import { TimelineChart } from './TimelineChart.tsx';
 import { useScoreTone } from './ScoreColorSettings.tsx';
 import type { ScorePresentation } from './HealthScoreBreakdown.tsx';
 import { RhythmPriorityIndicator } from './RhythmPriorityStar.tsx';
+import { RhythmSnoozeIndicator } from './RhythmSnoozeIndicator.tsx';
 import { formatScore } from '../domain/score-display.ts';
 import type { Destination } from './AppNavigation.tsx';
 import type { RhythmSchedule } from '../domain/rhythm-schedule.ts';
@@ -548,6 +551,7 @@ export function IllustrativeScore({
 type RhythmCardBaseProps = {
   rhythm: RhythmPreview;
   priorityDate?: string;
+  statusInstant?: Date;
   headingId?: string;
   people?: readonly PersonPreview[];
   onPersonSelect?: (personId: PersonId) => void;
@@ -644,6 +648,7 @@ export function RhythmCard(props: RhythmCardProps) {
     ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const priorityDate = props.priorityDate ?? localDateInTimeZone(new Date(), priorityTimeZone);
   const prioritized = isRhythmPriorityActiveOnDate(rhythm.priority, priorityDate);
+  const snoozePeriod = activeRhythmSnooze(rhythm.snoozePeriods, props.statusInstant ?? new Date());
 
   if (props.variant === 'planning') {
     return (
@@ -657,6 +662,9 @@ export function RhythmCard(props: RhythmCardProps) {
         {...(props.planningHeaderAction ? { headerAction: props.planningHeaderAction } : {})}
         {...(props.planningFooter ? { footer: props.planningFooter } : {})}
         prioritized={prioritized}
+        {...(snoozePeriod ? { snoozePeriod } : {})}
+        snoozed={Boolean(snoozePeriod)}
+        {...(snoozePeriod ? { snoozePeriod } : {})}
       />
     );
   }
@@ -678,6 +686,9 @@ export function RhythmCard(props: RhythmCardProps) {
         onTend={props.onTend}
         onUndo={props.onUndo}
         prioritized={prioritized}
+        {...(snoozePeriod ? { snoozePeriod } : {})}
+        snoozed={Boolean(snoozePeriod)}
+        {...(snoozePeriod ? { snoozePeriod } : {})}
       />
     );
   }
@@ -722,13 +733,15 @@ export function RhythmCard(props: RhythmCardProps) {
         onTend={props.onTend}
         onUndo={props.onUndo}
         prioritized={prioritized}
+        snoozed={Boolean(snoozePeriod)}
+        {...(snoozePeriod ? { snoozePeriod } : {})}
       />
     );
   }
 
   return (
     <article
-      className={`rhythm-card${prioritized ? ' rhythm-card--prioritized' : ''}`}
+      className={`rhythm-card${prioritized ? ' rhythm-card--prioritized' : ''}${snoozePeriod ? ' rhythm-card--snoozed' : ''}`}
       aria-labelledby={headingId ?? `rhythm-${rhythm.id}`}
     >
       <div className="rhythm-icon" aria-hidden="true">{props.icon ?? '↻'}</div>
@@ -738,6 +751,7 @@ export function RhythmCard(props: RhythmCardProps) {
           externallyAutomated={externallyAutomated}
           headingId={headingId ?? `rhythm-${rhythm.id}`}
           prioritized={prioritized}
+          {...(snoozePeriod ? { snoozePeriod } : {})}
         />
         <p className="rhythm-cadence">{rhythm.cadence} · {rhythm.status}</p>
         <RhythmCardAssociations
@@ -761,7 +775,9 @@ function PlanningRhythmCard({
   onDetails,
   headerAction,
   footer,
-  prioritized
+  prioritized,
+  snoozed,
+  snoozePeriod
 }: {
   rhythm: RhythmPreview;
   headingId: string;
@@ -772,11 +788,14 @@ function PlanningRhythmCard({
   headerAction?: ReactNode;
   footer?: ReactNode;
   prioritized: boolean;
+  snoozed: boolean;
+  snoozePeriod?: RhythmSnoozePeriod;
 }) {
   return (
     <RecordCardFrame
       className="rhythm-card--simple rhythm-card--planning"
       prioritized={prioritized}
+      snoozed={snoozed}
       headingId={headingId}
     >
       <div className="rhythm-card__planning-header">
@@ -788,6 +807,7 @@ function PlanningRhythmCard({
         >
           <span id={headingId} role="heading" aria-level={3}>{rhythm.title}</span>
         </button>
+        {snoozePeriod && <RhythmSnoozeIndicator period={snoozePeriod} />}
         {headerAction && <span className="rhythm-card__planning-star">{headerAction}</span>}
       </div>
       {rhythm.description?.trim() && (
@@ -820,7 +840,9 @@ function SimpleRhythmCard({
   onDetails,
   onTend,
   onUndo,
-  prioritized = false
+  prioritized = false,
+  snoozed = false,
+  snoozePeriod
 }: {
   rhythm: RhythmPreview;
   headingId: string;
@@ -838,6 +860,8 @@ function SimpleRhythmCard({
   onTend?: ((event: MouseEvent<HTMLButtonElement>) => void) | undefined;
   onUndo?: (() => void) | undefined;
   prioritized?: boolean;
+  snoozed?: boolean;
+  snoozePeriod?: RhythmSnoozePeriod;
 }) {
   const tendButtonRef = useRef<HTMLButtonElement>(null);
   const timeZone = rhythm.scoring?.timeZone
@@ -849,6 +873,7 @@ function SimpleRhythmCard({
     <RecordCardFrame
       className={`rhythm-card--simple${suggestion ? ' rhythm-card--suggestion' : ''}`}
       prioritized={prioritized && !suggestion}
+      snoozed={snoozed && !suggestion}
       headingId={headingId}
     >
       {suggestion && icon && <span className="rhythm-icon rhythm-card__suggestion-icon" aria-hidden="true">{icon}</span>}
@@ -860,6 +885,7 @@ function SimpleRhythmCard({
           showDescription={false}
           archived={archived}
           prioritized={prioritized && !suggestion}
+          {...(snoozePeriod && !suggestion ? { snoozePeriod } : {})}
         />
         <RhythmCardAssociations
           rhythm={rhythm}
@@ -916,7 +942,9 @@ function RhythmDetailsSummaryCard({
   completedActionLabel,
   onTend,
   onUndo,
-  prioritized
+  prioritized,
+  snoozed,
+  snoozePeriod
 }: {
   rhythm: RhythmPreview;
   headingId: string;
@@ -944,11 +972,13 @@ function RhythmDetailsSummaryCard({
   onTend?: ((event: MouseEvent<HTMLButtonElement>) => void) | undefined;
   onUndo?: (() => void) | undefined;
   prioritized: boolean;
+  snoozed: boolean;
+  snoozePeriod?: RhythmSnoozePeriod;
 }) {
   const tendButtonRef = useRef<HTMLButtonElement>(null);
   return (
     <article
-      className={`rhythm-card rhythm-card--details-summary${prioritized ? ' rhythm-card--prioritized' : ''}`}
+      className={`rhythm-card rhythm-card--details-summary${prioritized ? ' rhythm-card--prioritized' : ''}${snoozed ? ' rhythm-card--snoozed' : ''}`}
       aria-labelledby={headingId}
     >
       <div className="rhythm-card__details-summary-header">
@@ -962,6 +992,7 @@ function RhythmDetailsSummaryCard({
             archived={archived}
             statusLabel={statusLabel}
             prioritized={prioritized}
+            {...(snoozePeriod ? { snoozePeriod } : {})}
           />
         </div>
         {onEdit && (
@@ -1083,7 +1114,8 @@ function RhythmCardSummary({
   archived = false,
   statusLabel,
   showDescription = true,
-  prioritized = false
+  prioritized = false,
+  snoozePeriod
 }: {
   rhythm: RhythmPreview;
   externallyAutomated: boolean;
@@ -1094,12 +1126,14 @@ function RhythmCardSummary({
   statusLabel?: string | undefined;
   showDescription?: boolean;
   prioritized?: boolean;
+  snoozePeriod?: RhythmSnoozePeriod;
 }) {
   return (
     <>
       <div className="rhythm-title-row">
         <h3 id={headingId} className={titleClassName}>{rhythm.title}</h3>
         {prioritized && <RhythmPriorityIndicator />}
+        {snoozePeriod && <RhythmSnoozeIndicator period={snoozePeriod} />}
         {archived && <RhythmArchivedBadge />}
         {statusLabel && <span className="rhythm-card__details-summary-badge">{statusLabel}</span>}
         {rhythm.personal && <RhythmPersonalBadge />}

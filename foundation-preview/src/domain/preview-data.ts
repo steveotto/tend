@@ -12,6 +12,7 @@ import type {
 } from './rhythm-schedule.ts';
 import type { PrayerRequestPreview } from './prayer-session.ts';
 import type { RhythmPriorityPeriod } from './rhythm-priority.ts';
+import type { RhythmSnoozePeriod } from './rhythm-snooze.ts';
 import { effectiveRhythmSchedule } from './rhythm-schedule.ts';
 import { selectNextScheduledOccurrence } from './rhythm-occurrences.ts';
 import { resolvePersonCategoryGroups } from './person-categories.ts';
@@ -906,6 +907,7 @@ export type RhythmPreview = {
   alsoLogConnection?: boolean;
   planningLeadTime?: 'same-day' | '3-days' | '1-week' | '1-month' | { kind: 'custom-days'; days: number } | null;
   priority?: RhythmPriorityPeriod;
+  snoozePeriods?: readonly RhythmSnoozePeriod[];
 };
 
 export type RhythmCompletion = {

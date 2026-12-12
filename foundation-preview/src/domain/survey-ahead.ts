@@ -1,16 +1,18 @@
 import type { CalendarEvent } from './calendar-events.ts';
 import { calendarLocalDateKey } from './calendar-event-presentation.ts';
 import type { PersonPrayerRequest } from './person-prayers.ts';
-import type { PersonPreview, RhythmPreview } from './preview-data.ts';
+import type { PersonPreview, PersonPickerGroup, RhythmPreview } from './preview-data.ts';
 import { addCalendarDays, isPeriodBasedRhythmSchedule, isScheduledDate, localDateInTimeZone, rhythmOccurrencePeriod } from './rhythm-occurrences.ts';
 import { aheadPeriodLabel, planningStartDate } from './ahead.ts';
 import { rhythmSeasonForDate } from './rhythm-seasons.ts';
 import { rhythmScheduleForDate } from './rhythm-schedule.ts';
 import type { RhythmSchedule } from './rhythm-schedule.ts';
 import { isRhythmPriorityActiveOnDate } from './rhythm-priority.ts';
+import { selectUpcomingPersonOccasions } from './person-occasions.ts';
+import type { PersonDetails } from './person-details.ts';
 
 export type SurveyAheadGroupId = 'this-week' | 'plan' | 'later';
-export type SurveyAheadItemKind = 'rhythm' | 'prayer' | 'information';
+export type SurveyAheadItemKind = 'rhythm' | 'prayer' | 'information' | 'occasion';
 
 export type SurveyAheadItem = {
   id: string;
@@ -140,6 +142,8 @@ export function selectSurveyAhead(input: {
   rhythms: readonly RhythmPreview[];
   prayerRequests: readonly PersonPrayerRequest[];
   people: readonly PersonPreview[];
+  personDetails?: readonly PersonDetails[];
+  peopleGroups?: readonly PersonPickerGroup[];
   calendarEvents: readonly CalendarEvent[];
   currentDate: string;
   localTimeZone: string;
@@ -233,6 +237,24 @@ export function selectSurveyAhead(input: {
       periodLabel: event.sourceName
     };
     groups['this-week'].push({ ...item, group: 'this-week' });
+  }
+
+  const occasions = selectUpcomingPersonOccasions(
+    input.people,
+    input.personDetails ?? [],
+    input.peopleGroups ?? [],
+    input.currentDate,
+    currentWeekEnd
+  );
+  for (const occasion of occasions) {
+    groups['this-week'].push({
+      id: `occasion:${occasion.id}:${occasion.occurrenceDate}`,
+      kind: 'occasion',
+      title: `${occasion.kind === 'birthday' ? 'Birthday' : 'Anniversary'} · ${occasion.personNames.join(' & ')}`,
+      date: occasion.occurrenceDate,
+      periodLabel: occasion.kind === 'birthday' ? 'Birthday' : 'Anniversary',
+      group: 'this-week'
+    });
   }
 
   groups.later = [...laterByRhythmId.values()];

@@ -108,6 +108,7 @@ import {
   PREVIEW_V43_RECOVERY_KEY,
   PREVIEW_V44_RECOVERY_KEY,
   PREVIEW_V45_RECOVERY_KEY,
+  PREVIEW_V66_RECOVERY_KEY,
   PREVIEW_V46_RECOVERY_KEY,
   PREVIEW_V47_RECOVERY_KEY,
   PREVIEW_V55_RECOVERY_KEY,
@@ -126,6 +127,7 @@ import { selectDailyRhythmScore } from '../src/domain/rhythm-scoring.ts';
 import type { PreviewData } from '../src/domain/preview-state.ts';
 import { localDateString } from '../src/domain/money-goals.ts';
 import { addCalendarDays } from '../src/domain/rhythm-occurrences.ts';
+import { createRhythmSnoozePeriod } from '../src/domain/rhythm-snooze.ts';
 import { withPreSparkSchema } from './legacy-preview-fixtures.ts';
 import { installMemoryStorage, MemoryStorage } from './memory-storage.ts';
 
@@ -490,7 +492,7 @@ function setDownloadMocks() {
 }
 
 describe('synthetic preview storage adapter and envelope', () => {
-  it('preserves exact v65 bytes before saving Spark connection choices in v66', () => {
+  it('preserves exact v65 bytes and upgrades the envelope through v68', () => {
     const data = createSamplePreviewData();
     const oldRaw = JSON.stringify({ ...createPreviewEnvelope(data), schemaVersion: 65 }, null, 2);
     const { storage, values } = storageFixture({ [PREVIEW_STORAGE_KEY]: oldRaw });
@@ -502,8 +504,76 @@ describe('synthetic preview storage adapter and envelope', () => {
     const loaded = loadPreview(storage, '2026-12-09');
     expect(loaded.kind).toBe('loaded');
     if (loaded.kind !== 'loaded') return;
-    expect(JSON.parse(loaded.raw).schemaVersion).toBe(66);
+    expect(JSON.parse(loaded.raw).schemaVersion).toBe(PREVIEW_SCHEMA_VERSION);
     expect(loaded.data.personSparks[0]?.alsoLogConnection).toBe(false);
+  });
+
+  it('preserves the exact v66 source before upgrading Snooze data and unrelated fields', () => {
+    const data = createSamplePreviewData();
+    data.textSize = 'large';
+    const oldRaw = JSON.stringify({ ...createPreviewEnvelope(data), schemaVersion: 66 }, null, 2);
+    const { storage, values } = storageFixture({ [PREVIEW_STORAGE_KEY]: oldRaw });
+    const saved = writePreview(storage, data, oldRaw, { currentDate: '2026-12-11' });
+    expect(saved.kind).toBe('saved');
+    expect(values.get(PREVIEW_V66_RECOVERY_KEY)).toBe(oldRaw);
+    const loaded = loadPreview(storage, '2026-12-11');
+    expect(loaded.kind).toBe('loaded');
+    if (loaded.kind !== 'loaded') return;
+    expect(JSON.parse(loaded.raw).schemaVersion).toBe(PREVIEW_SCHEMA_VERSION);
+    expect(loaded.data.savedRhythms.every(rhythm => rhythm.snoozePeriods === undefined)).toBe(true);
+    expect(loaded.data.textSize).toBe('large');
+  });
+
+  it('leaves the exact v66 source untouched when its immutable recovery key already differs', () => {
+    const data = createSamplePreviewData();
+    const oldRaw = JSON.stringify({ ...createPreviewEnvelope(data), schemaVersion: 66 }, null, 2);
+    const { storage, values } = storageFixture({
+      [PREVIEW_STORAGE_KEY]: oldRaw,
+      [PREVIEW_V66_RECOVERY_KEY]: 'a different preserved recovery copy'
+    });
+    const saved = writePreview(storage, data, oldRaw, { currentDate: '2026-12-11' });
+    expect(saved.kind).toBe('error');
+    expect(values.get(PREVIEW_STORAGE_KEY)).toBe(oldRaw);
+    expect(values.get(PREVIEW_V66_RECOVERY_KEY)).toBe('a different preserved recovery copy');
+  });
+
+  it('round-trips durable Snooze periods through local storage and backup serialization', () => {
+    const data = createSamplePreviewData();
+    const rhythm = {
+      id: 'user-rhythm-00000000-0000-4000-8000-000000000001',
+      title: 'Round-trip Rhythm',
+      cadence: 'Daily',
+      timeLabel: 'Morning' as const,
+      personIds: [],
+      categoryIds: [],
+      schedule: { frequency: 'daily' as const },
+      createdLocalDate: '2026-12-01',
+      createdTimeZone: 'UTC'
+    };
+    const snooze = createRhythmSnoozePeriod({
+      id: 'round-trip-snooze',
+      period: { startDate: '2026-12-11', endDateExclusive: '2026-12-14' },
+      timeZone: 'UTC',
+      now: new Date('2026-12-11T12:00:00.000Z'),
+      currentDate: '2026-12-11',
+      currentTime: '12:00'
+    });
+    data.savedRhythms = [{ ...rhythm, snoozePeriods: [snooze] }];
+    const { storage } = storageFixture();
+    const saved = writePreview(storage, data, null, { currentDate: '2026-12-11' });
+    expect(saved.kind).toBe('saved');
+    if (saved.kind !== 'saved') return;
+
+    const loaded = loadPreview(storage, '2026-12-11');
+    expect(loaded.kind).toBe('loaded');
+    if (loaded.kind !== 'loaded') return;
+    expect(loaded.data.savedRhythms[0]?.snoozePeriods).toEqual([snooze]);
+    const backup = parsePreviewBackup(saved.raw, '2026-12-11');
+    expect(backup.valid).toBe(true);
+    if (backup.valid) {
+      expect(backup.envelope.schemaVersion).toBe(PREVIEW_SCHEMA_VERSION);
+      expect(backup.envelope.data.savedRhythms[0]?.snoozePeriods).toEqual([snooze]);
+    }
   });
 
   it('reloads a date-only Spark unchanged and preserves the exact v55 recovery copy', () => {
@@ -2232,6 +2302,8 @@ describe('synthetic preview storage adapter and envelope', () => {
       todayView: 'now' as const,
       surveyTab: 'review' as const,
       surveyAheadPinnedItems: [],
+      planningSettings: [],
+      planningPlans: [],
       textSize: 'small' as const,
       calendarSources: []
     };
@@ -2324,6 +2396,8 @@ describe('synthetic preview storage adapter and envelope', () => {
       personDetails: [],
       personNotes: [],
       personSparks: [],
+      planningSettings: [],
+      planningPlans: [],
       prayerRequests: [],
       timeBlocks: createDefaultTimeBlockSettings(),
       showTended: false,

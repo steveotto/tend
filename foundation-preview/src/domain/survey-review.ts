@@ -17,7 +17,7 @@ import {
 } from './weekly-review.ts';
 import type { SurveyReviewOccurrenceSelection } from './weekly-review.ts';
 
-export type SurveyReviewScope = 'week' | 'month';
+export type SurveyReviewScope = 'week' | 'month' | 'three-month';
 
 export type SurveyMonthRange = {
   firstDate: string;
@@ -345,7 +345,7 @@ export function selectSurveyPeriodRhythms(input: {
     });
 
     if (selection.kind === 'unavailable') {
-      const broadSchedule = input.scope === 'month'
+      const broadSchedule = (input.scope === 'month' || input.scope === 'three-month')
         && hasBroadSchedulePeriod(rhythm, input.firstDate, input.lastDate);
       const scheduledOccurrenceCount = input.scheduledOccurrenceCounts?.get(rhythm.id) ?? 0;
       if (broadSchedule || scheduledOccurrenceCount > 0) {
@@ -371,7 +371,7 @@ export function selectSurveyPeriodRhythms(input: {
     const occurrences = input.scope === 'week'
       ? selection.occurrences.filter(occurrence => isShortFrequency(occurrence.schedule))
       : selection.occurrences;
-    const broadSchedule = input.scope === 'month'
+    const broadSchedule = (input.scope === 'month' || input.scope === 'three-month')
       && hasBroadSchedulePeriod(rhythm, input.firstDate, input.lastDate);
     const scheduledOccurrenceCount = input.scheduledOccurrenceCounts?.get(rhythm.id) ?? occurrences.length;
     if (occurrences.length === 0 && !broadSchedule && scheduledOccurrenceCount === 0) continue;

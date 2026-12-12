@@ -61,6 +61,34 @@ describe('Home Today presentation', () => {
     expect(screen.getByText('EARLY')).toBeTruthy();
     expect(screen.getByRole('button', {name:/^Evening, Tended/})).toBeTruthy();
   });
+  it('keeps priority styling on the outer featured and schedule cards through expand and completion', () => {
+    const priority = { startDate: '2026-12-01', endDateExclusive: '2027-01-01' };
+    const lunch = { ...rhythms[0]!, priority };
+    const evening = { ...rhythms[2]!, priority };
+    const props = {
+      rhythms: [lunch, evening],
+      instant,
+      localDate: '2026-12-09',
+      settings,
+      renderCard: (item: RhythmPreview) => <article aria-label={item.title} />
+    };
+    const { container, rerender } = render(<HomeTodayPlan {...props} tendedIds={new Set()} />);
+
+    expect(container.querySelector('.home-today-plan__featured.rhythm-card--prioritized')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Full day' }));
+    const eveningItem = container.querySelector('[data-tended-rhythm-item="evening"]');
+    expect(eveningItem?.classList.contains('rhythm-card--prioritized')).toBe(true);
+    expect(eveningItem?.querySelector('.home-today-plan__row--prioritized')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Evening' }));
+    expect(eveningItem?.classList.contains('rhythm-card--prioritized')).toBe(true);
+    expect(eveningItem?.querySelector('.home-today-plan__expanded')).toBeTruthy();
+
+    rerender(<HomeTodayPlan {...props} tendedIds={new Set(['evening'])} />);
+    const completedItem = container.querySelector('[data-tended-rhythm-item="evening"]');
+    expect(completedItem?.classList.contains('rhythm-card--prioritized')).toBe(true);
+    expect(completedItem?.querySelector('.home-today-plan__row--tended')).toBeTruthy();
+  });
   it('gives pending scheduled titles the former time-range space and preserves completed times', () => {
     const longTitle = 'Breakfast Devotions with a long title that should use the entire row';
     const pending = { ...rhythms[0]!, id: 'long-morning', title: longTitle, timeOfDay: 'morning' as const };

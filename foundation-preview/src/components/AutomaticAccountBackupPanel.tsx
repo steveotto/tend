@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { DiagnosticIncident, DiagnosticStage } from '../domain/diagnostics.ts';
-import { convertClassicStateToPreviewEnvelope } from '../storage/canonical-account.ts';
+import { PREVIEW_SCHEMA_VERSION } from '../domain/preview-state.ts';
+import { CANONICAL_PREVIEW_ENVELOPE_KEY, convertClassicStateToPreviewEnvelope } from '../storage/canonical-account.ts';
 import { backupFailureMessage, createBackupDiagnosticIncident } from '../storage/preview-backup-diagnostics.ts';
 import type {
   AutomaticAccountBackupApi,
@@ -32,6 +33,7 @@ type AutomaticAccountBackupPanelProps = {
 type BackupPreviewSummary = {
   labelId: string;
   sourceRevision: number;
+  sourceSchemaVersion: number;
   sourcePayloadHash: string;
   people: number;
   prayerRequests: number;
@@ -52,6 +54,7 @@ type RestoreReview = {
   requestId: string;
   localRaw: string | null;
   summary: BackupPreviewSummary;
+  upgradedState: Record<string, unknown> | null;
 };
 
 const stateMessages = {
@@ -228,6 +231,7 @@ export function AutomaticAccountBackupPanel({
       if (result.id !== label.id
         || result.status !== 'ready'
         || result.sourceRevision !== label.sourceRevision
+        || result.sourceSchemaVersion !== label.sourceSchemaVersion
         || result.kind !== label.kind
         || result.localDate !== label.localDate
         || result.timeZone !== label.timeZone) {
@@ -241,6 +245,8 @@ export function AutomaticAccountBackupPanel({
       if (result.sourceRevision === null
         || !Number.isSafeInteger(result.sourceRevision)
         || result.sourceRevision < 1
+        || result.sourceSchemaVersion === null
+        || result.sourceSchemaVersion > PREVIEW_SCHEMA_VERSION
         || !/^[0-9a-f]{64}$/.test(result.sourcePayloadHash)) {
         throw new PreviewAccountBackupError(
           'invalid',
@@ -250,6 +256,7 @@ export function AutomaticAccountBackupPanel({
       const summary = {
         labelId: result.id,
         sourceRevision: result.sourceRevision,
+        sourceSchemaVersion: result.sourceSchemaVersion,
         sourcePayloadHash: result.sourcePayloadHash,
         people: document.data.people.length,
         prayerRequests: document.data.prayerRequests.length,
@@ -312,6 +319,7 @@ export function AutomaticAccountBackupPanel({
       if (!currentLabel || currentLabel.status !== 'ready'
         || result.id !== currentLabel.id
         || result.sourceRevision !== currentLabel.sourceRevision
+        || result.sourceSchemaVersion !== currentLabel.sourceSchemaVersion
         || result.kind !== currentLabel.kind
         || result.localDate !== currentLabel.localDate
         || result.timeZone !== currentLabel.timeZone) {
@@ -325,10 +333,13 @@ export function AutomaticAccountBackupPanel({
       const sourceRevision = result.sourceRevision;
       if (sourceRevision === null
         || !Number.isSafeInteger(sourceRevision)
-        || sourceRevision < 1) {
+        || sourceRevision < 1
+        || result.sourceSchemaVersion === null
+        || result.sourceSchemaVersion > PREVIEW_SCHEMA_VERSION
+        || !isRecord(result.sourceState)) {
         throw new PreviewAccountBackupError(
           'invalid',
-          'The checkpoint source revision could not be verified. No account data was changed.'
+          'The checkpoint source revision or format could not be verified. No account data was changed.'
         );
       }
       if (!restoreGuard(expectedLocalRaw)) {
@@ -347,6 +358,7 @@ export function AutomaticAccountBackupPanel({
       const summary = {
         labelId: result.id,
         sourceRevision,
+        sourceSchemaVersion: result.sourceSchemaVersion,
         sourcePayloadHash: result.sourcePayloadHash,
         people: document.data.people.length,
         prayerRequests: document.data.prayerRequests.length,
@@ -358,12 +370,19 @@ export function AutomaticAccountBackupPanel({
         completions: document.data.datedRhythmCompletions.length,
         workouts: document.data.strength.workouts.length
       };
+      const upgradedState = result.sourceSchemaVersion < PREVIEW_SCHEMA_VERSION
+        ? {
+            ...result.sourceState,
+            [CANONICAL_PREVIEW_ENVELOPE_KEY]: document
+          }
+        : null;
       setRestoreReview({
         label: currentLabel,
         expectedRevision,
         requestId,
         localRaw: expectedLocalRaw,
-        summary
+        summary,
+        upgradedState
       });
       keepLockedForConfirmation = true;
     } catch (error) {
@@ -408,14 +427,33 @@ export function AutomaticAccountBackupPanel({
     review: RestoreReview
   ): Promise<AutomaticAccountBackupRestoreResult> {
     if (!api) throw new Error('The backup service is unavailable.');
-    try {
-      return await api.restore(
+    const performRestore = () => {
+      if (review.upgradedState) {
+        if (!api.restoreUpgraded) {
+          throw new PreviewAccountBackupError(
+            'unsupported',
+            'This older backup needs an account-format upgrade. The safe restore service is not available yet. No account data was changed.'
+          );
+        }
+        return api.restoreUpgraded(
+          review.label.id,
+          review.expectedRevision,
+          review.summary.sourceRevision,
+          review.summary.sourcePayloadHash,
+          review.requestId,
+          review.upgradedState
+        );
+      }
+      return api.restore(
         review.label.id,
         review.expectedRevision,
         review.summary.sourceRevision,
         review.summary.sourcePayloadHash,
         review.requestId
       );
+    };
+    try {
+      return await performRestore();
     } catch (initialError) {
       let latest: AutomaticAccountBackupList;
       try {
@@ -443,13 +481,7 @@ export function AutomaticAccountBackupPanel({
         throw initialError;
       }
       try {
-        return await api.restore(
-          review.label.id,
-          review.expectedRevision,
-          review.summary.sourceRevision,
-          review.summary.sourcePayloadHash,
-          review.requestId
-        );
+        return await performRestore();
       } catch (retryError) {
         let afterRetry: AutomaticAccountBackupList;
         try {
@@ -792,6 +824,7 @@ export function AutomaticAccountBackupPanel({
                   {' '}{backupDetail.summary.prayerLogs} Prayer history logs, {backupDetail.summary.savedRhythms} Rhythms,
                   {' '}{backupDetail.summary.completions} completion records, and {backupDetail.summary.workouts} workouts
                 </dd></div>
+                <div><dt>Saved schema</dt><dd>v{backupDetail.summary.sourceSchemaVersion}</dd></div>
                 <div><dt>Validation</dt><dd>Validated read-only. Viewing this backup did not change account data.</dd></div>
               </>
             )}
@@ -813,6 +846,11 @@ export function AutomaticAccountBackupPanel({
           )}
           {backupDetail.state === 'ready' && (
             <>
+              {backupUpgradeNotice(backupDetail.summary.sourceSchemaVersion) && (
+                <p className="automatic-account-backups__restore-warning">
+                  {backupUpgradeNotice(backupDetail.summary.sourceSchemaVersion)}
+                </p>
+              )}
               {(!api?.restore) && <p>Historical Restore is not available in this session.</p>}
               {api?.restore && !restoreReady && (
                 <p id="automatic-backup-restore-readiness">
@@ -941,9 +979,19 @@ export function AutomaticAccountBackupPanel({
                 {restoreReview.summary.workouts} workouts
               </dd>
             </div>
+            <div>
+              <dt>Saved schema</dt>
+              <dd>v{restoreReview.summary.sourceSchemaVersion} to v{PREVIEW_SCHEMA_VERSION}</dd>
+            </div>
           </dl>
           <div className="automatic-account-backups__restore-warning">
             <p>This replaces your account data across devices. Changes after this backup will be replaced. We’ll save a recovery copy first.</p>
+            {restoreReview.upgradedState && (
+              <>
+                <p>{backupUpgradeNotice(restoreReview.summary.sourceSchemaVersion)}</p>
+                <p>This is an explicit upgrade, not a merge: the validated backup is brought to the current format before replacement. The selected saved version stays unchanged.</p>
+              </>
+            )}
             <p>Up to two recent recovery copies are kept. After a successful restore, the oldest may be replaced. If there isn’t enough space to safely save a new recovery copy, nothing changes.</p>
           </div>
           <details className="automatic-account-backups__technical">
@@ -1028,6 +1076,19 @@ function backupUnavailableMessage(label: AutomaticAccountBackupLabel): string {
     return 'This recovery copy was replaced after a successful restore and is no longer available.';
   }
   return 'This backup is unavailable and cannot be validated or restored.';
+}
+
+function backupUpgradeNotice(sourceSchemaVersion: number): string | null {
+  if (sourceSchemaVersion >= PREVIEW_SCHEMA_VERSION) return null;
+  const missingFields = [
+    ...(sourceSchemaVersion < 67 ? ['Snooze history and frozen scores'] : []),
+    ...(sourceSchemaVersion < 68 ? ['planning settings and occurrence-specific plans'] : [])
+  ];
+  return `This v${sourceSchemaVersion} backup does not contain ${missingFields.join(' or ')}. Those fields will receive safe empty defaults; data not present in the saved version cannot be recovered from it.`;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function formatBackupDateTime(label: AutomaticAccountBackupLabel): string {
