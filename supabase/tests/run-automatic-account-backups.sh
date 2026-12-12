@@ -116,13 +116,26 @@ preview_envelope="$(
     process.stdout.write(JSON.stringify(envelope));
   "
 )"
+legacy_preview_envelope="$(
+  cd "$foundation_root"
+  node --experimental-strip-types --input-type=module -e "
+    import { createBackupCompatibilityEnvelope } from './tests/backup-compatibility-fixture.ts';
+    process.stdout.write(JSON.stringify(createBackupCompatibilityEnvelope(65)));
+  "
+)"
 
 psql --set ON_ERROR_STOP=1 --dbname "$database_name" \
   --file "$(dirname "$0")/automatic_account_backup_owner_transfer.sql"
 psql --set ON_ERROR_STOP=1 --set "backup_preview_envelope=$preview_envelope" --dbname "$database_name" \
   --file "$(dirname "$0")/automatic_account_backups.sql"
+psql --set ON_ERROR_STOP=1 --dbname "$database_name" \
+  --file "$(dirname "$0")/../migrations/202612120001_tend_user_state_compatibility_guard.sql"
+psql --set ON_ERROR_STOP=1 --dbname "$database_name" \
+  --file "$(dirname "$0")/../migrations/202612120002_backup_v68_compatibility.sql"
+psql --set ON_ERROR_STOP=1 --dbname "$database_name" \
+  --file "$(dirname "$0")/../migrations/202612120003_backup_upgrade_restore.sql"
 bash "$(dirname "$0")/historical_backup_restore_concurrency.sh" \
-  "$database_name" "$preview_envelope"
+  "$database_name" "$preview_envelope" "$legacy_preview_envelope"
 bash "$(dirname "$0")/automatic_account_backup_retention_concurrency.sh" "$database_name"
 
 psql --set ON_ERROR_STOP=1 --dbname "$database_name" <<'SQL'
