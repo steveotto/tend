@@ -51,7 +51,8 @@ authenticatedRpcTest('authenticated protected restore integration', () => {
           previewResponse = data;
           previewCalls += 1;
         }
-        if (functionName === 'tend_restore_account_backup') restoreCalls += 1;
+        if (functionName === 'tend_restore_account_backup'
+          || functionName === 'tend_restore_account_backup_upgrade') restoreCalls += 1;
         return response.ok
           ? { data, error: null }
           : { data: null, error: data };
@@ -129,7 +130,8 @@ authenticatedRpcTest('authenticated protected restore integration', () => {
     const data = envelope && isRecord(envelope.data) ? envelope.data : null;
     expect(data).not.toBeNull();
     const preview = convertClassicStateToPreviewEnvelope(sourceState, currentDate);
-    expect(preview.data.savedRhythms).toEqual([]);
+    expect(preview.data.savedRhythms).toHaveLength(1);
+    expect(preview.data.savedRhythms[0]?.title).toBe('Daily connection');
     expect(sourceState?.personDetails).toMatchObject([
       { personId: 'person-a', photoDataUrl: 'data:image/jpeg;base64,/9j/2Q==' },
       { personId: 'person-b', photoDataUrl: 'data:image/jpeg;base64,/9j/2Q==' }
