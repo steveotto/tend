@@ -509,6 +509,17 @@ NODE
   fi
 
   if [ "$pg_version" = "17" ]; then
+    if ! (
+      cd "$repo_root/foundation-preview"
+      VITE_PREVIEW_ACCESS_READY=true \
+      VITE_TEND_SUPABASE_URL=https://synthetic.supabase.co \
+      VITE_TEND_SUPABASE_PUBLISHABLE_KEY=synthetic-public-key \
+      npm run build
+    ) >>"$test_log" 2>&1; then
+      cat "$test_log" >&2
+      echo "The synthetic Pages browser artifact failed to build on PostgreSQL $pg_version." >&2
+      exit 1
+    fi
     local browser_token
     browser_token="$(JWT_SECRET="$jwt_secret" JWT_SUBJECT="$backup_preview_user" node - <<'NODE'
 const crypto = require('node:crypto');
