@@ -406,7 +406,7 @@ NODE
   backup_v65_hash="$(psql --no-psqlrc --tuples-only --no-align --dbname "$database" \
     --command="select payload_hash from private.tend_backup_labels where id = '$backup_v65_label_id'")"
   psql --no-psqlrc --tuples-only --no-align --dbname "$database" \
-    --command="select pg_catalog.set_config('request.jwt.claim.sub', '$backup_preview_user', false); select public.tend_preview_account_backup('$backup_v65_label_id'::uuid) -> 'sourceState'" \
+    --command="do \$\$ begin perform pg_catalog.set_config('request.jwt.claim.sub', '$backup_preview_user', false); end \$\$; select public.tend_preview_account_backup('$backup_v65_label_id'::uuid) -> 'sourceState'" \
     >"$backup_v65_source_path"
   SOURCE_PATH="$backup_v65_source_path" LABEL_ID="$backup_v65_label_id" SOURCE_HASH="$backup_v65_hash" node - <<'NODE' \
     >"$backup_upgrade_request_path"
