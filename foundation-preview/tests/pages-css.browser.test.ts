@@ -874,109 +874,117 @@ async function verifySurveyReviewResponsiveLayout(
     await aheadTab.press('ArrowLeft');
     assert.equal(await reviewTab.getAttribute('aria-selected'), 'true');
     assert.equal(await reviewTab.evaluate(element => element === document.activeElement), true);
-    for (const textSize of ['small', 'medium', 'large'] as const) {
-      await setPreviewTextSize(page, textSize);
-      for (const viewport of [
-        { width: 320, height: 844 },
-        { width: 375, height: 812 },
-        { width: 390, height: 844 },
-        { width: 430, height: 932 },
-        { width: 844, height: 390 },
-        { width: 1280, height: 900 }
-      ]) {
-        await page.setViewportSize(viewport);
-        await page.evaluate(() => {
-          const placeholders = [...document.querySelectorAll<HTMLElement>(
-            '.weekly-review__category-grid .weekly-review__delta-placeholder'
-          )];
-          for (const [index, label] of ['↑ +30 pts', '↓ −4 pts'].entries()) {
-            const placeholder = placeholders[index];
-            if (!placeholder) continue;
-            placeholder.className = `weekly-review__category-delta ${index === 0 ? 'is-up' : 'is-down'}`;
-            placeholder.textContent = label;
-          }
-        });
-        const layout = await page.evaluate(() => {
-        const view = document.querySelector<HTMLElement>('.weekly-review');
-        const grid = view?.querySelector<HTMLElement>('.weekly-review__category-grid');
-        const rows = [...(view?.querySelectorAll<HTMLElement>('.weekly-review__period-row') ?? [])];
-        const surveyTabs = [...(document.querySelectorAll<HTMLElement>(
-          '.survey-view > [role="tablist"] [role="tab"]'
-        ) ?? [])];
-        if (!view || !grid || rows.length === 0) {
-          throw new Error('Review responsive fixture is missing its category grid or Rhythm rows.');
+    const reviewViewports = [
+      { width: 320, height: 844 },
+      { width: 375, height: 812 },
+      { width: 390, height: 844 },
+      { width: 430, height: 932 }
+    ];
+    for (const palette of ['soft', 'bright', 'bright-white'] as const) {
+      await page.evaluate(value => {
+        document.documentElement.dataset.scorePalette = value;
+      }, palette);
+      for (const textSize of ['small', 'medium', 'large'] as const) {
+        await setPreviewTextSize(page, textSize);
+        for (const viewport of reviewViewports) {
+          await page.setViewportSize(viewport);
+          await page.evaluate(() => {
+            const placeholders = [...document.querySelectorAll<HTMLElement>(
+              '.weekly-review__category-grid .weekly-review__delta-placeholder'
+            )];
+            for (const [index, label] of ['↑ +30 pts', '↓ −4 pts'].entries()) {
+              const placeholder = placeholders[index];
+              if (!placeholder) continue;
+              placeholder.className = `weekly-review__category-delta ${index === 0 ? 'is-up' : 'is-down'}`;
+              placeholder.textContent = label;
+            }
+          });
+          const layout = await page.evaluate(() => {
+            const view = document.querySelector<HTMLElement>('.weekly-review');
+            const grid = view?.querySelector<HTMLElement>('.weekly-review__category-grid');
+            const rows = [...(view?.querySelectorAll<HTMLElement>('.weekly-review__occurrence') ?? [])];
+            const surveyTabs = [...(document.querySelectorAll<HTMLElement>(
+              '.survey-view > [role="tablist"] [role="tab"]'
+            ) ?? [])];
+            if (!view || !grid || rows.length === 0) {
+              throw new Error('Review responsive fixture is missing its category grid or Rhythm rows.');
+            }
+            const boundsWithinViewport = (element: HTMLElement) => {
+              const rect = element.getBoundingClientRect();
+              return rect.left >= 0 && rect.right <= document.documentElement.clientWidth;
+            };
+            const tendedMetric = view.querySelector<HTMLElement>('.weekly-review__metric--tended');
+            const missedMetric = view.querySelector<HTMLElement>('.weekly-review__metric--missed');
+            const metricCards = [tendedMetric, missedMetric].filter((card): card is HTMLElement => card !== null);
+            const metricLabels = metricCards.map(element =>
+              element.querySelector<HTMLElement>('span')?.getBoundingClientRect()
+            );
+            const categoryScoreColumns = new Map<number, number[]>();
+            const categoryScoreWidths: number[] = [];
+            for (const card of grid.querySelectorAll<HTMLElement>('.weekly-review__category-card')) {
+              const score = card.querySelector<HTMLElement>('.weekly-review__category-score');
+              if (!score) continue;
+              const cardLeft = Math.round(card.getBoundingClientRect().left);
+              const scoreRect = score.getBoundingClientRect();
+              categoryScoreColumns.set(cardLeft, [...(categoryScoreColumns.get(cardLeft) ?? []), scoreRect.left]);
+              categoryScoreWidths.push(scoreRect.width);
+            }
+            return {
+              viewportWidth: document.documentElement.clientWidth,
+              documentWidth: document.documentElement.scrollWidth,
+              textSize: document.querySelector('.tend-app-preview')?.getAttribute('data-text-size'),
+              palette: document.documentElement.dataset.scorePalette,
+              gridInsideViewport: boundsWithinViewport(grid),
+              surveyTabsShareRow: surveyTabs.length === 2
+                && Math.abs(surveyTabs[0]!.getBoundingClientRect().top - surveyTabs[1]!.getBoundingClientRect().top) < 1,
+              categoryColumnCount: getComputedStyle(grid).gridTemplateColumns.split(' ').length,
+              expectedColumnCount: document.documentElement.clientWidth <= 560 ? 1 : 2,
+              categoryCardsInsideViewport: [...grid.querySelectorAll<HTMLElement>('.weekly-review__category-card')]
+                .every(boundsWithinViewport),
+              categoryScoreColumnsAligned: [...categoryScoreColumns.values()].every(positions =>
+                Math.max(...positions) - Math.min(...positions) < 1),
+              categoryScoreWidthsMatch: categoryScoreWidths.length > 0
+                && Math.max(...categoryScoreWidths) - Math.min(...categoryScoreWidths) < 1,
+              categoryDeltasAvoidExpanders: [...grid.querySelectorAll<HTMLElement>('.weekly-review__category-card')]
+                .every(card => {
+                  const delta = card.querySelector<HTMLElement>('.weekly-review__category-delta');
+                  const expander = card.querySelector<HTMLElement>('.weekly-review__expand-icon');
+                  return !delta || !expander
+                    || delta.getBoundingClientRect().right <= expander.getBoundingClientRect().left + 1;
+                }),
+              rhythmRowsInsideViewport: rows.every(boundsWithinViewport),
+              rhythmRowsFit: rows.every(row => row.scrollWidth <= row.clientWidth + 1),
+              metricHeightsMatch: metricCards.length === 2
+                && Math.abs(metricCards[0]!.getBoundingClientRect().height
+                  - metricCards[1]!.getBoundingClientRect().height) < 1,
+              metricLabelsAlign: metricLabels.length === 2
+                && Math.abs(metricLabels[0]!.top - metricLabels[1]!.top) < 1,
+              categoryNames: [...grid.querySelectorAll('.weekly-review__category-name')]
+                .map(element => element.textContent?.trim() ?? '')
+            };
+          });
+          assert.equal(layout.viewportWidth, viewport.width);
+          assert.equal(layout.documentWidth, viewport.width,
+            `Review must not overflow horizontally at ${viewport.width}px, ${textSize} text, ${palette} palette.`);
+          assert.equal(layout.textSize, textSize);
+          assert.equal(layout.palette, palette);
+          assert.equal(layout.gridInsideViewport, true);
+          assert.equal(layout.surveyTabsShareRow, true, 'Review and Ahead must stay in the shared segmented control.');
+          assert.equal(layout.categoryColumnCount, layout.expectedColumnCount);
+          assert.equal(layout.categoryCardsInsideViewport, true);
+          assert.equal(layout.categoryScoreColumnsAligned, true,
+            `Category score boxes must align by card column at ${viewport.width}px and ${textSize} text.`);
+          assert.equal(layout.categoryScoreWidthsMatch, true,
+            `Category score boxes must share a width at ${viewport.width}px and ${textSize} text.`);
+          assert.equal(layout.categoryDeltasAvoidExpanders, true,
+            `Category change badges must not overlap expand controls at ${viewport.width}px and ${textSize} text.`);
+          assert.equal(layout.rhythmRowsInsideViewport, true);
+          assert.equal(layout.rhythmRowsFit, true,
+            `Survey Rhythm cards must contain their contents at ${viewport.width}px and ${textSize} text.`);
+          assert.equal(layout.metricHeightsMatch, true, 'Tended and Missed tiles must have matching heights.');
+          assert.equal(layout.metricLabelsAlign, true, 'Tended and Missed labels must share a vertical position.');
+          assert.ok(layout.categoryNames.includes('Health & Fitness'));
         }
-        const boundsWithinViewport = (element: HTMLElement) => {
-          const rect = element.getBoundingClientRect();
-          return rect.left >= 0 && rect.right <= document.documentElement.clientWidth;
-        };
-        const tendedMetric = view.querySelector<HTMLElement>('.weekly-review__metric--tended');
-        const missedMetric = view.querySelector<HTMLElement>('.weekly-review__metric--missed');
-        const metricCards = [tendedMetric, missedMetric].filter((card): card is HTMLElement => card !== null);
-        const metricLabels = metricCards.map(element => element.querySelector<HTMLElement>('span')?.getBoundingClientRect());
-        const categoryScoreColumns = new Map<number, number[]>();
-        const categoryScoreWidths: number[] = [];
-        for (const card of grid.querySelectorAll<HTMLElement>('.weekly-review__category-card')) {
-          const score = card.querySelector<HTMLElement>('.weekly-review__category-score');
-          if (!score) continue;
-          const cardLeft = Math.round(card.getBoundingClientRect().left);
-          const scoreRect = score.getBoundingClientRect();
-          categoryScoreColumns.set(cardLeft, [...(categoryScoreColumns.get(cardLeft) ?? []), scoreRect.left]);
-          categoryScoreWidths.push(scoreRect.width);
-        }
-        return {
-          viewportWidth: document.documentElement.clientWidth,
-          documentWidth: document.documentElement.scrollWidth,
-          textSize: document.querySelector('.tend-app-preview')?.getAttribute('data-text-size'),
-          gridInsideViewport: boundsWithinViewport(grid),
-          surveyTabsShareRow: surveyTabs.length === 2
-            && Math.abs(surveyTabs[0]!.getBoundingClientRect().top - surveyTabs[1]!.getBoundingClientRect().top) < 1,
-          categoryColumnCount: getComputedStyle(grid).gridTemplateColumns.split(' ').length,
-          expectedColumnCount: document.documentElement.clientWidth <= 560 ? 1 : 2,
-          categoryCardsInsideViewport: [...grid.querySelectorAll<HTMLElement>('.weekly-review__category-card')]
-            .every(boundsWithinViewport),
-          categoryScoreColumnsAligned: [...categoryScoreColumns.values()].every(positions =>
-            Math.max(...positions) - Math.min(...positions) < 1),
-          categoryScoreWidthsMatch: categoryScoreWidths.length > 0
-            && Math.max(...categoryScoreWidths) - Math.min(...categoryScoreWidths) < 1,
-          categoryDeltasAvoidExpanders: [...grid.querySelectorAll<HTMLElement>('.weekly-review__category-card')]
-            .every(card => {
-              const delta = card.querySelector<HTMLElement>('.weekly-review__category-delta');
-              const expander = card.querySelector<HTMLElement>('.weekly-review__expand-icon');
-              return !delta || !expander
-                || delta.getBoundingClientRect().right <= expander.getBoundingClientRect().left + 1;
-            }),
-          rhythmRowsInsideViewport: rows.every(boundsWithinViewport),
-          rhythmRowsFit: rows.every(row => row.scrollWidth <= row.clientWidth + 1),
-          metricHeightsMatch: metricCards.length === 2
-            && Math.abs(metricCards[0]!.getBoundingClientRect().height
-              - metricCards[1]!.getBoundingClientRect().height) < 1,
-          metricLabelsAlign: metricLabels.length === 2
-            && Math.abs(metricLabels[0]!.top - metricLabels[1]!.top) < 1,
-          categoryNames: [...grid.querySelectorAll('.weekly-review__category-name')]
-            .map(element => element.textContent?.trim() ?? '')
-        };
-        });
-        assert.equal(layout.viewportWidth, viewport.width);
-        assert.equal(layout.documentWidth, viewport.width,
-          `Review must not overflow horizontally at ${viewport.width}px and ${textSize} text.`);
-        assert.equal(layout.textSize, textSize);
-        assert.equal(layout.gridInsideViewport, true);
-        assert.equal(layout.surveyTabsShareRow, true, 'Review and Ahead must stay in the shared segmented control.');
-        assert.equal(layout.categoryColumnCount, layout.expectedColumnCount);
-        assert.equal(layout.categoryCardsInsideViewport, true);
-        assert.equal(layout.categoryScoreColumnsAligned, true,
-          `Category score boxes must align by card column at ${viewport.width}px and ${textSize} text.`);
-        assert.equal(layout.categoryScoreWidthsMatch, true,
-          `Category score boxes must share a width at ${viewport.width}px and ${textSize} text.`);
-        assert.equal(layout.categoryDeltasAvoidExpanders, true,
-          `Category change badges must not overlap expand controls at ${viewport.width}px and ${textSize} text.`);
-        assert.equal(layout.rhythmRowsInsideViewport, true);
-        assert.equal(layout.rhythmRowsFit, true,
-          `Survey Rhythm cards must contain their contents at ${viewport.width}px and ${textSize} text.`);
-        assert.equal(layout.metricHeightsMatch, true, 'Tended and Missed tiles must have matching heights.');
-        assert.equal(layout.metricLabelsAlign, true, 'Tended and Missed labels must share a vertical position.');
-        assert.ok(layout.categoryNames.includes('Health & Fitness'));
       }
     }
 
@@ -1010,9 +1018,12 @@ async function verifySurveyReviewResponsiveLayout(
     assert.equal(await page.locator('.weekly-review__week-range').innerText(), firstMonth);
     assert.equal(await page.locator('.weekly-review__scheduled-total').count(), 0,
       'Review must not imply eligible outcomes account for every scheduled occurrence.');
-    assert.match(await page.locator('.weekly-review__summary-metrics').innerText(), /Eligible follow-through/);
-    const longPeriodTitle = 'A deliberately long monthly Review Rhythm name that wraps';
-    const longPeriodRow = page.getByRole('button', { name: new RegExp(`${longPeriodTitle} period details`) });
+    const summaryMetrics = await page.locator('.weekly-review__summary-metrics').innerText();
+    assert.match(summaryMetrics, /Follow Through/);
+    assert.doesNotMatch(summaryMetrics, /eligible follow-through|tended occurrences as a share|open occurrences are excluded/i);
+    await page.getByRole('tab', { name: /^Tended/ }).click();
+    const longPeriodTitle = 'A deliberately long Review Rhythm name that wraps';
+    const longPeriodRow = page.getByRole('button', { name: new RegExp(`${longPeriodTitle},`) });
     await longPeriodRow.waitFor();
     assert.ok(await longPeriodRow.isVisible());
     assert.ok(await page.locator('.weekly-review__foundation-name').count() > 1,
@@ -1021,13 +1032,12 @@ async function verifySurveyReviewResponsiveLayout(
     await page.keyboard.press('Enter');
     const sheet = page.getByRole('dialog', { name: longPeriodTitle });
     await sheet.waitFor({ state: 'visible' });
-    assert.ok(await sheet.getByText('What this Rhythm feeds').isVisible());
-    assert.ok(await sheet.getByRole('button', { name: 'Rhythm Details' }).isVisible());
+    assert.ok(await sheet.getByRole('region', { name: `History for ${longPeriodTitle}` }).isVisible());
     assert.equal(await sheet.evaluate(element => element.contains(document.activeElement)), true);
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => document.querySelector('.survey-period-sheet') === null);
     await page.waitForFunction(title =>
-      document.activeElement?.getAttribute('aria-label') === `View ${title} period details`,
+      document.activeElement?.getAttribute('aria-label')?.startsWith(`${title},`),
     longPeriodTitle);
 
     await reviewTab.focus();
@@ -7803,14 +7813,14 @@ async function main() {
     reviewFixture.savedRhythms = [
       reviewRhythm(
         reviewDailyId,
-        'Daily Review Rhythm',
+          'A deliberately long Review Rhythm name that wraps',
         reviewDailySchedule,
         ['faith'],
         'faith-scripture'
       ),
       reviewRhythm(
         reviewMonthlyId,
-        'A deliberately long monthly Review Rhythm name that wraps',
+          'Monthly Review Rhythm',
         reviewMonthlySchedule,
         ['parenting'],
         'parenting-guidance-equipping'

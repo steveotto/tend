@@ -13350,8 +13350,8 @@ describe('Tend Today preview', () => {
     const summary = document.querySelector<HTMLElement>('.weekly-review__period-summary');
     if (!summary) throw new Error('Review period summary is missing.');
     expect(summary.querySelectorAll('.weekly-review__metric')).toHaveLength(3);
-    expect(screen.getByRole('heading', { name: 'Eligible follow-through trend' })).toBeTruthy();
-    expect(document.querySelectorAll('.weekly-review__trend-point')).toHaveLength(0);
+    expect(screen.getByRole('heading', { name: 'Follow Through trend' })).toBeTruthy();
+    expect(document.querySelectorAll('.weekly-review__chart-columns')).toHaveLength(0);
     expect(document.querySelector('.weekly-review__trend-empty')?.textContent)
       .toContain('No complete trend values are available while Rhythm history is incomplete.');
     expect(document.querySelectorAll('.weekly-review__history-warning')).toHaveLength(1);
@@ -13446,7 +13446,9 @@ describe('Tend Today preview', () => {
     expect(document.activeElement).toBe(opener);
   });
 
-  it('shows period-scoped Rhythm details and restores focus to the selected period row', async () => {
+  it('shows the selected occurrence list without a second Rhythm score row', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-03-10T20:00:00.000Z'));
     const user = userEvent.setup();
     const { data } = weeklyReviewFixture();
     data.savedRhythms[0]!.primaryFoundationId = 'faith-scripture';
@@ -13455,27 +13457,32 @@ describe('Tend Today preview', () => {
     await user.click(await screen.findByRole('button', { name: 'Survey' }));
 
     expect(screen.getByRole('tab', { name: 'Week' }).getAttribute('aria-selected')).toBe('true');
-    const periodRow = within(screen.getByRole('region', { name: 'Rhythm results' }))
-      .getByRole('button', { name: 'View Review sample period details' });
-    await user.click(periodRow);
-    const sheet = await screen.findByRole('dialog', { name: 'Review sample' });
-    expect(within(sheet).getByText(/Period score/)).toBeTruthy();
-    expect(within(sheet).getByRole('region', { name: 'Occurrence summary' })).toBeTruthy();
-    expect(within(sheet).getByText('Compared with the prior period')).toBeTruthy();
-    expect(within(sheet).getByText('Recent trend')).toBeTruthy();
-    expect(within(sheet).getByText('Scripture')).toBeTruthy();
-    expect(sheet.querySelector('.survey-period-sheet__feeds .marriage-svg-icon')).toBeTruthy();
-    expect(within(sheet).getByRole('button', { name: 'Rhythm Details' })).toBeTruthy();
-    await user.click(within(sheet).getByRole('button', { name: 'Close' }));
-    await waitFor(() => expect(document.activeElement).toBe(periodRow));
+    const results = screen.getByRole('region', { name: 'Rhythm occurrence list' });
+    await user.click(within(results).getByRole('tab', { name: /^Missed/ }));
+    const occurrence = await within(results).findByRole('button', { name: /Review sample, .*Mar 9/ });
+    expect(within(results).queryByText(/Rhythm Health/)).toBeNull();
+    expect(occurrence.getAttribute('data-weekly-review-details')).toContain(data.savedRhythms[0]!.id);
+  });
 
-    await user.click(periodRow);
-    const reopenedSheet = await screen.findByRole('dialog', { name: 'Review sample' });
-    await user.click(within(reopenedSheet).getByRole('button', { name: 'Rhythm Details' }));
-    const details = await screen.findByRole('dialog', { name: 'Review sample' });
-    expect(within(details).getByRole('button', { name: 'Close details' })).toBeTruthy();
-    await user.click(within(details).getByRole('button', { name: 'Close details' }));
-    await waitFor(() => expect(document.activeElement).toBe(periodRow));
+  it('does not attribute historical Category or Foundation scores using current associations', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-03-10T12:00:00.000Z'));
+    const user = userEvent.setup();
+    const { data } = weeklyReviewFixture();
+    data.savedRhythms[0]!.primaryFoundationId = 'faith-scripture';
+    data.savedRhythms[0]!.categoryIds = ['faith' as CategoryId];
+    window.localStorage.setItem(PREVIEW_STORAGE_KEY, JSON.stringify(createPreviewEnvelope(data)));
+    render(<App />);
+    await user.click(await screen.findByRole('button', { name: 'Survey' }));
+    await user.click(screen.getByRole('button', { name: 'Previous week' }));
+
+    const faith = screen.getByRole('button', { name: /Faith, Unavailable/ });
+    expect(faith.querySelector('.weekly-review__category-score')?.textContent?.trim()).toBe('—');
+    await user.click(faith);
+    const foundationScores = [...document.querySelectorAll<HTMLElement>('.weekly-review__foundation-score')];
+    expect(foundationScores.length).toBeGreaterThan(0);
+    expect(foundationScores.every(score => score.textContent?.trim() === '—')).toBe(true);
+    expect(foundationScores.every(score => score.getAttribute('aria-label')?.endsWith(': Unavailable'))).toBe(true);
   });
 
   it('groups upcoming daily occurrences and expands their dates without duplicating rows', async () => {
@@ -13510,7 +13517,7 @@ describe('Tend Today preview', () => {
     );
     render(<App identity={identity} />);
     await user.click(await screen.findByRole('button', { name: 'Survey' }));
-    expect(screen.getByText('No saved Rhythms with occurrences in this period.')).toBeTruthy();
+    expect(screen.getByText(/No open occurrences in/)).toBeTruthy();
 
     await user.click(screen.getByRole('tab', { name: 'Ahead' }));
     expect(screen.getByText('Nothing upcoming is on your list right now.')).toBeTruthy();
@@ -13692,6 +13699,7 @@ describe('Tend Today preview', () => {
     const { container } = render(<App />);
     await screen.findByRole('button', { name: 'Survey' });
     await user.click(screen.getByRole('button', { name: 'Survey' }));
+    await user.click(screen.getByRole('tab', { name: /^Missed/ }));
     const occurrence = await screen.findByRole('button', { name: /Review sample, .*Mar 9/ });
     expect(occurrence.getAttribute('data-weekly-review-details')).toBe(`${rhythmId}:${weekStart}`);
     expect(screen.queryByRole('button', { name: /Log a moment for Review sample/ })).toBeNull();

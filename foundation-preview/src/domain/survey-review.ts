@@ -17,7 +17,7 @@ import {
 } from './weekly-review.ts';
 import type { SurveyReviewOccurrenceSelection } from './weekly-review.ts';
 
-export type SurveyReviewScope = 'week' | 'month' | 'three-month';
+export type SurveyReviewScope = 'day' | 'week' | 'month';
 
 export type SurveyMonthRange = {
   firstDate: string;
@@ -46,6 +46,7 @@ export type SurveyReviewTrendPoint = {
   firstDate: string;
   lastDate: string;
   label: string;
+  axisLabel: string;
   partial: boolean;
   tendedCount: number;
   missedCount: number;
@@ -70,13 +71,15 @@ export function selectSurveyPreviousEvaluationDate(input: {
   lastDate: string;
   currentDate: string;
 }): string {
+  if (input.scope === 'day') return addCalendarDays(input.firstDate, -1);
   if (input.scope === 'week') {
-    return input.lastDate > input.currentDate
-      ? addCalendarDays(input.currentDate, -7)
-      : addCalendarDays(input.firstDate, -1);
+    const currentWeekStart = mondayWeekStartForDate(input.currentDate);
+    return input.firstDate === currentWeekStart
+        ? addCalendarDays(input.currentDate, -7)
+        : addCalendarDays(input.firstDate, -1);
   }
   const isCurrentPartialMonth = input.firstDate.slice(0, 7) === input.currentDate.slice(0, 7)
-    && input.lastDate < monthEnd(input.firstDate);
+    && input.lastDate === input.currentDate;
   if (isCurrentPartialMonth) {
     const previousMonth = shiftSurveyMonth(input.firstDate, -1);
     const elapsedDay = Number(input.lastDate.slice(8, 10));
@@ -86,12 +89,42 @@ export function selectSurveyPreviousEvaluationDate(input: {
   return addCalendarDays(input.firstDate, -1);
 }
 
+function instantAtLocalClock(reference: Date, localDate: string, timeZone: string): Date {
+  const clock = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hourCycle: 'h23',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit'
+  }).formatToParts(reference);
+  const values = new Map(clock.map(part => [part.type, Number(part.value)]));
+  const [year, month, day] = localDate.split('-').map(Number);
+  return new Date(zonedWallTimeToInstant({
+    year: year!,
+    month: month!,
+    day: day!,
+    hour: values.get('hour') ?? 0,
+    minute: values.get('minute') ?? 0,
+    second: values.get('second') ?? 0
+  }, timeZone));
+}
+
 function trendPeriodLabel(
   scope: SurveyReviewScope,
   firstDate: string,
   currentDate: string,
   partial: boolean
 ): string {
+  if (scope === 'day') {
+    if (firstDate === currentDate) return partial ? 'Today so far' : 'Today';
+    const [year, month, day] = firstDate.split('-').map(Number);
+    return new Intl.DateTimeFormat(undefined, {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      timeZone: 'UTC'
+    }).format(new Date(Date.UTC(year!, month! - 1, day!, 12)));
+  }
   if (scope === 'week') {
     if (firstDate === mondayWeekStartForDate(currentDate)) {
       return partial ? 'This week so far' : 'This week';
@@ -116,6 +149,29 @@ function trendPeriodLabel(
   }).format(new Date(Date.UTC(year!, month! - 1, 1, 12)));
 }
 
+function trendAxisLabel(scope: SurveyReviewScope, firstDate: string, currentDate: string): string {
+  const [year, month, day] = firstDate.split('-').map(Number);
+  if (scope === 'day') {
+    return new Intl.DateTimeFormat(undefined, {
+      weekday: 'short',
+      day: 'numeric',
+      timeZone: 'UTC'
+    }).format(new Date(Date.UTC(year!, month! - 1, day!, 12)));
+  }
+  if (scope === 'week') {
+    return new Intl.DateTimeFormat(undefined, {
+      month: 'short',
+      day: 'numeric',
+      timeZone: 'UTC'
+    }).format(new Date(Date.UTC(year!, month! - 1, day!, 12)));
+  }
+  return new Intl.DateTimeFormat(undefined, {
+    month: 'short',
+    year: firstDate.slice(0, 4) === currentDate.slice(0, 4) ? undefined : '2-digit',
+    timeZone: 'UTC'
+  }).format(new Date(Date.UTC(year!, month! - 1, 1, 12)));
+}
+
 export function selectSurveyReviewTrend(input: {
   rhythms: readonly RhythmPreview[];
   people: readonly PersonPreview[];
@@ -128,21 +184,43 @@ export function selectSurveyReviewTrend(input: {
   localTimeZone: string;
   timeBlockSettings: TimeBlockSettings;
 }): readonly SurveyReviewTrendPoint[] {
-  const selectedFirstDate = input.scope === 'week'
-    ? mondayWeekStartForDate(input.firstDate)
-    : monthStart(input.firstDate);
+  const selectedFirstDate = input.scope === 'day'
+    ? input.firstDate
+    : input.scope === 'week'
+      ? mondayWeekStartForDate(input.firstDate)
+      : monthStart(input.firstDate);
+  const selectedCalendarLastDate = input.scope === 'day'
+    ? selectedFirstDate
+    : input.scope === 'week'
+      ? addCalendarDays(selectedFirstDate, 6)
+      : monthEnd(selectedFirstDate);
+  const selectedIsPartial = input.currentDate >= selectedFirstDate
+    && input.currentDate <= selectedCalendarLastDate;
+  const selectedElapsedDays = Math.max(0, Math.round(
+    (Date.parse(`${input.currentDate}T00:00:00Z`) - Date.parse(`${selectedFirstDate}T00:00:00Z`))
+      / (24 * 60 * 60 * 1000)
+  ));
   const points: SurveyReviewTrendPoint[] = [];
 
   for (let offset = 5; offset >= 0; offset -= 1) {
-    const firstDate = input.scope === 'week'
-      ? addCalendarDays(selectedFirstDate, -7 * offset)
-      : shiftSurveyMonth(selectedFirstDate, -offset);
-    const calendarLastDate = input.scope === 'week'
-      ? addCalendarDays(firstDate, 6)
-      : monthEnd(firstDate);
+    const firstDate = input.scope === 'day'
+      ? addCalendarDays(selectedFirstDate, -offset)
+      : input.scope === 'week'
+        ? addCalendarDays(selectedFirstDate, -7 * offset)
+        : shiftSurveyMonth(selectedFirstDate, -offset);
+    const calendarLastDate = input.scope === 'day'
+      ? firstDate
+      : input.scope === 'week'
+        ? addCalendarDays(firstDate, 6)
+        : monthEnd(firstDate);
     const isCurrentPeriod = input.currentDate >= firstDate && input.currentDate <= calendarLastDate;
-    const partial = isCurrentPeriod && input.currentDate < calendarLastDate;
-    const lastDate = isCurrentPeriod ? input.currentDate : calendarLastDate;
+    const comparePartial = offset === 1 && selectedIsPartial;
+    const partial = (isCurrentPeriod && input.currentDate <= calendarLastDate) || comparePartial;
+    const lastDate = isCurrentPeriod
+      ? input.currentDate
+      : comparePartial
+        ? (input.scope === 'day' ? firstDate : addCalendarDays(firstDate, selectedElapsedDays))
+        : calendarLastDate;
     const selection = selectSurveyReviewOccurrences({
       rhythms: input.rhythms,
       people: input.people,
@@ -150,7 +228,9 @@ export function selectSurveyReviewTrend(input: {
       recordsAvailableRhythmIds: input.recordsAvailableRhythmIds,
       firstDate,
       lastDate,
-      evaluationInstant: input.evaluationInstant,
+      evaluationInstant: comparePartial
+        ? instantAtLocalClock(input.evaluationInstant, lastDate, input.localTimeZone)
+        : input.evaluationInstant,
       localTimeZone: input.localTimeZone,
       timeBlockSettings: input.timeBlockSettings
     });
@@ -160,6 +240,7 @@ export function selectSurveyReviewTrend(input: {
       firstDate,
       lastDate,
       label: trendPeriodLabel(input.scope, firstDate, input.currentDate, partial),
+      axisLabel: trendAxisLabel(input.scope, firstDate, input.currentDate),
       partial,
       tendedCount: selection.tended.length,
       missedCount: selection.missed.length,
@@ -345,7 +426,7 @@ export function selectSurveyPeriodRhythms(input: {
     });
 
     if (selection.kind === 'unavailable') {
-      const broadSchedule = (input.scope === 'month' || input.scope === 'three-month')
+      const broadSchedule = input.scope === 'month'
         && hasBroadSchedulePeriod(rhythm, input.firstDate, input.lastDate);
       const scheduledOccurrenceCount = input.scheduledOccurrenceCounts?.get(rhythm.id) ?? 0;
       if (broadSchedule || scheduledOccurrenceCount > 0) {
@@ -371,7 +452,7 @@ export function selectSurveyPeriodRhythms(input: {
     const occurrences = input.scope === 'week'
       ? selection.occurrences.filter(occurrence => isShortFrequency(occurrence.schedule))
       : selection.occurrences;
-    const broadSchedule = (input.scope === 'month' || input.scope === 'three-month')
+    const broadSchedule = input.scope === 'month'
       && hasBroadSchedulePeriod(rhythm, input.firstDate, input.lastDate);
     const scheduledOccurrenceCount = input.scheduledOccurrenceCounts?.get(rhythm.id) ?? occurrences.length;
     if (occurrences.length === 0 && !broadSchedule && scheduledOccurrenceCount === 0) continue;

@@ -34,6 +34,42 @@ function rhythm(id: string, schedule: RhythmSchedule, startDate = '2026-03-01'):
 }
 
 describe('Survey Review period selectors', () => {
+  it('supports daily periods and compares the same local elapsed time on the preceding day', () => {
+    const daily = rhythm('daily-review', { frequency: 'daily' });
+    const previousDate = selectSurveyPreviousEvaluationDate({
+      scope: 'day',
+      firstDate: '2026-01-01',
+      lastDate: '2026-01-01',
+      currentDate: '2026-01-01'
+    });
+    expect(previousDate).toBe('2025-12-31');
+
+    const trend = selectSurveyReviewTrend({
+      rhythms: [daily],
+      people: [],
+      archivedRhythmIds: new Set(),
+      recordsAvailableRhythmIds: new Set([daily.id]),
+      scope: 'day',
+      firstDate: '2026-03-08',
+      currentDate: '2026-03-08',
+      evaluationInstant: new Date('2026-03-08T14:30:00.000Z'),
+      localTimeZone: 'UTC',
+      timeBlockSettings: createDefaultTimeBlockSettings()
+    });
+
+    expect(trend.at(-1)).toMatchObject({
+      firstDate: '2026-03-08',
+      lastDate: '2026-03-08',
+      label: 'Today so far',
+      partial: true
+    });
+    expect(trend.at(-2)).toMatchObject({
+      firstDate: '2026-03-07',
+      lastDate: '2026-03-07',
+      partial: true
+    });
+  });
+
   it('compares complete periods at the previous period end and partial periods at equivalent elapsed dates', () => {
     expect(selectSurveyPreviousEvaluationDate({
       scope: 'month',
