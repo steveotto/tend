@@ -16,6 +16,7 @@ import { addCalendarDays, localDateInTimeZone } from './rhythm-occurrences.ts';
 import { rhythmScheduleForDate, rhythmTimeValueFromLabel } from './rhythm-schedule.ts';
 import type { RhythmTimeValue } from './rhythm-schedule.ts';
 import { isScheduledDate } from './rhythm-occurrences.ts';
+import { isRhythmSnoozedAt } from './rhythm-snooze.ts';
 import { formatTimeBlockTime, sortTimeBlocks } from './time-blocks.ts';
 import type { TimeBlockId, TimeBlockSettings } from './time-blocks.ts';
 import { rhythmHealthScore, type RhythmScoreResult } from './rhythm-scoring.ts';
@@ -58,6 +59,7 @@ export type FocusPersonNotice = {
 export type FocusData = {
   blocks: readonly [FocusBlock, FocusBlock, FocusBlock];
   people: readonly FocusPersonNotice[];
+  snoozedRhythmIds: readonly string[];
 };
 
 type FocusBlockSlot = Pick<
@@ -248,14 +250,26 @@ export function selectFocusData(input: {
   }
 
   const assignedRhythmIds = new Set<string>();
+  const snoozedRhythmIds = new Set<string>();
   for (const rhythm of input.rhythms) {
     const personIds = rhythm.personIds?.filter(personId => peopleById.has(personId)) ?? [];
     const value = rhythmTimeValue(rhythm, input.settings);
-    if (value === 'anytime' || value === 'all-day' || value === undefined) continue;
+    const snoozedNow = isRhythmSnoozedAt(rhythm.snoozePeriods, input.instant);
+    if (value === 'anytime' || value === 'all-day' || value === undefined) {
+      if (snoozedNow) snoozedRhythmIds.add(rhythm.id);
+      continue;
+    }
+    let hasScheduledOccurrence = false;
     for (const block of blocks) {
       if (block.id !== value || assignedRhythmIds.has(rhythm.id)) continue;
       const schedule = rhythmScheduleForDate(rhythm, block.localDate);
       if (!schedule || !isScheduledDate(schedule, block.localDate)) continue;
+      hasScheduledOccurrence = true;
+      const evaluatedBlockInstant = new Date(Math.max(block.startsAt, instant));
+      if (isRhythmSnoozedAt(rhythm.snoozePeriods, evaluatedBlockInstant)) {
+        snoozedRhythmIds.add(rhythm.id);
+        break;
+      }
       const completed = rhythmCompletedOnDate(
         rhythm.id,
         block.localDate,
@@ -273,6 +287,7 @@ export function selectFocusData(input: {
       assignedRhythmIds.add(rhythm.id);
       break;
     }
+    if (!hasScheduledOccurrence && snoozedNow) snoozedRhythmIds.add(rhythm.id);
   }
 
   for (const block of blocks) {
@@ -335,6 +350,7 @@ export function selectFocusData(input: {
 
   return {
     blocks: [blocks[0]!, blocks[1]!, blocks[2]!],
-    people
+    people,
+    snoozedRhythmIds: [...snoozedRhythmIds]
   };
 }

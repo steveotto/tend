@@ -1,6 +1,7 @@
 import {
   createEmptyPreviewData,
   createPreviewEnvelope,
+  PREVIEW_SCHEMA_VERSION,
   validatePreviewEnvelope
 } from '../domain/preview-state.ts';
 import type { PreviewEnvelope, PreviewData } from '../domain/preview-state.ts';
@@ -801,6 +802,26 @@ export function createCanonicalAccountApi(
       if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0) {
         throw new Error('The canonical Tend account revision is invalid.');
       }
+      if (!isRecord(document)
+        || document.schemaVersion !== PREVIEW_SCHEMA_VERSION) {
+        throw new CanonicalAccountSaveError(
+          'unsupported',
+          'The Preview account document uses an unsupported application schema. No data was changed.'
+        );
+      }
+      const incoming = validatePreviewEnvelope(document, currentDate());
+      if (!incoming.valid) {
+        throw new CanonicalAccountSaveError(
+          'invalid',
+          'The Preview account document is invalid. No data was changed.'
+        );
+      }
+      if (incoming.envelope.schemaVersion !== PREVIEW_SCHEMA_VERSION) {
+        throw new CanonicalAccountSaveError(
+          'unsupported',
+          'The Preview account document uses an unsupported application schema. No data was changed.'
+        );
+      }
       const { data, error } = await client
         .from('tend_user_state')
         .select('state,schema_version,revision,updated_at')
@@ -838,6 +859,33 @@ export function createCanonicalAccountApi(
         );
       }
       const baseState = isRecord(data) && isRecord(data.state) ? data.state : {};
+      if (Object.hasOwn(baseState, CANONICAL_PREVIEW_ENVELOPE_KEY)) {
+        const existingRaw = baseState[CANONICAL_PREVIEW_ENVELOPE_KEY];
+        if (isRecord(existingRaw)
+          && Number.isSafeInteger(existingRaw.schemaVersion)
+          && Number(existingRaw.schemaVersion) > PREVIEW_SCHEMA_VERSION) {
+          throw new CanonicalAccountSaveError(
+            'unsupported',
+            'The embedded Preview account data is unsupported because it uses a newer schema. No data was changed.'
+          );
+        }
+        const existing = validatePreviewEnvelope(
+          existingRaw,
+          currentDate()
+        );
+        if (!existing.valid) {
+          throw new CanonicalAccountSaveError(
+            'invalid',
+            'The existing embedded Preview account document is invalid. No data was changed.'
+          );
+        }
+        if (existing.envelope.schemaVersion > incoming.envelope.schemaVersion) {
+          throw new CanonicalAccountSaveError(
+            'unsupported',
+            'A newer Preview account document is already saved. No older format may replace it.'
+          );
+        }
+      }
       const nextState = mergePrayerRequestsIntoClassicState(baseState, document, currentDate());
       const result = await client.rpc('tend_save_user_state', {
         p_state: nextState,
@@ -845,6 +893,15 @@ export function createCanonicalAccountApi(
         p_schema_version: CANONICAL_ACCOUNT_SCHEMA_VERSION
       });
       if (result.error) {
+        const serverMessage = isRecord(result.error) && typeof result.error.message === 'string'
+          ? result.error.message
+          : '';
+        if (serverMessage.startsWith('TEND_COMPATIBILITY:')) {
+          throw new CanonicalAccountSaveError(
+            'unsupported',
+            'This account contains data this version cannot safely replace. Update Tend and reload with a compatible version before saving. No data was changed.'
+          );
+        }
         if (errorCode(result.error) === '40001'
           || errorCode(result.error) === 'P0001') {
           throw new CanonicalAccountSaveError(

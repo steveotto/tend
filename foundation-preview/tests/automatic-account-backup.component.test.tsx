@@ -33,7 +33,15 @@ function automaticBackupApi() {
   }> = [];
   const sourceState = {
     people: [],
-    prayers: [],
+    prayers: [{
+      id: 'legacy-prayer',
+      text: 'Keep this synthetic prayer',
+      personId: null,
+      sharedWith: [],
+      added: '2026-12-01T00:00:00.000Z',
+      updatedAt: '2026-12-01T00:00:00.000Z',
+      prayerLogs: []
+    }],
     tend2AuthenticatedEnvelope: createPreviewEnvelope(createEmptyPreviewData())
   };
   const rpc = vi.fn(async (functionName: string, parameters: Record<string, unknown>) => {
@@ -81,7 +89,7 @@ function automaticBackupApi() {
               timeZone,
               boundaryAt: '2026-12-05T08:00:00Z',
               sourceRevision: 7,
-              sourceSchemaVersion: 65,
+              sourceSchemaVersion: 68,
               archiveFormatVersion: 1,
               status: 'ready',
               unavailableReason: null,
@@ -97,7 +105,7 @@ function automaticBackupApi() {
               timeZone,
               boundaryAt: new Date(Date.parse('2026-12-05T12:05:00Z') + index * 60_000).toISOString(),
               sourceRevision: rotated ? null : 7,
-              sourceSchemaVersion: 65,
+              sourceSchemaVersion: 68,
               archiveFormatVersion: 1,
               status: rotated ? 'unavailable' : 'ready',
               unavailableReason: rotated ? 'retention-rotation' : null,
@@ -126,7 +134,7 @@ function automaticBackupApi() {
           boundaryAt: '2026-12-05T08:00:00Z',
           sourceRevision: 7,
           sourcePayloadHash: payloadHash,
-          sourceSchemaVersion: 1,
+          sourceSchemaVersion: 68,
           archiveFormatVersion: 1,
           status: 'ready',
           unavailableReason: null,
@@ -263,7 +271,7 @@ describe('automatic account backup recovery page', () => {
     expect(screen.getByRole('heading', { name: 'Saved versions' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Restore this backup' })).toBeNull();
     const detail = await openSavedVersion();
-    expect(detail.getByText(/0 People, 0 Prayer requests, 0 Prayer history logs/)).toBeTruthy();
+    expect(detail.getByText(/0\s+People,\s+1\s+Prayer requests,\s+0\s+Prayer history logs/)).toBeTruthy();
     expect(detail.queryByRole('button', { name: 'Restore this backup' })).toBeNull();
     fireEvent.click(detail.getByRole('button', { name: 'Close' }));
 
@@ -519,6 +527,92 @@ describe('automatic account backup recovery page', () => {
       expect(document.activeElement).toBe(trigger);
     });
     expect(rpc.mock.calls.some(([name]) => name === 'tend_restore_account_backup')).toBe(false);
+  });
+
+  it('explains and explicitly upgrades an older backup without changing its source', async () => {
+    const baseApi = automaticBackupApi().api;
+    const baseList = await baseApi.list();
+    const sourceLabel = { ...baseList.labels[0]!, sourceSchemaVersion: 65 };
+    const legacyEnvelope = JSON.parse(JSON.stringify(
+      createPreviewEnvelope(createEmptyPreviewData())
+    )) as { format: string; schemaVersion: number; data: Record<string, unknown> };
+    legacyEnvelope.schemaVersion = 65;
+    delete legacyEnvelope.data.planningSettings;
+    delete legacyEnvelope.data.planningPlans;
+    const sourceState = {
+      people: [],
+      prayers: [],
+      classicField: { keep: true },
+      tend2AuthenticatedEnvelope: legacyEnvelope
+    };
+    const preview = {
+      ...sourceLabel,
+      sourcePayloadHash: payloadHash,
+      sourceState
+    };
+    const restoreUpgraded = vi.fn(async (
+      _labelId: string,
+      _expectedRevision: number,
+      sourceRevision: number,
+      sourcePayloadHash: string,
+      requestId: string,
+      upgradedState: Record<string, unknown>
+    ) => ({
+      requestId,
+      sourceRevision,
+      sourcePayloadHash,
+      restoredRevision: 8,
+      safetyLabelId: safetyBackupId,
+      upgradedState
+    }));
+    const api: AutomaticAccountBackupApi = {
+      ...baseApi,
+      list: vi.fn(async () => ({ ...baseList, labels: [sourceLabel] })),
+      preview: vi.fn(async () => preview),
+      restore: vi.fn(async () => {
+        throw new Error('ordinary restore must not be used for an older backup');
+      }),
+      restoreUpgraded
+    };
+
+    render(
+      <AutomaticAccountBackupPanel
+        api={api}
+        accountId={accountId}
+        authRefreshSequence={0}
+        refreshSequence={0}
+        currentDate="2026-12-05"
+        isIdentityCurrent={() => true}
+        setupError=""
+        setupBusy={false}
+        onRetrySetup={() => {}}
+        restoreReady
+        localRaw="synthetic-local-state"
+        restoreGuard={expected => expected === 'synthetic-local-state'}
+      />
+    );
+
+    const detail = await openSavedVersion();
+    expect(detail.getByText(/v65 backup does not contain Snooze history and frozen scores or planning settings/)).toBeTruthy();
+    fireEvent.click(detail.getByRole('button', { name: 'Restore this backup' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Restore this backup?' });
+    expect(within(dialog).getByText(/explicit upgrade, not a merge/i)).toBeTruthy();
+    expect(within(dialog).getByText(/selected saved version stays unchanged/i)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Restore this backup' }));
+
+    expect(await screen.findByText(/Backup restored\. Your previous account data is available as a protected recovery copy/)).toBeTruthy();
+    expect(restoreUpgraded).toHaveBeenCalledOnce();
+    expect(api.restore).not.toHaveBeenCalled();
+    const restored = restoreUpgraded.mock.calls[0]?.[5];
+    expect(restored).toMatchObject({
+      prayers: sourceState.prayers,
+      classicField: { keep: true },
+      tend2AuthenticatedEnvelope: {
+        schemaVersion: 68,
+        data: { planningSettings: [], planningPlans: [] }
+      }
+    });
+    expect(sourceState.tend2AuthenticatedEnvelope.schemaVersion).toBe(65);
   });
 
   it('shows capacity refusal without claiming the account changed', async () => {

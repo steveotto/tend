@@ -551,6 +551,21 @@ describe('Pages production artifact', () => {
     }
   });
 
+  it('uses the same React application bundle at the root and /app-preview while keeping Classic separate', () => {
+    const rootHtml = readFileSync(path.resolve(artifactDirectory, 'index.html'), 'utf8');
+    const previewHtml = readFileSync(path.resolve(artifactDirectory, 'app-preview.html'), 'utf8');
+    const rootBundle = rootHtml.match(/<script type="module" crossorigin src="([^"]+\.js)"><\/script>/)?.[1];
+    const previewBundle = previewHtml.match(/<script type="module" crossorigin src="([^"]+\.js)"><\/script>/)?.[1];
+
+    assert.ok(rootBundle, 'The authenticated root should load the React application bundle.');
+    assert.equal(previewBundle, rootBundle, '/app-preview should not build a parallel React application.');
+    assert.match(
+      readFileSync(path.resolve(artifactDirectory, 'classic/index.html'), 'utf8'),
+      /app-cloud\.js/
+    );
+    assert.notEqual(rootBundle, '/classic/app-cloud.js');
+  });
+
   it('defines every production stylesheet custom property that has no fallback', () => {
     const rootHtml = readFileSync(path.resolve(artifactDirectory, 'index.html'), 'utf8');
     const definitions = new Set<string>();

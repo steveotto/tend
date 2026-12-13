@@ -68,11 +68,14 @@ export const PREVIEW_V58_RECOVERY_KEY = 'tend2:synthetic-preview:v58-recovery';
 export const PREVIEW_V59_RECOVERY_KEY = 'tend2:synthetic-preview:v59-recovery';
 export const PREVIEW_V60_RECOVERY_KEY = 'tend2:synthetic-preview:v60-recovery';
 export const PREVIEW_V65_RECOVERY_KEY = 'tend2:synthetic-preview:v65-recovery';
+export const PREVIEW_V66_RECOVERY_KEY = 'tend2:synthetic-preview:v66-recovery';
+export const PREVIEW_V67_RECOVERY_KEY = 'tend2:synthetic-preview:v67-recovery';
+export const PREVIEW_V68_RECOVERY_KEY = 'tend2:synthetic-preview:v68-recovery';
 
 type RecoverablePreviewSchemaVersion =
   | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17
   | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 31 | 32 | 33 | 34 | 35 | 36
-  | 37 | 38 | 39 | 40 | 41 | 42 | 43 | 44 | 45 | 46 | 47 | 48 | 49 | 50 | 51 | 52 | 53 | 54 | 55 | 56 | 57 | 58 | 59 | 60 | 65;
+  | 37 | 38 | 39 | 40 | 41 | 42 | 43 | 44 | 45 | 46 | 47 | 48 | 49 | 50 | 51 | 52 | 53 | 54 | 55 | 56 | 57 | 58 | 59 | 60 | 65 | 66 | 67 | 68;
 
 const recoveryKeys = {
   1: PREVIEW_V1_RECOVERY_KEY,
@@ -135,7 +138,10 @@ const recoveryKeys = {
   58: PREVIEW_V58_RECOVERY_KEY,
   59: PREVIEW_V59_RECOVERY_KEY,
   60: PREVIEW_V60_RECOVERY_KEY,
-  65: PREVIEW_V65_RECOVERY_KEY
+  65: PREVIEW_V65_RECOVERY_KEY,
+  66: PREVIEW_V66_RECOVERY_KEY,
+  67: PREVIEW_V67_RECOVERY_KEY,
+  68: PREVIEW_V68_RECOVERY_KEY
 } as const satisfies Record<RecoverablePreviewSchemaVersion, string>;
 
 export type ProposedRecoveryResult =

@@ -10,7 +10,7 @@ import { cardioWeekStart } from '../src/domain/cardio.ts';
 import { formatScore } from '../src/domain/score-display.ts';
 import { localDateTimeInZone } from '../src/domain/rhythm-completion.ts';
 import { localDateInTimeZone, localTimeInTimeZone } from '../src/domain/rhythm-occurrences.ts';
-import { defaultCustomPriorityEndDate, formatRhythmPriorityDate } from '../src/domain/rhythm-priority.ts';
+import { defaultCustomPriorityEndDate } from '../src/domain/rhythm-priority.ts';
 import {
   createRhythmSeason,
   createUnknownRhythmSeason,
@@ -13399,7 +13399,7 @@ describe('Tend Today preview', () => {
     expect(screen.getByRole('heading', { name: /This week/, level: 2 })).toBeTruthy();
     expect(screen.queryByRole('heading', { name: /Coming up · Time to plan/, level: 2 })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Edit Rhythm / })).toBeNull();
-    expect(screen.getAllByRole('button', { name: /^Prioritize / }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('button', { name: /^Set priority / }).length).toBeGreaterThan(0);
 
     await user.click(screen.getByRole('tab', { name: 'Review' }));
     await screen.findByRole('heading', { name: 'Review', level: 1 });
@@ -13548,13 +13548,11 @@ describe('Tend Today preview', () => {
     const app = render(<App identity={identityA} />);
     await user.click(await screen.findByRole('button', { name: 'Survey' }));
     await user.click(screen.getByRole('tab', { name: 'Ahead' }));
-    await user.click(screen.getByRole('button', { name: 'Prioritize Review sample' }));
+    await user.click(screen.getByRole('button', { name: 'Set priority for Review sample' }));
 
-    const confirmation = screen.getByRole('dialog', { name: 'Prioritize Review sample' });
-    expect(document.activeElement).toBe(within(confirmation).getByRole('button', { name: 'Prioritize' }));
-    expect(within(confirmation).getByRole('heading', { name: 'Prioritize this Rhythm' })).toBeTruthy();
-    expect(within(confirmation).getByText(/Period: .* through .*/)).toBeTruthy();
-    await user.click(within(confirmation).getByRole('button', { name: 'Prioritize' }));
+    const confirmation = screen.getByRole('dialog', { name: 'Set priority for Review sample' });
+    expect(within(confirmation).getByRole('heading', { name: 'Set priority period' })).toBeTruthy();
+    await user.click(within(confirmation).getByRole('button', { name: 'Set priority' }));
 
     await waitFor(() => {
       const savedA = parsePreviewBackup(
@@ -13566,7 +13564,8 @@ describe('Tend Today preview', () => {
         endDateExclusive: expect.any(String)
       });
     });
-    expect(screen.getByRole('button', { name: 'Remove prioritization for Review sample' })
+    expect(within(screen.getByRole('region', { name: 'Your priorities' }).getElementsByTagName('li')[0]!)
+      .getByRole('button', { name: 'Edit priority period for Review sample' })
       .getAttribute('aria-pressed')).toBe('true');
     const priorities = screen.getByRole('region', { name: 'Your priorities' });
     expect(within(priorities).getByText(/Priority period:/)).toBeTruthy();
@@ -13576,14 +13575,15 @@ describe('Tend Today preview', () => {
     await screen.findByRole('button', { name: 'Survey' });
     await user.click(screen.getByRole('button', { name: 'Survey' }));
     await user.click(screen.getByRole('tab', { name: 'Ahead' }));
-    expect(screen.getByRole('button', { name: 'Prioritize Review sample' })
+    expect(screen.getByRole('button', { name: 'Set priority for Review sample' })
       .getAttribute('aria-pressed')).toBe('false');
 
     app.rerender(<App identity={identityA} />);
     await screen.findByRole('button', { name: 'Survey' });
     await user.click(screen.getByRole('button', { name: 'Survey' }));
     await user.click(screen.getByRole('tab', { name: 'Ahead' }));
-    await user.click(screen.getByRole('button', { name: 'Remove prioritization for Review sample' }));
+    await user.click(screen.getAllByRole('button', { name: 'Edit priority period for Review sample' })[0]!);
+    await user.click(screen.getByRole('button', { name: 'End priority' }));
     await waitFor(() => {
       const savedA = parsePreviewBackup(
         window.localStorage.getItem(`${PREVIEW_ACCOUNT_STORAGE_PREFIX}:${accountA}`)!,
@@ -13611,7 +13611,7 @@ describe('Tend Today preview', () => {
     render(<App />);
 
     const doneRow = await screen.findByRole('button', { name: /Review sample, prioritized/ });
-    expect(doneRow.className).toContain('home-today-plan__row--prioritized');
+    expect(doneRow.closest('.home-today-plan__item')?.className).toContain('rhythm-card--prioritized');
     expect(doneRow.querySelector('svg')?.getAttribute('fill')).toBe('currentColor');
   });
 
@@ -13642,17 +13642,17 @@ describe('Tend Today preview', () => {
       && within(item).queryByText('Today', { exact: true })
     );
     expect(todayOccurrence).toBeDefined();
-    await user.click(within(todayOccurrence!).getByRole('button', { name: 'Prioritize Review sample' }));
+    await user.click(within(todayOccurrence!).getByRole('button', { name: 'Set priority for Review sample' }));
 
-    const confirmation = screen.getByRole('dialog', { name: 'Prioritize Review sample' });
-    const endDateInput = within(confirmation).getByLabelText('Highlight through') as HTMLInputElement;
+    const confirmation = screen.getByRole('dialog', { name: 'Set priority for Review sample' });
+    await user.click(within(confirmation).getByRole('radio', { name: 'Custom dates…' }));
+    const endDateInput = within(confirmation).getByLabelText('Ends (inclusive)') as HTMLInputElement;
     const defaultEndDate = defaultCustomPriorityEndDate(today);
+    expect(endDateInput.value).toBe(today);
+    fireEvent.change(endDateInput, { target: { value: defaultEndDate } });
     expect(endDateInput.value).toBe(defaultEndDate);
-    expect(within(confirmation).getByText(new RegExp(
-      `Highlight its occurrences through ${formatRhythmPriorityDate(defaultEndDate, { weekday: 'long' })}`
-    ))).toBeTruthy();
 
-    await user.click(within(confirmation).getByRole('button', { name: 'Prioritize' }));
+    await user.click(within(confirmation).getByRole('button', { name: 'Set priority' }));
     await waitFor(() => {
       const saved = parsePreviewBackup(
         window.localStorage.getItem(PREVIEW_STORAGE_KEY)!,

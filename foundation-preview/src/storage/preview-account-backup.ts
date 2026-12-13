@@ -122,6 +122,14 @@ export type AutomaticAccountBackupApi = {
     expectedPayloadHash: string,
     requestId: string
   ) => Promise<AutomaticAccountBackupRestoreResult>;
+  restoreUpgraded?: (
+    labelId: string,
+    expectedRevision: number,
+    expectedSourceRevision: number,
+    expectedPayloadHash: string,
+    requestId: string,
+    upgradedState: Record<string, unknown>
+  ) => Promise<AutomaticAccountBackupRestoreResult>;
 };
 
 export type PreviewAccountBackupApi = {
@@ -196,12 +204,23 @@ export type AutomaticAccountBackupSupabaseClient = {
         p_request_id: string;
       }
     ): PromiseLike<SupabaseResult>;
+    (
+      functionName: 'tend_restore_account_backup_upgrade',
+      parameters: {
+        p_label_id: string;
+        p_expected_revision: number;
+        p_expected_source_revision: number;
+        p_expected_payload_hash: string;
+        p_request_id: string;
+        p_upgraded_state: Record<string, unknown>;
+      }
+    ): PromiseLike<SupabaseResult>;
   };
 };
 
 export class PreviewAccountBackupError extends Error {
   constructor(
-    readonly kind: 'stale' | 'request' | 'invalid' | 'recovery-conflict',
+    readonly kind: 'stale' | 'request' | 'invalid' | 'unsupported' | 'recovery-conflict',
     message: string,
     readonly diagnostic?: PreviewValidationDiagnostic,
     readonly safeError?: DiagnosticSafeError
@@ -399,9 +418,133 @@ export function createPreviewAccountBackupApi(
   };
 }
 
+type AutomaticBackupRestoreCall =
+  | {
+    kind: 'ordinary';
+    parameters: {
+      p_label_id: string;
+      p_expected_revision: number;
+      p_expected_source_revision: number;
+      p_expected_payload_hash: string;
+      p_request_id: string;
+    };
+  }
+  | {
+    kind: 'upgrade';
+    parameters: {
+      p_label_id: string;
+      p_expected_revision: number;
+      p_expected_source_revision: number;
+      p_expected_payload_hash: string;
+      p_request_id: string;
+      p_upgraded_state: Record<string, unknown>;
+    };
+  };
+
 export function createAutomaticAccountBackupApi(
   client: AutomaticAccountBackupSupabaseClient
 ): AutomaticAccountBackupApi {
+  async function restore(
+    call: AutomaticBackupRestoreCall,
+    expected: {
+      requestId: string;
+      sourceRevision: number;
+      sourcePayloadHash: string;
+      currentRevision: number;
+      upgrade: boolean;
+    }
+  ): Promise<AutomaticAccountBackupRestoreResult> {
+    let response: SupabaseResult;
+    try {
+      if (call.kind === 'upgrade') {
+        response = await client.rpc('tend_restore_account_backup_upgrade', call.parameters);
+      } else {
+        response = await client.rpc('tend_restore_account_backup', call.parameters);
+      }
+    } catch (error) {
+      throw new PreviewAccountBackupError(
+        'request',
+        'The restore request could not be confirmed. Its outcome is unknown; refresh backup history before trying again.',
+        undefined,
+        safeServiceError(error)
+      );
+    }
+    if (response.error !== null) {
+      const code = errorCode(response.error);
+      const serverMessage = isRecord(response.error) && typeof response.error.message === 'string'
+        ? response.error.message
+        : '';
+      if (serverMessage.startsWith('TEND_COMPATIBILITY:')) {
+        throw new PreviewAccountBackupError(
+          'unsupported',
+          'This backup or account format is not supported by this restore path. Update Tend and reload before retrying. No restore was applied.'
+        );
+      }
+      if (code === '40001' || serverMessage === 'Stale account revision') {
+        throw new PreviewAccountBackupError(
+          'stale',
+          'The account changed after review. No restore was applied; refresh history and resolve sync before trying again.',
+          undefined,
+          { category: 'conflict', backendCode: code ?? '40001' }
+        );
+      }
+      if (code === 'P0002') {
+        throw new PreviewAccountBackupError(
+          'request',
+          'The selected checkpoint is no longer available or ready. Refresh backup history and preview it again.',
+          undefined,
+          safeServiceError(response.error)
+        );
+      }
+      if (code === '54000' || code === '53100') {
+        throw new PreviewAccountBackupError(
+          'request',
+          'The protected safety copy or restore could not fit within the existing backup capacity. No account data was changed.',
+          undefined,
+          safeServiceError(response.error)
+        );
+      }
+      if (code === '0A000' || code === '22000' || code === '22023') {
+        throw new PreviewAccountBackupError(
+          'invalid',
+          'The selected checkpoint failed format, schema, or integrity validation. No account data was changed.',
+          undefined,
+          safeServiceError(response.error)
+        );
+      }
+      throw new PreviewAccountBackupError(
+        'request',
+        code === '42501'
+          ? 'Restore access was denied. No account data was changed.'
+          : 'The restore request failed. Its outcome could not be confirmed; refresh backup history before trying again.',
+        undefined,
+        safeServiceError(response.error)
+      );
+    }
+    const result = response.data;
+    if (!isRecord(result)
+      || result.requestId !== expected.requestId
+      || !Number.isSafeInteger(result.sourceRevision)
+      || result.sourceRevision !== expected.sourceRevision
+      || result.sourcePayloadHash !== expected.sourcePayloadHash
+      || !Number.isSafeInteger(result.restoredRevision)
+      || (result.restoredRevision as number) <= expected.currentRevision
+      || !isUuid(result.safetyLabelId)
+      || (expected.upgrade && result.upgradeApplied !== true)) {
+      throw new PreviewAccountBackupError(
+        'invalid',
+        'The restore service returned an incomplete result. Check backup history before retrying.'
+      );
+    }
+    return {
+      requestId: expected.requestId,
+      sourceRevision: result.sourceRevision as number,
+      sourcePayloadHash: result.sourcePayloadHash as string,
+      restoredRevision: result.restoredRevision as number,
+      safetyLabelId: result.safetyLabelId
+    };
+  }
+
   const api: AutomaticAccountBackupApi = {
     initialize: async timeZone => parseAutomaticBackupSettings(
       await automaticBackupRpc(
@@ -440,90 +583,66 @@ export function createAutomaticAccountBackupApi(
           'The selected backup restore request is invalid. No account data was changed.'
         );
       }
-      let response: SupabaseResult;
-      try {
-        response = await client.rpc('tend_restore_account_backup', {
+      return restore({
+        kind: 'ordinary',
+        parameters: {
           p_label_id: labelId,
           p_expected_revision: expectedRevision,
           p_expected_source_revision: expectedSourceRevision,
           p_expected_payload_hash: expectedPayloadHash,
           p_request_id: requestId
-        });
-      } catch (error) {
-        throw new PreviewAccountBackupError(
-          'request',
-          'The restore request could not be confirmed. Its outcome is unknown; refresh backup history before trying again.',
-          undefined,
-          safeServiceError(error)
-        );
-      }
-      if (response.error !== null) {
-        const code = errorCode(response.error);
-        const serverMessage = isRecord(response.error) && typeof response.error.message === 'string'
-          ? response.error.message
-          : '';
-        if (code === '40001' || serverMessage === 'Stale account revision') {
-          throw new PreviewAccountBackupError(
-            'stale',
-            'The account changed after review. No restore was applied; refresh history and resolve sync before trying again.',
-            undefined,
-            { category: 'conflict', backendCode: code ?? '40001' }
-          );
         }
-        if (code === 'P0002') {
-          throw new PreviewAccountBackupError(
-            'request',
-            'The selected checkpoint is no longer available or ready. Refresh backup history and preview it again.',
-            undefined,
-            safeServiceError(response.error)
-          );
-        }
-        if (code === '54000' || code === '53100') {
-          throw new PreviewAccountBackupError(
-            'request',
-            'The protected safety copy or restore could not fit within the existing backup capacity. No account data was changed.',
-            undefined,
-            safeServiceError(response.error)
-          );
-        }
-        if (code === '0A000' || code === '22000' || code === '22023') {
-          throw new PreviewAccountBackupError(
-            'invalid',
-            'The selected checkpoint failed format, schema, or integrity validation. No account data was changed.',
-            undefined,
-            safeServiceError(response.error)
-          );
-        }
-        throw new PreviewAccountBackupError(
-          'request',
-          code === '42501'
-            ? 'Restore access was denied. No account data was changed.'
-            : 'The restore request failed. Its outcome could not be confirmed; refresh backup history before trying again.',
-          undefined,
-          safeServiceError(response.error)
-        );
-      }
-      const result = response.data;
-      if (!isRecord(result)
-        || result.requestId !== requestId
-        || !Number.isSafeInteger(result.sourceRevision)
-        || result.sourceRevision !== expectedSourceRevision
-        || result.sourcePayloadHash !== expectedPayloadHash
-        || !Number.isSafeInteger(result.restoredRevision)
-        || (result.restoredRevision as number) <= expectedRevision
-        || !isUuid(result.safetyLabelId)) {
+      }, {
+        requestId,
+        sourceRevision: expectedSourceRevision,
+        sourcePayloadHash: expectedPayloadHash,
+        currentRevision: expectedRevision,
+        upgrade: false
+      });
+    },
+    restoreUpgraded: async (
+      labelId,
+      expectedRevision,
+      expectedSourceRevision,
+      expectedPayloadHash,
+      requestId,
+      upgradedState
+    ) => {
+      const envelope = isRecord(upgradedState)
+        ? upgradedState.tend2AuthenticatedEnvelope
+        : null;
+      if (!isUuid(labelId) || !isUuid(requestId)
+        || !Number.isSafeInteger(expectedRevision) || expectedRevision < 1
+        || !Number.isSafeInteger(expectedSourceRevision) || expectedSourceRevision < 1
+        || !isSha256Hex(expectedPayloadHash)
+        || !isRecord(upgradedState)
+        || !isRecord(envelope)
+        || envelope.format !== 'tend.synthetic-preview'
+        || envelope.schemaVersion !== PREVIEW_SCHEMA_VERSION
+        || !isRecord(envelope.data)
+        || Object.keys(envelope).length !== 3) {
         throw new PreviewAccountBackupError(
           'invalid',
-          'The restore service returned an incomplete result. Check backup history before retrying.'
+          'The upgraded backup restore request is invalid. No account data was changed.'
         );
       }
-      return {
+      return restore({
+        kind: 'upgrade',
+        parameters: {
+          p_label_id: labelId,
+          p_expected_revision: expectedRevision,
+          p_expected_source_revision: expectedSourceRevision,
+          p_expected_payload_hash: expectedPayloadHash,
+          p_request_id: requestId,
+          p_upgraded_state: upgradedState
+        }
+      }, {
         requestId,
-        sourceRevision: result.sourceRevision as number,
-        sourcePayloadHash: result.sourcePayloadHash as string,
-        restoredRevision: result.restoredRevision as number,
-        safetyLabelId: result.safetyLabelId
-      };
+        sourceRevision: expectedSourceRevision,
+        sourcePayloadHash: expectedPayloadHash,
+        currentRevision: expectedRevision,
+        upgrade: true
+      });
     }
   };
   return api;
@@ -681,6 +800,17 @@ async function automaticBackupRpc(
   const { data, error } = await request();
   if (error !== null) {
     const code = errorCode(error);
+    const serverMessage = isRecord(error) && typeof error.message === 'string'
+      ? error.message
+      : '';
+    if (serverMessage.startsWith('TEND_COMPATIBILITY:')) {
+      throw new PreviewAccountBackupError(
+        'unsupported',
+        `Could not ${action}: this backup schema is not supported by the current service. Update Tend before continuing; no account data was changed.`,
+        undefined,
+        safeServiceError(error)
+      );
+    }
     const message = code === '42501'
       ? `Could not ${action}: the backup service denied authorization (42501).`
       : code === 'PGRST202'

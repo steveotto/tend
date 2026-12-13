@@ -186,6 +186,8 @@ export function migratePreviewToProposedV4(
         todayView: 'now',
         surveyTab: 'review',
         surveyAheadPinnedItems: [],
+        planningSettings: [],
+        planningPlans: [],
         textSize: 'small',
         calendarSources: parsed.envelope.data.calendarSources
       }

@@ -2,6 +2,7 @@ import type { FocusEvent, ReactNode } from 'react';
 import type { RhythmPreview } from '../domain/preview-data.ts';
 import { localDateInTimeZone } from '../domain/rhythm-occurrences.ts';
 import { isRhythmPriorityActiveOnDate } from '../domain/rhythm-priority.ts';
+import { activeRhythmSnooze, formatSnoozeSummary } from '../domain/rhythm-snooze.ts';
 import { RhythmPriorityStar } from './RhythmPriorityStar.tsx';
 import {
   selectTendedRhythmSectionOrder,
@@ -13,6 +14,7 @@ type Props = {
   tendedRhythmIds: ReadonlySet<string>;
   displayItems: readonly TendedRhythmDisplayItem[];
   expandedRhythmIds: ReadonlySet<string>;
+  statusInstant?: Date;
   onToggleRhythm: (rhythmId: string) => void;
   itemProps: (rhythmId: string) => {
     className: string;
@@ -31,6 +33,7 @@ export function TendedRhythmItems({
   tendedRhythmIds,
   displayItems,
   expandedRhythmIds,
+  statusInstant = new Date(),
   onToggleRhythm,
   itemProps,
   className,
@@ -64,8 +67,10 @@ export function TendedRhythmItems({
           ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
         const priorityDate = item.dateTime
           ? localDateInTimeZone(new Date(item.dateTime), timeZone)
-          : localDateInTimeZone(new Date(), timeZone);
+          : localDateInTimeZone(statusInstant, timeZone);
         const prioritized = isRhythmPriorityActiveOnDate(rhythm.priority, priorityDate);
+        const snooze = activeRhythmSnooze(rhythm.snoozePeriods, statusInstant);
+        const snoozeLabel = snooze ? formatSnoozeSummary(snooze) : null;
         return (
           <div key={rhythm.id} {...props}>
             <div className="tended-rhythm-done-row__item">
@@ -73,15 +78,16 @@ export function TendedRhythmItems({
                 type="button"
                 className={`tended-rhythm-done-row${item.carriesOver
                   ? ' tended-rhythm-done-row--carry-over'
-                  : ''}${prioritized ? ' tended-rhythm-done-row--prioritized' : ''}`}
+                  : ''}${prioritized ? ' tended-rhythm-done-row--prioritized' : ''}${snooze ? ' tended-rhythm-done-row--snoozed' : ''}`}
                 data-tended-rhythm-done-button={item.rhythm.id}
                 aria-expanded={expanded}
-                aria-label={`${item.rhythm.title}${prioritized ? ', prioritized' : ''}, ${item.timeLabel}`}
+                aria-label={`${item.rhythm.title}${prioritized ? ', prioritized' : ''}${snoozeLabel ? `, ${snoozeLabel}` : ''}, ${item.timeLabel}`}
                 onClick={() => onToggleRhythm(item.rhythm.id)}
               >
                 <span className="tended-rhythm-done-row__check" aria-hidden="true">✓</span>
                 <span className="tended-rhythm-done-row__title">{item.rhythm.title}</span>
                 {prioritized && <RhythmPriorityStar filled className="tended-rhythm-done-row__priority" />}
+                {snoozeLabel && <span className="home-today-plan__snooze-label">Zzz · {snoozeLabel}</span>}
                 {item.dateTime
                   ? <time className="tended-rhythm-done-row__time" dateTime={item.dateTime}>{item.timeLabel}</time>
                   : <span className="tended-rhythm-done-row__time">{item.timeLabel}</span>}

@@ -69,6 +69,9 @@ import {
   PREVIEW_V59_RECOVERY_KEY,
   PREVIEW_V60_RECOVERY_KEY,
   PREVIEW_V65_RECOVERY_KEY,
+  PREVIEW_V66_RECOVERY_KEY,
+  PREVIEW_V67_RECOVERY_KEY,
+  PREVIEW_V68_RECOVERY_KEY,
   preserveProposedV4SourceRecovery,
   proposedV4RecoveryKeyForRaw,
   proposedV4SourceVersionForRaw
@@ -139,7 +142,10 @@ export {
   PREVIEW_V58_RECOVERY_KEY,
   PREVIEW_V59_RECOVERY_KEY,
   PREVIEW_V60_RECOVERY_KEY,
-  PREVIEW_V65_RECOVERY_KEY
+  PREVIEW_V65_RECOVERY_KEY,
+  PREVIEW_V66_RECOVERY_KEY,
+  PREVIEW_V67_RECOVERY_KEY,
+  PREVIEW_V68_RECOVERY_KEY
 };
 
 export const PREVIEW_CATEGORY_RECOVERY_KEY = `${PREVIEW_STORAGE_KEY}:v32-category-recovery`;
@@ -1281,6 +1287,10 @@ function createPreviewRecoveryPreparation(
   recoveryCache: Map<string, string>
 ): (raw: string) => PreviewRecoveryPreparationResult | Promise<PreviewRecoveryPreparationResult> {
   return raw => {
+    const sourceVersion = proposedV4SourceVersionForRaw(raw);
+    if (sourceVersion === null || sourceVersion === PREVIEW_SCHEMA_VERSION) {
+      return { kind: 'not-needed' };
+    }
     const recoveryKey = proposedV4RecoveryKeyForRaw(raw);
     if (!recoveryKey) return { kind: 'not-needed' };
 

@@ -20,6 +20,7 @@ import { migratePreviewToProposedV4 } from '../src/domain/preview-v4-migration.t
 import {
   PREVIEW_V53_RECOVERY_KEY,
   PREVIEW_V54_RECOVERY_KEY,
+  PREVIEW_V68_RECOVERY_KEY,
   proposedV4RecoveryKeyForRaw
 } from '../src/storage/preview-v4-recovery.ts';
 import { MemoryStorage } from './memory-storage.ts';
@@ -112,7 +113,7 @@ describe('Dating schema migration', () => {
 
     const rawV54 = JSON.stringify({ ...envelope, schemaVersion: 54 });
     expect(proposedV4RecoveryKeyForRaw(rawV54)).toBe(PREVIEW_V54_RECOVERY_KEY);
-    expect(proposedV4RecoveryKeyForRaw(JSON.stringify(envelope))).toBeNull();
+    expect(proposedV4RecoveryKeyForRaw(JSON.stringify(envelope))).toBe(PREVIEW_V68_RECOVERY_KEY);
     expect(areas.some(area => area.id === 'dating')).toBe(true);
   });
 

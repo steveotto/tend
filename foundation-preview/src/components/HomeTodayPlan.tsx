@@ -7,6 +7,7 @@ import { HomeTendedRow } from './HomeTendedRow.tsx';
 import { isRhythmPriorityActiveOnDate } from '../domain/rhythm-priority.ts';
 import { localDateInTimeZone } from '../domain/rhythm-occurrences.ts';
 import { selectHomeTodayPresentation } from '../domain/home-today-presentation.ts';
+import { activeRhythmSnooze, formatSnoozeSummary, isRhythmSnoozedAt } from '../domain/rhythm-snooze.ts';
 
 export function HomeTodayPlan({ rhythms, tendedIds, instant, localDate, settings, weather, renderCard }: {
   rhythms: readonly RhythmPreview[];
@@ -25,6 +26,14 @@ export function HomeTodayPlan({ rhythms, tendedIds, instant, localDate, settings
   const id = useId();
   const displayItems = useMemo(() => new Map(selectTendedRhythmDisplayItems(rhythms, tendedIds, localDate)
     .map(item => [item.rhythm.id, item])), [rhythms, tendedIds, localDate]);
+  function isPrioritized(rhythm: RhythmPreview) {
+    const item = displayItems.get(rhythm.id);
+    const timeZone = rhythm.scoring?.timeZone
+      ?? rhythm.createdTimeZone
+      ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const priorityDate = localDateInTimeZone(item?.dateTime ? new Date(item.dateTime) : instant, timeZone);
+    return isRhythmPriorityActiveOnDate(rhythm.priority, priorityDate);
+  }
   useLayoutEffect(() => {
     const newlyTended = [...tendedIds].filter(value => !previousTended.current.has(value));
     const newlyUntended = [...previousTended.current].filter(value => !tendedIds.has(value));
@@ -43,19 +52,18 @@ export function HomeTodayPlan({ rhythms, tendedIds, instant, localDate, settings
   function toggle(rhythmId: string) {
     setExpandedIds(current => { const next = new Set(current); if (!next.delete(rhythmId)) next.add(rhythmId); return next; });
   }
-  const tendedCount = rhythms.filter(rhythm => tendedIds.has(rhythm.id)).length;
-  const untendedCount = rhythms.length - tendedCount;
-  const allTended = rhythms.length > 0 && untendedCount === 0;
+  const activeRhythms = rhythms.filter(rhythm => !isRhythmSnoozedAt(rhythm.snoozePeriods, instant));
+  const snoozedRhythms = rhythms.filter(rhythm => isRhythmSnoozedAt(rhythm.snoozePeriods, instant));
+  const tendedCount = activeRhythms.filter(rhythm => tendedIds.has(rhythm.id)).length;
+  const untendedCount = activeRhythms.length - tendedCount;
+  const allTended = activeRhythms.length > 0 && untendedCount === 0;
   const emptySchedule = rhythms.length === 0;
-  const nothingElseScheduled = !emptySchedule && !allTended && presentation.featured.length === 0 && untendedCount > 0;
+  const nothingElseScheduled = activeRhythms.length > 0 && !allTended && presentation.featured.length === 0 && untendedCount > 0;
   const upcomingFeatured = presentation.featuredKind === 'next' && presentation.featured.length > 0;
 
   function renderGroups(groups: typeof presentation.groups) {
-    return groups.map(group => (
-      <section className="home-today-plan__group" key={group.id} aria-label={group.title}>
-        <h3><span className="home-today-plan__group-name">{group.title.toUpperCase()}</span> {group.category === 'scheduled' && <span className="home-today-plan__group-counter">{group.tended} of {group.total}</span>}</h3>
-        <div className="home-today-plan__rows">
-          {group.rhythms.map(rhythm => {
+    return groups.map(group => {
+      const rows = group.rhythms.map(rhythm => {
             const completed = tendedIds.has(rhythm.id);
             const expanded = expandedIds.has(rhythm.id);
             const item = displayItems.get(rhythm.id);
@@ -63,20 +71,26 @@ export function HomeTodayPlan({ rhythms, tendedIds, instant, localDate, settings
               .sort((a, b) => (a.completedAt ?? '').localeCompare(b.completedAt ?? '')).at(-1);
             const block = settings.blocks.find(candidate => candidate.id === group.id);
             const early = Boolean(completed && block && completion?.localTime && completion.localTime < block.start);
-            const priorityDate = localDateInTimeZone(item?.dateTime ? new Date(item.dateTime) : instant,
-              rhythm.scoring?.timeZone ?? rhythm.createdTimeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone);
-            const prioritized = completed && isRhythmPriorityActiveOnDate(rhythm.priority, priorityDate);
+            const prioritized = isPrioritized(rhythm);
+            const snooze = activeRhythmSnooze(rhythm.snoozePeriods, instant);
+            const snoozeLabel = snooze ? formatSnoozeSummary(snooze) : undefined;
             const label = completed ? item?.timeLabel ?? 'Tended today' : group.range;
             const panelId = id + '-' + rhythm.id;
-            return <div className="home-today-plan__item" key={rhythm.id} data-tended-rhythm-item={rhythm.id}>
+            return <div
+              className={`home-today-plan__item${prioritized ? ' rhythm-card--prioritized' : ''}${snooze ? ' rhythm-card--snoozed' : ''}`}
+              key={rhythm.id}
+              data-tended-rhythm-item={rhythm.id}
+            >
               {completed ? <HomeTendedRow rhythmId={rhythm.id} title={rhythm.title} prioritized={prioritized}
                 early={early} timeLabel={label ?? 'Tended today'} dateTime={item?.dateTime}
-                expanded={expanded} panelId={panelId} onToggle={() => toggle(rhythm.id)} /> : (
+                expanded={expanded} panelId={panelId} onToggle={() => toggle(rhythm.id)}
+                {...(snoozeLabel ? { snoozeLabel } : {})} /> : (
                 <button type="button" className="home-today-plan__row"
-                  aria-label={rhythm.title + (group.category === 'scheduled' ? '' : ', Flexible')}
+                  aria-label={`${rhythm.title}${snoozeLabel ? `, ${snoozeLabel}` : ''}${group.category === 'scheduled' ? '' : ', Flexible'}`}
                   aria-expanded={expanded} aria-controls={panelId} onClick={() => toggle(rhythm.id)}>
                   <span className="home-today-plan__status" aria-hidden="true" />
                   <span className="home-today-plan__title">{rhythm.title}</span>
+                  {snoozeLabel && <span className="home-today-plan__snooze-label">Zzz · {snoozeLabel}</span>}
                   {group.category !== 'scheduled' && (
                     <span className="home-today-plan__flexible">FLEXIBLE</span>
                   )}
@@ -85,15 +99,27 @@ export function HomeTodayPlan({ rhythms, tendedIds, instant, localDate, settings
               )}
               {expanded && <div className="home-today-plan__expanded" id={panelId}>{renderCard(rhythm)}</div>}
             </div>;
-          })}
-        </div>
-      </section>
-    ));
+          });
+      if (group.category === 'snoozed') {
+        return (
+          <details className="home-today-plan__group home-today-plan__snoozed-group" key={group.id}>
+            <summary><span>{group.title}</span><span>{group.rhythms.length}</span></summary>
+            <div className="home-today-plan__rows">{rows}</div>
+          </details>
+        );
+      }
+      return (
+        <section className="home-today-plan__group" key={group.id} aria-label={group.title}>
+          <h3><span className="home-today-plan__group-name">{group.title.toUpperCase()}</span> {group.category === 'scheduled' && <span className="home-today-plan__group-counter">{group.tended} of {group.total}</span>}</h3>
+          <div className="home-today-plan__rows">{rows}</div>
+        </section>
+      );
+    });
   }
   return <section className="home-today-plan" aria-label="Today's plan" ref={root}>
     <header className="home-today-plan__heading today-plan__title-row">
       <div className="today-plan__title-main"><h2 className="today-plan__heading">Today</h2>{weather}</div>
-      {rhythms.length > 0 && <span className="home-today-plan__progress today-plan__title-progress">{tendedCount} of {rhythms.length} tended</span>}
+      {activeRhythms.length > 0 && <span className="home-today-plan__progress today-plan__title-progress">{tendedCount} of {activeRhythms.length} tended</span>}
     </header>
     <div className="home-today-plan__view-switch" role="group" aria-label="Today schedule view">
       <button type="button" aria-pressed={scheduleView === 'now'} onClick={() => setScheduleView('now')}>Now</button>
@@ -101,18 +127,33 @@ export function HomeTodayPlan({ rhythms, tendedIds, instant, localDate, settings
     </div>
     {emptySchedule ? (
       <p className="home-today-plan__empty" role="status">No Rhythms scheduled today.</p>
+    ) : activeRhythms.length === 0 && snoozedRhythms.length > 0 ? (
+      <div className="home-today-plan__empty-action">
+        <p className="home-today-plan__empty" role="status">No active Rhythms today.</p>
+        <button type="button" className="btn mini ghost" onClick={() => setScheduleView('full')}>
+          View Snoozed · {snoozedRhythms.length}
+        </button>
+      </div>
     ) : allTended ? (
       <p className="home-today-plan__empty" role="status">You’re all set for today.</p>
     ) : upcomingFeatured ? (
       <>
         <p className="home-today-plan__empty" role="status">Nothing due now</p>
-        {presentation.featured.map(rhythm => <div className="home-today-plan__featured" key={rhythm.id} data-tended-rhythm-item={rhythm.id}>
+        {presentation.featured.map(rhythm => <div
+          className={`home-today-plan__featured${isPrioritized(rhythm) ? ' rhythm-card--prioritized' : ''}`}
+          key={rhythm.id}
+          data-tended-rhythm-item={rhythm.id}
+        >
           <span className="home-today-plan__tag">UP NEXT · {presentation.featuredGroup?.title.toUpperCase()}</span>
           {renderCard(rhythm)}
         </div>)}
       </>
     ) : presentation.featured.length > 0 ? (
-      presentation.featured.map(rhythm => <div className="home-today-plan__featured" key={rhythm.id} data-tended-rhythm-item={rhythm.id}>
+      presentation.featured.map(rhythm => <div
+        className={`home-today-plan__featured${isPrioritized(rhythm) ? ' rhythm-card--prioritized' : ''}`}
+        key={rhythm.id}
+        data-tended-rhythm-item={rhythm.id}
+      >
         <span className="home-today-plan__tag">NOW · {presentation.featuredGroup?.title.toUpperCase()}</span>
         {renderCard(rhythm)}
       </div>)

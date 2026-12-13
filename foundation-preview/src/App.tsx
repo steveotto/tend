@@ -20,6 +20,8 @@ import {
 } from './domain/foundation-rhythm-associations.ts';
 import type { FoundationRhythmAssociationChange } from './domain/foundation-rhythm-associations.ts';
 import {
+  rhythmDueTimeForValue,
+  scoreRhythmAtSnoozeStart,
   selectFoundationRhythmScores,
   selectFoundationRhythmScoresAtLocalDate
 } from './domain/foundation-scoring.ts';
@@ -196,9 +198,12 @@ import {
   selectSurveyPeriodRhythms,
   selectSurveyPreviousEvaluationDate,
   selectSurveyReviewTrend,
-  selectSurveyScheduledOccurrenceCounts
+  selectSurveyScheduledOccurrenceCounts,
+  shiftSurveyMonth
 } from './domain/survey-review.ts';
 import type { SurveyReviewScope } from './domain/survey-review.ts';
+import type { PlanningLeadTime, PlanningPlan } from './domain/planning.ts';
+import { planningSettingId } from './domain/planning.ts';
 import { selectSurveyAhead } from './domain/survey-ahead.ts';
 import {
   deleteDatedCompletion,
@@ -212,6 +217,7 @@ import { rhythmScheduleForDate } from './domain/rhythm-schedule.ts';
 import { selectFocusData, selectFocusRhythms } from './domain/focus.ts';
 import {
   selectCalendarEventsFromEnabledSources,
+  zonedWallTimeToInstant,
   type CalendarEvent
 } from './domain/calendar-events.ts';
 import { selectSatisfiedRhythmIds, selectTendedRhythmDisplayIds } from './domain/category-rhythms.ts';
@@ -273,7 +279,14 @@ import {
 } from './domain/time-blocks.ts';
 import { rhythmSchedulesEqual } from './domain/rhythm-occurrences.ts';
 import { isRhythmPriorityPeriod } from './domain/rhythm-priority.ts';
-import type { RhythmPriorityPeriod } from './domain/rhythm-priority.ts';
+import {
+  createRhythmSnoozePeriod,
+  endRhythmSnoozePeriod,
+  rhythmPeriodsOverlap,
+  scoreSnapshotFromResult
+} from './domain/rhythm-snooze.ts';
+import type { RhythmSnoozePeriod } from './domain/rhythm-snooze.ts';
+import type { ResolvedRhythmPeriod } from './domain/rhythm-period.ts';
 import {
   browserPreviewStorage,
   listenForPreviewChanges,
@@ -1540,13 +1553,29 @@ function PreviewWorkspace({
   const currentReviewWeekStartDate = mondayWeekStartForDate(currentDate);
   const selectedSurveyTab = previewData.surveyTab ?? 'review';
   const reviewMonthRange = selectSurveyMonthRange(weeklyReviewMonthAnchorDate, currentDate);
+  const reviewThreeMonthFirstDate = `${weeklyReviewMonthAnchorDate.slice(0, 7)}-01`;
+  const reviewThreeMonthLastAnchor = shiftSurveyMonth(reviewThreeMonthFirstDate, 2);
+  const reviewThreeMonthEndDate = (() => {
+    const [year, month] = reviewThreeMonthLastAnchor.slice(0, 7).split('-').map(Number);
+    const end = new Date(Date.UTC(year!, month!, 0)).getUTCDate();
+    return `${reviewThreeMonthLastAnchor.slice(0, 7)}-${String(end).padStart(2, '0')}`;
+  })();
+  const reviewThreeMonthLastDate = reviewThreeMonthFirstDate.slice(0, 7) === currentDate.slice(0, 7)
+    || reviewThreeMonthEndDate >= currentDate
+    && reviewThreeMonthFirstDate <= currentDate
+      ? (currentDate < reviewThreeMonthEndDate ? currentDate : reviewThreeMonthEndDate)
+      : reviewThreeMonthEndDate;
   const reviewFirstDate = weeklyReviewScope === 'week'
     ? weeklyReviewWeekStartDate
-    : reviewMonthRange.firstDate;
+    : weeklyReviewScope === 'three-month'
+      ? reviewThreeMonthFirstDate
+      : reviewMonthRange.firstDate;
   const weeklyReviewWeekEndDate = addCalendarDays(weeklyReviewWeekStartDate, 6);
   const reviewLastDate = weeklyReviewScope === 'week'
     ? weeklyReviewWeekEndDate
-    : reviewMonthRange.lastDate;
+    : weeklyReviewScope === 'three-month'
+      ? reviewThreeMonthLastDate
+      : reviewMonthRange.lastDate;
   const reviewOccurrenceSelection = selectSurveyReviewOccurrences({
     rhythms: editableTodayRhythms,
     people: peopleWithPhotos,
@@ -1652,7 +1681,9 @@ function PreviewWorkspace({
   });
   const reviewPeriodLabel = weeklyReviewScope === 'week'
     ? surveyWeekLabel(reviewFirstDate, reviewLastDate)
-    : reviewMonthRange.label;
+    : weeklyReviewScope === 'three-month'
+      ? `${reviewFirstDate} – ${reviewLastDate}`
+      : reviewMonthRange.label;
   const reviewTrend = selectSurveyReviewTrend({
     rhythms: editableTodayRhythms,
     people: peopleWithPhotos,
@@ -1669,6 +1700,8 @@ function PreviewWorkspace({
     rhythms: editableTodayRhythms,
     prayerRequests: previewData.prayerRequests,
     people: peopleWithPhotos,
+    personDetails: previewData.personDetails,
+    peopleGroups: previewData.peopleGroups,
     calendarEvents: previewData.showCalendarOnToday
       ? selectCalendarEventsFromEnabledSources(focusCalendarEvents, previewData.calendarSources)
       : [],
@@ -1708,6 +1741,50 @@ function PreviewWorkspace({
     completedRhythmIds: completedRhythms,
     datedCompletions: previewData.datedRhythmCompletions
   });
+  useEffect(() => {
+    if (!hydrated) return;
+    const now = scoringInstant.getTime();
+    const snapshotsByRhythm = new Map<string, RhythmSnoozePeriod[]>();
+    for (const rhythm of scoredRhythms) {
+      const periods = rhythm.snoozePeriods ?? [];
+      let updated = false;
+      const nextPeriods = periods.map(period => {
+        if (period.scoreSnapshot || Date.parse(period.startsAt) > now) return period;
+        const score = scoreRhythmAtSnoozeStart({
+          rhythm,
+          period,
+          records: (rhythm.completionHistory ?? []).map(record => ({
+            ...record,
+            rhythmId: rhythm.id
+          })),
+          recordsAvailable: rhythm.completionHistory !== undefined
+            || scoreHistoryAvailableRhythmIds.has(rhythm.id),
+          archived: previewData.archivedRhythmIds.includes(rhythm.id),
+          localTimeZone,
+          timeBlockSettings: previewData.timeBlocks
+        });
+        updated = true;
+        return {
+          ...period,
+          scoreSnapshot: scoreSnapshotFromResult(score, period.startsAt)
+        };
+      });
+      if (updated) snapshotsByRhythm.set(rhythm.id, nextPeriods);
+    }
+    if (snapshotsByRhythm.size === 0) return;
+    const savedRhythms = previewData.savedRhythms.map(rhythm => {
+      const snoozePeriods = snapshotsByRhythm.get(rhythm.id);
+      return snoozePeriods ? { ...rhythm, snoozePeriods } : rhythm;
+    });
+    persistSeasonHistory({ ...previewData, savedRhythms }, 'Rhythm Snooze score snapshot');
+  }, [
+    hydrated,
+    localTimeZone,
+    previewData,
+    scoreHistoryAvailableRhythmIds,
+    scoringInstant,
+    scoredRhythms
+  ]);
   const undoableRhythms = new Set(
     [...completionStates].filter(([id, state]) => {
       if (!state.undoable) return false;
@@ -3438,24 +3515,182 @@ function PreviewWorkspace({
 
   function saveRhythmPriority(
     rhythmId: string,
-    priority: RhythmPriorityPeriod | null
+    priority: ResolvedRhythmPeriod | null,
+    replaceSnooze = false
   ): string | null {
     const rhythm = previewData.savedRhythms.find(item => item.id === rhythmId);
     if (!rhythm) return 'This Rhythm is no longer available. No priority change was saved.';
-    if (priority !== null && !isRhythmPriorityPeriod(priority)) {
+    const timeZone = rhythm.scoring?.timeZone ?? rhythm.createdTimeZone ?? localTimeZone;
+    const nextPriority = priority === null ? null : { ...priority, timeZone };
+    if (nextPriority !== null && !isRhythmPriorityPeriod(nextPriority)) {
       return 'The selected priority period is invalid. No changes were saved.';
+    }
+    const overlappingSnoozes = priority === null
+      ? []
+      : (rhythm.snoozePeriods ?? []).filter(period =>
+          period.endedAt === undefined && rhythmPeriodsOverlap(priority, period));
+    if (overlappingSnoozes.length > 0 && !replaceSnooze) {
+      return 'This priority period overlaps Snooze. Confirm the replacement before saving.';
     }
     if (priority === null && rhythm.priority === undefined) return null;
     if (priority !== null
       && rhythm.priority?.startDate === priority.startDate
-      && rhythm.priority.endDateExclusive === priority.endDateExclusive) return null;
+      && rhythm.priority.endDateExclusive === priority.endDateExclusive
+      && overlappingSnoozes.length === 0) return null;
+    const replacedSnoozes = overlappingSnoozes.map(period => {
+      const replacementPriority = priority;
+      if (!replacementPriority) return period;
+      const currentDate = localDateInTimeZone(scoringInstant, period.timeZone);
+      const currentTime = localTimeInTimeZone(scoringInstant, period.timeZone);
+      const dueTime = rhythmDueTimeForValue(
+        rhythm.timeOfDay ?? rhythmTimeValueFromLabel(rhythm.timeLabel ?? ''),
+        previewData.timeBlocks
+      );
+      if (replacementPriority.startDate <= currentDate) {
+        return endRhythmSnoozePeriod(period, {
+          endedAt: scoringInstant,
+          currentDate,
+          currentTime,
+          ...(dueTime === undefined ? {} : { dueTime })
+        });
+      }
+      const [year, month, day] = replacementPriority.startDate.split('-').map(Number);
+      const scheduledEnd = new Date(zonedWallTimeToInstant({
+        year: year!, month: month!, day: day!, hour: 0, minute: 0, second: 0
+      }, period.timeZone));
+      const endInstant = Math.max(Date.parse(period.startsAt), scheduledEnd.getTime());
+      const endDate = localDateInTimeZone(new Date(endInstant), period.timeZone);
+      return {
+        ...period,
+        endedAt: new Date(endInstant).toISOString(),
+        scorePauseEndDateExclusive: endInstant === Date.parse(period.startsAt)
+          ? period.scorePauseStartDate
+          : endDate
+      };
+    });
     const savedRhythms = previewData.savedRhythms.map(item => {
       if (item.id !== rhythmId) return item;
-      if (priority !== null) return { ...item, priority: { ...priority } };
+      const snoozePeriods = (item.snoozePeriods ?? []).map(period =>
+        replacedSnoozes.find(replaced => replaced.id === period.id) ?? period);
+      if (nextPriority !== null) return { ...item, priority: nextPriority, snoozePeriods };
       const { priority: _priority, ...withoutPriority } = item;
-      return withoutPriority;
+      return { ...withoutPriority, snoozePeriods };
     });
     return persistSeasonHistory({ ...previewData, savedRhythms }, 'Rhythm priority');
+  }
+
+  function saveRhythmSnooze(
+    rhythmId: string,
+    selectedPeriod: ResolvedRhythmPeriod,
+    replacePriority: boolean,
+    existingPeriodId?: string
+  ): string | null {
+    const rhythm = previewData.savedRhythms.find(item => item.id === rhythmId);
+    if (!rhythm) return 'This Rhythm is no longer available. No Snooze change was saved.';
+    const timeZone = rhythm.scoring?.timeZone ?? rhythm.createdTimeZone ?? localTimeZone;
+    const existingPeriod = rhythm.snoozePeriods?.find(period => period.id === existingPeriodId);
+    const overlappingPeriods = (rhythm.snoozePeriods ?? []).filter(period =>
+      period.id !== existingPeriodId
+      && period.endedAt === undefined
+      && rhythmPeriodsOverlap(selectedPeriod, period));
+    if (overlappingPeriods.length > 0) {
+      return 'This Snooze period overlaps another Snooze period. Edit that period instead.';
+    }
+    const overlapsPriority = Boolean(rhythm.priority && rhythmPeriodsOverlap(selectedPeriod, rhythm.priority));
+    if (overlapsPriority && !replacePriority) {
+      return 'This Snooze period overlaps Priority. Confirm the replacement before saving.';
+    }
+    const currentDate = localDateInTimeZone(scoringInstant, timeZone);
+    const currentTime = localTimeInTimeZone(scoringInstant, timeZone);
+    const dueTime = rhythmDueTimeForValue(
+      rhythm.timeOfDay ?? rhythmTimeValueFromLabel(rhythm.timeLabel ?? ''),
+      previewData.timeBlocks
+    );
+    const selectedStartUnchanged = existingPeriod?.startDate === selectedPeriod.startDate;
+    if (existingPeriod && !selectedStartUnchanged && selectedPeriod.startDate < currentDate) {
+      return 'A Snooze period cannot be moved into the past. No change was saved.';
+    }
+    const currentScore = selectedPeriod.startDate <= currentDate
+      ? rhythmScoreResults.get(rhythmId)
+      : undefined;
+    const created = selectedStartUnchanged
+      ? {
+          ...existingPeriod,
+          startDate: selectedPeriod.startDate,
+          endDateExclusive: selectedPeriod.endDateExclusive,
+          timeZone
+        }
+      : createRhythmSnoozePeriod({
+          id: `rhythm-snooze-${globalThis.crypto.randomUUID()}`,
+          period: selectedPeriod,
+          timeZone,
+          now: scoringInstant,
+          currentDate,
+          currentTime,
+          ...(dueTime === undefined ? {} : { dueTime }),
+          ...(currentScore === undefined
+            ? {}
+            : { scoreSnapshot: scoreSnapshotFromResult(currentScore, scoringInstant.toISOString()) })
+        });
+    const snoozePeriods = (rhythm.snoozePeriods ?? [])
+      .filter(period => period.id !== existingPeriodId)
+      .concat(created);
+    const savedRhythms = previewData.savedRhythms.map(item => {
+      if (item.id !== rhythmId) return item;
+      const updated = { ...item, snoozePeriods };
+      if (overlapsPriority) {
+        const { priority: _priority, ...withoutPriority } = updated;
+        return withoutPriority;
+      }
+      return updated;
+    });
+    return persistSeasonHistory({ ...previewData, savedRhythms }, 'Rhythm Snooze');
+  }
+
+  function savePlanningPlan(plan: PlanningPlan, leadTime: PlanningLeadTime): string | null {
+    const existingIndex = previewData.planningPlans.findIndex(item =>
+      item.sourceKind === plan.sourceKind
+      && item.sourceId === plan.sourceId
+      && item.occurrenceDate === plan.occurrenceDate);
+    const planningPlans = [...previewData.planningPlans];
+    if (existingIndex >= 0) planningPlans[existingIndex] = plan;
+    else planningPlans.push(plan);
+    const settingId = planningSettingId(plan.sourceKind, plan.sourceId);
+    const settingIndex = previewData.planningSettings.findIndex(item => item.id === settingId);
+    const settings = [...previewData.planningSettings];
+    const setting = { id: settingId, sourceKind: plan.sourceKind, sourceId: plan.sourceId, leadTime };
+    if (settingIndex >= 0) settings[settingIndex] = setting;
+    else settings.push(setting);
+    return persistSeasonHistory({
+      ...previewData,
+      planningPlans,
+      planningSettings: settings
+    }, 'Planning plan');
+  }
+
+  function endRhythmSnooze(rhythmId: string, periodId: string): string | null {
+    const rhythm = previewData.savedRhythms.find(item => item.id === rhythmId);
+    const period = rhythm?.snoozePeriods?.find(item => item.id === periodId);
+    if (!rhythm || !period || period.endedAt !== undefined) {
+      return 'This Snooze period is no longer active. No change was saved.';
+    }
+    const currentDate = localDateInTimeZone(scoringInstant, period.timeZone);
+    const currentTime = localTimeInTimeZone(scoringInstant, period.timeZone);
+    const dueTime = rhythmDueTimeForValue(
+      rhythm.timeOfDay ?? rhythmTimeValueFromLabel(rhythm.timeLabel ?? ''),
+      previewData.timeBlocks
+    );
+    const ended = endRhythmSnoozePeriod(period, {
+      endedAt: scoringInstant,
+      currentDate,
+      currentTime,
+      ...(dueTime === undefined ? {} : { dueTime })
+    });
+    const savedRhythms = previewData.savedRhythms.map(item => item.id === rhythmId
+      ? { ...item, snoozePeriods: (item.snoozePeriods ?? []).map(candidate =>
+          candidate.id === periodId ? ended : candidate) }
+      : item);
+    return persistSeasonHistory({ ...previewData, savedRhythms }, 'Rhythm Snooze');
   }
 
   function saveTimeBlockSettings(settings: PreviewData['timeBlocks']): string | null {
@@ -5647,8 +5882,15 @@ function PreviewWorkspace({
                         localTimeZone={localTimeZone || 'UTC'}
                         onOpenDetails={(rhythmId, event) => openRhythmHistory(rhythmId, event)}
                         onPersonSelect={openPersonProfile}
-                        onPrioritize={(rhythmId, period) => saveRhythmPriority(rhythmId, period)}
-                        onRemovePriority={rhythmId => saveRhythmPriority(rhythmId, null)}
+                        statusHandlers={{
+                          onSetPriority: saveRhythmPriority,
+                          onEndPriority: rhythmId => saveRhythmPriority(rhythmId, null),
+                          onSetSnooze: saveRhythmSnooze,
+                          onEndSnooze: endRhythmSnooze
+                        }}
+                        planningSettings={previewData.planningSettings}
+                        planningPlans={previewData.planningPlans}
+                        onSavePlan={savePlanningPlan}
                       />
                     )}
                 </div>
@@ -6073,7 +6315,9 @@ function PreviewWorkspace({
                   categoryHealthScores={categoryHealthScores}
                   undoableRhythmIds={undoableRhythms}
                   todayDate={currentDate}
-                  timeZone={localTimeZone}
+                  evaluationInstant={scoringInstant}
+                  completedRhythmIds={completedRhythms}
+                  timeZone={localTimeZone || 'UTC'}
                   initializing={!hydrated}
                   onPersonSelect={openPersonProfile}
                   onOpenFoundation={foundationId => navigateToFoundation(foundationId, 'today')}

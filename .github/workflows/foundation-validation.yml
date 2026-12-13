@@ -60,6 +60,11 @@ jobs:
           mkdir -p "$install_dir"
           tar --extract --xz --file "$archive" --directory "$install_dir"
           echo "$install_dir" >> "$GITHUB_PATH"
+      - name: Install Chromium for browser contracts
+        working-directory: foundation-preview
+        run: npx playwright install --with-deps chromium
+      - name: Run disposable save and backup compatibility integration
+        run: bash supabase/tests/run-tend-save-user-state-compatibility-guard.sh
       - name: Run synthetic authenticated history-to-preview integration
         run: bash supabase/tests/run-automatic-account-backup-rpc.sh
 
@@ -89,6 +94,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+          cache: npm
+          cache-dependency-path: foundation-preview/package-lock.json
+      - name: Install locked preview dependencies
+        working-directory: foundation-preview
+        run: npm ci
       - name: Run isolated PostgreSQL integration test
         run: bash supabase/tests/run-automatic-account-backups.sh
 

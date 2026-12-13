@@ -165,7 +165,8 @@ describe('Survey Ahead selector', () => {
     expect(selection.thisWeek
       .filter(item => item.rhythm?.priority
         && item.rhythm.priority.startDate <= item.date
-        && item.rhythm.priority.endDateExclusive > item.date))
+        && (item.rhythm.priority.endDateExclusive === null
+          || item.rhythm.priority.endDateExclusive > item.date)))
       .toEqual([]);
     expect(selection.thisWeek.filter(item => item.rhythm?.id === 'first-priority')
       .map(item => item.date)).toEqual(['2026-03-06', '2026-03-07', '2026-03-08']);

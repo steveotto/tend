@@ -17,6 +17,10 @@ import {
   selectFoundationScore
 } from '../src/domain/foundation-scoring.ts';
 import {
+  createRhythmSnoozePeriod,
+  scoreSnapshotFromResult
+} from '../src/domain/rhythm-snooze.ts';
+import {
   selectPersonOverallHealth,
   selectPersonRhythmHealth
 } from '../src/domain/person-health.ts';
@@ -90,6 +94,96 @@ function rhythm(
 }
 
 describe('selecting equal-weight Foundation scores', () => {
+  it('freezes one Rhythm through Snooze, keeps its real completion, and resumes without paused misses', () => {
+    const snoozed: RhythmPreview = {
+      ...rhythm('snoozed-score', 'connection'),
+      schedule: { frequency: 'daily' },
+      createdLocalDate: '2026-12-01',
+      createdLocalTime: '00:00',
+      createdDueTime: '00:00',
+      createdTimeZone: 'UTC',
+      timeOfDay: 'anytime',
+      completionHistory: ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04']
+        .map((effectiveDate, index) => ({
+          id: `snoozed-completion-${index}`,
+          effectiveDate,
+          completedAt: `${effectiveDate}T12:00:00.000Z`
+        }))
+    };
+    const surrounding: RhythmPreview = {
+      ...snoozed,
+      id: 'surrounding-score',
+      title: 'Surrounding score',
+      createdLocalDate: '2026-12-01',
+      completionHistory: []
+    };
+    const snoozeStart = new Date('2026-12-05T10:00:00.000Z');
+    const atStart = selectFoundationRhythmScores(
+      [snoozed, surrounding],
+      [],
+      new Set(),
+      snoozeStart,
+      'UTC'
+    );
+    const frozenScore = atStart.get(snoozed.id)!;
+    const period = createRhythmSnoozePeriod({
+      id: 'score-pause',
+      period: { startDate: '2026-12-05', endDateExclusive: '2026-12-08' },
+      timeZone: 'UTC',
+      now: snoozeStart,
+      currentDate: '2026-12-05',
+      currentTime: '10:00',
+      dueTime: '00:00',
+      scoreSnapshot: scoreSnapshotFromResult(frozenScore, snoozeStart.toISOString())
+    });
+    const snoozedWithCompletion: RhythmPreview = {
+      ...snoozed,
+      snoozePeriods: [period],
+      completionHistory: [
+        ...snoozed.completionHistory!,
+        {
+          id: 'genuine-snoozed-completion',
+          effectiveDate: '2026-12-06',
+          completedAt: '2026-12-06T12:00:00.000Z'
+        }
+      ]
+    };
+    const during = selectFoundationRhythmScores(
+      [snoozedWithCompletion, surrounding],
+      [],
+      new Set(),
+      new Date('2026-12-07T12:00:00.000Z'),
+      'UTC'
+    );
+    expect(during.get(snoozed.id)).toEqual(frozenScore);
+    expect(during.get(surrounding.id)).not.toEqual(atStart.get(surrounding.id));
+
+    const resumed = selectFoundationRhythmScores(
+      [snoozedWithCompletion, surrounding],
+      [],
+      new Set(),
+      new Date('2026-12-08T12:00:00.000Z'),
+      'UTC'
+    ).get(snoozed.id);
+    expect(resumed?.kind).toBe('rhythm-score');
+    if (resumed?.kind !== 'rhythm-score') return;
+    expect(resumed.consistency).toMatchObject({
+      kind: 'scored',
+      evidence: { occurrences: expect.arrayContaining([
+        expect.objectContaining({ date: '2026-12-06', status: 'completed' })
+      ]) }
+    });
+    expect(resumed.onTrack).toMatchObject({
+      kind: 'scored',
+      evidence: {
+        missedOccurrenceCount: (frozenScore.kind === 'rhythm-score'
+          && frozenScore.onTrack.kind === 'scored'
+          ? frozenScore.onTrack.evidence.missedOccurrenceCount
+          : -1)
+      }
+    });
+  });
+
   it('passes a never-tended zero score through the person Health aggregate after first grace', () => {
     const rhythmId = 'never-tended-person-rhythm';
     const untended: RhythmPreview = {

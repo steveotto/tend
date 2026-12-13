@@ -42,6 +42,8 @@ import { isValidDate } from './money-goals.ts';
 import { rhythmSchedulesEqual } from './rhythm-occurrences.ts';
 import { isRhythmPriorityPeriod } from './rhythm-priority.ts';
 import type { RhythmPriorityPeriod } from './rhythm-priority.ts';
+import { isRhythmSnoozePeriod, rhythmPeriodsOverlap } from './rhythm-snooze.ts';
+import type { RhythmSnoozePeriod } from './rhythm-snooze.ts';
 import { rhythmSeasonForDate } from './rhythm-seasons.ts';
 import { resolveRhythmSeasonRange } from './rhythm-season-range.ts';
 import {
@@ -108,6 +110,7 @@ export type SavedRhythm = {
   alsoLogConnection?: boolean;
   planningLeadTime?: RhythmPlanningLeadTime;
   priority?: RhythmPriorityPeriod;
+  snoozePeriods?: RhythmSnoozePeriod[];
 };
 
 export type RhythmDraft = {
@@ -214,6 +217,7 @@ const savedRhythmV53Keys = [
 ];
 const savedRhythmV61Keys = [...savedRhythmV53Keys, 'planningLeadTime'];
 const savedRhythmV65Keys = [...savedRhythmV61Keys, 'priority'];
+const savedRhythmV67Keys = [...savedRhythmV65Keys, 'snoozePeriods'];
 
 function isRhythmPlanningLeadTime(value: unknown): value is RhythmPlanningLeadTime {
   if (value === 'same-day' || value === '3-days' || value === '1-week' || value === '1-month') return true;
@@ -366,6 +370,28 @@ export function validateSavedRhythmsV65(value: unknown): value is SavedRhythm[] 
     (record.alsoLogConnection === undefined || typeof record.alsoLogConnection === 'boolean')
     && (record.planningLeadTime === undefined || isRhythmPlanningLeadTime(record.planningLeadTime))
     && (record.priority === undefined || isRhythmPriorityPeriod(record.priority))
+  );
+}
+
+export function validateSavedRhythmsV67(value: unknown): value is SavedRhythm[] {
+  if (!validateSavedRhythmsWithHealthTarget(value, savedRhythmV67Keys)) return false;
+  return value.every(record =>
+    (record.alsoLogConnection === undefined || typeof record.alsoLogConnection === 'boolean')
+    && (record.planningLeadTime === undefined || isRhythmPlanningLeadTime(record.planningLeadTime))
+    && (record.priority === undefined || isRhythmPriorityPeriod(record.priority))
+    && (record.snoozePeriods === undefined
+      || Array.isArray(record.snoozePeriods)
+        && record.snoozePeriods.every(isRhythmSnoozePeriod)
+        && new Set(record.snoozePeriods.map(period => period.id)).size === record.snoozePeriods.length
+        && record.snoozePeriods.every((period, index, periods) =>
+          periods.slice(index + 1).every(other =>
+            period.endedAt !== undefined
+            || other.endedAt !== undefined
+            || !rhythmPeriodsOverlap(period, other)))
+        && (record.priority === undefined
+          || record.snoozePeriods.every(period =>
+            period.endedAt !== undefined
+            || !rhythmPeriodsOverlap(record.priority!, period))))
   );
 }
 
@@ -960,7 +986,10 @@ export function saveRhythmDraft(
       : draft.planningLeadTime === undefined
         ? existing?.planningLeadTime === undefined ? {} : { planningLeadTime: existing.planningLeadTime }
         : { planningLeadTime: draft.planningLeadTime }),
-    ...(existing?.priority === undefined ? {} : { priority: { ...existing.priority } })
+    ...(existing?.priority === undefined ? {} : { priority: { ...existing.priority } }),
+    ...(existing?.snoozePeriods === undefined
+      ? {}
+      : { snoozePeriods: existing.snoozePeriods.map(period => ({ ...period })) })
   };
   return {
     savedRhythms: [
@@ -1036,7 +1065,10 @@ export function applySavedRhythmOverrides(
       ? {}
       : { alsoLogConnection: saved.alsoLogConnection }),
     ...(saved.planningLeadTime === undefined ? {} : { planningLeadTime: saved.planningLeadTime }),
-    ...(saved.priority === undefined ? {} : { priority: { ...saved.priority } })
+    ...(saved.priority === undefined ? {} : { priority: { ...saved.priority } }),
+    ...(saved.snoozePeriods === undefined
+      ? {}
+      : { snoozePeriods: saved.snoozePeriods.map(period => ({ ...period })) })
   };
 }
 
