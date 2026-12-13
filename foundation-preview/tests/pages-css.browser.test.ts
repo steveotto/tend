@@ -2874,16 +2874,98 @@ async function verifyBodyToolPalette(
   const map = zone.getByRole('group', { name: mapName });
   const selectedPath = map.locator('.strength-body-muscle[aria-pressed="true"]').first();
   const selectedRow = zone.locator('.strength-muscle-row[aria-pressed="true"]').first();
-  assert.equal(await selectedPath.getAttribute('fill'), 'var(--score-neutral)');
+  const isStrengthMap = mapName === 'Front muscle training status map';
+  if (isStrengthMap) {
+    assert.equal(await selectedPath.getAttribute('fill'), null);
+    assert.equal(await selectedPath.getAttribute('data-status-tone'), 'unavailable');
+  } else {
+    assert.equal(await selectedPath.getAttribute('fill'), 'var(--score-neutral)');
+  }
   const selectedPathStyle = await selectedPath.evaluate(path => {
     const style = getComputedStyle(path);
     return { fill: style.fill, stroke: style.stroke, strokeWidth: style.strokeWidth };
   });
   assert.deepEqual(selectedPathStyle, {
-    fill: 'rgb(74, 107, 148)',
+    fill: isStrengthMap ? 'rgb(92, 107, 98)' : 'rgb(74, 107, 148)',
     stroke: 'rgb(47, 74, 110)',
     strokeWidth: '2px'
   });
+  if (isStrengthMap) {
+    const paletteStatusColors = await page.evaluate(() => {
+      const root = document.documentElement;
+      const map = document.querySelector<SVGSVGElement>(
+        '.tool-zone .strength-body-svg[data-event-type="strength"]'
+      );
+      const path = map?.querySelector<SVGPathElement>('[data-muscle="chest"]');
+      const indicator = document.querySelector<HTMLElement>(
+        '.tool-zone .strength-muscle-row--schedule-status .strength-muscle-row__status'
+      );
+      const legend = document.querySelector<HTMLElement>('.strength-status-legend__swatch--current');
+      if (!path || !indicator || !legend) throw new Error('Strength status color elements are missing.');
+      const previousPalette = root.dataset.scorePalette;
+      const previousTone = path.getAttribute('data-status-tone');
+      const previousPressed = path.getAttribute('aria-pressed');
+      const previousIndicatorClass = indicator.className;
+      const colors: Record<string, Record<string, string[]>> = {};
+      const tones = ['current', 'due', 'overdue', 'unavailable'] as const;
+      const palettes = ['soft', 'bright', 'bright-white'] as const;
+
+      for (const palette of palettes) {
+        root.dataset.scorePalette = palette;
+        colors[palette] = {};
+        for (const tone of tones) {
+          path.dataset.statusTone = tone;
+          path.setAttribute('aria-pressed', 'true');
+          indicator.className = `strength-muscle-row__status strength-muscle-row__status--${tone}`;
+          const swatch = document.querySelector<HTMLElement>(`.strength-status-legend__swatch--${tone}`);
+          if (!swatch) throw new Error(`Missing ${tone} status legend swatch.`);
+          colors[palette]![tone] = [
+            getComputedStyle(path).fill,
+            getComputedStyle(indicator).backgroundColor,
+            getComputedStyle(swatch).backgroundColor
+          ];
+        }
+      }
+
+      if (previousPalette === undefined) delete root.dataset.scorePalette;
+      else root.dataset.scorePalette = previousPalette;
+      if (previousTone === null) path.removeAttribute('data-status-tone');
+      else path.setAttribute('data-status-tone', previousTone);
+      if (previousPressed === null) path.removeAttribute('aria-pressed');
+      else path.setAttribute('aria-pressed', previousPressed);
+      indicator.className = previousIndicatorClass;
+      return colors;
+    });
+    const colors = {
+      soft: {
+        current: 'rgb(28, 88, 68)',
+        due: 'rgb(224, 166, 60)',
+        overdue: 'rgb(192, 115, 106)',
+        unavailable: 'rgb(92, 107, 98)'
+      },
+      bright: {
+        current: 'rgb(18, 183, 106)',
+        due: 'rgb(255, 193, 51)',
+        overdue: 'rgb(255, 90, 69)',
+        unavailable: 'rgb(92, 107, 98)'
+      },
+      'bright-white': {
+        current: 'rgb(18, 183, 106)',
+        due: 'rgb(255, 193, 51)',
+        overdue: 'rgb(255, 90, 69)',
+        unavailable: 'rgb(92, 107, 98)'
+      }
+    } as const;
+    for (const palette of ['soft', 'bright', 'bright-white'] as const) {
+      for (const tone of ['current', 'due', 'overdue', 'unavailable'] as const) {
+        assert.deepEqual(paletteStatusColors[palette]?.[tone], [
+          colors[palette][tone],
+          colors[palette][tone],
+          colors[palette][tone]
+        ], `${palette} ${tone} status fill, list marker, and legend must agree while selected.`);
+      }
+    }
+  }
 
   const silhouettePath = zone.locator('.strength-body-svg > g[aria-hidden="true"] path').first();
   const silhouetteStyle = await silhouettePath.evaluate(path => {
@@ -2896,16 +2978,18 @@ async function verifyBodyToolPalette(
   });
 
   const unselectedPath = map.locator('.strength-body-muscle[aria-pressed="false"]').first();
-  const scoredFill = await unselectedPath.evaluate(path => {
-    const originalFill = path.getAttribute('fill');
-    path.setAttribute('fill', 'var(--score-green)');
-    const fill = getComputedStyle(path).fill;
-    if (originalFill === null) path.removeAttribute('fill');
-    else path.setAttribute('fill', originalFill);
-    return fill;
-  });
-  assert.equal(scoredFill, 'rgb(28, 88, 68)',
-    'Selection styling must preserve a scored muscle fill.');
+  if (!isStrengthMap) {
+    const scoredFill = await unselectedPath.evaluate(path => {
+      const originalFill = path.getAttribute('fill');
+      path.setAttribute('fill', 'var(--score-green)');
+      const fill = getComputedStyle(path).fill;
+      if (originalFill === null) path.removeAttribute('fill');
+      else path.setAttribute('fill', originalFill);
+      return fill;
+    });
+    assert.equal(scoredFill, 'rgb(28, 88, 68)',
+      'Selection styling must preserve a scored muscle fill.');
+  }
 
   const selectedRowStyle = await selectedRow.evaluate(row => {
     const style = getComputedStyle(row);
@@ -3009,6 +3093,77 @@ async function verifyBodyToolPalette(
   }
 
   if (previousViewport) await page.setViewportSize(previousViewport);
+}
+
+async function verifyStrengthStatusResponsiveMatrix(page: Page): Promise<void> {
+  const zone = page.getByRole('region', { name: 'Body insights' });
+  const originalViewport = page.viewportSize() ?? { width: 375, height: 812 };
+  const textSizeValue = await page.locator('.app-head-settings-trigger').getAttribute('data-text-size');
+  if (textSizeValue !== 'small' && textSizeValue !== 'medium' && textSizeValue !== 'large') {
+    throw new Error('The preview text-size control is unavailable.');
+  }
+  const originalTextSize: PreviewTextSize = textSizeValue;
+  const originalPalette = await page.evaluate(() => document.documentElement.dataset.scorePalette);
+
+  try {
+    for (const palette of ['soft', 'bright', 'bright-white'] as const) {
+      await page.evaluate(value => { document.documentElement.dataset.scorePalette = value; }, palette);
+      for (const textSize of ['small', 'medium', 'large'] as const) {
+        await setPreviewTextSize(page, textSize);
+        for (const width of [320, 375, 390, 430] as const) {
+          await page.setViewportSize({ width, height: 812 });
+          const layout = await zone.evaluate(element => {
+            const map = element.querySelector<SVGSVGElement>('.strength-body-svg[data-event-type="strength"]');
+            const legend = element.querySelector<HTMLElement>('.strength-status-legend');
+            const list = element.querySelector<HTMLElement>('.strength-muscle-list');
+            if (!map || !legend || !list) throw new Error('Body insights is missing its map, legend, or list.');
+            const zoneRect = element.getBoundingClientRect();
+            const withinZone = (child: Element) => {
+              const rect = child.getBoundingClientRect();
+              return rect.left >= zoneRect.left - 1 && rect.right <= zoneRect.right + 1;
+            };
+            const rows = [...list.querySelectorAll<HTMLElement>('.strength-muscle-row')];
+            const legendItems = [...legend.querySelectorAll<HTMLElement>('.strength-status-legend__item')];
+            const rowOverflows = rows
+              .filter(row => !withinZone(row) || row.scrollWidth > row.clientWidth + 1)
+              .map(row => ({
+                label: row.getAttribute('aria-label'),
+                clientWidth: row.clientWidth,
+                scrollWidth: row.scrollWidth,
+                right: row.getBoundingClientRect().right,
+                zoneRight: zoneRect.right
+              }));
+            return {
+              viewportWidth: document.documentElement.clientWidth,
+              documentWidth: document.documentElement.scrollWidth,
+              textSize: document.querySelector('.tend-app-preview')?.getAttribute('data-text-size'),
+              zoneFits: withinZone(map) && withinZone(legend) && withinZone(list),
+              rowsFit: rowOverflows.length === 0,
+              rowOverflows,
+              legendFits: legendItems.length === 4 && legendItems.every(withinZone)
+            };
+          });
+          assert.equal(layout.viewportWidth, width);
+          assert.equal(layout.documentWidth, width,
+            `Body insights must not overflow at ${width}px / ${textSize} / ${palette}.`);
+          assert.equal(layout.textSize, textSize);
+          assert.equal(layout.zoneFits, true,
+            `The map, legend, and list must fit at ${width}px / ${textSize} / ${palette}.`);
+          assert.equal(layout.rowsFit, true,
+            `Muscle rows must wrap without clipping at ${width}px / ${textSize} / ${palette}: ${JSON.stringify(layout.rowOverflows)}`);
+          assert.equal(layout.legendFits, true,
+            `All status legend items must remain visible at ${width}px / ${textSize} / ${palette}.`);
+        }
+      }
+    }
+  } finally {
+    await setPreviewTextSize(page, originalTextSize);
+    await page.evaluate(value => {
+      if (value === undefined) delete document.documentElement.dataset.scorePalette;
+      else document.documentElement.dataset.scorePalette = value;
+    }, originalPalette);
+    await page.setViewportSize(originalViewport);
+  }
 }
 
 async function verifyFinanceGoalToolPalette(page: Page): Promise<void> {
@@ -8062,6 +8217,7 @@ async function main() {
           settingsCloseName: 'Close Strength settings',
           mapName: 'Front muscle training status map'
         });
+        await verifyStrengthStatusResponsiveMatrix(page);
         await page.getByRole('tab', { name: 'Workouts' }).click();
         await verifyFitnessLogDialogLayout(page, {
           dialogName: 'Log workout',

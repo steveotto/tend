@@ -49,6 +49,10 @@
   --score-yellow: var(--score-soft-yellow);
   --score-red: var(--score-soft-red);
   --score-neutral: #5c6b62;
+  --strength-status-current: var(--score-green);
+  --strength-status-due: var(--score-yellow);
+  --strength-status-overdue: var(--score-red);
+  --strength-status-unavailable: var(--score-neutral);
   --score-green-text: var(--score-soft-green-text);
   --score-yellow-text: var(--score-soft-yellow-text);
   --score-red-text: var(--score-soft-red-text);
@@ -18746,6 +18750,12 @@ button.strength-guided__performance:focus-visible {
   filter: none;
 }
 
+.tool-zone .strength-body-svg[data-event-type="strength"] .strength-body-muscle:focus-visible {
+  stroke: var(--tend-tool-zone-accent);
+  stroke-width: 4px;
+  filter: none;
+}
+
 .tool-zone .strength-muscle-row:hover,
 .tool-zone .strength-muscle-row[aria-pressed="true"] {
   border-color: var(--tend-tool-zone-line);
@@ -18958,11 +18968,77 @@ button.strength-guided__performance:focus-visible {
   stroke-width: 3;
 }
 
+.strength-body-svg[data-event-type="strength"] .strength-body-muscle[aria-pressed="true"],
+.strength-body-svg[data-event-type="strength"] .strength-body-muscle:focus-visible {
+  filter: none;
+}
+
 .strength-body-muscle:focus-visible {
   outline: none;
   filter: brightness(.88);
   stroke: var(--tend-forest);
   stroke-width: 4;
+}
+
+.strength-body-svg[data-event-type="strength"] .strength-body-muscle[data-status-tone="current"] {
+  fill: var(--strength-status-current);
+}
+
+.strength-body-svg[data-event-type="strength"] .strength-body-muscle[data-status-tone="due"] {
+  fill: var(--strength-status-due);
+}
+
+.strength-body-svg[data-event-type="strength"] .strength-body-muscle[data-status-tone="overdue"] {
+  fill: var(--strength-status-overdue);
+}
+
+.strength-body-svg[data-event-type="strength"] .strength-body-muscle[data-status-tone="unavailable"] {
+  fill: var(--strength-status-unavailable);
+}
+
+.strength-status-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(8px * var(--app-text-scale, 1)) calc(14px * var(--app-text-scale, 1));
+  margin: calc(12px * var(--app-text-scale, 1)) 0 calc(4px * var(--app-text-scale, 1));
+  color: var(--tend-secondary);
+  font-size: calc(0.75rem * var(--app-text-scale, 1));
+}
+
+.strength-status-legend__item {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(5px * var(--app-text-scale, 1));
+}
+
+.strength-status-legend__swatch {
+  width: calc(12px * var(--app-text-scale, 1));
+  height: calc(12px * var(--app-text-scale, 1));
+  flex: 0 0 auto;
+  border: 1px solid color-mix(in srgb, var(--tend-ink) 18%, transparent);
+  border-radius: 3px;
+}
+
+.strength-status-legend__swatch--current {
+  background: var(--strength-status-current);
+}
+
+.strength-status-legend__swatch--due {
+  background: var(--strength-status-due);
+}
+
+.strength-status-legend__swatch--overdue {
+  background: var(--strength-status-overdue);
+}
+
+.strength-status-legend__swatch--unavailable {
+  background: var(--strength-status-unavailable);
+}
+
+.strength-status-note {
+  margin: 0 0 calc(8px * var(--app-text-scale, 1));
+  color: var(--tend-secondary);
+  font-size: calc(0.75rem * var(--app-text-scale, 1));
 }
 
 .strength-muscle-list {
@@ -19021,6 +19097,22 @@ button.strength-guided__performance:focus-visible {
   background: var(--score-neutral);
 }
 
+.strength-muscle-row--schedule-status .strength-muscle-row__status--current {
+  background: var(--strength-status-current);
+}
+
+.strength-muscle-row--schedule-status .strength-muscle-row__status--due {
+  background: var(--strength-status-due);
+}
+
+.strength-muscle-row--schedule-status .strength-muscle-row__status--overdue {
+  background: var(--strength-status-overdue);
+}
+
+.strength-muscle-row--schedule-status .strength-muscle-row__status--unavailable {
+  background: var(--strength-status-unavailable);
+}
+
 .strength-muscle-row__timing,
 .strength-muscle-row__last-workout {
   display: flex;
@@ -19036,8 +19128,18 @@ button.strength-guided__performance:focus-visible {
   line-height: 1.3;
 }
 
+.strength-muscle-row__resting {
+  color: var(--tend-secondary);
+  font-size: calc(0.75rem * var(--app-text-scale, 1));
+}
+
 .strength-muscle-row__last-workout {
   gap: calc(4px * var(--app-text-scale, 1));
+}
+
+.strength-muscle-row__last-workout > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .strength-muscle-row__calendar-icon {
@@ -20216,6 +20318,17 @@ button.strength-guided__performance:focus-visible {
 
   .strength-card {
     padding: calc(14px * var(--app-text-scale, 1));
+  }
+}
+
+@media (max-width: 360px) {
+  .strength-map-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .strength-map-wrap {
+    width: min(100%, 290px);
+    margin-inline: auto;
   }
 }
 

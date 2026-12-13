@@ -5,6 +5,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FitnessScoreSummary } from '../src/components/FitnessScoreSummary.tsx';
 import { StrengthExerciseResults } from '../src/components/StrengthExerciseResults.tsx';
 import { StrengthView } from '../src/components/StrengthView.tsx';
+import { useCurrentInstant } from '../src/components/useCurrentInstant.ts';
+import { localDateString } from '../src/domain/money-goals.ts';
 import type { CategoryScoreSelection } from '../src/domain/category-scoring.ts';
 import {
   createStrengthData,
@@ -238,6 +240,26 @@ function renderStatefulStrength(
     );
   }
   return { ...render(<StatefulStrength />), changes };
+}
+
+function expectStrengthStatus(
+  muscleId: string,
+  muscleName: string,
+  tone: 'current' | 'due' | 'overdue' | 'unavailable',
+  label: string
+) {
+  const mapPath = document.querySelector(
+    `.strength-body-svg[data-event-type="strength"] path[data-muscle="${muscleId}"]`
+  );
+  expect(mapPath?.getAttribute('data-status-tone')).toBe(tone);
+  expect(mapPath?.getAttribute('aria-label')).toContain(`Training status: ${label}`);
+  expect(mapPath?.getAttribute('aria-pressed')).toBe('true');
+
+  const row = screen.getByRole('button', { name: new RegExp(`${muscleName}\\. Training status: ${label}`) });
+  expect(row.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe(`Training status: ${label}`);
+  const legend = screen.getByRole('list', { name: 'Training status legend' });
+  expect(within(legend).getAllByRole('listitem').map(item => item.textContent?.trim()))
+    .toEqual(['On schedule', 'Due', 'Overdue', 'No history']);
 }
 
 function guidedCopyFixtureData(previousSets?: StrengthWorkoutSets) {
@@ -1869,7 +1891,7 @@ describe('Strength preview presentation', () => {
 
     expect(screen.getByRole('group', { name: 'Front muscle training status map' })).toBeTruthy();
     const map = screen.getByRole('group', { name: 'Front muscle training status map' }) as HTMLElement;
-    const chest = within(map).getByRole('button', { name: 'Chest, Health score unavailable, Not logged yet.' });
+    const chest = within(map).getByRole('button', { name: 'Chest, Training status: No history' });
     chest.focus();
     await user.keyboard('{Enter}');
     expect(chest.getAttribute('aria-pressed')).toBe('true');
@@ -1902,15 +1924,15 @@ describe('Strength preview presentation', () => {
       .toContain('M73 213L105 214');
     expect(backMap.querySelector('[data-muscle="calves"]')?.getAttribute('d'))
       .toContain('M79 284L100 279');
-    const backRow = within(muscleList).getByRole('button', { name: /Back\. Training status: No log/ });
+    const backRow = within(muscleList).getByRole('button', { name: /Back\. Training status: No history/ });
     expect(backRow.getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByRole('heading', { name: 'Back details' })).toBeTruthy();
     expect(backMap.querySelector('[data-muscle="back"]')?.getAttribute('aria-pressed')).toBe('true');
 
-    await user.click(within(muscleList).getByRole('button', { name: /Shoulders\. Training status: No log/ }));
+    await user.click(within(muscleList).getByRole('button', { name: /Shoulders\. Training status: No history/ }));
     await user.click(screen.getByRole('button', { name: 'Front' }));
     expect(screen.getByRole('heading', { name: 'Shoulders details' })).toBeTruthy();
-    expect(within(muscleList).getByRole('button', { name: /Shoulders\. Training status: No log/ })
+    expect(within(muscleList).getByRole('button', { name: /Shoulders\. Training status: No history/ })
       .getAttribute('aria-pressed')).toBe('true');
 
     await user.click(screen.getByRole('button', { name: 'Back' }));
@@ -1919,14 +1941,75 @@ describe('Strength preview presentation', () => {
     if (!backCalvesPath) throw new Error('Back calves body-map path missing');
     await user.click(backCalvesPath);
     expect(screen.getByRole('heading', { name: 'Calves details' })).toBeTruthy();
-    expect(within(muscleList).getByRole('button', { name: /Calves\. Training status: No log/ })
+    expect(within(muscleList).getByRole('button', { name: /Calves\. Training status: No history/ })
       .getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByRole('group', { name: 'Back muscle training status map' })
       .querySelector('[data-muscle="calves"]')?.getAttribute('aria-pressed')).toBe('true');
     await user.click(screen.getByRole('button', { name: 'Front' }));
     expect(screen.getByRole('heading', { name: 'Chest details' })).toBeTruthy();
-    expect(within(muscleList).getByRole('button', { name: /Chest\. Training status: No log/ })
+    expect(within(muscleList).getByRole('button', { name: /Chest\. Training status: No history/ })
       .getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('uses the same schedule statuses for the map and list on both body views', async () => {
+    const user = userEvent.setup();
+    const data = createStrengthData();
+    data.settings.muscleIntervals.chest = 7;
+    data.settings.preferredRestDays.chest = 1;
+    data.settings.muscleIntervals.back = 7;
+    data.settings.muscleIntervals.biceps = 7;
+    data.settings.muscleIntervals.abs = 3;
+    data.settings.muscleIntervals.quads = 7;
+    data.settings.muscleIntervals.calves = 3;
+    data.workouts = [
+      { id: 'chest-today', date: '2026-10-22', muscleIds: ['chest'] },
+      { id: 'back-due', date: '2026-10-15', muscleIds: ['back'] },
+      { id: 'biceps-overdue', date: '2026-10-13', muscleIds: ['biceps'] },
+      { id: 'abs-overdue', date: '2026-10-18', muscleIds: ['abs'] },
+      { id: 'quads-due', date: '2026-10-15', muscleIds: ['quads'] },
+      { id: 'calves-overdue', date: '2026-10-18', muscleIds: ['calves'] }
+    ];
+    await renderStrength(data);
+    await user.click(screen.getByRole('tab', { name: /^Insights$/ }));
+
+    expect(screen.getByRole('list', { name: 'Training status legend' }).textContent)
+      .toContain('On schedule');
+    expect(screen.getByRole('list', { name: 'Training status legend' }).textContent)
+      .toContain('No history');
+    expect(screen.getByText('Schedule status only—not a medical assessment of recovery or safety.'))
+      .toBeTruthy();
+
+    const front = screen.getByRole('group', { name: 'Front muscle training status map' });
+    const list = screen.getByRole('group', { name: 'Muscle training status' });
+    const assertStatus = (map: HTMLElement, id: string, tone: string, label: RegExp) => {
+      const path = map.querySelector(`[data-muscle="${id}"]`);
+      expect(path?.getAttribute('data-status-tone')).toBe(tone);
+      expect(path?.getAttribute('fill')).toBeNull();
+      expect(within(list).getByRole('button', { name: label })
+        .querySelector(`.strength-muscle-row__status--${tone}`)).toBeTruthy();
+      return path as SVGPathElement;
+    };
+
+    const selectedChest = assertStatus(front, 'chest', 'current', /Chest\. Training status: On schedule/);
+    expect(within(list).getByRole('button', { name: /Chest\. Training status: On schedule/ }).textContent)
+      .toContain('Resting · ready in 2 days');
+    assertStatus(front, 'biceps', 'overdue', /Biceps\. Training status: Overdue by 2 days/);
+    assertStatus(front, 'abs', 'overdue', /Abs\. Training status: Overdue by 1 day/);
+    assertStatus(front, 'quads', 'due', /Quads\. Training status: Due today/);
+    assertStatus(front, 'shoulders', 'unavailable', /Shoulders\. Training status: No history/);
+
+    await user.click(within(list).getByRole('button', { name: /Quads\. Training status: Due today/ }));
+    expect(selectedChest.getAttribute('aria-pressed')).toBe('false');
+    expect(front.querySelector('[data-muscle="quads"]')?.getAttribute('aria-pressed')).toBe('true');
+    expect(front.querySelector('[data-muscle="quads"]')?.getAttribute('data-status-tone')).toBe('due');
+
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    const back = screen.getByRole('group', { name: 'Back muscle training status map' });
+    assertStatus(back, 'back', 'due', /Back\. Training status: Due today/);
+    assertStatus(back, 'calves', 'overdue', /Calves\. Training status: Overdue by 1 day/);
+    assertStatus(back, 'hamstrings', 'unavailable', /Hamstrings\. Training status: No history/);
+    expect(back.querySelector('[data-muscle="chest"]')).toBeNull();
+    expect(back.querySelector('[data-muscle="quads"]')).toBeNull();
   });
 
   it('shows compact Strength gauges and opens scoring details in a modal', async () => {
@@ -2077,7 +2160,7 @@ describe('Strength preview presentation', () => {
     );
     expect(within(summary).getByRole('meter', { name: 'Strength Health score' }).getAttribute('aria-valuenow'))
       .toBe('55');
-    expect(within(muscleList).getByRole('button', { name: /Chest\. Training status: No log/ })).toBeTruthy();
+    expect(within(muscleList).getByRole('button', { name: /Chest\. Training status: No history/ })).toBeTruthy();
   });
 
   it('shows selected muscle details in full-width rows and updates them when selection changes', async () => {
@@ -2109,8 +2192,8 @@ describe('Strength preview presentation', () => {
     expect(within(muscleDetail).queryByRole('meter')).toBeNull();
     expect(within(muscleDetail).queryByRole('button')).toBeNull();
     const muscleList = screen.getByRole('group', { name: 'Muscle training status' });
-    expect(within(muscleList).getByRole('button', { name: /Chest\. Training status: Current/ })).toBeTruthy();
-    expect(within(muscleList).getByRole('button', { name: /Chest\. Training status: Current/ }).textContent)
+    expect(within(muscleList).getByRole('button', { name: /Chest\. Training status: On schedule/ })).toBeTruthy();
+    expect(within(muscleList).getByRole('button', { name: /Chest\. Training status: On schedule/ }).textContent)
       .toContain('Next lift in 5d');
 
     await user.click(screen.getByRole('button', { name: 'Back' }));
@@ -2119,9 +2202,9 @@ describe('Strength preview presentation', () => {
     expect(within(facts).getByText('2 days')).toBeTruthy();
     expect(within(facts).getByText('Ready tomorrow')).toBeTruthy();
     expect(within(facts).getByText('Oct 20, 2026')).toBeTruthy();
-    expect(within(muscleList).getByRole('button', { name: /Back\. Training status: Current/ }).textContent)
+    expect(within(muscleList).getByRole('button', { name: /Back\. Training status: On schedule/ }).textContent)
       .toContain('Next lift in 12d');
-    await user.click(within(muscleList).getByRole('button', { name: /Shoulders\. Training status: No log/ }));
+    await user.click(within(muscleList).getByRole('button', { name: /Shoulders\. Training status: No history/ }));
     expect(screen.getByRole('heading', { name: 'Shoulders details' })).toBeTruthy();
     expect(within(facts).getAllByText('Not logged yet')).toHaveLength(2);
   });
@@ -2146,8 +2229,8 @@ describe('Strength preview presentation', () => {
     await user.click(screen.getByRole('tab', { name: /^Insights$/ }));
 
     const muscleList = screen.getByRole('group', { name: 'Muscle training status' });
-    const current = within(muscleList).getByRole('button', { name: /Chest\. Training status: Current/ });
-    const frontNoLog = within(muscleList).getByRole('button', { name: /Abs\. Training status: No log/ });
+    const current = within(muscleList).getByRole('button', { name: /Chest\. Training status: On schedule/ });
+    const frontNoLog = within(muscleList).getByRole('button', { name: /Abs\. Training status: No history/ });
     expect(current.textContent).toContain('Chest');
     expect(current.textContent).toContain('Today');
     expect(current.textContent).toContain('Next lift in 7d');
@@ -2159,15 +2242,15 @@ describe('Strength preview presentation', () => {
 
     await user.click(screen.getByRole('button', { name: 'Back' }));
     const due = within(muscleList).getByRole('button', { name: /Back\. Training status: Due today/ });
-    const noLog = within(muscleList).getByRole('button', { name: /Hamstrings\. Training status: No log/ });
+    const noLog = within(muscleList).getByRole('button', { name: /Hamstrings\. Training status: No history/ });
     expect(due.textContent).toContain('7d ago');
     expect(due.textContent).toContain('Due today');
     expect(noLog.textContent).toContain('No log yet');
     expect(noLog.textContent).toContain('—');
-    expect(current.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe('Training status: Current');
+    expect(current.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe('Training status: On schedule');
     expect(due.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe('Training status: Due today');
     expect(overdue.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe('Training status: Overdue by 1 day');
-    expect(noLog.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe('Training status: No log');
+    expect(noLog.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe('Training status: No history');
     expect(current.querySelector('.strength-muscle-row__status')?.classList.contains('strength-muscle-row__status--current'))
       .toBe(true);
     expect(due.querySelector('.strength-muscle-row__status')?.classList.contains('strength-muscle-row__status--due'))
@@ -2205,11 +2288,103 @@ describe('Strength preview presentation', () => {
 
     expect(changes).toHaveLength(1);
     await user.click(screen.getByRole('tab', { name: /^Insights$/ }));
-    const refreshedChest = within(muscleList).getByRole('button', { name: /Chest\. Training status: Current/ });
+    const refreshedChest = within(muscleList).getByRole('button', { name: /Chest\. Training status: On schedule/ });
     expect(refreshedChest.textContent).toContain('Today');
     expect(refreshedChest.textContent).toContain('Next lift in 7d');
     expect(within(document.querySelector('.strength-muscle-facts') as HTMLElement)
       .getByText('Oct 22, 2026')).toBeTruthy();
+  });
+
+  it('updates diagram, list, and legend at local midnight and after returning from the background', () => {
+    const previousTimezone = process.env.TZ;
+    process.env.TZ = 'America/New_York';
+    try {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2026-03-08T04:59:30.000Z'));
+      const data = createStrengthData();
+      data.settings.muscleIntervals.chest = 2;
+      data.settings.preferredRestDays.chest = 1;
+      data.workouts = [confirmedWorkoutLog('2026-03-06', 'midnight-chest', ['chest'])];
+
+      function ClockStrength() {
+        return (
+          <StrengthView
+            data={data}
+            rhythms={[]}
+            evaluationDate={localDateString(useCurrentInstant())}
+            onChange={() => null}
+          />
+        );
+      }
+
+      render(<ClockStrength />);
+      fireEvent.click(screen.getByRole('tab', { name: /^Insights$/ }));
+      expectStrengthStatus('chest', 'Chest', 'current', 'On schedule');
+
+      act(() => { vi.advanceTimersByTime(30_000); });
+      expectStrengthStatus('chest', 'Chest', 'due', 'Due today');
+
+      act(() => {
+        vi.setSystemTime(new Date('2026-03-08T07:01:00.000Z'));
+        window.dispatchEvent(new Event('focus'));
+      });
+      expectStrengthStatus('chest', 'Chest', 'due', 'Due today');
+
+      act(() => {
+        vi.setSystemTime(new Date('2026-03-09T04:05:00.000Z'));
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      expectStrengthStatus('chest', 'Chest', 'overdue', 'Overdue by 1 day');
+    } finally {
+      if (previousTimezone === undefined) delete process.env.TZ;
+      else process.env.TZ = previousTimezone;
+    }
+  });
+
+  it('updates Body insights immediately when workout history is synchronized', async () => {
+    const user = userEvent.setup();
+    const data = createStrengthData();
+    data.settings.muscleIntervals.chest = 7;
+    const syncedHistory = [confirmedWorkoutLog('2026-10-15', 'synced-chest', ['chest'])];
+    renderStatefulStrength(data, undefined, [], syncedHistory);
+    await user.click(screen.getByRole('tab', { name: /^Insights$/ }));
+    expectStrengthStatus('chest', 'Chest', 'unavailable', 'No history');
+
+    await user.click(screen.getByRole('button', { name: 'Load workout history' }));
+    expectStrengthStatus('chest', 'Chest', 'due', 'Due today');
+  });
+
+  it('recalculates Body insights after editing and deleting a qualifying workout', async () => {
+    const user = userEvent.setup();
+    const data = createStrengthData();
+    data.settings.muscleIntervals.chest = 7;
+    data.workouts = [confirmedWorkoutLog('2026-10-15', 'editable-chest', ['chest'])];
+    renderStatefulStrength(data);
+    await user.click(screen.getByRole('tab', { name: /^Insights$/ }));
+    expectStrengthStatus('chest', 'Chest', 'due', 'Due today');
+
+    await user.click(screen.getByRole('tab', { name: /^Workouts$/ }));
+    await user.click(screen.getByRole('button', { name: /View Custom workout, Oct 15, 2026/ }));
+    let details = screen.getByRole('dialog', { name: 'Custom workout' });
+    await user.click(within(details).getByRole('button', { name: 'Edit' }));
+    const editor = screen.getByRole('dialog', { name: 'Edit workout log' });
+    const dateInput = within(editor).getByLabelText('Workout date');
+    await user.clear(dateInput);
+    await user.type(dateInput, '2026-10-22');
+    await user.click(within(editor).getByRole('button', { name: 'Save workout' }));
+
+    await user.click(screen.getByRole('tab', { name: /^Insights$/ }));
+    expectStrengthStatus('chest', 'Chest', 'current', 'On schedule');
+
+    await user.click(screen.getByRole('tab', { name: /^Workouts$/ }));
+    await user.click(screen.getByRole('button', { name: /View Custom workout, Oct 22, 2026/ }));
+    details = screen.getByRole('dialog', { name: 'Custom workout' });
+    await user.click(within(details).getByRole('button', { name: 'Delete' }));
+    const confirmation = within(details).getByRole('alertdialog', { name: 'Delete this workout?' });
+    await user.click(within(confirmation).getByRole('button', { name: 'Delete workout' }));
+
+    await user.click(screen.getByRole('tab', { name: /^Insights$/ }));
+    expectStrengthStatus('chest', 'Chest', 'unavailable', 'No history');
   });
 
   it('keeps muscle training statuses separate from unavailable Fitness Health', async () => {
@@ -2223,7 +2398,7 @@ describe('Strength preview presentation', () => {
     expect(screen.queryByRole('meter', { name: 'Strength training status score' })).toBeNull();
     const muscleList = screen.getByRole('group', { name: 'Muscle training status' });
     expect(within(muscleList).getByRole('button', { name: /Chest\. Training status: Overdue by 20 days/ })).toBeTruthy();
-    expect(within(muscleList).getByRole('button', { name: /Abs\. Training status: No log/ })).toBeTruthy();
+    expect(within(muscleList).getByRole('button', { name: /Abs\. Training status: No history/ })).toBeTruthy();
   });
 
   it('saves training goals with validation and returns focus to the opener on cancel', async () => {

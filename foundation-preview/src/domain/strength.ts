@@ -754,6 +754,45 @@ export type StrengthMuscleScore = {
   consistencyStatus: string;
 };
 
+export type StrengthMuscleTrainingTone = 'current' | 'due' | 'overdue' | 'unavailable';
+export type StrengthMuscleTrainingStatus = {
+  tone: StrengthMuscleTrainingTone;
+  label: string;
+  restingLabel: string | null;
+};
+
+export const strengthMuscleTrainingStatusLegend = [
+  { tone: 'current', label: 'On schedule' },
+  { tone: 'due', label: 'Due' },
+  { tone: 'overdue', label: 'Overdue' },
+  { tone: 'unavailable', label: 'No history' }
+] as const satisfies readonly { tone: StrengthMuscleTrainingTone; label: string }[];
+
+export function selectStrengthMuscleTrainingStatus(
+  score: StrengthMuscleScore
+): StrengthMuscleTrainingStatus {
+  const restingLabel = score.historyState === 'trained' && score.lastTrained && score.restDaysRemaining > 0
+    ? `Resting · ${score.restDaysRemaining === 1 ? 'ready tomorrow' : `ready in ${score.restDaysRemaining} days`}`
+    : null;
+  const status = (tone: StrengthMuscleTrainingTone, label: string): StrengthMuscleTrainingStatus => ({
+    tone,
+    label,
+    restingLabel
+  });
+
+  if (score.historyState === 'invalid') return status('unavailable', 'History unavailable');
+  if (!score.lastTrained) return status('unavailable', 'No history');
+  if (score.intervalDays === null || score.daysUntilDue === null) {
+    return status('unavailable', 'Interval unavailable');
+  }
+  if (score.daysUntilDue < 0) {
+    const daysOverdue = Math.abs(score.daysUntilDue);
+    return status('overdue', `Overdue by ${daysOverdue} ${daysOverdue === 1 ? 'day' : 'days'}`);
+  }
+  if (score.daysUntilDue === 0) return status('due', 'Due today');
+  return status('current', 'On schedule');
+}
+
 export type StrengthWorkoutPriorityStatus =
   | 'not-trained'
   | 'ready'

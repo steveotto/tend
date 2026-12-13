@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react';
 import { formatScore } from '../domain/score-display.ts';
-import { strengthMuscles } from '../domain/strength.ts';
+import { selectStrengthMuscleTrainingStatus, strengthMuscles } from '../domain/strength.ts';
 import type { StrengthMuscleId, StrengthMuscleScore } from '../domain/strength.ts';
 import { RhythmCalendarIcon } from './RhythmCalendarIcon.tsx';
+
+export type FitnessBodyMapStatusTone = 'current' | 'due' | 'overdue' | 'unavailable';
 
 export type FitnessBodyMapRegion = {
   id: string;
@@ -11,8 +13,9 @@ export type FitnessBodyMapRegion = {
   front: boolean;
   back: boolean;
   score?: number | null;
+  statusTone?: FitnessBodyMapStatusTone;
   status: string;
-  fill: string;
+  fill?: string;
   accessibilityLabel?: string;
 };
 
@@ -27,8 +30,6 @@ export type FitnessBodyMapConfigFor<RegionId extends string> =
   Omit<FitnessBodyMapConfig, 'regions'> & {
     regions: readonly (FitnessBodyMapRegion & { id: RegionId })[];
   };
-
-export type FitnessBodyMapStatusTone = 'current' | 'due' | 'overdue' | 'unavailable';
 
 const strengthPaintOrder = [
   'shoulders', 'chest', 'back', 'biceps', 'triceps', 'abs', 'quads', 'hamstrings', 'calves'
@@ -65,15 +66,18 @@ export function createStrengthBodyMapConfig(
     regions: strengthMuscles
       .map(muscle => {
         const score = scores.find(item => item.id === muscle.id)!;
+        const trainingStatus = selectStrengthMuscleTrainingStatus(score);
         return {
           id: muscle.id,
           name: muscle.name,
           group: muscle.group,
           front: muscle.front,
           back: muscle.back,
-          score: score.health,
-          status: score.status,
-          fill: scoreFill(score.health)
+          statusTone: trainingStatus.tone,
+          status: trainingStatus.label,
+          accessibilityLabel: `Training status: ${trainingStatus.label}${
+            trainingStatus.restingLabel ? `. ${trainingStatus.restingLabel}` : ''
+          }`
         };
       })
       .sort((left, right) => strengthPaintOrder.indexOf(left.id) - strengthPaintOrder.indexOf(right.id))
@@ -116,6 +120,7 @@ export function FitnessBodyMap<RegionId extends string>({
               className="strength-body-muscle"
               data-region={region.id}
               {...(config.eventType === 'strength' ? { 'data-muscle': region.id } : {})}
+              {...(region.statusTone ? { 'data-status-tone': region.statusTone } : {})}
               d={path}
               fill={region.fill}
               tabIndex={0}
@@ -180,6 +185,7 @@ export function FitnessBodyMapRegionRow({
   statusLabel,
   lastActivity,
   nextDueLabel,
+  supplementalStatusLabel,
   ariaLabel,
   className,
   onSelect
@@ -190,6 +196,7 @@ export function FitnessBodyMapRegionRow({
   statusLabel: string;
   lastActivity: string;
   nextDueLabel?: string | null;
+  supplementalStatusLabel?: string | null;
   ariaLabel: string;
   className?: string;
   onSelect: () => void;
@@ -220,11 +227,9 @@ export function FitnessBodyMapRegionRow({
           <span className="strength-muscle-row__next-due">{nextDueLabel}</span>
         )}
       </span>
+      {supplementalStatusLabel && (
+        <span className="strength-muscle-row__resting">{supplementalStatusLabel}</span>
+      )}
     </button>
   );
-}
-
-function scoreFill(score: number | null): string {
-  if (score === null) return 'var(--score-neutral)';
-  return score >= 80 ? 'var(--score-green)' : score >= 50 ? 'var(--score-yellow)' : 'var(--score-red)';
 }

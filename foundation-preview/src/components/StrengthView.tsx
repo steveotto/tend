@@ -64,11 +64,13 @@ import {
   resolveStrengthBetweenSetRestSeconds,
   saveStrengthWorkoutLog,
   selectStrengthWorkoutHistory,
+  selectStrengthMuscleTrainingStatus,
   selectStrengthMuscleScores,
   selectStrengthWorkoutRecommendations,
   saveStrengthScoringSetup,
   strengthMuscleName as muscleName,
   strengthMuscles,
+  strengthMuscleTrainingStatusLegend,
   updateStrengthSavedWorkoutRestOverride,
   validateStrengthSettings
 } from '../domain/strength.ts';
@@ -1709,6 +1711,20 @@ export function StrengthView({
                 </button>
               ))}
             </div>
+            <div className="strength-status-legend" role="list" aria-label="Training status legend">
+              {strengthMuscleTrainingStatusLegend.map(({ tone, label }) => (
+                <span className="strength-status-legend__item" role="listitem" key={tone}>
+                  <span
+                    className={`strength-status-legend__swatch strength-status-legend__swatch--${tone}`}
+                    aria-hidden="true"
+                  />
+                  {label}
+                </span>
+              ))}
+            </div>
+            <p className="strength-status-note">
+              Schedule status only—not a medical assessment of recovery or safety.
+            </p>
             <FitnessBodyMapLayout
                 config={createStrengthBodyMapConfig(scores)}
                 view={bodyView}
@@ -1718,7 +1734,7 @@ export function StrengthView({
               >
                 {visibleMuscles.map(muscle => {
                   const result = scores.find(item => item.id === muscle.id)!;
-                  const trainingStatus = strengthMuscleTrainingStatus(result);
+                  const trainingStatus = selectStrengthMuscleTrainingStatus(result);
                   const lastWorkoutLabel = strengthLastWorkoutLabel(result);
                   const nextDueLabel = strengthNextDueLabel(result);
                   return (
@@ -1730,7 +1746,11 @@ export function StrengthView({
                       statusLabel={`Training status: ${trainingStatus.label}`}
                       lastActivity={lastWorkoutLabel}
                       nextDueLabel={nextDueLabel}
-                      ariaLabel={`${muscle.name}. Training status: ${trainingStatus.label}. Last workout: ${lastWorkoutLabel}. ${
+                      supplementalStatusLabel={trainingStatus.restingLabel}
+                      className="strength-muscle-row--schedule-status"
+                      ariaLabel={`${muscle.name}. Training status: ${trainingStatus.label}. ${
+                        trainingStatus.restingLabel ? `${trainingStatus.restingLabel}. ` : ''
+                      }Last workout: ${lastWorkoutLabel}. ${
                         nextDueLabel === '—' ? 'Next lift unavailable.' : `${nextDueLabel}.`
                       }`}
                       onSelect={() => chooseMuscle(muscle.id)}
@@ -3142,28 +3162,6 @@ function strengthNextDueLabel(score: StrengthMuscleScore): string {
   if (score.daysUntilDue < 0) return `Overdue by ${Math.abs(score.daysUntilDue)}d`;
   if (score.daysUntilDue === 0) return 'Due today';
   return `Next lift in ${score.daysUntilDue}d`;
-}
-
-function strengthMuscleTrainingStatus(score: StrengthMuscleScore): {
-  label: string;
-  tone: 'current' | 'due' | 'overdue' | 'unavailable';
-} {
-  if (score.historyState === 'invalid') {
-    return { label: 'History unavailable', tone: 'unavailable' };
-  }
-  if (!score.lastTrained) return { label: 'No log', tone: 'unavailable' };
-  if (score.daysUntilDue === null) {
-    return { label: 'Interval unavailable', tone: 'unavailable' };
-  }
-  if (score.daysUntilDue < 0) {
-    const daysOverdue = Math.abs(score.daysUntilDue);
-    return {
-      label: `Overdue by ${daysOverdue} ${daysOverdue === 1 ? 'day' : 'days'}`,
-      tone: 'overdue'
-    };
-  }
-  if (score.daysUntilDue === 0) return { label: 'Due today', tone: 'due' };
-  return { label: 'Current', tone: 'current' };
 }
 
 function formatStrengthWorkoutDateTime(log: StrengthWorkoutLog): string {
