@@ -108,6 +108,7 @@ import {
   PREVIEW_V43_RECOVERY_KEY,
   PREVIEW_V44_RECOVERY_KEY,
   PREVIEW_V45_RECOVERY_KEY,
+  PREVIEW_V64_RECOVERY_KEY,
   PREVIEW_V66_RECOVERY_KEY,
   PREVIEW_V46_RECOVERY_KEY,
   PREVIEW_V47_RECOVERY_KEY,
@@ -477,6 +478,19 @@ function storageFixture(initial: Record<string, string> = {}) {
   return { storage, values };
 }
 
+function recentLegacySourceRaw(version: 61 | 62 | 63 | 64): string {
+  const envelope = createPreviewEnvelope(createSamplePreviewData());
+  const data = JSON.parse(JSON.stringify(envelope.data)) as Record<string, unknown> & {
+    savedRhythms: Array<Record<string, unknown>>;
+  };
+  delete data.planningSettings;
+  delete data.planningPlans;
+  if (version < 63) delete data.surveyAheadPinnedItems;
+  if (version < 64) delete data.showScoringFeedback;
+  for (const rhythm of data.savedRhythms) delete rhythm.snoozePeriods;
+  return JSON.stringify({ ...envelope, schemaVersion: version, data }, null, 2);
+}
+
 function alteredEnvelope(change: (value: Record<string, unknown>) => void): unknown {
   const value: unknown = JSON.parse(JSON.stringify(createPreviewEnvelope(sampleWithHistory())));
   change(value as Record<string, unknown>);
@@ -506,6 +520,133 @@ describe('synthetic preview storage adapter and envelope', () => {
     if (loaded.kind !== 'loaded') return;
     expect(JSON.parse(loaded.raw).schemaVersion).toBe(PREVIEW_SCHEMA_VERSION);
     expect(loaded.data.personSparks[0]?.alsoLogConnection).toBe(false);
+  });
+
+  it('preserves and upgrades exact v64 bytes while retaining current draft values across reloads', () => {
+    const oldRaw = recentLegacySourceRaw(64);
+    const source = parsePreviewBackup(oldRaw, '2026-12-12');
+    expect(source.valid).toBe(true);
+    if (!source.valid) return;
+
+    const { storage, values } = storageFixture({ [PREVIEW_STORAGE_KEY]: oldRaw });
+    const draft = { ...source.envelope.data, textSize: 'large' as const };
+    const saved = writePreview(storage, draft, oldRaw, { currentDate: '2026-12-12' });
+
+    expect(saved.kind).toBe('saved');
+    expect(values.get(PREVIEW_V64_RECOVERY_KEY)).toBe(oldRaw);
+    expect(values.get(PREVIEW_STORAGE_KEY)).not.toBe(oldRaw);
+    const reloaded = loadPreview(storage, '2026-12-12');
+    expect(reloaded.kind).toBe('loaded');
+    if (reloaded.kind !== 'loaded') return;
+    expect(reloaded.data.textSize).toBe('large');
+
+    const nextDraft = { ...reloaded.data, textSize: 'small' as const };
+    expect(writePreview(storage, nextDraft, reloaded.raw, { currentDate: '2026-12-12' }).kind)
+      .toBe('saved');
+    expect(values.get(PREVIEW_V64_RECOVERY_KEY)).toBe(oldRaw);
+    const final = loadPreview(storage, '2026-12-12');
+    expect(final.kind).toBe('loaded');
+    if (final.kind === 'loaded') expect(final.data.textSize).toBe('small');
+  });
+
+  it.each([61, 62, 63, 64] as const)('maps and preserves supported v%s source data through the shared upgrade path', version => {
+    const oldRaw = recentLegacySourceRaw(version);
+    const source = parsePreviewBackup(oldRaw, '2026-12-12');
+    expect(source.valid).toBe(true);
+    if (!source.valid) return;
+
+    const { storage, values } = storageFixture({ [PREVIEW_STORAGE_KEY]: oldRaw });
+    expect(writePreview(storage, source.envelope.data, oldRaw, { currentDate: '2026-12-12' }).kind)
+      .toBe('saved');
+    expect(values.get(`${PREVIEW_STORAGE_KEY}:v${version}-recovery`)).toBe(oldRaw);
+    const upgraded = parsePreviewBackup(values.get(PREVIEW_STORAGE_KEY)!, '2026-12-12');
+    expect(upgraded.valid && upgraded.envelope.schemaVersion).toBe(PREVIEW_SCHEMA_VERSION);
+  });
+
+  it('reuses an identical v64 recovery copy and refuses to replace a different one', () => {
+    const oldRaw = recentLegacySourceRaw(64);
+    const source = parsePreviewBackup(oldRaw, '2026-12-12');
+    expect(source.valid).toBe(true);
+    if (!source.valid) return;
+
+    const identical = storageFixture({
+      [PREVIEW_STORAGE_KEY]: oldRaw,
+      [PREVIEW_V64_RECOVERY_KEY]: oldRaw
+    });
+    expect(writePreview(identical.storage, source.envelope.data, oldRaw, {
+      currentDate: '2026-12-12'
+    }).kind).toBe('saved');
+    expect(identical.values.get(PREVIEW_V64_RECOVERY_KEY)).toBe(oldRaw);
+
+    const existingDifferent = '{"synthetic":"different preserved source"}';
+    const conflicting = storageFixture({
+      [PREVIEW_STORAGE_KEY]: oldRaw,
+      [PREVIEW_V64_RECOVERY_KEY]: existingDifferent
+    });
+    expect(writePreview(conflicting.storage, source.envelope.data, oldRaw, {
+      currentDate: '2026-12-12'
+    })).toMatchObject({
+      kind: 'error',
+      diagnostic: {
+        code: 'device-save.immutable-recovery-copy-conflict',
+        sourceSchemaVersion: 64,
+        recoveryKeyLookup: 'conflicting-copy'
+      }
+    });
+    expect(conflicting.values.get(PREVIEW_STORAGE_KEY)).toBe(oldRaw);
+    expect(conflicting.values.get(PREVIEW_V64_RECOVERY_KEY)).toBe(existingDifferent);
+  });
+
+  it.each([
+    {
+      failure: 'quota',
+      errorName: 'QuotaExceededError',
+      recoveryFailure: { kind: 'backup-write-exception', errorName: 'QuotaExceededError' }
+    },
+    {
+      failure: 'storage access denial',
+      errorName: 'SecurityError',
+      recoveryFailure: { kind: 'storage-read-exception', errorName: 'SecurityError' }
+    },
+    {
+      failure: 'recovery readback mismatch',
+      errorName: null,
+      recoveryFailure: { kind: 'exact-byte-mismatch' }
+    }
+  ])('does not replace v64 canonical data after $failure', ({ errorName, recoveryFailure }) => {
+    const oldRaw = recentLegacySourceRaw(64);
+    const source = parsePreviewBackup(oldRaw, '2026-12-12');
+    expect(source.valid).toBe(true);
+    if (!source.valid) return;
+    const { storage, values } = storageFixture({ [PREVIEW_STORAGE_KEY]: oldRaw });
+    const failingStorage = {
+      getItem: (key: string) => {
+        if (errorName === 'SecurityError' && key === PREVIEW_V64_RECOVERY_KEY) {
+          throw new DOMException('Synthetic storage denial', 'SecurityError');
+        }
+        return storage.getItem(key);
+      },
+      setItem: (key: string, value: string) => {
+        if (key === PREVIEW_V64_RECOVERY_KEY && errorName === 'QuotaExceededError') {
+          throw new DOMException('Synthetic quota failure', 'QuotaExceededError');
+        }
+        if (key === PREVIEW_V64_RECOVERY_KEY && errorName === null) return;
+        storage.setItem(key, value);
+      }
+    };
+
+    expect(writePreview(failingStorage, source.envelope.data, oldRaw, {
+      currentDate: '2026-12-12'
+    })).toMatchObject({
+      kind: 'error',
+      diagnostic: {
+        code: 'device-save.immutable-recovery-copy-failed',
+        sourceSchemaVersion: 64,
+        recoveryFailure
+      }
+    });
+    expect(values.get(PREVIEW_STORAGE_KEY)).toBe(oldRaw);
+    expect(values.has(PREVIEW_V64_RECOVERY_KEY)).toBe(false);
   });
 
   it('preserves the exact v66 source before upgrading Snooze data and unrelated fields', () => {
@@ -3982,6 +4123,28 @@ describe('preview backup controls', () => {
     expect(within(diagnostic).getByText('schemaVersion')).toBeTruthy();
 
     await user.click(screen.getByRole('button', { name: 'Download original v45 recovery backup' }));
+    expect(await createObjectURL.mock.calls[0]![0].text()).toBe(raw);
+  });
+
+  it('offers the preserved v64 source as a separate exact-byte download', async () => {
+    const user = userEvent.setup();
+    const raw = recentLegacySourceRaw(64);
+    const { createObjectURL } = setDownloadMocks();
+    render(
+      <PreviewDataControls
+        data={sampleWithHistory()}
+        status={{ kind: 'saved' }}
+        currentDate="2026-12-12"
+        onImport={() => null}
+        onReset={() => null}
+        onRetrySave={() => {}}
+        onReloadExternal={() => null}
+        onReplaceExternal={() => null}
+        v64RecoveryCopy={raw}
+      />
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Download original v64 recovery backup' }));
     expect(await createObjectURL.mock.calls[0]![0].text()).toBe(raw);
   });
 

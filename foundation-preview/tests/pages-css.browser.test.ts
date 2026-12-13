@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
@@ -151,6 +151,113 @@ async function verifyClassicSparkPalette(browser: Browser): Promise<void> {
 
 async function appScale(page: Page): Promise<number> {
   return page.evaluate(() => Number.parseFloat(getComputedStyle(document.querySelector('.tend-app-preview') ?? document.documentElement).getPropertyValue('--app-text-scale')) || 1);
+}
+
+async function verifyBackupDetailsDialogLayout(browser: Browser): Promise<void> {
+  const [tokens, styles] = await Promise.all([
+    readFile(path.resolve(previewDirectory, 'public/brand/tend-tokens.css'), 'utf8'),
+    readFile(path.resolve(previewDirectory, 'src/styles.css'), 'utf8')
+  ]);
+  const page = await browser.newPage({ viewport: { width: 375, height: 812 } });
+  try {
+    if (process.env.TEND_SCREENSHOT_DIR) {
+      await mkdir(path.resolve(process.env.TEND_SCREENSHOT_DIR), { recursive: true });
+    }
+    await page.setContent(`
+      <main class="tend-app-preview">
+        <dialog class="money-goal-dialog automatic-account-backups__detail-dialog dialog--phone-fullscreen money-goal-dialog--scrollable-body">
+          <div class="money-goal-dialog__surface">
+            <header class="money-goal-dialog__persistent-header">
+              <div class="money-goal-dialog__heading"><h2>Backup details</h2></div>
+            </header>
+            <div class="money-goal-dialog__scroll-region">
+              <div class="automatic-account-backups__detail-body">
+                <dl class="automatic-account-backups__restore-details">
+                  <div><dt>Validation</dt><dd>Validated read-only.</dd></div>
+                </dl>
+                <details class="automatic-account-backups__technical" open>
+                  <summary>Technical details</summary>
+                  <p id="backup-long-identifier">Payload SHA-256: ${'abcdef0123456789'.repeat(5)}</p>
+                </details>
+                <div id="backup-long-content">
+                  ${Array.from({ length: 36 }, (_, index) => `<p>Synthetic backup detail row ${index + 1}; this content must remain available by scrolling above the fixed actions.</p>`).join('')}
+                </div>
+              </div>
+            </div>
+            <footer class="automatic-account-backups__restore-actions">
+              <button type="button">Close</button>
+              <button type="button">Restore this backup</button>
+            </footer>
+          </div>
+        </dialog>
+      </main>
+    `);
+    await page.addStyleTag({ content: tokens });
+    await page.addStyleTag({ content: styles });
+
+    for (const width of [375, 390, 430]) {
+      for (const [textSize, datasetSize] of [
+        ['small', 'normal'],
+        ['medium', 'large'],
+        ['large', 'larger']
+      ] as const) {
+        await page.setViewportSize({ width, height: 812 });
+        const layout = await page.evaluate(size => {
+          document.documentElement.dataset.mobileTextSize = size;
+          const dialog = document.querySelector<HTMLDialogElement>('.automatic-account-backups__detail-dialog');
+          const region = dialog?.querySelector<HTMLElement>('.money-goal-dialog__scroll-region');
+          const footer = dialog?.querySelector<HTMLElement>('.automatic-account-backups__restore-actions');
+          const content = dialog?.querySelector<HTMLElement>('#backup-long-content');
+          const identifier = dialog?.querySelector<HTMLElement>('#backup-long-identifier');
+          if (!dialog || !region || !footer || !content || !identifier) {
+            throw new Error('Synthetic backup details dialog is incomplete.');
+          }
+          if (!dialog.open) dialog.showModal();
+          region.scrollTop = region.scrollHeight;
+          const dialogBounds = dialog.getBoundingClientRect();
+          const regionBounds = region.getBoundingClientRect();
+          const footerBounds = footer.getBoundingClientRect();
+          const contentBounds = content.getBoundingClientRect();
+          const identifierBounds = identifier.getBoundingClientRect();
+          return {
+            viewportWidth: document.documentElement.clientWidth,
+            documentWidth: document.documentElement.scrollWidth,
+            dialog: { left: dialogBounds.left, right: dialogBounds.right, bottom: dialogBounds.bottom },
+            region: { bottom: regionBounds.bottom, scrollHeight: region.scrollHeight, clientHeight: region.clientHeight, scrollTop: region.scrollTop },
+            footer: { top: footerBounds.top, bottom: footerBounds.bottom, width: footer.clientWidth, scrollWidth: footer.scrollWidth, flexShrink: getComputedStyle(footer).flexShrink },
+            contentBottom: contentBounds.bottom,
+            identifier: { right: identifierBounds.right, width: identifier.clientWidth, scrollWidth: identifier.scrollWidth }
+          };
+        }, datasetSize);
+        assert.equal(layout.viewportWidth, width);
+        assert.equal(layout.documentWidth, width,
+          `Backup details must not cause horizontal overflow at ${width}px / ${textSize}.`);
+        assert.ok(layout.dialog.left >= 0 && layout.dialog.right <= width && layout.dialog.bottom <= 812,
+          `Backup details must fit the iPhone viewport at ${width}px / ${textSize}.`);
+        assert.ok(layout.region.scrollHeight > layout.region.clientHeight && layout.region.scrollTop > 0,
+          `Backup details must have a usable scroll region at ${width}px / ${textSize}.`);
+        assert.ok(layout.contentBottom <= layout.region.bottom + 1,
+          `The final detail row must scroll clear of the footer at ${width}px / ${textSize}.`);
+        assert.ok(layout.footer.top >= layout.region.bottom - 1 && layout.footer.bottom <= layout.dialog.bottom,
+          `Restore actions must remain visible and separate from content at ${width}px / ${textSize}.`);
+        assert.equal(layout.footer.flexShrink, '0');
+        assert.ok(layout.footer.scrollWidth <= layout.footer.width + 1,
+          `Restore actions must wrap inside the dialog at ${width}px / ${textSize}.`);
+        assert.ok(layout.identifier.scrollWidth <= layout.identifier.width + 1,
+          `Long backup identifiers must wrap at ${width}px / ${textSize}.`);
+        if (process.env.TEND_SCREENSHOT_DIR && width === 375 && textSize === 'large') {
+          await page.locator('.money-goal-dialog__scroll-region').evaluate(region => {
+            region.scrollTop = 0;
+          });
+          await page.screenshot({
+            path: path.join(path.resolve(process.env.TEND_SCREENSHOT_DIR), 'backup-details-375px-large-text.png')
+          });
+        }
+      }
+    }
+  } finally {
+    await page.close();
+  }
 }
 
 async function verifyRhythmConnectionCheckboxPalette(browser: Browser): Promise<void> {
@@ -671,6 +778,7 @@ async function verifySurveyReviewResponsiveLayout(
                 || delta.getBoundingClientRect().right <= expander.getBoundingClientRect().left + 1;
             }),
           rhythmRowsInsideViewport: rows.every(boundsWithinViewport),
+          rhythmRowsFit: rows.every(row => row.scrollWidth <= row.clientWidth + 1),
           metricHeightsMatch: metricCards.length === 2
             && Math.abs(metricCards[0]!.getBoundingClientRect().height
               - metricCards[1]!.getBoundingClientRect().height) < 1,
@@ -695,6 +803,8 @@ async function verifySurveyReviewResponsiveLayout(
         assert.equal(layout.categoryDeltasAvoidExpanders, true,
           `Category change badges must not overlap expand controls at ${viewport.width}px and ${textSize} text.`);
         assert.equal(layout.rhythmRowsInsideViewport, true);
+        assert.equal(layout.rhythmRowsFit, true,
+          `Survey Rhythm cards must contain their contents at ${viewport.width}px and ${textSize} text.`);
         assert.equal(layout.metricHeightsMatch, true, 'Tended and Missed tiles must have matching heights.');
         assert.equal(layout.metricLabelsAlign, true, 'Tended and Missed labels must share a vertical position.');
         assert.ok(layout.categoryNames.includes('Health & Fitness'));
@@ -5926,6 +6036,193 @@ try {
 }
 }
 
+  async function verifyHomeSnoozedRowResponsiveLayout(browser: Browser): Promise<void> {
+    const page = await browser.newPage({ viewport: { width: 320, height: 844 } });
+    try {
+      const screenshotDirectory = process.env.TEND_SCREENSHOT_DIR
+        ? path.resolve(process.env.TEND_SCREENSHOT_DIR)
+        : null;
+      if (screenshotDirectory) await mkdir(screenshotDirectory, { recursive: true });
+      const [tokens, styles] = await Promise.all([
+        readFile(path.resolve(previewDirectory, 'public/brand/tend-tokens.css'), 'utf8'),
+        readFile(path.resolve(previewDirectory, 'src/styles.css'), 'utf8')
+      ]);
+      await page.setContent(`<!doctype html>
+        <html lang="en">
+          <head><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+          <body style="margin:0">
+            <div class="wrap tend-app-preview" data-text-size="small">
+              <main style="box-sizing:border-box;width:100%;max-width:460px;margin-inline:auto;padding:16px">
+                <section class="home-today-plan" aria-label="Today's plan">
+                  <details class="home-today-plan__group home-today-plan__snoozed-group">
+                    <summary>
+                      <span>Snoozed · 1</span>
+                      <svg class="home-today-plan__snoozed-chevron" viewBox="0 0 16 16" aria-hidden="true">
+                        <path d="m4 6 4 4 4-4"></path>
+                      </svg>
+                    </summary>
+                    <div class="home-today-plan__rows">
+                      <div class="home-today-plan__item">
+                        <button class="home-today-plan__row home-today-plan__row--snoozed" aria-expanded="false">
+                          <span class="home-today-plan__status" aria-hidden="true"></span>
+                          <span class="home-today-plan__row-copy">
+                            <span class="home-today-plan__title">A deliberately long synthetic Snoozed Rhythm title that should wrap naturally across a compact phone row</span>
+                            <span class="home-today-plan__row-meta">
+                              <span class="home-today-plan__snooze-label">Zzz · Snoozed through Dec 11 · resumes Dec 12.</span>
+                              <span class="home-today-plan__flexible">FLEXIBLE</span>
+                            </span>
+                          </span>
+                          <span class="home-today-plan__row-actions">
+                            <span class="home-today-plan__chevron" aria-hidden="true">›</span>
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+                  </details>
+                </section>
+              </main>
+            </div>
+          </body>
+        </html>`);
+      await page.addStyleTag({ content: tokens });
+      await page.addStyleTag({ content: styles });
+      await page.addStyleTag({ content: '.home-today-plan__snoozed-chevron { transition: none !important; }' });
+
+      for (const viewportWidth of [320, 375, 390, 430] as const) {
+        await page.setViewportSize({ width: viewportWidth, height: 844 });
+        for (const textSize of ['small', 'medium', 'large'] as const) {
+          await page.evaluate(size => {
+            const textScale = size === 'small' ? 1 : size === 'medium' ? 1.125 : 1.25;
+            document.documentElement.style.setProperty('--app-text-scale', String(textScale));
+            document.documentElement.dataset.mobileTextSize = size === 'small'
+              ? 'normal'
+              : size === 'medium' ? 'large' : 'larger';
+            document.documentElement.dataset.mobileTextSizeLevel = size === 'large' ? 'larger' : size;
+            const app = document.querySelector<HTMLElement>('.tend-app-preview');
+            if (!app) throw new Error('The Home Snoozed row fixture is missing its app wrapper.');
+            app.dataset.textSize = size;
+          }, textSize);
+          const label = `${viewportWidth}px / ${textSize} text`;
+          const collapsed = await page.locator('.home-today-plan__snoozed-group').evaluate(group => {
+            const summary = group.querySelector<HTMLElement>(':scope > summary');
+            const icon = summary?.querySelector<SVGElement>('.home-today-plan__snoozed-chevron');
+            const row = group.querySelector<HTMLElement>('.home-today-plan__row');
+            if (!(group instanceof HTMLDetailsElement) || !summary || !icon || !row) {
+              throw new Error('The Home Snoozed disclosure fixture is incomplete.');
+            }
+            group.open = false;
+            const bounds = summary.getBoundingClientRect();
+            return {
+              open: group.open,
+              title: summary.textContent?.trim(),
+              summaryWidth: summary.clientWidth,
+              summaryScrollWidth: summary.scrollWidth,
+              summaryRight: bounds.right,
+              marker: getComputedStyle(summary).listStyleType,
+              rowHeight: row.getBoundingClientRect().height,
+              iconTransform: getComputedStyle(icon).transform
+            };
+          });
+          assert.equal(collapsed.open, false, `${label} Snoozed starts collapsed.`);
+          assert.equal(collapsed.title, 'Snoozed · 1', `${label} count is shown only once.`);
+          assert.ok(collapsed.summaryWidth > 0 && collapsed.summaryScrollWidth <= collapsed.summaryWidth + 1);
+          assert.ok(collapsed.summaryRight <= viewportWidth + 1);
+          assert.equal(collapsed.marker, 'none', `${label} uses the visible chevron rather than a second disclosure marker.`);
+          assert.equal(collapsed.rowHeight, 0, `${label} collapsed rows remain hidden.`);
+          assert.equal(collapsed.iconTransform, 'none', `${label} collapsed chevron points down.`);
+
+          if (screenshotDirectory && viewportWidth === 375 && textSize === 'medium') {
+            await page.screenshot({
+              path: path.join(screenshotDirectory, 'today-snoozed-collapsed.png'),
+              fullPage: true
+            });
+          }
+          await page.locator('.home-today-plan__snoozed-group > summary').focus();
+          await page.keyboard.press('Enter');
+          const expanded = await page.locator('.home-today-plan__snoozed-group').evaluate(group => {
+            const details = group as HTMLDetailsElement;
+            const row = group.querySelector<HTMLElement>('.home-today-plan__row');
+            const title = row?.querySelector<HTMLElement>('.home-today-plan__title');
+            const snoozeLabel = row?.querySelector<HTMLElement>('.home-today-plan__snooze-label');
+            const status = row?.querySelector<HTMLElement>('.home-today-plan__status');
+            const actions = row?.querySelector<HTMLElement>('.home-today-plan__row-actions');
+            const metadata = row?.querySelector<HTMLElement>('.home-today-plan__row-meta');
+            const badge = metadata?.querySelector<HTMLElement>('.home-today-plan__flexible');
+            const rowChevron = actions?.querySelector<HTMLElement>('.home-today-plan__chevron');
+            const groupChevron = group.querySelector<SVGElement>('.home-today-plan__snoozed-chevron');
+            if (!row || !title || !snoozeLabel || !status || !actions || !metadata || !badge || !rowChevron || !groupChevron) {
+              throw new Error('The expanded Home Snoozed row fixture is incomplete.');
+            }
+            const bounds = (element: HTMLElement) => {
+              const rect = element.getBoundingClientRect();
+              return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, width: rect.width, height: rect.height };
+            };
+            const rowBounds = bounds(row);
+            const titleBounds = bounds(title);
+            const summaryBounds = bounds(snoozeLabel);
+            const metadataBounds = bounds(metadata);
+            const statusBounds = bounds(status);
+            const actionsBounds = bounds(actions);
+            const badgeBounds = bounds(badge);
+            const rowChevronBounds = bounds(rowChevron);
+            return {
+              open: details.open,
+              documentWidth: document.documentElement.scrollWidth,
+              viewportWidth: document.documentElement.clientWidth,
+              rowWidth: row.clientWidth,
+              rowScrollWidth: row.scrollWidth,
+              rowBounds,
+              titleBounds,
+              titleLineHeight: Number.parseFloat(getComputedStyle(title).lineHeight),
+              titleWhiteSpace: getComputedStyle(title).whiteSpace,
+              titleWidth: title.clientWidth,
+              summaryBounds,
+              metadataBounds,
+              statusBounds,
+              actionsBounds,
+              badgeBounds,
+              rowChevronBounds,
+              groupChevronTransform: getComputedStyle(groupChevron).transform
+            };
+          });
+          assert.equal(expanded.open, true, `${label} opens through the Snoozed summary.`);
+          assert.equal(expanded.documentWidth, viewportWidth, `${label} Today must not overflow horizontally.`);
+          assert.equal(expanded.viewportWidth, viewportWidth);
+          assert.ok(expanded.rowWidth > 0 && expanded.rowScrollWidth <= expanded.rowWidth + 1,
+            `${label} row must contain its controls without horizontal overflow.`);
+          assert.ok(expanded.titleWidth >= 100,
+            `${label} title must retain normal wrapping space rather than collapse beside metadata.`);
+          assert.ok(expanded.titleBounds.height > expanded.titleLineHeight,
+            `${label} long title should wrap across multiple lines.`);
+          assert.equal(expanded.titleWhiteSpace, 'normal');
+          assert.ok(expanded.summaryBounds.top >= expanded.titleBounds.bottom - 1,
+            `${label} Snooze summary must sit beneath the title.`);
+          assert.ok(expanded.statusBounds.left >= expanded.rowBounds.left - 1
+            && expanded.statusBounds.right <= expanded.rowBounds.right + 1
+            && expanded.statusBounds.bottom <= expanded.rowBounds.bottom + 1);
+          assert.ok(expanded.actionsBounds.left >= expanded.titleBounds.right - 1
+            && expanded.actionsBounds.right <= expanded.rowBounds.right + 1);
+          assert.ok(expanded.badgeBounds.left >= expanded.metadataBounds.left - 1
+            && expanded.badgeBounds.right <= expanded.metadataBounds.right + 1
+            && expanded.badgeBounds.bottom <= expanded.rowBounds.bottom + 1);
+          assert.ok(expanded.rowChevronBounds.left >= expanded.actionsBounds.left - 1
+            && expanded.rowChevronBounds.right <= expanded.actionsBounds.right + 1
+            && expanded.rowChevronBounds.bottom <= expanded.rowBounds.bottom + 1);
+          assert.notEqual(expanded.groupChevronTransform, 'none',
+            `${label} expanded Snoozed disclosure chevron points up.`);
+          if (screenshotDirectory && viewportWidth === 375 && textSize === 'medium') {
+            await page.screenshot({
+              path: path.join(screenshotDirectory, 'today-snoozed-expanded.png'),
+              fullPage: true
+            });
+          }
+        }
+      }
+    } finally {
+      await page.close();
+    }
+  }
+
 async function verifyRhythmActivityMetadataResponsiveLayout(browser: Browser): Promise<void> {
   const page = await browser.newPage({ viewport: { width: 375, height: 844 } });
   try {
@@ -6557,6 +6854,7 @@ async function verifyFocusPageResponsiveLayout(browser: Browser): Promise<void> 
             const rect = element.getBoundingClientRect();
             return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, width: rect.width };
           };
+          const rhythmCards = [...focus.querySelectorAll<HTMLElement>('.rhythm-card')];
           return {
             viewportWidth: document.documentElement.clientWidth,
             documentWidth: document.documentElement.scrollWidth,
@@ -6566,6 +6864,10 @@ async function verifyFocusPageResponsiveLayout(browser: Browser): Promise<void> 
             appHeader: bounds(appHeader),
             header: bounds(blockHeader),
             person: bounds(person),
+            rhythmCardsFit: rhythmCards.length > 0 && rhythmCards.every(card =>
+              bounds(card).left >= 0
+              && bounds(card).right <= document.documentElement.clientWidth
+              && card.scrollWidth <= card.clientWidth + 1),
             pagePosition: getComputedStyle(focus).position,
             pageOverflowY: getComputedStyle(focus).overflowY,
             appHeaderBorderBottomWidth: getComputedStyle(appHeader).borderBottomWidth,
@@ -6588,6 +6890,7 @@ async function verifyFocusPageResponsiveLayout(browser: Browser): Promise<void> 
           `${label} long time-block header must remain in the viewport`);
         assert.ok(layout.person.left >= 0 && layout.person.right <= viewportWidth,
           `${label} Person card must remain in the viewport`);
+        assert.equal(layout.rhythmCardsFit, true, `${label} Focus Rhythm cards must fit without clipping.`);
         assert.ok(layout.documentScrollHeight > 844, `${label} Focus content must use normal document scrolling`);
         assert.equal(layout.pagePosition, 'static', `${label} Focus must not be fixed or modal-positioned`);
         assert.equal(layout.pageOverflowY, 'visible', `${label} Focus must not introduce a nested scroll container`);
@@ -16361,9 +16664,11 @@ async function main() {
       await context.close();
     }
 
+    await verifyBackupDetailsDialogLayout(browser);
     await verifyFoundationAlignmentAndDialogScrolling(browser, baseUrl);
     await verifyDatingSuggestionPickerResponsiveLayout(browser);
     await verifyTodayNowEmptyStateResponsiveLayout(browser);
+    await verifyHomeSnoozedRowResponsiveLayout(browser);
     await verifyRhythmActivityMetadataResponsiveLayout(browser);
     await verifyFocusPageResponsiveLayout(browser);
     await verifyPeopleResponsiveLayout(browser);

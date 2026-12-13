@@ -17,7 +17,10 @@ if (!userId || !token || !postgrestUrl || !olderBackupId || !olderBackupHash) {
   throw new Error('Authenticated PostgREST browser test requires its synthetic account and backup inputs.');
 }
 
-const appDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../dist');
+const appDirectory = path.resolve(
+  process.env.TEND_PAGES_ARTIFACT_DIR
+    ?? path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../dist')
+);
 const contentTypes: Record<string, string> = {
   '.css': 'text/css; charset=utf-8',
   '.html': 'text/html; charset=utf-8',

@@ -172,6 +172,37 @@ function syncErrorCode(error: unknown): string {
   return 'account-sync.unknown';
 }
 
+function localSaveAttentionMessage(
+  status: PreviewPersistenceStatus['kind'],
+  diagnostic: PreviewStorageDiagnostic | null
+): string {
+  if (status === 'error') {
+    if (diagnostic?.stage === 'data-validation') {
+      return 'The current data failed validation before being written. It has not been synced. Keep this tab open and review the field-path diagnostic; no account data was changed.';
+    }
+    if (diagnostic?.safeError?.category === 'quota') {
+      return 'Browser storage reported its quota as full. The current tab draft is not confirmed saved or synced. Keep this tab open; export a current-data copy before retrying. Do not clear site data or delete recovery copies.';
+    }
+    if (diagnostic?.safeError?.category === 'storage-denied') {
+      return 'Browser storage access was denied. The current tab draft is not confirmed saved or synced. Keep this tab open; export a current-data copy before retrying. Do not clear site data or delete recovery copies.';
+    }
+    return 'Tend could not confirm the browser save, so these changes were not sent to your account. Keep this tab open; export a current-data copy before retrying. Do not clear site data or delete recovery copies.';
+  }
+  if (status === 'unavailable') {
+    return 'Browser storage is unavailable, so a current device save or account sync cannot be confirmed. Keep this tab open; do not clear site data or delete recovery copies.';
+  }
+  if (status === 'conflict') {
+    return 'The browser copy changed outside this tab. Saving and sync are paused so newer data is not overwritten; review both copies before resolving.';
+  }
+  if (status === 'unsupported') {
+    return 'This browser copy was created by an unsupported schema version. Keep its saved source intact and review compatibility before replacing anything.';
+  }
+  if (status === 'corrupt') {
+    return 'This browser copy did not pass validation. Keep its saved source intact and review the field-path diagnostic before replacing anything.';
+  }
+  return 'The browser copy needs review. Sync and restore stay paused until it is safely validated; do not replace it or clear site data.';
+}
+
 function syncFailureMessage(error: unknown, stage: DiagnosticStage): string {
   if (error instanceof PreviewAccountBackupError) {
     if (error.kind === 'invalid') {
@@ -1765,42 +1796,51 @@ export function PreviewAccountSync({
     || localSaveStatus === 'corrupt'
     || localSaveStatus === 'unsupported'
     || localSaveStatus === 'conflict';
+  const localSaveNeedsAttention = localSaveFailed || localSaveStatus === 'unavailable';
+  const localSaveDescription = localSaveNeedsAttention
+    ? localSaveAttentionMessage(localSaveStatus, localSaveDiagnostic)
+    : null;
   const statusText = status.kind === 'conflict'
     ? 'Both copies have changes'
-    : status.kind === 'offline'
-      ? 'Offline'
-      : localSaveFailed || status.kind === 'attention'
-        ? 'Couldn’t confirm sync'
-        : status.kind === 'saving' || status.kind === 'checking'
-          ? 'Syncing'
-          : status.kind === 'newer-account'
-            ? 'Newer account changes available'
-            : status.kind === 'pending'
-            ? 'Changes waiting to sync'
-              : status.kind === 'account' && autoSyncEnabled
-                ? 'In sync'
-                : 'Status unknown or not recently checked';
-  const statusDescription = status.kind === 'attention'
-    ? 'An issue prevented Tend from confirming the account sync. Review the details before retrying.'
-    : status.kind === 'conflict'
-      ? 'Automatic sync is paused until you choose which copy to keep.'
+    : localSaveNeedsAttention
+      ? localSaveStatus === 'unavailable'
+        ? 'Browser save unavailable'
+        : 'Browser save needs attention'
       : status.kind === 'offline'
-        ? 'This browser’s saved data will sync when a connection is available.'
-        : status.kind === 'newer-account'
-          ? 'The account has newer saved changes and this browser has no local changes. Tend is applying them safely.'
-          : status.kind === 'pending'
-            ? 'Changes saved on this browser are waiting for normal sync.'
-            : status.kind === 'checking'
-            ? 'Checking saved copies and pending changes before syncing.'
-              : status.kind === 'saving'
-                ? 'Saving the confirmed browser copy to your account.'
-              : !localSaveConfirmed
-                ? 'This browser’s latest changes are not confirmed saved locally.'
-                : !autoSyncEnabled
-                  ? 'Automatic account sync is off; account status may be out of date.'
-                  : status.kind === 'account'
-                    ? 'The saved browser copy matches the confirmed account copy.'
-                    : 'An account copy has not been confirmed for this browser.';
+        ? 'Offline'
+        : status.kind === 'attention'
+          ? 'Couldn’t confirm sync'
+          : status.kind === 'saving' || status.kind === 'checking'
+            ? 'Syncing'
+            : status.kind === 'newer-account'
+              ? 'Newer account changes available'
+              : status.kind === 'pending'
+                ? 'Changes waiting to sync'
+                : status.kind === 'account' && autoSyncEnabled
+                  ? 'In sync'
+                  : 'Status unknown or not recently checked';
+  const statusDescription = localSaveDescription
+    ?? (status.kind === 'attention'
+      ? 'An issue prevented Tend from confirming the account sync. Review the details before retrying.'
+      : status.kind === 'conflict'
+        ? 'Automatic sync is paused until you choose which copy to keep.'
+        : status.kind === 'offline'
+          ? 'This browser’s saved data will sync when a connection is available.'
+          : status.kind === 'newer-account'
+            ? 'The account has newer saved changes and this browser has no local changes. Tend is applying them safely.'
+            : status.kind === 'pending'
+              ? 'Changes saved on this browser are waiting for normal sync.'
+              : status.kind === 'checking'
+                ? 'Checking saved copies and pending changes before syncing.'
+                : status.kind === 'saving'
+                  ? 'Saving the confirmed browser copy to your account.'
+                  : !localSaveConfirmed
+                    ? 'This browser’s latest changes are not confirmed saved locally.'
+                    : !autoSyncEnabled
+                      ? 'Automatic account sync is off; account status may be out of date.'
+                      : status.kind === 'account'
+                        ? 'The saved browser copy matches the confirmed account copy.'
+                        : 'An account copy has not been confirmed for this browser.');
   const localCopyStatus = localSaveStatus === 'saving'
     ? 'Saving on this browser…'
     : localSaveConfirmed
@@ -1952,7 +1992,11 @@ export function PreviewAccountSync({
           )}
           {(status.kind === 'attention' || !localSaveConfirmed) && (
             <details className="preview-account-backup__technical">
-              <summary>Sync diagnostics</summary>
+              <summary>
+                {!localSaveConfirmed && status.kind === 'attention'
+                  ? 'Save and sync diagnostics'
+                  : !localSaveConfirmed ? 'Browser save diagnostics' : 'Sync diagnostics'}
+              </summary>
               {status.kind === 'attention' && <p role="alert">{status.message}</p>}
               {!localSaveConfirmed && restoreFailure && <p role="alert">{restoreFailure}</p>}
               {status.kind === 'attention' && status.diagnostic && (

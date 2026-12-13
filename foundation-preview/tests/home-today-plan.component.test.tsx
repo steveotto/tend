@@ -120,6 +120,56 @@ describe('Home Today presentation', () => {
     expect(screen.getByText('EARLY')).toBeTruthy();
     expect(completedRow.querySelector('time')?.textContent).toContain('10');
   });
+  it('keeps Today Snoozed count singular and separates the pending title from its summary', () => {
+    const longTitle = 'A long synthetic title for the Snoozed row that should wrap naturally';
+    const snoozed = {
+      ...rhythms[0]!,
+      id: 'snoozed-rhythm',
+      title: longTitle,
+      snoozePeriods: [{
+        id: 'today-snooze',
+        startDate: '2026-12-09',
+        endDateExclusive: '2026-12-12',
+        timeZone: 'UTC',
+        startsAt: '2026-12-09T00:00:00.000Z',
+        scorePauseStartDate: '2026-12-09'
+      }]
+    };
+    const { container } = render(<HomeTodayPlan
+      rhythms={[snoozed]}
+      tendedIds={new Set()}
+      instant={instant}
+      localDate="2026-12-09"
+      settings={settings}
+      renderCard={item => <article aria-label={`Details for ${item.title}`} />}
+    />);
+    fireEvent.click(screen.getByRole('button', { name: 'Full day' }));
+
+    const snoozedGroup = container.querySelector<HTMLDetailsElement>('.home-today-plan__snoozed-group');
+    expect(snoozedGroup?.open).toBe(false);
+    expect(screen.queryByRole('button', { name: 'View Snoozed · 1' })).toBeNull();
+    const summary = within(snoozedGroup!).getByText('Snoozed · 1');
+    expect(snoozedGroup?.querySelector('summary')?.textContent).toBe('Snoozed · 1');
+    expect(snoozedGroup?.querySelector('.home-today-plan__snoozed-chevron')).toBeTruthy();
+    fireEvent.click(summary);
+    expect(snoozedGroup?.open).toBe(true);
+
+    const row = screen.getByRole('button', { name: new RegExp(longTitle) });
+    const title = row.querySelector('.home-today-plan__title');
+    const snoozeLabel = row.querySelector('.home-today-plan__snooze-label');
+    expect(row.classList.contains('home-today-plan__row--snoozed')).toBe(true);
+    expect(title?.parentElement?.classList.contains('home-today-plan__row-copy')).toBe(true);
+    expect(title?.nextElementSibling?.classList.contains('home-today-plan__row-meta')).toBe(true);
+    expect(title?.nextElementSibling?.firstElementChild).toBe(snoozeLabel);
+    expect(row.querySelector('.home-today-plan__row-meta .home-today-plan__flexible')).toBeTruthy();
+    expect(row.querySelector('.home-today-plan__row-actions .home-today-plan__chevron')).toBeTruthy();
+
+    fireEvent.click(row);
+    expect(row.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('article', { name: `Details for ${longTitle}` })).toBeTruthy();
+    fireEvent.click(summary);
+    expect(snoozedGroup?.open).toBe(false);
+  });
   it('keeps overdue rows accessible and picks the next item during overnight hours', () => {
     const late=selectHomeTodayPresentation(rhythms,new Set(),new Date(2026,11,9,23,0),settings);
     expect(late.featured.map(item=>item.id)).toEqual(['flex']);

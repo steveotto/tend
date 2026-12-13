@@ -55,17 +55,17 @@ async function main(): Promise<void> {
       const storageModule = await import(new URL('/src/storage/preview-storage.ts', location.origin).href);
       const identityModule = await import(new URL('/src/domain/preview-identity.ts', location.origin).href);
       const stateModule = await import(new URL('/src/domain/preview-state.ts', location.origin).href);
-      const { PREVIEW_ACCOUNT_STORAGE_PREFIX, PREVIEW_STORAGE_KEY, PREVIEW_V44_RECOVERY_KEY,
+      const { PREVIEW_ACCOUNT_STORAGE_PREFIX, PREVIEW_STORAGE_KEY, PREVIEW_V64_RECOVERY_KEY,
         createPreviewBrowserStorage } = storageModule;
       const { createAuthenticatedPreviewIdentity } = identityModule;
       const { PREVIEW_BACKUP_FORMAT } = stateModule;
       const primaryAccountId = 'c0000000-0000-4000-8000-000000000146';
       const otherAccountId = 'c0000000-0000-4000-8000-000000000147';
       const primaryRoot = `${PREVIEW_ACCOUNT_STORAGE_PREFIX}:${primaryAccountId}`;
-      const recoveryKey = `${primaryRoot}${PREVIEW_V44_RECOVERY_KEY.slice(PREVIEW_STORAGE_KEY.length)}`;
+      const recoveryKey = `${primaryRoot}${PREVIEW_V64_RECOVERY_KEY.slice(PREVIEW_STORAGE_KEY.length)}`;
       const originalRaw = JSON.stringify({
         format: PREVIEW_BACKUP_FORMAT,
-        schemaVersion: 44,
+        schemaVersion: 64,
         marker: 'exact synthetic bytes'
       });
       const records = new Map<string, string>([[primaryRoot, originalRaw]]);
@@ -91,17 +91,17 @@ async function main(): Promise<void> {
 
       const reloadedStorage = createPreviewBrowserStorage(localStorage, primaryIdentity);
       await reloadedStorage.loadImmutableRecoveryCopies?.();
-      const recoveredAfterReload = reloadedStorage.getItem(PREVIEW_V44_RECOVERY_KEY);
+      const recoveredAfterReload = reloadedStorage.getItem(PREVIEW_V64_RECOVERY_KEY);
       const otherStorage = createPreviewBrowserStorage(
         localStorage,
         createAuthenticatedPreviewIdentity(otherAccountId, 1)
       );
       await otherStorage.loadImmutableRecoveryCopies?.();
-      const otherAccountCopy = otherStorage.getItem(PREVIEW_V44_RECOVERY_KEY);
+      const otherAccountCopy = otherStorage.getItem(PREVIEW_V64_RECOVERY_KEY);
 
       const changedRaw = JSON.stringify({
         format: PREVIEW_BACKUP_FORMAT,
-        schemaVersion: 44,
+        schemaVersion: 64,
         marker: 'conflicting synthetic bytes'
       });
       records.set(primaryRoot, changedRaw);
@@ -115,7 +115,7 @@ async function main(): Promise<void> {
         otherAccountCopy,
         conflict: conflict?.kind,
         activeRawChangedByConflict: records.get(primaryRoot) === changedRaw,
-        archivedBytesChangedByConflict: reloadedStorage.getItem(PREVIEW_V44_RECOVERY_KEY) !== originalRaw
+        archivedBytesChangedByConflict: reloadedStorage.getItem(PREVIEW_V64_RECOVERY_KEY) !== originalRaw
       };
     });
 
