@@ -24,9 +24,19 @@ export function selectSparksVisibleToPeople(
   sparks: readonly PersonSpark[],
   people: readonly PersonPreview[]
 ): PersonSpark[] {
+  return selectSparksVisibleToPeopleOrLinkedToPlans(sparks, people, new Set());
+}
+
+export function selectSparksVisibleToPeopleOrLinkedToPlans(
+  sparks: readonly PersonSpark[],
+  people: readonly PersonPreview[],
+  linkedPlanningSparkIds: ReadonlySet<string>
+): PersonSpark[] {
   const visibleIds = new Set(people.map(person => person.id));
   return sparks.filter(spark =>
-    visibleIds.has(spark.ownerId) || spark.sharedWith.some(personId => visibleIds.has(personId))
+    visibleIds.has(spark.ownerId)
+    || spark.sharedWith.some(personId => visibleIds.has(personId))
+    || linkedPlanningSparkIds.has(spark.id)
   );
 }
 

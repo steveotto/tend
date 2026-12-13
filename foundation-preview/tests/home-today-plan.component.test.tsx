@@ -141,7 +141,12 @@ describe('Home Today presentation', () => {
       instant={instant}
       localDate="2026-12-09"
       settings={settings}
-      renderCard={item => <article aria-label={`Details for ${item.title}`} />}
+      renderCard={(item, options) => (
+        <article
+          aria-label={`Details for ${item.title}`}
+          data-suppress-header-title-status={String(options?.suppressHeaderTitleStatus)}
+        />
+      )}
     />);
     fireEvent.click(screen.getByRole('button', { name: 'Full day' }));
 
@@ -163,10 +168,12 @@ describe('Home Today presentation', () => {
     expect(title?.nextElementSibling?.firstElementChild).toBe(snoozeLabel);
     expect(row.querySelector('.home-today-plan__row-meta .home-today-plan__flexible')).toBeTruthy();
     expect(row.querySelector('.home-today-plan__row-actions .home-today-plan__chevron')).toBeTruthy();
+    expect(row.getAttribute('aria-label')).toContain('Snoozed. Resumes');
 
     fireEvent.click(row);
     expect(row.getAttribute('aria-expanded')).toBe('true');
-    expect(screen.getByRole('article', { name: `Details for ${longTitle}` })).toBeTruthy();
+    expect(screen.getByRole('article', { name: `Details for ${longTitle}` })
+      .getAttribute('data-suppress-header-title-status')).toBe('true');
     fireEvent.click(summary);
     expect(snoozedGroup?.open).toBe(false);
   });

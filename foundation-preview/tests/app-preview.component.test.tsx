@@ -13395,9 +13395,14 @@ describe('Tend Today preview', () => {
     await user.click(screen.getByRole('tab', { name: 'Ahead' }));
     expect(await screen.findByRole('heading', { name: 'Make room for what matters.', level: 1 })).toBeTruthy();
     expect(screen.getByText('Ahead', { selector: '.ahead-view__heading > p' })).toBeTruthy();
-    expect(screen.getByText('Star what you want to focus on this week.')).toBeTruthy();
+    const actionGuide = screen.getByRole('group', { name: 'Ahead actions' });
+    expect(within(actionGuide).getByText(/Star — Prioritize:/)).toBeTruthy();
+    expect(within(actionGuide).getByText(/Moon — Snooze:/)).toBeTruthy();
+    expect(within(actionGuide).getByText(/Task list — Plan:/)).toBeTruthy();
+    expect(screen.getByText(/Planning does not automatically prioritize, unsnooze, or complete/)).toBeTruthy();
     expect(screen.getByRole('heading', { name: /This week/, level: 2 })).toBeTruthy();
-    expect(screen.queryByRole('heading', { name: /Coming up · Time to plan/, level: 2 })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Coming up', level: 2 })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Your priorities' })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Edit Rhythm / })).toBeNull();
     expect(screen.getAllByRole('button', { name: /^Set priority / }).length).toBeGreaterThan(0);
 
@@ -13483,7 +13488,7 @@ describe('Tend Today preview', () => {
     await user.click(await screen.findByRole('button', { name: 'Survey' }));
     await user.click(screen.getByRole('tab', { name: 'Ahead' }));
     const thisWeek = screen.getByRole('region', { name: /This week/ });
-    const disclosure = within(thisWeek).getAllByRole('button', { name: /\+\d+ dates?/ })
+    const disclosure = within(thisWeek).getAllByRole('button', { name: /Show \d+ more dates? for Review sample/ })
       .find(button => button.closest('.rhythm-card--planning')?.textContent?.includes('Review sample'));
     if (!disclosure) throw new Error('Review sample planning date disclosure is missing.');
     const routineRow = disclosure.closest('.ahead-view__item');
@@ -13492,19 +13497,6 @@ describe('Tend Today preview', () => {
     await user.click(disclosure);
     expect(disclosure.getAttribute('aria-expanded')).toBe('true');
     expect(routineRow.querySelectorAll('.ahead-view__expanded-dates > li').length).toBeGreaterThan(0);
-
-    const distantSection = document.querySelector<HTMLDetailsElement>('.ahead-view__section--distant');
-    expect(distantSection).not.toBeNull();
-    expect(distantSection?.open).toBe(false);
-    const distantSummary = distantSection?.querySelector('summary');
-    if (!distantSummary) throw new Error('Distant Ahead section is missing its disclosure control.');
-    distantSummary.focus();
-    expect(document.activeElement).toBe(distantSummary);
-    await user.click(distantSummary);
-    expect(distantSection?.open).toBe(true);
-    expect(document.activeElement).toBe(distantSummary);
-    await user.click(distantSummary);
-    expect(distantSection?.open).toBe(false);
   });
 
   it('keeps a brand-new authenticated account empty in both Survey segments', async () => {
@@ -13564,12 +13556,13 @@ describe('Tend Today preview', () => {
         endDateExclusive: expect.any(String)
       });
     });
-    expect(within(screen.getByRole('region', { name: 'Your priorities' }).getElementsByTagName('li')[0]!)
-      .getByRole('button', { name: 'Edit priority period for Review sample' })
-      .getAttribute('aria-pressed')).toBe('true');
-    const priorities = screen.getByRole('region', { name: 'Your priorities' });
-    expect(within(priorities).getByText(/Priority period:/)).toBeTruthy();
-    expect(screen.queryByRole('region', { name: 'This week' })).toBeNull();
+    const priorityAction = screen.getByRole('button', { name: 'Edit priority period for Review sample' });
+    expect(priorityAction.getAttribute('aria-pressed')).toBe('true');
+    const prioritizedCard = priorityAction.closest('.rhythm-card--planning');
+    expect(prioritizedCard).not.toBeNull();
+    expect(within(prioritizedCard as HTMLElement).getByText(/Prioritized/)).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Your priorities' })).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Open Review sample details' })).toHaveLength(1);
 
     app.rerender(<App identity={identityB} />);
     await screen.findByRole('button', { name: 'Survey' });
@@ -13636,13 +13629,9 @@ describe('Tend Today preview', () => {
     render(<App />);
     await user.click(await screen.findByRole('button', { name: 'Survey' }));
     await user.click(screen.getByRole('tab', { name: 'Ahead' }));
-    const thisWeek = screen.getByRole('region', { name: /^This week/ });
-    const todayOccurrence = within(thisWeek).getAllByRole('listitem').find(item =>
-      within(item).queryByRole('button', { name: 'Open Review sample details' })
-      && within(item).queryByText('Today', { exact: true })
-    );
-    expect(todayOccurrence).toBeDefined();
-    await user.click(within(todayOccurrence!).getByRole('button', { name: 'Set priority for Review sample' }));
+    const priorityAction = screen.getByRole('button', { name: 'Set priority for Review sample' });
+    expect(priorityAction.closest('.rhythm-card--planning')).not.toBeNull();
+    await user.click(priorityAction);
 
     const confirmation = screen.getByRole('dialog', { name: 'Set priority for Review sample' });
     await user.click(within(confirmation).getByRole('radio', { name: 'Custom dates…' }));

@@ -42,6 +42,7 @@ type RhythmDetailsDialogProps = {
   evaluationInstant?: Date;
   healthWorkoutSetting?: { mode: StrengthMode; workoutName?: string };
   inline?: boolean;
+  suppressHeaderTitleStatus?: boolean;
   presentation?: 'default' | 'full-card';
   initialView?: 'details' | 'history';
   statusLabel?: string;
@@ -121,6 +122,7 @@ export function RhythmDetailsDialog({
   archived = false,
   embedded = false,
   inline = false,
+  suppressHeaderTitleStatus = false,
   presentation = 'default',
   initialView = 'details',
   statusLabel,
@@ -315,9 +317,9 @@ export function RhythmDetailsDialog({
                 ? (
                   <div className="today-rhythm-details__title-copy">
                     <div className={`today-rhythm-details__title-score-row${prioritized ? ' is-prioritized' : ''}`}>
-                      <h3 ref={titleRef} id={titleId}>{rhythm.title}</h3>
-                      {prioritized && <RhythmPriorityIndicator />}
-                      {snoozePeriod && <RhythmSnoozeIndicator period={snoozePeriod} />}
+                      {!suppressHeaderTitleStatus && <h3 ref={titleRef} id={titleId}>{rhythm.title}</h3>}
+                      {!suppressHeaderTitleStatus && prioritized && <RhythmPriorityIndicator />}
+                      {!suppressHeaderTitleStatus && snoozePeriod && <RhythmSnoozeIndicator period={snoozePeriod} />}
                       {historyAction}
                     </div>
                     {hasInlineDescription && (
@@ -495,7 +497,9 @@ export function RhythmDetailsDialog({
           : ''}${prioritized
           ? ' today-rhythm-details-dialog--prioritized'
           : ''}${snoozePeriod ? ' today-rhythm-details-dialog--snoozed' : ''}`}
-        aria-labelledby={titleId}
+        {...(suppressHeaderTitleStatus
+          ? { 'aria-label': rhythm.title }
+          : { 'aria-labelledby': titleId })}
       >
         {surface}
       </article>

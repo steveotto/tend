@@ -3,6 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useCurrentInstantController } from './components/useCurrentInstant.ts';
 import type { MouseEvent } from 'react';
 import { AppNavigation } from './components/AppNavigation.tsx';
+import { StartupLoadingScreen } from './components/StartupLoadingScreen.tsx';
 import type { CategoryTabNavigationRequest, Destination } from './components/AppNavigation.tsx';
 import type { SettingsPanelDestination, SettingsPanelReturnRequest } from './components/SettingsMenu.tsx';
 import {
@@ -651,7 +652,7 @@ function AppContent({
   }, [identityKey]);
 
   if (resolvedIdentity.kind === 'pending') {
-    return <PreviewAccessState title="Checking Preview access" message="Your account data has not been opened." />;
+    return <StartupLoadingScreen />;
   }
   if (resolvedIdentity.kind === 'signed-out') {
     return <PreviewAccessState title="Sign in to open Preview" message="No account Preview data was loaded." />;
@@ -5411,7 +5412,7 @@ function PreviewWorkspace({
   ) : null;
 
   if (!hydrated) {
-    return <PreviewAccessState title="Opening Preview" message="Loading this session’s local data." />;
+    return <StartupLoadingScreen />;
   }
 
   if (readOnlyAccountCheckMode) {
@@ -5999,6 +6000,7 @@ function PreviewWorkspace({
                         }}
                         planningSettings={previewData.planningSettings}
                         planningPlans={previewData.planningPlans}
+                        rhythmSources={allTodayRhythms}
                         personSparks={previewData.personSparks}
                         onSavePlan={savePlanningPlan}
                         onAddPlanningSpark={addPlanningSpark}

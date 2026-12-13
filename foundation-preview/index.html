@@ -6,9 +6,17 @@
     <meta name="theme-color" content="#f4f7f4" />
     <title>Tend</title>
     <link rel="stylesheet" href="/brand/tend-tokens.css" />
+    <link rel="stylesheet" href="/brand/tend-startup.css" />
+    <script>
+      document.documentElement.dataset.startupWatchdog = String(window.setTimeout(() => {
+        if (document.querySelector('[data-startup-loading]')) {
+          document.documentElement.dataset.startupFailed = 'true';
+        }
+      }, 15000));
+    </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><main class="startup-loading" data-startup-loading><div class="startup-loading__content"><img class="startup-loading__logo" src="/brand/tend-logo.png" alt="Tend" width="202" height="84" fetchpriority="high" decoding="async" /><p class="startup-loading__tagline">Tend to what matters.</p><p class="startup-loading__status" role="status" aria-live="polite" aria-atomic="true"><span>Getting things ready</span><span class="startup-loading__dots" aria-hidden="true"><i></i><i></i><i></i></span></p></div><div class="startup-loading__failure" hidden role="alert" aria-live="assertive"><p>Tend couldn’t start. Reload this page to try again.</p><a href="">Reload Tend</a></div></main></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

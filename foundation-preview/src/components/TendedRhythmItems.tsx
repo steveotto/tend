@@ -4,6 +4,7 @@ import { localDateInTimeZone } from '../domain/rhythm-occurrences.ts';
 import { isRhythmPriorityActiveOnDate } from '../domain/rhythm-priority.ts';
 import { activeRhythmSnooze, formatSnoozeSummary } from '../domain/rhythm-snooze.ts';
 import { RhythmPriorityStar } from './RhythmPriorityStar.tsx';
+import { RhythmSnoozeIndicator } from './RhythmSnoozeIndicator.tsx';
 import {
   selectTendedRhythmSectionOrder,
   type TendedRhythmDisplayItem
@@ -87,7 +88,13 @@ export function TendedRhythmItems({
                 <span className="tended-rhythm-done-row__check" aria-hidden="true">✓</span>
                 <span className="tended-rhythm-done-row__title">{item.rhythm.title}</span>
                 {prioritized && <RhythmPriorityStar filled className="tended-rhythm-done-row__priority" />}
-                {snoozeLabel && <span className="home-today-plan__snooze-label">Zzz · {snoozeLabel}</span>}
+                {snooze && (
+                  <RhythmSnoozeIndicator
+                    period={snooze}
+                    className="home-today-plan__snooze-label"
+                    decorative
+                  />
+                )}
                 {item.dateTime
                   ? <time className="tended-rhythm-done-row__time" dateTime={item.dateTime}>{item.timeLabel}</time>
                   : <span className="tended-rhythm-done-row__time">{item.timeLabel}</span>}

@@ -8411,7 +8411,8 @@ html:not([data-health-bar-style="rainbow"]) .preview-score-marker { visibility: 
   font-size: clamp(calc(1.0625rem * var(--app-text-scale, 1)), 1.55vw, calc(1.3125rem * var(--app-text-scale, 1)));
   font-weight: 650;
   line-height: 1.15;
-  overflow-wrap: anywhere;
+  overflow-wrap: normal;
+  word-break: normal;
 }
 
 .people-card__relationship {
@@ -11820,7 +11821,8 @@ html:not([data-health-bar-style="rainbow"]) .preview-score-marker { visibility: 
   color: var(--ink, #1f2a24);
   font-size: clamp(calc(1.0625rem * var(--app-text-scale, 1)), 1.55vw, calc(1.3125rem * var(--app-text-scale, 1)));
   line-height: 1.15;
-  overflow-wrap: anywhere;
+  overflow-wrap: normal;
+  word-break: normal;
 }
 
 .person-profile__classifications {
@@ -12016,6 +12018,25 @@ html:not([data-health-bar-style="rainbow"]) .preview-score-marker { visibility: 
   .rhythm-suggestion-picker__icon .marriage-svg-icon {
     width: calc(18px * var(--app-text-scale, 1));
     height: calc(18px * var(--app-text-scale, 1));
+  }
+}
+
+@media (max-width: 360px) {
+  .person-profile__identity {
+    position: relative;
+    flex-direction: column;
+  }
+
+  .person-profile__identity > .people-card__identity {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    width: 100%;
+  }
+
+  .person-profile__identity > .settings-icon-button {
+    position: absolute;
+    top: 0;
+    right: 0;
   }
 }
 
@@ -36320,6 +36341,21 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
   justify-self: end;
 }
 
+.ahead-view .rhythm-card--planning.rhythm-card--snoozed .rhythm-card__planning-header {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.ahead-view .rhythm-card--planning.rhythm-card--snoozed .rhythm-card__planning-star {
+  flex: none;
+  grid-column: 1;
+  grid-row: 2;
+  justify-self: stretch;
+  min-width: 0;
+  width: 100%;
+  height: auto;
+  justify-content: flex-end;
+}
+
 .rhythm-card__planning-details,
 .person-prayer-card__planning-title {
   flex: 1 1 0%;
@@ -37625,7 +37661,7 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
 
 :root {
   --rhythm-priority-border: #8a6a24;
-  --rhythm-snooze-border: #5b4679;
+  --rhythm-snooze-border: var(--tend-snooze-accent, #454878);
 }
 
 .rhythm-card.rhythm-card--prioritized {
@@ -37634,6 +37670,11 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
 
 .home-today-plan__item.rhythm-card--snoozed {
   border-color: var(--rhythm-snooze-border);
+  background: var(--tend-snooze-surface, #eef0f8);
+}
+
+.home-today-plan__item.rhythm-card--snoozed > .home-today-plan__expanded {
+  border-top-color: var(--tend-snooze-border, #cdd1e7);
 }
 
 .home-today-plan__snoozed-group > summary {
@@ -37682,6 +37723,15 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
   overflow-wrap: anywhere;
 }
 
+.home-today-plan__row--snoozed {
+  background: transparent;
+}
+
+.home-today-plan__row--snoozed .home-today-plan__flexible {
+  background: var(--tend-snooze-badge, #454878);
+  color: var(--tend-snooze-badge-text, #ffffff);
+}
+
 .tended-rhythm-done-row--snoozed {
   border-color: var(--rhythm-snooze-border);
 }
@@ -37710,31 +37760,49 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
   outline-offset: 2px;
 }
 
-.rhythm-card.rhythm-card--snoozed {
+.rhythm-card.rhythm-card--snoozed,
+.today-rhythm-details-dialog--snoozed {
   border-color: var(--rhythm-snooze-border);
+  background-color: var(--tend-snooze-surface, #eef0f8);
 }
 
 .rhythm-snooze-indicator {
   display: inline-flex;
-  align-items: center;
-  gap: calc(4px * var(--app-text-scale, 1));
+  align-items: flex-start;
+  gap: calc(6px * var(--app-text-scale, 1));
   max-width: 100%;
   color: var(--rhythm-snooze-border);
   font-size: calc(.78rem * var(--app-text-scale, 1));
-  font-weight: 650;
   line-height: 1.25;
 }
 
-.rhythm-snooze-indicator__icon {
-  flex: 0 0 auto;
-  font-size: .88em;
-  letter-spacing: -.08em;
-  white-space: nowrap;
+.rhythm-snooze-indicator > svg {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
 }
 
-.rhythm-card__planning-header > .rhythm-snooze-indicator {
-  margin-inline-start: auto;
-  text-align: end;
+.rhythm-snooze-indicator__copy {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+
+.rhythm-snooze-indicator__copy strong {
+  font-weight: 750;
+}
+
+.rhythm-snooze-indicator__copy > span {
+  color: var(--tend-secondary);
+  font-weight: 550;
+}
+
+.rhythm-card__planning-snooze {
+  justify-self: start;
+  width: 100%;
+  min-width: 0;
 }
 
 .rhythm-priority-indicator {
@@ -38069,8 +38137,8 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
 }
 
 .rhythm-period-picker__options--snooze {
-  --period-choice-accent: var(--rhythm-snooze-border, #5b4679);
-  --period-choice-tint: color-mix(in srgb, var(--rhythm-snooze-border, #5b4679) 12%, white);
+  --period-choice-accent: var(--tend-snooze-accent, #454878);
+  --period-choice-tint: color-mix(in srgb, var(--tend-snooze-accent, #454878) 12%, white);
 }
 
 .rhythm-period-picker__choice.is-selected {
@@ -38602,7 +38670,7 @@ body, #root, .wrap.tend-app-preview { min-height: 100vh; min-height: 100dvh; }
   p, small, time, .hint, .tool-zone__subtitle, .tool-zone__footnote,
   .rhythm-metadata-footer, .person-spark-card__footer, .person-prayer-card__footer,
   .home-today-plan__time, .home-today-plan__progress, .home-today-plan__early,
-  .home-today-plan__flexible, .home-today-plan__group > h3,
+  .home-today-plan__group > h3,
   .strength-muscle-row__timing, .strength-muscle-row__last-workout,
   .calendar-range-label, .today-plan__title-progress
 ):not(.strength-rest-timer *):not(.strength-guided__exercise-timer *):not(.category-header--hero *) {
@@ -38610,6 +38678,9 @@ body, #root, .wrap.tend-app-preview { min-height: 100vh; min-height: 100dvh; }
   color: var(--tend-secondary);
 }
 #root .tend-app-preview :is(.home-today-plan__early, .home-today-plan__flexible) { color: var(--score-soft-yellow-text); }
+#root .tend-app-preview .home-today-plan__row--snoozed .home-today-plan__flexible {
+  color: var(--tend-snooze-badge-text);
+}
 #root .tend-app-preview :is(
   .card, .rhythm-card, .goal-card, .people-card, .person-profile__identity-card,
   .foundation-card, .overall-card, .foundation-health-card, .health-info-contribution-card,
@@ -38617,6 +38688,15 @@ body, #root, .wrap.tend-app-preview { min-height: 100vh; min-height: 100dvh; }
   .flexibility-routine-card, .rhythm-history-view__season-card, .rhythm-history-view__score-card,
   .weekly-review__card, .home-today-plan__featured, .person-spark-card, .person-prayer-card
 ) { background: var(--tend-card); border-color: var(--tend-card-border); border-radius: var(--tend-radius-card); box-shadow: var(--tend-card-shadow); }
+#root .tend-app-preview :is(
+  .rhythm-card.rhythm-card--snoozed,
+  .today-rhythm-details-dialog--snoozed,
+  .home-today-plan__item.rhythm-card--snoozed,
+  .tended-rhythm-done-row--snoozed
+) {
+  background: var(--tend-snooze-surface);
+  border-color: var(--tend-snooze-accent);
+}
 #root .tend-app-preview :is(button, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea, .home-today-plan__item, .home-today-plan__row, .strength-muscle-row) { border-radius: var(--tend-radius-row); }
 #root .tend-app-preview :is(.pill, .home-today-plan__tag, .home-today-plan__flexible, .home-today-plan__early, .category-health-badge, .person-badge-visual) { border-radius: 999px; }
 #root .tend-app-preview :is(.overall-card .preview-score-meter, .overall-card .health-score-meter) { background: #e3e8e4; }
@@ -38642,9 +38722,20 @@ body, #root, .wrap.tend-app-preview { min-height: 100vh; min-height: 100dvh; }
   align-items: flex-start;
   gap: calc(.25rem * var(--app-text-scale, 1));
 }
-.home-today-plan__row--snoozed .home-today-plan__title { flex: none; width: 100%; }
+.home-today-plan__row--snoozed .home-today-plan__title { display: block; flex: none; width: 100%; }
 .home-today-plan__row--snoozed .home-today-plan__row-meta { width: 100%; flex-wrap: wrap; }
 .home-today-plan__row--snoozed .home-today-plan__snooze-label { display: block; min-width: 0; flex: 1 1 8rem; }
+.home-today-plan__row--tended.home-today-plan__row--snoozed .home-today-plan__title {
+  white-space: normal;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+}
+.home-today-plan__row--tended.home-today-plan__row--snoozed .home-today-plan__snooze-label {
+  display: inline-flex;
+  width: auto;
+  margin-top: calc(4px * var(--app-text-scale, 1));
+}
 .home-today-plan__row--tended .home-today-plan__title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .home-today-plan__meta { display: inline-flex; flex: none; align-items: center; gap: calc(.375rem * var(--app-text-scale, 1)); white-space: nowrap; }
 #root .home-today-plan .home-today-plan__meta :is(.home-today-plan__time, .home-today-plan__early) { flex: none; max-width: none; font-size: calc(.71875rem * var(--app-text-scale, 1)); }
@@ -38656,6 +38747,9 @@ body, #root, .wrap.tend-app-preview { min-height: 100vh; min-height: 100dvh; }
   /* Let the tagline use its available width as controls scale; never paint under them. */
   .brand-copy { flex: 1; min-width: 0; }
   .brand-tagline { white-space: normal; overflow-wrap: break-word; }
+}
+@media (max-width: 360px) {
+  .tend-app-preview .brand-copy { display: none; }
 }
 .dashboard-overall-heading .ov-score.is-scored.green { color: var(--score-green-text); }
 .dashboard-overall-heading .ov-score.is-scored.yellow { color: var(--score-yellow-text); }
@@ -38975,4 +39069,381 @@ html[data-score-palette^="bright"] #root .tend-app-preview .score-presentation--
 #root .tend-app-preview .ahead-view .person-prayer-card--survey-ahead {
   border-color: var(--tend-prayer-border);
   background: var(--tend-prayer-surface);
+}
+
+.ahead-view__action-guide {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: calc(8px * var(--app-text-scale, 1)) calc(14px * var(--app-text-scale, 1));
+  min-width: 0;
+  margin-top: calc(12px * var(--app-text-scale, 1));
+}
+
+.ahead-view__action-guide p {
+  display: flex;
+  align-items: flex-start;
+  gap: calc(8px * var(--app-text-scale, 1));
+  min-width: 0;
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: calc(.78rem * var(--app-text-scale, 1));
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.ahead-view__action-guide p > svg {
+  flex: 0 0 calc(18px * var(--app-text-scale, 1));
+  width: calc(18px * var(--app-text-scale, 1));
+  height: calc(18px * var(--app-text-scale, 1));
+  margin-top: 1px;
+}
+
+.ahead-view__action-guide p:first-child > svg {
+  color: var(--rhythm-priority-border);
+}
+
+.ahead-view__action-guide p:nth-child(2) > svg {
+  color: var(--rhythm-snooze-border);
+}
+
+.ahead-view__action-guide p:nth-child(3) > svg {
+  color: var(--tend-forest);
+}
+
+.ahead-view__action-guide strong {
+  color: var(--ink);
+}
+
+.ahead-view__action-guide .ahead-view__action-guide-help {
+  grid-column: 1 / -1;
+  font-size: calc(.72rem * var(--app-text-scale, 1));
+}
+
+.ahead-view__items {
+  gap: calc(8px * var(--app-text-scale, 1));
+}
+
+.ahead-view .ahead-view__section {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.ahead-view__item {
+  display: block;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ahead-view .rhythm-card--planning {
+  gap: calc(9px * var(--app-text-scale, 1));
+  padding: calc(14px * var(--app-text-scale, 1));
+  border-radius: max(18px, calc(16px * var(--app-text-scale, 1)));
+  box-shadow: 0 2px 8px rgb(31 42 36 / 5%);
+}
+
+.ahead-view .rhythm-card--planning .rhythm-card__planning-header {
+  display: block;
+}
+
+.ahead-view .rhythm-card--planning .rhythm-card__planning-details {
+  min-height: 0;
+  padding: 0;
+}
+
+.ahead-view .rhythm-card--planning .rhythm-card__planning-details [role="heading"] {
+  font-size: calc(1.05rem * var(--app-text-scale, 1));
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.ahead-view__card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: calc(3px * var(--app-text-scale, 1)) calc(8px * var(--app-text-scale, 1));
+  min-width: 0;
+  color: var(--ink-soft);
+  font-size: calc(.8rem * var(--app-text-scale, 1));
+  line-height: 1.4;
+}
+
+.ahead-view__card-source,
+.ahead-view__card-date {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ahead-view__date-list {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: calc(4px * var(--app-text-scale, 1)) calc(8px * var(--app-text-scale, 1));
+  min-width: 0;
+}
+
+.ahead-view__date-disclosure {
+  min-height: 32px;
+  padding: 0 calc(4px * var(--app-text-scale, 1));
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--tend-forest);
+  font: inherit;
+  font-size: calc(.76rem * var(--app-text-scale, 1));
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ahead-view__expanded-dates {
+  display: grid;
+  flex-basis: 100%;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  color: var(--ink-soft);
+  list-style: none;
+}
+
+.ahead-view__date-disclosure:focus-visible,
+.ahead-view__plan-action:focus-visible,
+.ahead-view__occurrence-choice button:focus-visible,
+.ahead-view__later summary:focus-visible,
+.ahead-view__snoozed > summary:focus-visible {
+  outline: 3px solid var(--tend-focus, #397a60);
+  outline-offset: 2px;
+}
+
+.ahead-view__status-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(4px * var(--app-text-scale, 1)) calc(10px * var(--app-text-scale, 1));
+  min-width: 0;
+}
+
+.ahead-view__priority-status,
+.ahead-view__plan-now {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(5px * var(--app-text-scale, 1));
+  max-width: 100%;
+  margin: 0;
+  color: var(--rhythm-priority-border);
+  font-size: calc(.76rem * var(--app-text-scale, 1));
+  font-weight: 700;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.ahead-view__priority-status svg {
+  flex: 0 0 15px;
+  width: 15px;
+  height: 15px;
+}
+
+.ahead-view__plan-now {
+  width: fit-content;
+  padding: calc(3px * var(--app-text-scale, 1)) calc(8px * var(--app-text-scale, 1));
+  border-radius: 999px;
+  background: var(--tend-soft-green, #e6f0e9);
+  color: var(--tend-forest);
+}
+
+.ahead-view__entry-plans,
+.ahead-view__plan-details {
+  display: grid;
+  gap: calc(8px * var(--app-text-scale, 1));
+  min-width: 0;
+}
+
+.ahead-view__entry-plans > .ahead-view__plan-details {
+  padding-left: calc(10px * var(--app-text-scale, 1));
+  border-left: 2px solid var(--tend-line);
+}
+
+.ahead-view__more-plans,
+.ahead-view__later {
+  min-width: 0;
+}
+
+.ahead-view__more-plans summary,
+.ahead-view__later > summary,
+.ahead-view__snoozed > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(10px * var(--app-text-scale, 1));
+  min-height: 44px;
+  color: var(--tend-forest);
+  font-size: calc(.84rem * var(--app-text-scale, 1));
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ahead-view__more-plan {
+  display: grid;
+  gap: calc(6px * var(--app-text-scale, 1));
+  min-width: 0;
+  padding: calc(8px * var(--app-text-scale, 1)) 0;
+  border-top: 1px solid var(--tend-line);
+}
+
+.ahead-view__more-plan > p {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: calc(.78rem * var(--app-text-scale, 1));
+}
+
+.rhythm-card__planning-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: calc(4px * var(--app-text-scale, 1));
+  min-width: 0;
+  padding-top: calc(7px * var(--app-text-scale, 1));
+  border-top: 1px solid var(--tend-line);
+}
+
+.ahead-view__plan-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(6px * var(--app-text-scale, 1));
+  min-width: 44px;
+  min-height: 44px;
+  margin-left: auto;
+  padding: calc(6px * var(--app-text-scale, 1)) calc(8px * var(--app-text-scale, 1));
+  border: 0;
+  border-radius: calc(10px * var(--app-text-scale, 1));
+  background: transparent;
+  color: var(--tend-forest);
+  font: inherit;
+  font-size: calc(.82rem * var(--app-text-scale, 1));
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ahead-view__plan-action:hover {
+  background: var(--tend-green-soft);
+}
+
+.ahead-view__plan-action svg {
+  flex: 0 0 calc(19px * var(--app-text-scale, 1));
+  width: calc(19px * var(--app-text-scale, 1));
+  height: calc(19px * var(--app-text-scale, 1));
+}
+
+.ahead-view__source-card {
+  display: grid;
+  gap: calc(9px * var(--app-text-scale, 1));
+  min-width: 0;
+  padding: calc(14px * var(--app-text-scale, 1));
+  border: 1px solid var(--tend-line);
+  border-radius: max(18px, calc(16px * var(--app-text-scale, 1)));
+  background: var(--card, #fff);
+  box-shadow: 0 2px 8px rgb(31 42 36 / 5%);
+}
+
+.ahead-view__source-card h3 {
+  min-width: 0;
+  margin: 0;
+  color: var(--ink);
+  font-size: calc(1.05rem * var(--app-text-scale, 1));
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.ahead-view__source-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  min-width: 0;
+  padding-top: calc(7px * var(--app-text-scale, 1));
+  border-top: 1px solid var(--tend-line);
+}
+
+.ahead-view__occurrence-choice {
+  display: grid;
+  flex-basis: 100%;
+  gap: calc(6px * var(--app-text-scale, 1));
+  min-width: 0;
+  padding: calc(10px * var(--app-text-scale, 1));
+  border-radius: calc(10px * var(--app-text-scale, 1));
+  background: var(--tend-mist, #f4f7f4);
+}
+
+.ahead-view__occurrence-choice p {
+  margin: 0;
+  color: var(--ink);
+  font-size: calc(.82rem * var(--app-text-scale, 1));
+  font-weight: 700;
+}
+
+.ahead-view__occurrence-choice > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(5px * var(--app-text-scale, 1));
+}
+
+.ahead-view__occurrence-choice button {
+  min-height: 40px;
+  padding: calc(5px * var(--app-text-scale, 1)) calc(8px * var(--app-text-scale, 1));
+  border: 1px solid var(--tend-line);
+  border-radius: calc(8px * var(--app-text-scale, 1));
+  background: var(--card, #fff);
+  color: var(--tend-forest);
+  font: inherit;
+  font-size: calc(.76rem * var(--app-text-scale, 1));
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.ahead-view__occurrence-choice .ahead-view__occurrence-cancel {
+  background: transparent;
+}
+
+.ahead-view .ahead-view__snoozed {
+  border-top: 1px solid var(--tend-line);
+  padding-top: calc(4px * var(--app-text-scale, 1));
+}
+
+.ahead-view__snoozed > summary {
+  color: var(--rhythm-snooze-border);
+  list-style: none;
+}
+
+.ahead-view__snoozed > summary::-webkit-details-marker {
+  display: none;
+}
+
+.ahead-view__snoozed[open] > summary {
+  margin-bottom: calc(8px * var(--app-text-scale, 1));
+}
+
+.ahead-view__older-plans {
+  min-width: 0;
+  border-top: 1px solid var(--tend-line);
+  padding-top: calc(6px * var(--app-text-scale, 1));
+}
+
+.ahead-view__older-plans > summary {
+  min-height: 44px;
+  color: var(--tend-forest);
+  font-size: calc(.84rem * var(--app-text-scale, 1));
+  font-weight: 700;
+  cursor: pointer;
+}
+
+@media (max-width: 640px) {
+  .ahead-view__action-guide {
+    grid-template-columns: minmax(0, 1fr);
+    gap: calc(6px * var(--app-text-scale, 1));
+  }
+
+  .ahead-view__action-guide .ahead-view__action-guide-help {
+    grid-column: auto;
+  }
 }

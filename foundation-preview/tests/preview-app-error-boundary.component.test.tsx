@@ -25,9 +25,9 @@ describe('PreviewAppErrorBoundary', () => {
       </PreviewAppErrorBoundary>
     );
 
-    expect(screen.getByRole('alert').textContent).toContain('Preview could not open');
-    expect(screen.getByText('PREVIEW-STARTUP-ERROR')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Reload Preview' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Tend couldn’t start' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Reload Tend' })).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).not.toContain('Diagnostic code');
     expect(screen.queryByText('private render details')).toBeNull();
     expect(storage.getItem('tend2:preview:account:synthetic')).toBe(originalData);
   });

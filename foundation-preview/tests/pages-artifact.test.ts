@@ -538,7 +538,7 @@ describe('Pages production artifact', () => {
     assert.doesNotMatch(sourceShell, /Today preview/);
     assert.match(rootHtml, /<title>Tend<\/title>/);
     assert.doesNotMatch(rootHtml, /Today preview|app-core\.js|tend-scoring\.js/);
-    assert.match(rootHtml, /<div id="root"><\/div>/);
+    assert.match(rootHtml, /<div id="root">/);
     assert.match(rootHtml, /<script type="module" crossorigin src="\/assets\/[^"]+\.js"><\/script>/);
 
     for (const match of rootHtml.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)) {
@@ -549,6 +549,37 @@ describe('Pages production artifact', () => {
       const localPath = artifactPath(match[1]!);
       if (localPath !== null) assert.equal(statSync(localPath).isFile(), true, `${match[1]} should be emitted`);
     }
+  });
+
+  it('keeps the root and /app-preview static startup fallbacks visually aligned', () => {
+    const rootHtml = readFileSync(path.resolve(artifactDirectory, 'index.html'), 'utf8');
+    const previewHtml = readFileSync(path.resolve(artifactDirectory, 'app-preview.html'), 'utf8');
+    const rootFallback = rootHtml.match(/<main class="startup-loading"[\s\S]*?<\/main>/)?.[0];
+    const previewFallback = previewHtml.match(/<main class="startup-loading"[\s\S]*?<\/main>/)?.[0];
+    const startupCss = readFileSync(path.resolve(artifactDirectory, 'brand/tend-startup.css'), 'utf8');
+
+    assert.ok(rootFallback, 'The root should show the branded fallback before JavaScript.');
+    assert.equal(previewFallback, rootFallback, '/app-preview should use the same fallback.');
+    assert.match(rootFallback, /Tend to what matters\./);
+    assert.match(rootFallback, /Getting things ready/);
+    assert.match(rootFallback, /aria-hidden="true"/);
+    assert.match(rootFallback, /Reload Tend/);
+    assert.doesNotMatch(rootFallback, /Preview|Classic/i);
+    assert.match(rootHtml, /\/brand\/tend-logo\.png/);
+    assert.equal(statSync(path.resolve(artifactDirectory, 'brand/tend-logo.png')).isFile(), true);
+    assert.match(startupCss, /safe-area-inset-top/);
+    assert.match(startupCss, /prefers-reduced-motion/);
+    assert.match(startupCss, /data-startup-failed/);
+    assert.match(startupCss, /startup-error button/);
+    assert.match(startupCss, /min-height:\s*44px/);
+    assert.match(
+      readFileSync(path.resolve(artifactDirectory, 'classic/index.html'), 'utf8'),
+      /app-cloud\.js/
+    );
+    assert.doesNotMatch(
+      readFileSync(path.resolve(artifactDirectory, 'classic/index.html'), 'utf8'),
+      /startup-loading/
+    );
   });
 
   it('uses the same React application bundle at the root and /app-preview while keeping Classic separate', () => {
@@ -620,8 +651,8 @@ describe('Pages production artifact', () => {
 
   it('keeps the React Preview available at /app-preview.html', () => {
     const previewHtml = readFileSync(path.resolve(artifactDirectory, 'app-preview.html'), 'utf8');
-    assert.match(previewHtml, /<div id="root"><\/div>/);
-    assert.match(previewHtml, /<title>Tend · Today preview<\/title>/);
+    assert.match(previewHtml, /<div id="root">/);
+    assert.match(previewHtml, /<title>Tend<\/title>/);
     assert.match(previewHtml, /<script type="module" crossorigin src="\/assets\/[^"]+\.js"><\/script>/);
     for (const match of previewHtml.matchAll(/(?:src|href)="([^"]+)"/g)) {
       const localPath = artifactPath(match[1]!);
@@ -639,7 +670,10 @@ describe('Pages production artifact', () => {
       'tests/calendar-error-review.browser.ts',
       'tests/today-now-full-day-review.html',
       'tests/today-now-full-day-review.tsx',
-      'tests/today-view.browser.ts'
+      'tests/today-view.browser.ts',
+      'tests/startup-presentation.browser.ts',
+      'tests/snooze-planning-responsive.browser.ts',
+      'tests/brand-polish-fixtures.ts'
     ]) {
       assert.equal(existsSync(path.resolve(artifactDirectory, fixture)), false, `${fixture} is test-only`);
     }

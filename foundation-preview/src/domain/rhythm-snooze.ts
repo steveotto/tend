@@ -431,16 +431,32 @@ export function pausedOccurrenceRanges(
     .sort((left, right) => left.startDate.localeCompare(right.startDate));
 }
 
-export function formatSnoozeSummary(period: Pick<RhythmSnoozePeriod, 'startDate' | 'endDateExclusive'>): string {
-  if (period.endDateExclusive === null) return 'Snoozed until you turn it off.';
-  const through = addCalendarDays(period.endDateExclusive, -1);
-  const resumes = period.endDateExclusive;
-  return `Snoozed through ${formatDate(through)} · resumes ${formatDate(resumes)}.`;
+export function formatSnoozeResumeLabel(
+  period: Pick<RhythmSnoozePeriod, 'endDateExclusive'> & Partial<Pick<RhythmSnoozePeriod, 'timeZone'>>,
+  now = new Date()
+): string {
+  if (period.endDateExclusive === null) return 'Until you turn it off';
+  const [year, month, day] = period.endDateExclusive.split('-').map(Number);
+  const resumeDate = new Date(Date.UTC(year!, month! - 1, day!, 12));
+  const timeZone = period.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const currentYear = Number(new Intl.DateTimeFormat('en-US', {
+    year: 'numeric',
+    timeZone
+  }).format(now));
+  const yearOptions = year !== currentYear ? { year: 'numeric' as const } : {};
+  const date = new Intl.DateTimeFormat(undefined, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    ...yearOptions,
+    timeZone: 'UTC'
+  }).format(resumeDate);
+  return `Resumes ${date}`;
 }
 
-function formatDate(value: string): string {
-  const [year, month, day] = value.split('-').map(Number);
-  return new Intl.DateTimeFormat(undefined, {
-    weekday: 'long', month: 'short', day: 'numeric', timeZone: 'UTC'
-  }).format(new Date(Date.UTC(year!, month! - 1, day!, 12)));
+export function formatSnoozeSummary(
+  period: Pick<RhythmSnoozePeriod, 'endDateExclusive'> & Partial<Pick<RhythmSnoozePeriod, 'timeZone'>>,
+  now = new Date()
+): string {
+  return `Snoozed. ${formatSnoozeResumeLabel(period, now)}.`;
 }
