@@ -26,6 +26,7 @@ describe('Survey Review score-change badges', () => {
       firstDate: '2026-03-02',
       lastDate: '2026-03-04',
       label: 'This week so far',
+      axisLabel: 'Mar 2',
       partial: true,
       tendedCount: 0,
       missedCount: 0,
@@ -54,17 +55,15 @@ describe('Survey Review score-change badges', () => {
           currentDate="2026-03-04"
           categoryScores={categoryScores}
           categoryIds={['faith', 'marriage']}
-          periodRhythms={[]}
           trend={trend}
           comparisonDate="2026-02-25"
-          periodLabel="March 2–8, 2026"
           scope={scope}
           monthAnchorDate="2026-03-01"
           onScopeChange={() => undefined}
+          onDayChange={() => undefined}
           onWeekChange={() => undefined}
           onMonthChange={() => undefined}
           onOpenDetails={() => undefined}
-          onOpenFullDetails={() => undefined}
         />
       );
 
@@ -72,8 +71,7 @@ describe('Survey Review score-change badges', () => {
         [...container.querySelectorAll('.weekly-review__category-toggle .weekly-review__category-delta')]
           .map(element => element.textContent?.trim())
       ).toEqual(['↑ +20', '↓ −5']);
-      expect(container.querySelector('.weekly-review__insight')?.textContent)
-        .toBe('Largest rise Faith +20Largest dip Marriage −5');
+      expect(container.querySelector('.weekly-review__insight')).toBeNull();
       expect(container.querySelector('.weekly-review__trend-empty')?.textContent)
         .toContain('A trend will appear when recent periods include eligible outcomes.');
 
@@ -90,7 +88,6 @@ describe('Survey Review score-change badges', () => {
         [...container.querySelectorAll('.weekly-review__category-delta')]
           .map(element => element.textContent?.trim())
       ).toEqual(['↑ +20', '↑ +20', '↓ −5', '↓ −5']);
-      expect(container.querySelector('.weekly-review__insight')?.textContent).not.toContain('pts');
       expect(faithToggle.getAttribute('aria-label')).toContain('up 20 points');
       cleanup();
     }
@@ -126,11 +123,11 @@ describe('Survey Review score-change badges', () => {
         currentDate="2026-03-04"
         categoryScores={[]}
         categoryIds={[]}
-        periodRhythms={[]}
         trend={[{
           firstDate: '2026-03-02',
           lastDate: '2026-03-04',
           label: 'This week so far',
+          axisLabel: 'Mar 2',
           partial: true,
           tendedCount: 1,
           missedCount: 0,
@@ -139,14 +136,13 @@ describe('Survey Review score-change badges', () => {
           historyWarningCount: 1
         }]}
         comparisonDate="2026-02-25"
-        periodLabel="March 2–8, 2026"
         scope="week"
         monthAnchorDate="2026-03-01"
         onScopeChange={() => undefined}
+        onDayChange={() => undefined}
         onWeekChange={() => undefined}
         onMonthChange={() => undefined}
         onOpenDetails={() => undefined}
-        onOpenFullDetails={() => undefined}
       />
     );
 
@@ -158,6 +154,7 @@ describe('Survey Review score-change badges', () => {
       .toBe('—');
     expect(screen.getByRole('tab', { name: 'Tended · —' })).toBeTruthy();
     expect(screen.getByRole('tab', { name: 'Missed · —' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Open · —' })).toBeTruthy();
     expect(screen.getByRole('status', { name: 'History unavailable' }).textContent)
       .toContain('Counts and trend may be incomplete');
     expect(container.querySelector('.weekly-review__trend-empty')?.textContent)
@@ -194,17 +191,15 @@ describe('Survey Review score-change badges', () => {
         currentDate="2026-03-04"
         categoryScores={[]}
         categoryIds={[]}
-        periodRhythms={[]}
         trend={[]}
         comparisonDate="2026-02-25"
-        periodLabel="March 2–8, 2026"
         scope="week"
         monthAnchorDate="2026-03-01"
         onScopeChange={() => undefined}
+        onDayChange={() => undefined}
         onWeekChange={() => undefined}
         onMonthChange={() => undefined}
         onOpenDetails={() => { opened = true; }}
-        onOpenFullDetails={() => undefined}
       />
     );
 
@@ -242,17 +237,15 @@ describe('Survey Review score-change badges', () => {
           }]
         }]}
         categoryIds={['faith']}
-        periodRhythms={[]}
         trend={[]}
         comparisonDate="2026-02-25"
-        periodLabel="March 2–8, 2026"
         scope="week"
         monthAnchorDate="2026-03-01"
         onScopeChange={() => undefined}
+        onDayChange={() => undefined}
         onWeekChange={() => undefined}
         onMonthChange={() => undefined}
         onOpenDetails={() => undefined}
-        onOpenFullDetails={() => undefined}
       />
     );
 
@@ -260,14 +253,72 @@ describe('Survey Review score-change badges', () => {
       .toBe('—');
     expect(container.querySelector('.weekly-review__delta-placeholder')?.getAttribute('aria-label'))
       .toBe('Faith change: no comparable change');
-    expect(screen.getByText(/A dash means no score or comparable change is available/)).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: /Faith, Unscored/ }));
+    await user.click(screen.getByRole('button', { name: 'About category scores' }));
+    expect(screen.getByText(/Foundation assignments are not stored historically/)).toBeTruthy();
+    expect(screen.getByText(/unavailable values are shown as a dash/)).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: /Faith, Unavailable/ }));
     expect(container.querySelectorAll('.weekly-review__delta-placeholder[title="No comparable change"]'))
       .toHaveLength(2);
   });
 });
 
 describe('Survey Review trend', () => {
+  it('lets a selected column inspect its period and percentage without changing period navigation', async () => {
+    const user = userEvent.setup();
+    render(
+      <SurveyReviewTrend
+        scope="month"
+        points={[
+          {
+            firstDate: '2026-02-01',
+            lastDate: '2026-02-28',
+            label: 'Feb 2026',
+            axisLabel: 'Feb',
+            partial: false,
+            tendedCount: 5,
+            missedCount: 5,
+            eligibleCount: 10,
+            followThroughPercent: 50,
+            historyWarningCount: 0
+          },
+          {
+            firstDate: '2026-03-01',
+            lastDate: '2026-03-31',
+            label: 'Mar 2026',
+            axisLabel: 'Mar',
+            partial: false,
+            tendedCount: 3,
+            missedCount: 1,
+            eligibleCount: 4,
+            followThroughPercent: 75,
+            historyWarningCount: 0
+          },
+          {
+            firstDate: '2026-04-01',
+            lastDate: '2026-04-30',
+            label: 'Apr 2026',
+            axisLabel: 'Apr',
+            partial: false,
+            tendedCount: 3,
+            missedCount: 2,
+            eligibleCount: 5,
+            followThroughPercent: 60,
+            historyWarningCount: 0
+          }
+        ]}
+      />
+    );
+
+    expect(screen.getByText('↓ 15 pts')).toBeTruthy();
+    expect(screen.getByText('Apr 2026: 60%')).toBeTruthy();
+    const marchColumn = screen.getByRole('button', { name: 'Mar 2026: =75%' });
+    await user.click(marchColumn);
+
+    expect(marchColumn.getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByText('↑ 25 pts')).toBeTruthy();
+    expect(screen.getByText(/Mar 2026\s*:\s*=75%/)).toBeTruthy();
+  });
+
   it('labels partial periods and explains a withheld result when history is incomplete', () => {
     render(
       <SurveyReviewTrend
@@ -277,6 +328,7 @@ describe('Survey Review trend', () => {
             firstDate: '2026-02-01',
             lastDate: '2026-02-28',
             label: 'Feb 2026',
+            axisLabel: 'Feb',
             partial: false,
             tendedCount: 7,
             missedCount: 3,
@@ -288,6 +340,7 @@ describe('Survey Review trend', () => {
             firstDate: '2026-03-01',
             lastDate: '2026-03-10',
             label: 'This month so far',
+            axisLabel: 'Mar',
             partial: true,
             tendedCount: 1,
             missedCount: 0,
@@ -299,11 +352,11 @@ describe('Survey Review trend', () => {
       />
     );
 
-    expect(screen.getByRole('listitem', {
-      name: 'This month so far: not shown; 1 history warning'
+    expect(screen.getByRole('button', {
+      name: 'This month so far: not shown; 1 history warning, partial period'
     })).toBeTruthy();
     expect(screen.getByText('—')).toBeTruthy();
-    expect(screen.getByText(/partial periods are labeled/i)).toBeTruthy();
+    expect(screen.getByText('so far vs the same elapsed portion of Feb 2026')).toBeTruthy();
   });
 
   it('replaces an all-empty trend with a compact message', () => {
@@ -311,6 +364,7 @@ describe('Survey Review trend', () => {
       firstDate: '2026-03-01',
       lastDate: '2026-03-10',
       label: 'This month so far',
+      axisLabel: 'Mar',
       partial: true,
       tendedCount: 0,
       missedCount: 0,
@@ -322,7 +376,7 @@ describe('Survey Review trend', () => {
 
     expect(screen.getByRole('status').textContent)
       .toBe('A trend will appear when recent periods include eligible outcomes.');
-    expect(document.querySelector('.weekly-review__trend-list')).toBeNull();
+    expect(document.querySelector('.weekly-review__chart-columns')).toBeNull();
   });
 
   it('summarizes an all-incomplete trend without rendering blank bars', () => {
@@ -330,6 +384,7 @@ describe('Survey Review trend', () => {
       firstDate: '2026-03-01',
       lastDate: '2026-03-10',
       label: 'This month so far',
+      axisLabel: 'Mar',
       partial: true,
       tendedCount: 1,
       missedCount: 0,
@@ -341,6 +396,105 @@ describe('Survey Review trend', () => {
 
     expect(screen.getByRole('status').textContent)
       .toBe('No complete trend values are available while Rhythm history is incomplete.');
-    expect(document.querySelector('.weekly-review__trend-list')).toBeNull();
+    expect(document.querySelector('.weekly-review__chart-columns')).toBeNull();
+  });
+});
+
+describe('Survey Review period navigation and outcome tabs', () => {
+  it('navigates by one day, blocks future navigation, and exposes only the selected results', async () => {
+    const user = userEvent.setup();
+    let navigatedDate = '';
+    const selection: SurveyReviewOccurrenceSelection = {
+      firstDate: '2026-03-08',
+      lastDate: '2026-03-08',
+      tended: [],
+      missed: [],
+      open: [{
+        rhythmId: 'open-rhythm',
+        rhythmTitle: 'Open Rhythm',
+        date: '2026-03-08',
+        completionDate: null,
+        status: 'open',
+        recordIds: [],
+        personNames: [],
+        unresolvedPersonCount: 0
+      }],
+      historyWarnings: [],
+      followThroughPercent: null
+    };
+
+    render(
+      <WeeklyReviewView
+        selection={selection}
+        currentWeekStartDate="2026-03-02"
+        currentDate="2026-03-08"
+        categoryScores={[]}
+        categoryIds={[]}
+        trend={[]}
+        comparisonDate="2026-03-07"
+        scope="day"
+        monthAnchorDate="2026-03-01"
+        onScopeChange={() => undefined}
+        onDayChange={date => { navigatedDate = date; }}
+        onWeekChange={() => undefined}
+        onMonthChange={() => undefined}
+        onOpenDetails={() => undefined}
+        occurrenceTab="open"
+      />
+    );
+
+    expect(screen.getByRole('tab', { name: 'Day' }).getAttribute('aria-selected')).toBe('true');
+    expect((screen.getByRole('button', { name: 'Next day' }) as HTMLButtonElement).disabled).toBe(true);
+    await user.click(screen.getByRole('button', { name: 'Previous day' }));
+    expect(navigatedDate).toBe('2026-03-07');
+    expect(screen.getByRole('tab', { name: 'Open · 1' })).toBeTruthy();
+    expect(screen.getByText('Open Rhythm')).toBeTruthy();
+    expect(screen.queryByText('No open occurrences in Mar 8, 2026.')).toBeNull();
+  });
+
+  it('limits occurrence history until the user expands it', async () => {
+    const user = userEvent.setup();
+    const selection: SurveyReviewOccurrenceSelection = {
+      firstDate: '2026-03-02',
+      lastDate: '2026-03-08',
+      tended: Array.from({ length: 8 }, (_, index) => ({
+        rhythmId: `rhythm-${index}`,
+        rhythmTitle: `Rhythm ${index}`,
+        date: '2026-03-02',
+        completionDate: '2026-03-02',
+        status: 'tended' as const,
+        recordIds: [`completion-${index}`],
+        personNames: [],
+        unresolvedPersonCount: 0
+      })),
+      missed: [],
+      open: [],
+      historyWarnings: [],
+      followThroughPercent: 100
+    };
+
+    const { container } = render(
+      <WeeklyReviewView
+        selection={selection}
+        currentWeekStartDate="2026-03-02"
+        currentDate="2026-03-08"
+        categoryScores={[]}
+        categoryIds={[]}
+        trend={[]}
+        comparisonDate="2026-03-01"
+        scope="week"
+        monthAnchorDate="2026-03-01"
+        onScopeChange={() => undefined}
+        onDayChange={() => undefined}
+        onWeekChange={() => undefined}
+        onMonthChange={() => undefined}
+        onOpenDetails={() => undefined}
+        occurrenceTab="tended"
+      />
+    );
+
+    expect(container.querySelectorAll('.weekly-review__list > li')).toHaveLength(6);
+    await user.click(screen.getByRole('button', { name: 'View all 8' }));
+    expect(container.querySelectorAll('.weekly-review__list > li')).toHaveLength(8);
   });
 });

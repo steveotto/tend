@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import type { MouseEvent } from 'react';
 import { addCalendarDays } from '../domain/rhythm-scoring.ts';
 import type {
@@ -7,7 +7,6 @@ import type {
 } from '../domain/weekly-review.ts';
 import { formatHealthPercentResult } from '../domain/score-display.ts';
 import type {
-  SurveyPeriodRhythm,
   SurveyReviewScope,
   SurveyReviewTrendPoint
 } from '../domain/survey-review.ts';
@@ -16,7 +15,6 @@ import { CategoryHealthBadge } from './Cards.tsx';
 import { areas, foundationCatalogue } from '../domain/preview-data.ts';
 import { AreaIcon } from './AreaIcon.tsx';
 import { SegmentedTabs } from './SegmentedTabs.tsx';
-import { SurveyRhythmPeriodSheet } from './SurveyRhythmPeriodSheet.tsx';
 import { HelpPopover } from './HelpPopover.tsx';
 import { useScoreTone } from './ScoreColorSettings.tsx';
 import { SurveyReviewTrend } from './SurveyReviewTrend.tsx';
@@ -35,9 +33,9 @@ type ReviewCategoryScore = {
 };
 
 const periodTabs = [
+  { id: 'day', label: 'Day', tabId: 'review-period-day', panelId: 'weekly-review-period-results' },
   { id: 'week', label: 'Week', tabId: 'review-period-week', panelId: 'weekly-review-period-results' },
-  { id: 'month', label: 'Month', tabId: 'review-period-month', panelId: 'weekly-review-period-results' },
-  { id: 'three-month', label: '3 months', tabId: 'review-period-three-month', panelId: 'weekly-review-period-results' }
+  { id: 'month', label: 'Month', tabId: 'review-period-month', panelId: 'weekly-review-period-results' }
 ] as const;
 
 function dateParts(value: string) {
@@ -56,6 +54,7 @@ function monthDay(value: string, includeWeekday = false): string {
 }
 
 function periodRangeLabel(startDate: string, endDate: string): string {
+  if (startDate === endDate) return monthDay(startDate);
   const start = dateParts(startDate);
   const end = dateParts(endDate);
   const startMonth = new Intl.DateTimeFormat(undefined, { month: 'short', timeZone: 'UTC' })
@@ -82,7 +81,7 @@ function relativeWeekLabel(
       / (7 * 24 * 60 * 60 * 1000)
   );
   if (difference <= 0) {
-    return currentDate >= weekStartDate && currentDate < weekEndDate
+    return currentDate >= weekStartDate && currentDate <= weekEndDate
       ? 'This week so far'
       : 'This week';
   }
@@ -95,8 +94,7 @@ function relativeMonthLabel(monthAnchorDate: string, currentDate: string): strin
   const current = dateParts(currentDate);
   const difference = (current.year - selected.year) * 12 + current.month - selected.month;
   if (difference <= 0) {
-    const lastDay = new Date(Date.UTC(selected.year, selected.month, 0)).getUTCDate();
-    return current.year === selected.year && current.month === selected.month && current.day < lastDay
+    return current.year === selected.year && current.month === selected.month
       ? 'This month so far'
       : 'This month';
   }
@@ -143,21 +141,14 @@ function ScoreDelta({ delta, label }: { delta: number | null; label: string }) {
 function CategoryScoreGrid({
   scores,
   categoryIds,
-  comparisonLabel,
-  periodLabel
+  comparisonLabel
 }: {
   scores: readonly ReviewCategoryScore[];
   categoryIds: readonly (typeof areas)[number]['id'][];
   comparisonLabel: string;
-  periodLabel: string;
 }) {
   const scoreTone = useScoreTone();
   const [expandedCategories, setExpandedCategories] = useState<ReadonlySet<string>>(() => new Set());
-  const comparable = scores.filter(item =>
-    categoryIds.includes(item.categoryId) && item.delta !== null
-  );
-  const rise = comparable.filter(item => item.delta! > 0).sort((a, b) => b.delta! - a.delta!)[0];
-  const dip = comparable.filter(item => item.delta! < 0).sort((a, b) => a.delta! - b.delta!)[0];
   const categories = areas.filter(area => categoryIds.includes(area.id));
 
   function toggleCategory(categoryId: string) {
@@ -173,15 +164,15 @@ function CategoryScoreGrid({
     <section className="weekly-review__section weekly-review__category-overview" aria-labelledby="weekly-review-category-title">
       <header className="weekly-review__section-heading">
         <h2 id="weekly-review-category-title">Category balance</h2>
-        <p>
-          Compared with {comparisonLabel}. A dash means no score or comparable change is available.
-        </p>
+        <HelpPopover label="About category scores">
+          {`Rhythm schedules use saved history. Past Category and Foundation scores are unavailable because Foundation assignments are not stored historically. Changes compare with ${comparisonLabel}; unavailable values are shown as a dash.`}
+        </HelpPopover>
       </header>
       <div className="weekly-review__category-grid">
         {categories.map(category => {
           const item = scores.find(score => score.categoryId === category.id);
           if (!item) return null;
-          const scoreLabel = item.score === null ? 'Unscored' : `${Math.round(item.score)} points`;
+          const scoreLabel = item.score === null ? 'Unavailable' : `${Math.round(item.score)} points`;
           const expanded = expandedCategories.has(category.id);
           const foundations = item.foundations
             .map(score => ({
@@ -249,95 +240,7 @@ function CategoryScoreGrid({
           );
         })}
       </div>
-      {(rise || dip) && (
-        <aside className="weekly-review__insight" aria-label={`${periodLabel} Category highlights`}>
-          {rise && (
-            <span><strong>Largest rise</strong> {areas.find(area => area.id === rise.categoryId)?.label} {signedPoints(rise.delta!)}</span>
-          )}
-          {dip && (
-            <span><strong>Largest dip</strong> {areas.find(area => area.id === dip.categoryId)?.label} {signedPoints(dip.delta!)}</span>
-          )}
-        </aside>
-      )}
     </section>
-  );
-}
-
-function RhythmMetricIcon({ kind }: { kind: 'tended' | 'missed' }) {
-  return (
-    <svg className={`weekly-review__rhythm-metric-icon is-${kind}`} viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-      {kind === 'tended' && (
-        <>
-          <circle cx="10" cy="10" r="7.5" />
-          <path d="m6.5 10 2.2 2.2 4.8-5" />
-        </>
-      )}
-      {kind === 'missed' && (
-        <>
-          <circle cx="10" cy="10" r="7.5" />
-          <path d="m7 7 6 6M13 7l-6 6" />
-        </>
-      )}
-    </svg>
-  );
-}
-
-function RhythmMetricPair({
-  kind,
-  label,
-  value
-}: {
-  kind: 'tended' | 'missed';
-  label: string;
-  value: number;
-}) {
-  return (
-    <span className="weekly-review__rhythm-metric" title={label} aria-label={`${label}: ${value}`}>
-      <RhythmMetricIcon kind={kind} />
-      <span>{label}</span>
-      <strong>{value}</strong>
-    </span>
-  );
-}
-
-function PeriodRhythmRow({
-  item,
-  onOpen
-}: {
-  item: SurveyPeriodRhythm;
-  onOpen: (item: SurveyPeriodRhythm, event: MouseEvent<HTMLButtonElement>) => void;
-}) {
-  return (
-    <li className="weekly-review__period-list-item">
-      <button
-        type="button"
-        className="weekly-review__period-row"
-        aria-label={`View ${item.rhythm.title} period details`}
-        onClick={event => onOpen(item, event)}
-      >
-        <span className="weekly-review__period-identity">
-          <strong>{item.rhythm.title}</strong>
-          {item.unavailableReason
-            ? <small>History unavailable</small>
-            : (
-              <span className="weekly-review__rhythm-metrics" aria-label="Rhythm occurrence counts">
-                <RhythmMetricPair kind="tended" label="Tended" value={item.tendedCount} />
-                <RhythmMetricPair kind="missed" label="Missed" value={item.missedCount} />
-              </span>
-            )}
-        </span>
-        <CategoryHealthBadge
-          score={item.score}
-          displayScore={item.score}
-          appearance="rounded"
-          className="weekly-review__period-score"
-          accessibleLabel={item.score === null
-            ? 'Rhythm Health unavailable for this period'
-            : `Rhythm Health ${Math.round(item.score)} points`}
-        />
-        <span className="weekly-review__period-chevron" aria-hidden="true">›</span>
-      </button>
-    </li>
   );
 }
 
@@ -408,16 +311,18 @@ function OccurrenceSection({
   status,
   occurrences,
   historyIncomplete,
-  periodLabel,
+  rangeLabel,
   onOpenDetails
 }: {
   title: string;
-  status: 'tended' | 'missed';
+  status: 'tended' | 'missed' | 'open';
   occurrences: readonly WeeklyReviewOccurrence[];
   historyIncomplete: boolean;
-  periodLabel: string;
+  rangeLabel: string;
   onOpenDetails: (occurrence: WeeklyReviewOccurrence, event: MouseEvent<HTMLButtonElement>) => void;
 }) {
+  const [showAll, setShowAll] = useState(false);
+  const visibleOccurrences = showAll ? occurrences : occurrences.slice(0, 6);
   return (
     <section
       className={`weekly-review__section weekly-review__section--${status}`}
@@ -428,12 +333,12 @@ function OccurrenceSection({
           <p className="weekly-review__empty">
             {historyIncomplete
               ? `No recorded ${title.toLowerCase()} occurrences are available for this period.`
-              : `No ${title.toLowerCase()} occurrences in ${periodLabel.toLowerCase()}.`}
+              : `No ${title.toLowerCase()} occurrences in ${rangeLabel.toLowerCase()}.`}
           </p>
         )
         : (
           <ul className="weekly-review__list">
-            {occurrences.map(occurrence => (
+            {visibleOccurrences.map(occurrence => (
               <OccurrenceRow
                 key={`${occurrence.rhythmId}:${occurrence.date}`}
                 occurrence={occurrence}
@@ -442,6 +347,15 @@ function OccurrenceSection({
             ))}
           </ul>
         )}
+      {occurrences.length > 6 && (
+        <button
+          type="button"
+          className="weekly-review__show-more"
+          onClick={() => setShowAll(value => !value)}
+        >
+          {showAll ? 'Show less' : `View all ${occurrences.length}`}
+        </button>
+      )}
     </section>
   );
 }
@@ -452,17 +366,15 @@ export function WeeklyReviewView({
   currentDate,
   categoryScores,
   categoryIds,
-  periodRhythms,
   trend,
   comparisonDate,
-  periodLabel,
   scope,
   monthAnchorDate,
   onScopeChange,
+  onDayChange,
   onWeekChange,
   onMonthChange,
   onOpenDetails,
-  onOpenFullDetails,
   occurrenceTab = 'missed',
   onOccurrenceTabChange = () => undefined
 }: {
@@ -471,56 +383,51 @@ export function WeeklyReviewView({
   currentDate: string;
   categoryScores: readonly ReviewCategoryScore[];
   categoryIds: readonly (typeof areas)[number]['id'][];
-  periodRhythms: readonly SurveyPeriodRhythm[];
   trend: readonly SurveyReviewTrendPoint[];
   comparisonDate: string;
-  periodLabel: string;
   scope: SurveyReviewScope;
   monthAnchorDate: string;
   onScopeChange: (scope: SurveyReviewScope) => void;
+  onDayChange: (date: string) => void;
   onWeekChange: (weekStartDate: string) => void;
   onMonthChange: (monthAnchorDate: string) => void;
   onOpenDetails: (occurrence: WeeklyReviewOccurrence, event: MouseEvent<HTMLButtonElement>) => void;
-  onOpenFullDetails: (
-    item: SurveyPeriodRhythm,
-    event: MouseEvent<HTMLButtonElement>,
-    returnFocusElement: HTMLButtonElement | null
-  ) => void;
-  occurrenceTab?: 'tended' | 'missed';
-  onOccurrenceTabChange?: (tab: 'tended' | 'missed') => void;
+  occurrenceTab?: 'tended' | 'missed' | 'open';
+  onOccurrenceTabChange?: (tab: 'tended' | 'missed' | 'open') => void;
 }) {
-  const [selectedPeriodRhythm, setSelectedPeriodRhythm] = useState<SurveyPeriodRhythm | null>(null);
-  const periodOpener = useRef<HTMLButtonElement | null>(null);
   const historyIncomplete = selection.historyWarnings.length > 0;
   const followThrough = selection.followThroughPercent === null || historyIncomplete
     ? null
     : formatHealthPercentResult(selection.followThroughPercent);
   const rangeLabel = periodRangeLabel(selection.firstDate, selection.lastDate);
   const currentMonthStart = `${currentDate.slice(0, 7)}-01`;
-  const currentQuarterMonth = `${String(Math.floor((Number(currentDate.slice(5, 7)) - 1) / 3) * 3 + 1).padStart(2, '0')}`;
-  const currentQuarterStart = `${currentDate.slice(0, 4)}-${currentQuarterMonth}-01`;
-  const isCurrentPeriod = scope === 'week'
-    ? selection.firstDate >= currentWeekStartDate
-    : scope === 'three-month'
-      ? selection.firstDate >= currentQuarterStart
-      : selection.firstDate >= currentMonthStart;
-  const isPartialCurrentWeek = scope === 'week'
-    && selection.firstDate === currentWeekStartDate
-    && currentDate < selection.lastDate;
-  const isPartialCurrentMonth = scope === 'month'
-    && selection.firstDate.slice(0, 7) === currentDate.slice(0, 7)
-    && selection.lastDate < monthEndDate(selection.firstDate);
-  const relativeLabel = scope === 'week'
-    ? relativeWeekLabel(selection.firstDate, currentWeekStartDate, currentDate, selection.lastDate)
-    : scope === 'three-month'
-      ? 'Last 3 months'
+  const isCurrentPeriod = scope === 'day'
+    ? selection.firstDate === currentDate
+    : scope === 'week'
+      ? selection.firstDate === currentWeekStartDate
+      : selection.firstDate.slice(0, 7) === currentDate.slice(0, 7);
+  const currentCalendarEnd = scope === 'day'
+    ? currentDate
+    : scope === 'week'
+      ? addCalendarDays(currentWeekStartDate, 6)
+      : monthEndDate(currentMonthStart);
+  const isPartialCurrentPeriod = isCurrentPeriod;
+  const relativeLabel = scope === 'day'
+    ? selection.firstDate === currentDate
+      ? 'Today so far'
+      : selection.firstDate === addCalendarDays(currentDate, -1)
+        ? 'Yesterday'
+        : `${Math.max(1, Math.round((Date.parse(`${currentDate}T00:00:00Z`) - Date.parse(`${selection.firstDate}T00:00:00Z`)) / 86400000))} days ago`
+    : scope === 'week'
+      ? relativeWeekLabel(selection.firstDate, currentWeekStartDate, currentDate, currentCalendarEnd)
       : relativeMonthLabel(monthAnchorDate, currentDate);
-  const eligibleCount = selection.tended.length + selection.missed.length;
-  const comparisonLabel = isPartialCurrentWeek
-    ? `the same weekday last week (${fullDateLabel(comparisonDate)})`
-    : isPartialCurrentMonth
-      ? `the same date last month, where available (${fullDateLabel(comparisonDate)})`
-      : `the previous ${scope} end (${fullDateLabel(comparisonDate)})`;
+  const comparisonLabel = isPartialCurrentPeriod
+    ? scope === 'day'
+      ? `the same time yesterday (${fullDateLabel(comparisonDate)})`
+      : scope === 'week'
+        ? `the same weekday last week (${fullDateLabel(comparisonDate)})`
+        : `the same date last month, where available (${fullDateLabel(comparisonDate)})`
+    : `the previous ${scope} end (${fullDateLabel(comparisonDate)})`;
 
   return (
     <main className="weekly-review" aria-labelledby="weekly-review-title">
@@ -533,14 +440,17 @@ export function WeeklyReviewView({
           onChange={onScopeChange}
           variant="compact"
         />
-        <nav className="weekly-review__week-nav" aria-label={`Review ${scope}`}>
+      </section>
+      <nav className="weekly-review__week-nav" aria-label={`Review ${scope}`}>
           <button
             type="button"
             className="weekly-review__week-button"
             aria-label={`Previous ${scope}`}
-            onClick={() => scope === 'week'
-              ? onWeekChange(addCalendarDays(selection.firstDate, -7))
-              : onMonthChange(shiftSurveyMonth(selection.firstDate, scope === 'three-month' ? -3 : -1))}
+            onClick={() => scope === 'day'
+              ? onDayChange(addCalendarDays(selection.firstDate, -1))
+              : scope === 'week'
+                ? onWeekChange(addCalendarDays(selection.firstDate, -7))
+                : onMonthChange(shiftSurveyMonth(selection.firstDate, -1))}
           >
             <span aria-hidden="true">‹</span>
           </button>
@@ -553,38 +463,28 @@ export function WeeklyReviewView({
             className="weekly-review__week-button"
             aria-label={`Next ${scope}`}
             disabled={isCurrentPeriod}
-            onClick={() => scope === 'week'
-              ? onWeekChange(addCalendarDays(selection.firstDate, 7))
-              : onMonthChange(shiftSurveyMonth(selection.firstDate, scope === 'three-month' ? 3 : 1))}
+            onClick={() => scope === 'day'
+              ? onDayChange(addCalendarDays(selection.firstDate, 1))
+              : scope === 'week'
+                ? onWeekChange(addCalendarDays(selection.firstDate, 7))
+                : onMonthChange(shiftSurveyMonth(selection.firstDate, 1))}
           >
             <span aria-hidden="true">›</span>
           </button>
-        </nav>
-      </section>
+      </nav>
 
       <div
         className="weekly-review__period-results"
         id="weekly-review-period-results"
         role="tabpanel"
-        aria-labelledby={
-          scope === 'week'
-            ? 'review-period-week'
-            : scope === 'month'
-              ? 'review-period-month'
-              : 'review-period-three-month'
-        }
+        aria-labelledby={`review-period-${scope}`}
       >
         <section className="weekly-review__section weekly-review__period-summary" aria-labelledby="weekly-review-summary-title">
           <header className="weekly-review__section-heading">
             <h2 id="weekly-review-summary-title">{relativeLabel}</h2>
             <p>{rangeLabel}</p>
           </header>
-          <div
-            className="weekly-review__summary-metrics"
-            aria-label={historyIncomplete
-              ? 'Tended, Missed, and eligible follow-through counts are incomplete because some Rhythm history is unavailable.'
-              : `${eligibleCount} eligible outcomes`}
-          >
+          <div className="weekly-review__summary-metrics">
             <div className="weekly-review__metric weekly-review__metric--tended">
               <span>Tended</span>
               <strong aria-label={historyIncomplete ? 'Count unavailable due to incomplete history' : undefined}>
@@ -599,26 +499,16 @@ export function WeeklyReviewView({
             </div>
             <div className="weekly-review__metric weekly-review__metric--follow-through">
               <span>
-                Eligible follow-through
+                Follow Through
                 <HelpPopover label="Explain eligible follow-through">
-                  Tended occurrences divided by occurrences that completed or were missed in this period. Still-open and future occurrences are not in the denominator.
+                  Tended occurrences as a share of completed or missed opportunities. Open occurrences are excluded. Incomplete history or no eligible outcomes means no exact percentage is available.
                 </HelpPopover>
               </span>
               <strong aria-label={historyIncomplete ? 'Unavailable due to incomplete history' : undefined}>
-                {followThrough ? `${followThrough.operator}${followThrough.value}%` : '—'}
+                {followThrough ? `${followThrough.value}%` : '—'}
               </strong>
-              {!historyIncomplete && (
-                <small>{followThrough
-                  ? `${selection.tended.length} of ${eligibleCount} eligible`
-                  : 'No eligible outcomes yet'}</small>
-              )}
             </div>
           </div>
-          {selection.open.length > 0 && (
-            <p className="weekly-review__open-note">
-              {selection.open.length} {selection.open.length === 1 ? 'occurrence is' : 'occurrences are'} still open; not counted as missed or eligible yet.
-            </p>
-          )}
           {historyIncomplete && (
             <aside className="weekly-review__history-warning" role="status" aria-label="History unavailable">
               <p>Some Rhythm history is unavailable. Counts and trend may be incomplete; unavailable occurrences are not counted as missed.</p>
@@ -640,42 +530,18 @@ export function WeeklyReviewView({
           scores={categoryScores}
           categoryIds={categoryIds}
           comparisonLabel={comparisonLabel}
-          periodLabel={periodLabel}
         />
         <section className="weekly-review__section weekly-review__period-rhythms" aria-labelledby="weekly-review-rhythms-title">
           <header className="weekly-review__section-heading">
             <h2 id="weekly-review-rhythms-title">Rhythm results</h2>
-            <p>{periodLabel}</p>
+            <p>{rangeLabel}</p>
           </header>
-          <p className="weekly-review__score-context">
-            Rhythm Health is the established score at the period end; the Tended and Missed counts are outcomes within this period.
-          </p>
-          {periodRhythms.length === 0
-            ? <p className="weekly-review__empty">No saved Rhythms with occurrences in this period.</p>
-            : (
-              <ul className="weekly-review__period-list">
-                {periodRhythms.map(item => (
-                  <PeriodRhythmRow
-                    key={item.rhythm.id}
-                    item={item}
-                    onOpen={(selected, event) => {
-                      periodOpener.current = event.currentTarget;
-                      setSelectedPeriodRhythm(selected);
-                    }}
-                  />
-                ))}
-              </ul>
-            )}
-        {selection.tended.length === 0
-          && selection.missed.length === 0
-          && selection.historyWarnings.length === 0 && (
-            <p className="weekly-review__no-occurrences">No eligible Tended or Missed occurrences in {periodLabel.toLowerCase()}.</p>
-          )}
         <div className="weekly-review__occurrence-tabs" role="region" aria-label="Rhythm occurrence list">
           <SegmentedTabs
             tabs={[
               { id: 'tended', label: `Tended · ${historyIncomplete ? '—' : selection.tended.length}`, tabId: 'weekly-review-occurrence-tended', panelId: 'weekly-review-occurrence-panel' },
-              { id: 'missed', label: `Missed · ${historyIncomplete ? '—' : selection.missed.length}`, tabId: 'weekly-review-occurrence-missed', panelId: 'weekly-review-occurrence-panel' }
+              { id: 'missed', label: `Missed · ${historyIncomplete ? '—' : selection.missed.length}`, tabId: 'weekly-review-occurrence-missed', panelId: 'weekly-review-occurrence-panel' },
+              { id: 'open', label: `Open · ${historyIncomplete ? '—' : selection.open.length}`, tabId: 'weekly-review-occurrence-open', panelId: 'weekly-review-occurrence-panel' }
             ]}
             selectedTabId={occurrenceTab}
             ariaLabel="Occurrence status"
@@ -689,30 +555,18 @@ export function WeeklyReviewView({
             className="weekly-review__occurrence-panel"
           >
             {occurrenceTab === 'tended' && (
-              <OccurrenceSection title="Tended" status="tended" occurrences={selection.tended} historyIncomplete={historyIncomplete} periodLabel={periodLabel} onOpenDetails={onOpenDetails} />
+              <OccurrenceSection title="Tended" status="tended" occurrences={selection.tended} historyIncomplete={historyIncomplete} rangeLabel={rangeLabel} onOpenDetails={onOpenDetails} />
             )}
             {occurrenceTab === 'missed' && (
-              <OccurrenceSection title="Missed" status="missed" occurrences={selection.missed} historyIncomplete={historyIncomplete} periodLabel={periodLabel} onOpenDetails={onOpenDetails} />
+              <OccurrenceSection title="Missed" status="missed" occurrences={selection.missed} historyIncomplete={historyIncomplete} rangeLabel={rangeLabel} onOpenDetails={onOpenDetails} />
+            )}
+            {occurrenceTab === 'open' && (
+              <OccurrenceSection title="Open" status="open" occurrences={selection.open} historyIncomplete={historyIncomplete} rangeLabel={rangeLabel} onOpenDetails={onOpenDetails} />
             )}
           </div>
         </div>
         </section>
       </div>
-      <SurveyRhythmPeriodSheet
-        item={selectedPeriodRhythm}
-        periodLabel={periodLabel}
-        onClose={() => {
-          setSelectedPeriodRhythm(null);
-          requestAnimationFrame(() => periodOpener.current?.focus());
-        }}
-        onOpenFullDetails={event => {
-          if (!selectedPeriodRhythm) return;
-          const item = selectedPeriodRhythm;
-          const returnFocusElement = periodOpener.current;
-          setSelectedPeriodRhythm(null);
-          onOpenFullDetails(item, event, returnFocusElement);
-        }}
-      />
     </main>
   );
 }

@@ -198,11 +198,8 @@ import {
 } from './domain/weekly-review.ts';
 import {
   selectSurveyMonthRange,
-  selectSurveyPeriodRhythms,
   selectSurveyPreviousEvaluationDate,
-  selectSurveyReviewTrend,
-  selectSurveyScheduledOccurrenceCounts,
-  shiftSurveyMonth
+  selectSurveyReviewTrend
 } from './domain/survey-review.ts';
 import type { SurveyReviewScope } from './domain/survey-review.ts';
 import type { PlanningLeadTime, PlanningPlan } from './domain/planning.ts';
@@ -563,23 +560,6 @@ const surveyTabs = [
   }
 ] as const;
 
-function surveyWeekLabel(startDate: string, endDate: string): string {
-  const parts = (value: string) => value.split('-').map(Number);
-  const [startYear, startMonth, startDay] = parts(startDate);
-  const [endYear, endMonth, endDay] = parts(endDate);
-  const formatMonth = (year: number, month: number) => new Intl.DateTimeFormat(undefined, {
-    month: 'short',
-    timeZone: 'UTC'
-  }).format(new Date(Date.UTC(year, month - 1, 1)));
-  if (startYear === endYear && startMonth === endMonth) {
-    return `${formatMonth(startYear!, startMonth!)} ${startDay}–${endDay}, ${endYear}`;
-  }
-  if (startYear === endYear) {
-    return `${formatMonth(startYear!, startMonth!)} ${startDay} – ${formatMonth(endYear!, endMonth!)} ${endDay}, ${endYear}`;
-  }
-  return `${formatMonth(startYear!, startMonth!)} ${startDay}, ${startYear} – ${formatMonth(endYear!, endMonth!)} ${endDay}, ${endYear}`;
-}
-
 function resolveRhythmsForIdentity(
   identity: Extract<PreviewIdentityState, { kind: 'development' | 'authenticated' }>,
   savedRhythms: readonly SavedRhythm[]
@@ -808,6 +788,9 @@ function PreviewWorkspace({
   } | null>(null);
   const primaryTabRestoreSequence = useRef(0);
   const [isPrimaryTabRestoring, setIsPrimaryTabRestoring] = useState(false);
+  const [weeklyReviewDayDate, setWeeklyReviewDayDate] = useState(
+    () => localDateString(scoringInstant)
+  );
   const [weeklyReviewWeekStartDate, setWeeklyReviewWeekStartDate] = useState(
     () => mondayWeekStartForDate(localDateString(scoringInstant))
   );
@@ -816,7 +799,7 @@ function PreviewWorkspace({
   );
   const [weeklyReviewScope, setWeeklyReviewScope] = useState<SurveyReviewScope>('week');
   const [weeklyReviewOccurrenceTab, setWeeklyReviewOccurrenceTab] =
-    useState<'tended' | 'missed'>('missed');
+    useState<'tended' | 'missed' | 'open'>('open');
   const [peopleSelectedGroups, setPeopleSelectedGroups] = useState<readonly PersonPickerGroupId[]>(defaultPeopleFilters);
   const [moreSettingsOpen, setMoreSettingsOpen] = useState(false);
   const [settingsDetail, setSettingsDetail] = useState<SettingsDetail | null>(null);
@@ -1577,29 +1560,24 @@ function PreviewWorkspace({
   const currentReviewWeekStartDate = mondayWeekStartForDate(currentDate);
   const selectedSurveyTab = previewData.surveyTab ?? 'review';
   const reviewMonthRange = selectSurveyMonthRange(weeklyReviewMonthAnchorDate, currentDate);
-  const reviewThreeMonthFirstDate = `${weeklyReviewMonthAnchorDate.slice(0, 7)}-01`;
-  const reviewThreeMonthLastAnchor = shiftSurveyMonth(reviewThreeMonthFirstDate, 2);
-  const reviewThreeMonthEndDate = (() => {
-    const [year, month] = reviewThreeMonthLastAnchor.slice(0, 7).split('-').map(Number);
-    const end = new Date(Date.UTC(year!, month!, 0)).getUTCDate();
-    return `${reviewThreeMonthLastAnchor.slice(0, 7)}-${String(end).padStart(2, '0')}`;
-  })();
-  const reviewThreeMonthLastDate = reviewThreeMonthFirstDate.slice(0, 7) === currentDate.slice(0, 7)
-    || reviewThreeMonthEndDate >= currentDate
-    && reviewThreeMonthFirstDate <= currentDate
-      ? (currentDate < reviewThreeMonthEndDate ? currentDate : reviewThreeMonthEndDate)
-      : reviewThreeMonthEndDate;
-  const reviewFirstDate = weeklyReviewScope === 'week'
-    ? weeklyReviewWeekStartDate
-    : weeklyReviewScope === 'three-month'
-      ? reviewThreeMonthFirstDate
+  const reviewFirstDate = weeklyReviewScope === 'day'
+    ? weeklyReviewDayDate
+    : weeklyReviewScope === 'week'
+      ? weeklyReviewWeekStartDate
       : reviewMonthRange.firstDate;
   const weeklyReviewWeekEndDate = addCalendarDays(weeklyReviewWeekStartDate, 6);
-  const reviewLastDate = weeklyReviewScope === 'week'
-    ? weeklyReviewWeekEndDate
-    : weeklyReviewScope === 'three-month'
-      ? reviewThreeMonthLastDate
-      : reviewMonthRange.lastDate;
+  const reviewCalendarLastDate = weeklyReviewScope === 'day'
+    ? reviewFirstDate
+    : weeklyReviewScope === 'week'
+      ? weeklyReviewWeekEndDate
+      : `${reviewFirstDate.slice(0, 7)}-${String(new Date(Date.UTC(
+          Number(reviewFirstDate.slice(0, 4)),
+          Number(reviewFirstDate.slice(5, 7)),
+          0
+        )).getUTCDate()).padStart(2, '0')}`;
+  const reviewLastDate = reviewFirstDate <= currentDate && reviewCalendarLastDate >= currentDate
+    ? currentDate
+    : reviewCalendarLastDate;
   const reviewOccurrenceSelection = selectSurveyReviewOccurrences({
     rhythms: editableTodayRhythms,
     people: peopleWithPhotos,
@@ -1645,8 +1623,6 @@ function PreviewWorkspace({
       previewData.archivedRhythmIds
     ).health
   ] as const));
-  const currentReviewFoundationScores = foundationScoresFor(reviewScores);
-  const previousReviewFoundationScores = foundationScoresFor(previousReviewScores);
   const categoryScoresFor = (scores: ReadonlyMap<string, import('./domain/rhythm-scoring.ts').RhythmScoreResult>) => {
     const selection = selectTopLevelCategoryScores({
       categoryRhythms,
@@ -1661,9 +1637,29 @@ function PreviewWorkspace({
       score: selection.categoryHealthScores.get(area.id) ?? null
     }));
   };
-  const currentReviewCategoryScores = categoryScoresFor(reviewScores);
+  const categoryScoresAtReviewDate = (
+    date: string,
+    scores: ReadonlyMap<string, import('./domain/rhythm-scoring.ts').RhythmScoreResult>
+  ) => {
+    if (date === currentDate) return categoryScoresFor(scores);
+    // Foundation associations are not versioned, so past Rhythm scores cannot be safely attributed.
+    return areas.map(area => ({ categoryId: area.id, score: null }));
+  };
+  const foundationScoresAtReviewDate = (
+    date: string,
+    scores: ReadonlyMap<string, import('./domain/rhythm-scoring.ts').RhythmScoreResult>
+  ) => date === currentDate
+    ? foundationScoresFor(scores)
+    : new Map<string, number | null>();
+  const currentReviewCategoryScores = categoryScoresAtReviewDate(reviewEvaluationDate, reviewScores);
   const previousReviewCategoryScores = new Map(
-    categoryScoresFor(previousReviewScores).map(item => [item.categoryId, item.score] as const)
+    categoryScoresAtReviewDate(previousReviewEvaluationDate, previousReviewScores)
+      .map(item => [item.categoryId, item.score] as const)
+  );
+  const currentReviewFoundationScores = foundationScoresAtReviewDate(reviewEvaluationDate, reviewScores);
+  const previousReviewFoundationScores = foundationScoresAtReviewDate(
+    previousReviewEvaluationDate,
+    previousReviewScores
   );
   const reviewCategoryScores = currentReviewCategoryScores.map(item => ({
     ...item,
@@ -1683,31 +1679,6 @@ function PreviewWorkspace({
         };
       })
   }));
-  const reviewScheduledOccurrenceCounts = selectSurveyScheduledOccurrenceCounts(
-    editableTodayRhythms.filter(rhythm => !previewData.archivedRhythmIds.includes(rhythm.id)),
-    reviewFirstDate,
-    reviewLastDate
-  );
-  const periodRhythms = selectSurveyPeriodRhythms({
-    rhythms: editableTodayRhythms,
-    archivedRhythmIds: new Set(previewData.archivedRhythmIds),
-    recordsAvailableRhythmIds: reviewHistoryAvailableIds,
-    scope: weeklyReviewScope,
-    firstDate: reviewFirstDate,
-    lastDate: reviewLastDate,
-    evaluationInstant: scoringInstant,
-    localTimeZone: localTimeZone || 'UTC',
-    timeBlockSettings: previewData.timeBlocks,
-    scores: reviewScores,
-    previousScores: previousReviewScores,
-    reviewSelection: reviewOccurrenceSelection,
-    scheduledOccurrenceCounts: reviewScheduledOccurrenceCounts
-  });
-  const reviewPeriodLabel = weeklyReviewScope === 'week'
-    ? surveyWeekLabel(reviewFirstDate, reviewLastDate)
-    : weeklyReviewScope === 'three-month'
-      ? `${reviewFirstDate} – ${reviewLastDate}`
-      : reviewMonthRange.label;
   const reviewTrend = selectSurveyReviewTrend({
     rhythms: editableTodayRhythms,
     people: peopleWithPhotos,
@@ -5967,20 +5938,20 @@ function PreviewWorkspace({
                         currentDate={currentDate}
                         categoryScores={reviewCategoryScores}
                         categoryIds={availableCategories.map(area => area.id)}
-                        periodRhythms={periodRhythms}
                         trend={reviewTrend}
                         comparisonDate={previousReviewEvaluationDate}
-                        periodLabel={reviewPeriodLabel}
                         scope={weeklyReviewScope}
                         monthAnchorDate={weeklyReviewMonthAnchorDate}
-                        onScopeChange={setWeeklyReviewScope}
+                        onScopeChange={scope => {
+                          setWeeklyReviewScope(scope);
+                          setWeeklyReviewDayDate(currentDate);
+                          setWeeklyReviewWeekStartDate(mondayWeekStartForDate(currentDate));
+                          setWeeklyReviewMonthAnchorDate(`${currentDate.slice(0, 7)}-01`);
+                        }}
+                        onDayChange={setWeeklyReviewDayDate}
                         onWeekChange={setWeeklyReviewWeekStartDate}
                         onMonthChange={setWeeklyReviewMonthAnchorDate}
                         onOpenDetails={(occurrence, event) => openRhythmHistory(occurrence.rhythmId, event)}
-                        onOpenFullDetails={(item, event, returnFocusElement) => {
-                          openRhythmHistory(item.rhythm.id, event);
-                          dialogOpener.current = returnFocusElement;
-                        }}
                         occurrenceTab={weeklyReviewOccurrenceTab}
                         onOccurrenceTabChange={setWeeklyReviewOccurrenceTab}
                       />
