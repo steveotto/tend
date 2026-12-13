@@ -54,7 +54,10 @@ import {
   loadPreviewImportSyncGuard,
   writePreview
 } from '../src/storage/preview-storage.ts';
-import type { PreviewStorage } from '../src/storage/preview-storage.ts';
+import type {
+  PreviewStorage,
+  PreviewStorageDiagnostic
+} from '../src/storage/preview-storage.ts';
 import {
   compatibilityFixtureRhythmId,
   compatibilityFixtureSparkId,
@@ -222,6 +225,7 @@ function Browser({
   localSaveConfirmed = true,
   localSaveStatus = localSaveConfirmed ? 'saved' : 'saving',
   localSaveError = null,
+  localSaveDiagnostic,
   recoveryActions,
   isIdentityCurrent = () => true,
   onRestoreCall
@@ -237,6 +241,7 @@ function Browser({
   localSaveConfirmed?: boolean;
   localSaveStatus?: PreviewPersistenceStatus['kind'];
   localSaveError?: string | null;
+  localSaveDiagnostic?: PreviewStorageDiagnostic | null;
   recoveryActions?: ReactNode;
   isIdentityCurrent?: () => boolean;
   onRestoreCall?: () => void;
@@ -397,6 +402,7 @@ function Browser({
         enabled={localSave.confirmed}
         localSaveConfirmed={localSave.confirmed}
         localSaveStatus={localSave.status}
+        {...(localSaveDiagnostic === undefined ? {} : { localSaveDiagnostic })}
         onRetryLocalSave={() => {}}
         autoSyncEnabled={autoSyncEnabled}
         visible
@@ -471,6 +477,51 @@ async function openTechnicalAlert() {
 }
 
 describe('Preview account sync', () => {
+  it('distinguishes a rejected browser save from account sync and keeps sync paused', async () => {
+    const data = createSamplePreviewData();
+    const service = backend(cloudRecord(data, 4));
+    const storage = makeStorage(data);
+    const localSaveDiagnostic: PreviewStorageDiagnostic = {
+      code: 'device-save.storage-operation-failed',
+      stage: 'device-save',
+      occurredAt: '2026-11-06T12:00:00.000Z',
+      appBuild: 'synthetic-test',
+      operation: 'save',
+      sourceSchemaVersion: PREVIEW_SCHEMA_VERSION,
+      applicationSchemaVersion: PREVIEW_SCHEMA_VERSION,
+      rejectedRule: 'storage-operation-failed',
+      recoveryKeyLookup: 'not-required',
+      migrationValidation: 'valid',
+      concurrentModification: 'not-detected',
+      latestDraft: 'failed',
+      affectedRecords: [],
+      affectedRecordErrorCount: 0,
+      affectedRecordUniqueCount: 0,
+      affectedRecordsTruncated: false,
+      safeError: { category: 'quota' }
+    };
+
+    render(
+      <Browser
+        api={service.api}
+        storage={storage.storage}
+        localSaveConfirmed={false}
+        localSaveStatus="error"
+        localSaveDiagnostic={localSaveDiagnostic}
+      />
+    );
+
+    expect(await screen.findByText('Browser save needs attention')).toBeTruthy();
+    expect(screen.getByText(/storage reported its quota as full/i)).toBeTruthy();
+    expect(screen.getByText('Save failed or needs attention')).toBeTruthy();
+    expect(screen.queryByText('Couldn’t confirm sync')).toBeNull();
+    fireEvent.click(screen.getByText('Browser save diagnostics'));
+    const report = await screen.findByRole('textbox', { name: 'Diagnostic report preview' }) as HTMLTextAreaElement;
+    expect(report.value).toContain('"account": "not-attempted"');
+    expect(report.value).not.toContain('Avery');
+    expect(service.saveCalls).toBe(0);
+  });
+
   it('round-trips Snooze snapshots and occurrence plans through a mocked account sync', async () => {
     const parsed = parsePreviewBackup(
       JSON.stringify(createBackupCompatibilityEnvelope(68)),

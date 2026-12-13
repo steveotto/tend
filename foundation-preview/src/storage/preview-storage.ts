@@ -68,6 +68,10 @@ import {
   PREVIEW_V58_RECOVERY_KEY,
   PREVIEW_V59_RECOVERY_KEY,
   PREVIEW_V60_RECOVERY_KEY,
+  PREVIEW_V61_RECOVERY_KEY,
+  PREVIEW_V62_RECOVERY_KEY,
+  PREVIEW_V63_RECOVERY_KEY,
+  PREVIEW_V64_RECOVERY_KEY,
   PREVIEW_V65_RECOVERY_KEY,
   PREVIEW_V66_RECOVERY_KEY,
   PREVIEW_V67_RECOVERY_KEY,
@@ -142,6 +146,10 @@ export {
   PREVIEW_V58_RECOVERY_KEY,
   PREVIEW_V59_RECOVERY_KEY,
   PREVIEW_V60_RECOVERY_KEY,
+  PREVIEW_V61_RECOVERY_KEY,
+  PREVIEW_V62_RECOVERY_KEY,
+  PREVIEW_V63_RECOVERY_KEY,
+  PREVIEW_V64_RECOVERY_KEY,
   PREVIEW_V65_RECOVERY_KEY,
   PREVIEW_V66_RECOVERY_KEY,
   PREVIEW_V67_RECOVERY_KEY,
@@ -1879,6 +1887,38 @@ export function loadV59RecoveryCopy(storage: PreviewStorage): RecoveryCopyReadRe
 export function loadV60RecoveryCopy(storage: PreviewStorage): RecoveryCopyReadResult {
   try {
     return { kind: 'loaded', raw: storage.getItem(PREVIEW_V60_RECOVERY_KEY) };
+  } catch (error) {
+    return { kind: 'error', message: errorMessage(error) };
+  }
+}
+
+export function loadV61RecoveryCopy(storage: PreviewStorage): RecoveryCopyReadResult {
+  try {
+    return { kind: 'loaded', raw: storage.getItem(PREVIEW_V61_RECOVERY_KEY) };
+  } catch (error) {
+    return { kind: 'error', message: errorMessage(error) };
+  }
+}
+
+export function loadV62RecoveryCopy(storage: PreviewStorage): RecoveryCopyReadResult {
+  try {
+    return { kind: 'loaded', raw: storage.getItem(PREVIEW_V62_RECOVERY_KEY) };
+  } catch (error) {
+    return { kind: 'error', message: errorMessage(error) };
+  }
+}
+
+export function loadV63RecoveryCopy(storage: PreviewStorage): RecoveryCopyReadResult {
+  try {
+    return { kind: 'loaded', raw: storage.getItem(PREVIEW_V63_RECOVERY_KEY) };
+  } catch (error) {
+    return { kind: 'error', message: errorMessage(error) };
+  }
+}
+
+export function loadV64RecoveryCopy(storage: PreviewStorage): RecoveryCopyReadResult {
+  try {
+    return { kind: 'loaded', raw: storage.getItem(PREVIEW_V64_RECOVERY_KEY) };
   } catch (error) {
     return { kind: 'error', message: errorMessage(error) };
   }

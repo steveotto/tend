@@ -340,6 +340,10 @@ import {
   loadV54RecoveryCopy,
   loadV55RecoveryCopy,
   loadV58RecoveryCopy,
+  loadV61RecoveryCopy,
+  loadV62RecoveryCopy,
+  loadV63RecoveryCopy,
+  loadV64RecoveryCopy,
   loadCloudRestoreRecoveryCopy,
   loadStrengthRepairRecoveryCopy,
   loadPreviewImportRecovery,
@@ -1056,6 +1060,10 @@ function PreviewWorkspace({
   const [v54RecoveryCopy, setV54RecoveryCopy] = useState<string | null>(null);
   const [v55RecoveryCopy, setV55RecoveryCopy] = useState<string | null>(null);
   const [v58RecoveryCopy, setV58RecoveryCopy] = useState<string | null>(null);
+  const [v61RecoveryCopy, setV61RecoveryCopy] = useState<string | null>(null);
+  const [v62RecoveryCopy, setV62RecoveryCopy] = useState<string | null>(null);
+  const [v63RecoveryCopy, setV63RecoveryCopy] = useState<string | null>(null);
+  const [v64RecoveryCopy, setV64RecoveryCopy] = useState<string | null>(null);
   const expectedRaw = useRef<string | null>(null);
   const externalRaw = useRef<string | null>(null);
   const recoveryProtectionError = useRef<string | null>(null);
@@ -1220,6 +1228,14 @@ function PreviewWorkspace({
     setV55RecoveryCopy(v55Recovery.kind === 'loaded' ? v55Recovery.raw : null);
     const v58Recovery = loadV58RecoveryCopy(previewStorage);
     setV58RecoveryCopy(v58Recovery.kind === 'loaded' ? v58Recovery.raw : null);
+    const v61Recovery = loadV61RecoveryCopy(previewStorage);
+    setV61RecoveryCopy(v61Recovery.kind === 'loaded' ? v61Recovery.raw : null);
+    const v62Recovery = loadV62RecoveryCopy(previewStorage);
+    setV62RecoveryCopy(v62Recovery.kind === 'loaded' ? v62Recovery.raw : null);
+    const v63Recovery = loadV63RecoveryCopy(previewStorage);
+    setV63RecoveryCopy(v63Recovery.kind === 'loaded' ? v63Recovery.raw : null);
+    const v64Recovery = loadV64RecoveryCopy(previewStorage);
+    setV64RecoveryCopy(v64Recovery.kind === 'loaded' ? v64Recovery.raw : null);
     if (written.kind === 'saved') {
       setPersistedSatisfiedRhythmIds(satisfiedRhythmIdsForData(data));
       setPersistedCompletedRhythmIds(completedRhythmIdsForData(data));
@@ -2253,6 +2269,14 @@ function PreviewWorkspace({
     refreshV9RecoveryCopy();
     refreshV29RecoveryCopy();
     refreshV30RecoveryCopy();
+    const v61 = loadV61RecoveryCopy(previewStorage);
+    setV61RecoveryCopy(v61.kind === 'loaded' ? v61.raw : null);
+    const v62 = loadV62RecoveryCopy(previewStorage);
+    setV62RecoveryCopy(v62.kind === 'loaded' ? v62.raw : null);
+    const v63 = loadV63RecoveryCopy(previewStorage);
+    setV63RecoveryCopy(v63.kind === 'loaded' ? v63.raw : null);
+    const v64 = loadV64RecoveryCopy(previewStorage);
+    setV64RecoveryCopy(v64.kind === 'loaded' ? v64.raw : null);
   }
 
   useEffect(() => {
@@ -6399,6 +6423,10 @@ function PreviewWorkspace({
           v54RecoveryCopy={v54RecoveryCopy}
           v55RecoveryCopy={v55RecoveryCopy}
           v58RecoveryCopy={v58RecoveryCopy}
+          v61RecoveryCopy={v61RecoveryCopy}
+          v62RecoveryCopy={v62RecoveryCopy}
+          v63RecoveryCopy={v63RecoveryCopy}
+          v64RecoveryCopy={v64RecoveryCopy}
         />
       )}
       {healthFitnessView}

@@ -85,16 +85,27 @@ export function HomeTodayPlan({ rhythms, tendedIds, instant, localDate, settings
                 early={early} timeLabel={label ?? 'Tended today'} dateTime={item?.dateTime}
                 expanded={expanded} panelId={panelId} onToggle={() => toggle(rhythm.id)}
                 {...(snoozeLabel ? { snoozeLabel } : {})} /> : (
-                <button type="button" className="home-today-plan__row"
+                <button type="button" className={`home-today-plan__row${snoozeLabel ? ' home-today-plan__row--snoozed' : ''}`}
                   aria-label={`${rhythm.title}${snoozeLabel ? `, ${snoozeLabel}` : ''}${group.category === 'scheduled' ? '' : ', Flexible'}`}
                   aria-expanded={expanded} aria-controls={panelId} onClick={() => toggle(rhythm.id)}>
                   <span className="home-today-plan__status" aria-hidden="true" />
-                  <span className="home-today-plan__title">{rhythm.title}</span>
-                  {snoozeLabel && <span className="home-today-plan__snooze-label">Zzz · {snoozeLabel}</span>}
-                  {group.category !== 'scheduled' && (
-                    <span className="home-today-plan__flexible">FLEXIBLE</span>
-                  )}
-                  <span className="home-today-plan__chevron" aria-hidden="true">{expanded ? '⌃' : '›'}</span>
+                  <span className="home-today-plan__row-copy">
+                    <span className="home-today-plan__title">{rhythm.title}</span>
+                    {snoozeLabel && (
+                      <span className="home-today-plan__row-meta">
+                        <span className="home-today-plan__snooze-label">Zzz · {snoozeLabel}</span>
+                        {group.category !== 'scheduled' && (
+                          <span className="home-today-plan__flexible">FLEXIBLE</span>
+                        )}
+                      </span>
+                    )}
+                  </span>
+                  <span className="home-today-plan__row-actions">
+                    {!snoozeLabel && group.category !== 'scheduled' && (
+                      <span className="home-today-plan__flexible">FLEXIBLE</span>
+                    )}
+                    <span className="home-today-plan__chevron" aria-hidden="true">{expanded ? '⌃' : '›'}</span>
+                  </span>
                 </button>
               )}
               {expanded && <div className="home-today-plan__expanded" id={panelId}>{renderCard(rhythm)}</div>}
@@ -103,7 +114,12 @@ export function HomeTodayPlan({ rhythms, tendedIds, instant, localDate, settings
       if (group.category === 'snoozed') {
         return (
           <details className="home-today-plan__group home-today-plan__snoozed-group" key={group.id}>
-            <summary><span>{group.title}</span><span>{group.rhythms.length}</span></summary>
+            <summary>
+              <span>{group.title}</span>
+              <svg className="home-today-plan__snoozed-chevron" viewBox="0 0 16 16" aria-hidden="true">
+                <path d="m4 6 4 4 4-4" />
+              </svg>
+            </summary>
             <div className="home-today-plan__rows">{rows}</div>
           </details>
         );
@@ -130,9 +146,11 @@ export function HomeTodayPlan({ rhythms, tendedIds, instant, localDate, settings
     ) : activeRhythms.length === 0 && snoozedRhythms.length > 0 ? (
       <div className="home-today-plan__empty-action">
         <p className="home-today-plan__empty" role="status">No active Rhythms today.</p>
-        <button type="button" className="btn mini ghost" onClick={() => setScheduleView('full')}>
-          View Snoozed · {snoozedRhythms.length}
-        </button>
+        {scheduleView === 'now' && (
+          <button type="button" className="btn mini ghost" onClick={() => setScheduleView('full')}>
+            View Snoozed · {snoozedRhythms.length}
+          </button>
+        )}
       </div>
     ) : allTended ? (
       <p className="home-today-plan__empty" role="status">You’re all set for today.</p>

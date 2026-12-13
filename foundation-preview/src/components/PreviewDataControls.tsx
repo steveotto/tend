@@ -128,6 +128,10 @@ type PreviewDataControlsProps = {
   v54RecoveryCopy?: string | null;
   v55RecoveryCopy?: string | null;
   v58RecoveryCopy?: string | null;
+  v61RecoveryCopy?: string | null;
+  v62RecoveryCopy?: string | null;
+  v63RecoveryCopy?: string | null;
+  v64RecoveryCopy?: string | null;
 };
 
 export function PreviewDataControls({
@@ -232,7 +236,11 @@ export function PreviewDataControls({
   v50RecoveryCopy = null,
   v54RecoveryCopy = null,
   v55RecoveryCopy = null,
-  v58RecoveryCopy = null
+  v58RecoveryCopy = null,
+  v61RecoveryCopy = null,
+  v62RecoveryCopy = null,
+  v63RecoveryCopy = null,
+  v64RecoveryCopy = null
 }: PreviewDataControlsProps) {
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
   const [legacyDryRun, setLegacyDryRun] = useState<LegacyImportDryRun | null>(null);
@@ -914,6 +922,46 @@ export function PreviewDataControls({
               'application/json'
             ) ?? 'Original v58 recovery backup downloaded.')}>
             Download original v58 recovery backup
+          </button>
+        )}
+        {v61RecoveryCopy !== null && (
+          <button type="button" className="btn mini ghost"
+            onClick={() => setMessage(downloadText(
+              'tend-synthetic-preview-original-v61-recovery.json',
+              v61RecoveryCopy,
+              'application/json'
+            ) ?? 'Original v61 recovery backup downloaded.')}>
+            Download original v61 recovery backup
+          </button>
+        )}
+        {v62RecoveryCopy !== null && (
+          <button type="button" className="btn mini ghost"
+            onClick={() => setMessage(downloadText(
+              'tend-synthetic-preview-original-v62-recovery.json',
+              v62RecoveryCopy,
+              'application/json'
+            ) ?? 'Original v62 recovery backup downloaded.')}>
+            Download original v62 recovery backup
+          </button>
+        )}
+        {v63RecoveryCopy !== null && (
+          <button type="button" className="btn mini ghost"
+            onClick={() => setMessage(downloadText(
+              'tend-synthetic-preview-original-v63-recovery.json',
+              v63RecoveryCopy,
+              'application/json'
+            ) ?? 'Original v63 recovery backup downloaded.')}>
+            Download original v63 recovery backup
+          </button>
+        )}
+        {v64RecoveryCopy !== null && (
+          <button type="button" className="btn mini ghost"
+            onClick={() => setMessage(downloadText(
+              'tend-synthetic-preview-original-v64-recovery.json',
+              v64RecoveryCopy,
+              'application/json'
+            ) ?? 'Original v64 recovery backup downloaded.')}>
+            Download original v64 recovery backup
           </button>
         )}
         {showImportControls && (
