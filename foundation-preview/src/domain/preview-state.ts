@@ -1640,10 +1640,22 @@ function validatePreviewEnvelopeInternal(
   if (isV68) {
     const planningPlans = value.data.planningPlans as PlanningPlan[];
     const sparkIds = new Set(personSparks.map(spark => spark.id));
-    if (planningPlans.some(plan =>
-      plan.linkedSparkId !== undefined && !sparkIds.has(plan.linkedSparkId)
-    )) {
-      return { valid: false, kind: 'invalid', message: 'A planning plan references an unavailable linked Spark.' };
+    const linkedSparkIds = new Set<string>();
+    let invalidPlanningLink = false;
+    for (const plan of planningPlans) {
+      if (!plan.linkedSparkId) continue;
+      if (!sparkIds.has(plan.linkedSparkId) || linkedSparkIds.has(plan.linkedSparkId)) {
+        invalidPlanningLink = true;
+        break;
+      }
+      linkedSparkIds.add(plan.linkedSparkId);
+    }
+    if (invalidPlanningLink) {
+      return {
+        valid: false,
+        kind: 'invalid',
+        message: 'Planning plans must reference one available Spark each.'
+      };
     }
   }
   const referencesKnownPeople = (ids: readonly string[]) => ids.every(id => knownPersonIds.has(id));

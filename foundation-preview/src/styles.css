@@ -10399,6 +10399,102 @@ html:not([data-health-bar-style="rainbow"]) .preview-score-marker { visibility: 
   overflow-wrap: anywhere;
 }
 
+.tend-app-preview .rhythm-card--simple.person-spark-card--planning {
+  gap: calc(10px * var(--app-text-scale, 1));
+  padding: calc(16px * var(--app-text-scale, 1));
+  border-color: var(--spark-border);
+  border-radius: max(20px, calc(18px * var(--app-text-scale, 1)));
+  background: var(--spark-surface);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--spark-icon-stroke) 7%, transparent);
+}
+
+.person-spark-card__planning-label,
+.person-spark-card__planning-source,
+.person-spark-card__planning-footer,
+.person-spark-card__planning-actions {
+  min-width: 0;
+}
+
+.person-spark-card__planning-label {
+  color: var(--spark-icon-stroke);
+  font-size: calc(.6875rem * var(--app-text-scale, 1));
+  font-weight: 750;
+  letter-spacing: .1em;
+  line-height: 1.3;
+}
+
+.person-spark-card--planning .person-spark-card__title {
+  font-size: calc(1.0625rem * var(--app-text-scale, 1));
+  overflow-wrap: anywhere;
+}
+
+.person-spark-card__planning-source {
+  display: grid;
+  gap: calc(3px * var(--app-text-scale, 1));
+  padding-left: calc(11px * var(--app-text-scale, 1));
+  border-left: 2px solid color-mix(in srgb, var(--spark-border) 72%, var(--tend-line));
+  color: var(--tend-secondary);
+  font-size: calc(.8125rem * var(--app-text-scale, 1));
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.person-spark-card__planning-source strong {
+  color: var(--tend-ink);
+  font-weight: 650;
+}
+
+.person-spark-card__planning-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(8px * var(--app-text-scale, 1));
+}
+
+.person-spark-card__planning-footer .person-spark-card__due-date {
+  max-width: 100%;
+  margin-right: auto;
+}
+
+.person-spark-card__planning-footer .person-spark-card__do-it {
+  min-height: calc(44px * var(--app-text-scale, 1));
+  flex: 0 1 auto;
+  padding-inline: calc(12px * var(--app-text-scale, 1));
+  border-radius: calc(11px * var(--app-text-scale, 1));
+}
+
+.person-spark-card__planning-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(6px * var(--app-text-scale, 1)) calc(16px * var(--app-text-scale, 1));
+  padding-top: calc(8px * var(--app-text-scale, 1));
+  border-top: 1px solid color-mix(in srgb, var(--spark-border) 45%, var(--tend-line));
+}
+
+.person-spark-card__planning-link {
+  min-height: calc(44px * var(--app-text-scale, 1));
+  padding: calc(6px * var(--app-text-scale, 1)) calc(4px * var(--app-text-scale, 1));
+  border: 0;
+  border-radius: calc(8px * var(--app-text-scale, 1));
+  background: transparent;
+  color: var(--spark-icon-stroke);
+  font: inherit;
+  font-size: calc(.8125rem * var(--app-text-scale, 1));
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.person-spark-card__planning-link:focus-visible {
+  outline: 3px solid var(--tend-forest);
+  outline-offset: 2px;
+}
+
+.person-spark-card__planning-error {
+  margin: 0;
+  color: var(--tend-danger, #8b2f27);
+  font-size: calc(.8125rem * var(--app-text-scale, 1));
+}
+
 .person-spark-card__footer > .person-spark-card__do-it {
   flex: 0 0 92px;
   margin-left: auto;
@@ -35084,88 +35180,502 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
   min-width: 0;
 }
 
-.planning-plan-dialog-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 80;
-  display: grid;
-  place-items: center;
-  padding: 16px;
-  background: rgba(20, 38, 31, .28);
+.money-goal-dialog.planning-plan-dialog {
+  box-sizing: border-box;
+  width: min(520px, calc(100vw - 24px));
+  max-width: 520px;
+  max-height: calc(100dvh - 24px);
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 24px;
+  background: transparent;
+  color: var(--tend-ink);
 }
 
-.planning-plan-dialog {
-  width: min(520px, 100%);
-  max-height: calc(100vh - 32px);
-  overflow: auto;
-  display: grid;
-  gap: 14px;
-  padding: 20px;
+.planning-plan-dialog::backdrop {
+  background: rgba(20, 38, 31, .38);
+}
+
+.planning-plan-dialog > .money-goal-dialog__surface {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 0;
+  padding: calc(20px * var(--app-text-scale, 1));
   border: 1px solid var(--tend-line);
-  border-radius: 18px;
-  background: var(--surface-raised, #fff);
-  color: var(--ink);
+  border-radius: 24px;
+  background: var(--tend-surface);
+  color: var(--tend-ink);
   box-shadow: 0 18px 48px rgba(20, 38, 31, .18);
 }
 
-.planning-plan-dialog label {
+.planning-plan-dialog .money-goal-dialog__persistent-header {
+  border-bottom-color: var(--tend-line);
+  background: var(--tend-surface);
+}
+
+.planning-plan-dialog .money-goal-dialog__heading > h2 {
+  color: var(--tend-ink);
+  font-size: calc(1.5rem * var(--app-text-scale, 1));
+  line-height: 1.2;
+}
+
+.planning-plan-dialog .money-goal-dialog__scroll-region {
+  display: grid;
+  gap: calc(16px * var(--app-text-scale, 1));
+  padding-block: calc(14px * var(--app-text-scale, 1));
+  overscroll-behavior: contain;
+}
+
+.planning-plan-dialog .money-goal-dialog__intro {
+  margin: 0;
+  color: var(--tend-secondary);
+  font-size: calc(.9375rem * var(--app-text-scale, 1));
+  line-height: 1.4;
+}
+
+.planning-plan-dialog__form {
+  display: grid;
+  gap: calc(16px * var(--app-text-scale, 1));
+  min-width: 0;
+}
+
+.planning-plan-dialog__source {
+  display: grid;
+  gap: calc(4px * var(--app-text-scale, 1));
+  min-width: 0;
+  padding: calc(14px * var(--app-text-scale, 1));
+  border: 1px solid var(--tend-line);
+  border-radius: calc(14px * var(--app-text-scale, 1));
+  background: #fff;
+}
+
+.planning-plan-dialog__eyebrow,
+.planning-plan-dialog__field-label {
+  color: var(--tend-secondary);
+  font-size: calc(.6875rem * var(--app-text-scale, 1));
+  font-weight: 750;
+  letter-spacing: .08em;
+  line-height: 1.3;
+}
+
+.planning-plan-dialog__source h3 {
+  margin: 0;
+  color: var(--tend-ink);
+  font-size: calc(1.125rem * var(--app-text-scale, 1));
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.planning-plan-dialog__source p,
+.planning-plan-dialog__resolved-date {
+  margin: 0;
+  color: var(--tend-secondary);
+  font-size: calc(.8125rem * var(--app-text-scale, 1));
+  line-height: 1.4;
+}
+
+.planning-plan-dialog__field {
+  display: grid;
+  gap: calc(7px * var(--app-text-scale, 1));
+  min-width: 0;
+  color: var(--tend-ink);
+  font-size: calc(.875rem * var(--app-text-scale, 1));
+  font-weight: 650;
+}
+
+.planning-plan-dialog :is(input[type="text"], input[type="date"], input[type="number"]) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: calc(48px * var(--app-text-scale, 1));
+  padding: calc(10px * var(--app-text-scale, 1)) calc(12px * var(--app-text-scale, 1));
+  border: 1px solid #dfe7e1;
+  border-radius: calc(11px * var(--app-text-scale, 1));
+  background: #fff;
+  color: var(--tend-ink);
+  font: inherit;
+}
+
+.planning-plan-dialog :is(input, button):focus-visible {
+  outline: 3px solid var(--tend-forest);
+  outline-offset: 2px;
+}
+
+.planning-plan-dialog :is(input, button):disabled {
+  opacity: .65;
+  cursor: not-allowed;
+}
+
+.planning-plan-dialog__period-trigger {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: calc(48px * var(--app-text-scale, 1));
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: calc(10px * var(--app-text-scale, 1)) calc(12px * var(--app-text-scale, 1));
+  border: 1px solid #dfe7e1;
+  border-radius: calc(11px * var(--app-text-scale, 1));
+  background: #fff;
+  color: var(--tend-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.planning-plan-dialog__period-trigger svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.planning-plan-dialog__period-options {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  padding: 4px;
+  border: 1px solid var(--tend-line);
+  border-radius: calc(13px * var(--app-text-scale, 1));
+  background: #fff;
+}
+
+.planning-plan-dialog__period-choice {
+  display: flex;
+  min-width: 0;
+  min-height: calc(48px * var(--app-text-scale, 1));
+  align-items: center;
+  gap: 10px;
+  padding: calc(8px * var(--app-text-scale, 1)) calc(10px * var(--app-text-scale, 1));
+  border-bottom: 1px solid color-mix(in srgb, var(--tend-line) 72%, transparent);
+  border-radius: calc(9px * var(--app-text-scale, 1));
+  color: var(--tend-ink);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.planning-plan-dialog__period-choice:last-of-type {
+  border-bottom-color: transparent;
+}
+
+.planning-plan-dialog__period-choice.is-selected {
+  background: var(--tend-soft-green, #e6f0e9);
+  color: var(--tend-forest);
+}
+
+.planning-plan-dialog__period-choice input,
+.planning-plan-dialog__custom-choice input {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  accent-color: var(--tend-forest);
+}
+
+.planning-plan-dialog__period-choice > svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  margin-left: auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+.planning-plan-dialog__custom-options {
+  display: grid;
+  gap: calc(8px * var(--app-text-scale, 1));
+  min-width: 0;
+  margin: calc(8px * var(--app-text-scale, 1));
+  padding: calc(10px * var(--app-text-scale, 1));
+  border-radius: calc(10px * var(--app-text-scale, 1));
+  background: var(--tend-mist);
+}
+
+.planning-plan-dialog__custom-choice {
+  display: flex;
+  min-height: calc(44px * var(--app-text-scale, 1));
+  align-items: center;
+  gap: 8px;
+  color: var(--tend-ink);
+  font-size: calc(.8125rem * var(--app-text-scale, 1));
+  cursor: pointer;
+}
+
+.planning-plan-dialog__custom-field {
   display: grid;
   gap: 6px;
-  font-weight: 700;
+  color: var(--tend-secondary);
+  font-size: calc(.8125rem * var(--app-text-scale, 1));
 }
 
-.planning-plan-dialog input,
-.planning-plan-dialog select,
-.planning-plan-dialog textarea {
-  width: 100%;
-  min-height: 44px;
-  border: 1px solid var(--tend-line);
-  border-radius: 10px;
-  background: var(--surface);
-  color: var(--ink);
-  font: inherit;
+.planning-plan-dialog__explanation,
+.planning-plan-dialog__locked-note {
+  margin: 0;
+  padding: calc(12px * var(--app-text-scale, 1));
+  border-radius: calc(11px * var(--app-text-scale, 1));
+  background: var(--tend-mist);
+  color: var(--tend-secondary);
+  font-size: calc(.8125rem * var(--app-text-scale, 1));
+  line-height: 1.45;
+  overflow-wrap: anywhere;
 }
 
-.planning-plan-dialog textarea {
-  min-height: 88px;
-  resize: vertical;
+.planning-plan-dialog__error {
+  margin: 0;
+  color: var(--tend-danger, #8b2f27);
+  font-size: calc(.8125rem * var(--app-text-scale, 1));
 }
 
-.planning-plan-dialog footer {
+.planning-plan-dialog__actions {
   display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 8px;
+  gap: calc(8px * var(--app-text-scale, 1));
+  padding-top: calc(12px * var(--app-text-scale, 1));
+  border-top: 1px solid var(--tend-line);
+  background: var(--tend-surface);
 }
 
-.planning-plan-dialog button,
-.ahead-view__plan-button {
-  min-height: 44px;
-  border-radius: 10px;
+.planning-plan-dialog__actions button {
+  min-width: 112px;
+  min-height: calc(48px * var(--app-text-scale, 1));
+  flex: 1 1 112px;
+  padding: calc(10px * var(--app-text-scale, 1)) calc(14px * var(--app-text-scale, 1));
+  border: 1px solid var(--tend-line);
+  border-radius: calc(11px * var(--app-text-scale, 1));
   font: inherit;
+  font-weight: 700;
   cursor: pointer;
 }
 
 .planning-plan-dialog__secondary {
-  border: 1px solid var(--tend-line);
   background: transparent;
-  color: var(--ink);
+  color: var(--tend-ink);
 }
 
 .planning-plan-dialog__primary {
+  border-color: var(--tend-forest) !important;
+  background: var(--tend-forest);
+  color: #fff;
+}
+
+.ahead-view__planning-groups,
+.ahead-view__planning-group,
+.ahead-view__planning-cards {
+  display: grid;
+  gap: calc(12px * var(--app-text-scale, 1));
+  min-width: 0;
+}
+
+.ahead-view__planning-cards {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ahead-view__planning-card {
+  display: grid;
+  gap: calc(10px * var(--app-text-scale, 1));
+  min-width: 0;
+  padding: calc(18px * var(--app-text-scale, 1));
+  border: 1px solid var(--tend-line);
+  border-radius: max(20px, calc(18px * var(--app-text-scale, 1)));
+  background: #fff;
+  box-shadow: 0 4px 14px rgba(31, 42, 36, .05);
+}
+
+.ahead-view__planning-card h3 {
+  margin: 0;
+  color: var(--tend-ink);
+  font-size: calc(1.125rem * var(--app-text-scale, 1));
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.ahead-view__plan-started {
+  width: fit-content;
+  max-width: 100%;
+  padding: calc(5px * var(--app-text-scale, 1)) calc(10px * var(--app-text-scale, 1));
+  border-radius: 999px;
+  background: var(--tend-soft-green, #e6f0e9);
+  color: var(--tend-forest);
+  font-size: calc(.75rem * var(--app-text-scale, 1));
+  font-weight: 700;
+}
+
+.ahead-view__planning-event-date {
+  margin: calc(-6px * var(--app-text-scale, 1)) 0 0;
+  color: var(--tend-secondary);
+  font-size: calc(.8125rem * var(--app-text-scale, 1));
+}
+
+.ahead-view__next-step {
+  display: grid;
+  gap: calc(6px * var(--app-text-scale, 1));
+  min-width: 0;
+  padding-left: calc(12px * var(--app-text-scale, 1));
+  border-left: 2px solid #c9ddd0;
+}
+
+.ahead-view__next-step-label {
+  color: var(--tend-secondary);
+  font-size: calc(.6875rem * var(--app-text-scale, 1));
+  font-weight: 750;
+  letter-spacing: .1em;
+}
+
+.ahead-view__next-step p {
+  margin: 0;
+  color: var(--tend-ink);
+  font-size: calc(.9375rem * var(--app-text-scale, 1));
+  font-weight: 650;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.ahead-view__next-step-date {
+  color: var(--tend-secondary);
+  font-size: calc(.8125rem * var(--app-text-scale, 1));
+  line-height: 1.4;
+}
+
+.ahead-view__planning-actions {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: calc(4px * var(--app-text-scale, 1)) calc(16px * var(--app-text-scale, 1));
+}
+
+.ahead-view__text-action,
+.ahead-view__make-plan {
+  min-height: calc(44px * var(--app-text-scale, 1));
+  padding: calc(7px * var(--app-text-scale, 1)) calc(10px * var(--app-text-scale, 1));
+  border-radius: calc(10px * var(--app-text-scale, 1));
+  font: inherit;
+  font-size: calc(.8125rem * var(--app-text-scale, 1));
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ahead-view__text-action {
+  border: 0;
+  background: transparent;
+  color: var(--tend-forest);
+}
+
+.ahead-view__make-plan {
+  width: 100%;
   border: 1px solid var(--tend-forest);
   background: var(--tend-forest);
   color: #fff;
 }
 
-.ahead-view__plan-button {
-  width: 100%;
+.ahead-view__text-action:focus-visible,
+.ahead-view__make-plan:focus-visible,
+.ahead-view__plan-something-else summary:focus-visible,
+.ahead-view__plan-something-else li button:focus-visible,
+.ahead-view__older-plans summary:focus-visible {
+  outline: 3px solid var(--tend-forest);
+  outline-offset: 2px;
+}
+
+.ahead-view__plan-warning,
+.ahead-view__plan-completed {
+  margin: 0;
+  color: var(--tend-secondary);
+  font-size: calc(.8125rem * var(--app-text-scale, 1));
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.ahead-view__plan-something-else,
+.ahead-view__older-plans {
+  min-width: 0;
+  border-top: 1px solid var(--tend-line);
+  padding-top: calc(8px * var(--app-text-scale, 1));
+}
+
+.ahead-view__plan-something-else summary,
+.ahead-view__older-plans summary {
+  min-height: calc(44px * var(--app-text-scale, 1));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--tend-forest);
+  font-size: calc(.8125rem * var(--app-text-scale, 1));
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ahead-view__plan-something-else summary::after,
+.ahead-view__older-plans summary::after {
+  content: "⌄";
+}
+
+.ahead-view__plan-something-else[open] summary::after,
+.ahead-view__older-plans[open] summary::after {
+  transform: rotate(180deg);
+}
+
+.ahead-view__plan-something-else ul {
   display: grid;
   gap: 4px;
-  padding: 10px 12px;
-  border: 1px solid var(--tend-line);
-  background: var(--surface-raised, #fff);
-  color: var(--ink);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ahead-view__plan-something-else li button {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: calc(48px * var(--app-text-scale, 1));
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: calc(8px * var(--app-text-scale, 1)) calc(10px * var(--app-text-scale, 1));
+  border: 0;
+  border-radius: calc(10px * var(--app-text-scale, 1));
+  background: var(--tend-mist);
+  color: var(--tend-ink);
+  font: inherit;
   text-align: left;
+  cursor: pointer;
+}
+
+.ahead-view__plan-something-else li button span:last-child {
+  color: var(--tend-secondary);
+  font-size: calc(.75rem * var(--app-text-scale, 1));
+}
+
+.ahead-view__older-plans .ahead-view__planning-cards {
+  margin-top: calc(8px * var(--app-text-scale, 1));
+}
+
+@media (max-width: 700px) {
+  .money-goal-dialog.planning-plan-dialog.dialog--phone-fullscreen {
+    max-width: 100vw;
+    max-height: 100dvh;
+    border-radius: 0;
+  }
+
+  .planning-plan-dialog.dialog--phone-fullscreen > .money-goal-dialog__surface {
+    padding: calc(18px * var(--app-text-scale, 1));
+    padding-bottom: max(calc(18px * var(--app-text-scale, 1)), env(safe-area-inset-bottom));
+    border: 0;
+    border-radius: 0;
+  }
 }
 
 .ahead-view__range-controls {
@@ -35891,6 +36401,86 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
 
 .ahead-view .person-prayer-card > .rhythm-card__planning-footer {
   margin-top: 12px;
+}
+
+.ahead-view .person-prayer-card--survey-ahead {
+  border-color: var(--tend-prayer-border);
+  border-radius: max(20px, calc(18px * var(--app-text-scale, 1)));
+  background: var(--tend-prayer-surface);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--tend-prayer-text) 6%, transparent);
+}
+
+.ahead-view .person-prayer-card--survey-ahead .person-prayer-card__theme-label {
+  display: flex;
+  align-items: center;
+  gap: calc(7px * var(--app-text-scale, 1));
+  margin-bottom: calc(8px * var(--app-text-scale, 1));
+  color: var(--tend-prayer-text);
+  font-size: calc(.6875rem * var(--app-text-scale, 1));
+  font-weight: 750;
+  letter-spacing: .1em;
+  line-height: 1.3;
+}
+
+.ahead-view .person-prayer-card--survey-ahead .person-prayer-card__theme-label svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ahead-view .person-prayer-card--survey-ahead .person-prayer-card__planning-title {
+  color: var(--tend-prayer-text);
+}
+
+.ahead-view .person-prayer-card--survey-ahead .person-prayer-card__planning-title [role="heading"] {
+  font-size: calc(1.375rem * var(--app-text-scale, 1));
+  font-weight: 750;
+  letter-spacing: -.3px;
+  line-height: 1.25;
+}
+
+.ahead-view .person-prayer-card--survey-ahead .person-prayer-card__planning-title:focus-visible {
+  outline-color: var(--tend-prayer-text);
+}
+
+.ahead-view .person-prayer-card--survey-ahead .person-prayer-card__details {
+  color: var(--tend-prayer-text);
+}
+
+.ahead-view .person-prayer-card--survey-ahead > .person-prayer-card__footer {
+  border-top-color: color-mix(in srgb, var(--tend-prayer-border) 72%, var(--tend-line));
+}
+
+.ahead-view .person-prayer-card--survey-ahead .ahead-view__planning-dates > .ahead-view__due-day {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: calc(4px * var(--app-text-scale, 1)) calc(11px * var(--app-text-scale, 1));
+  border: 1px solid var(--tend-prayer-border);
+  border-radius: 999px;
+  background: var(--tend-prayer-surface);
+  color: var(--tend-prayer-text);
+  font-size: calc(.875rem * var(--app-text-scale, 1));
+  font-weight: 650;
+  line-height: 1.3;
+}
+
+.ahead-view .person-prayer-card--survey-ahead .ahead-view__date-disclosure {
+  border-radius: 8px;
+  color: var(--tend-prayer-action);
+}
+
+.ahead-view .person-prayer-card--survey-ahead .ahead-view__date-disclosure:focus-visible {
+  outline-color: var(--tend-prayer-text);
+}
+
+.ahead-view .person-prayer-card--survey-ahead .ahead-view__expanded-dates {
+  color: var(--tend-prayer-text);
 }
 
 .ahead-view__planning-dates {
@@ -38380,4 +38970,9 @@ html[data-score-palette^="bright"] #root .tend-app-preview .score-presentation--
   text-align: center;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+#root .tend-app-preview .ahead-view .person-prayer-card--survey-ahead {
+  border-color: var(--tend-prayer-border);
+  background: var(--tend-prayer-surface);
 }

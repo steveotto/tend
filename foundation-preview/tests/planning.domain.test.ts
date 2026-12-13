@@ -1,10 +1,52 @@
 import { describe, expect, it } from 'vitest';
 import {
+  addPlanningCalendarMonths,
+  addPlanningSparkCommand,
+  formatPlanningDateRange,
   planningPlanKey,
   planningStartDate,
+  savePlanningPlanCommand,
   validatePlanningPlans,
   validatePlanningSettings
 } from '../src/domain/planning.ts';
+import type { PlanningPlan } from '../src/domain/planning.ts';
+import { completePersonSpark } from '../src/domain/person-sparks.ts';
+import { createFriendshipData } from '../src/domain/friendships.ts';
+import { createPreviewEnvelope, createSamplePreviewData, parsePreviewBackup } from '../src/domain/preview-state.ts';
+
+const ownerId = 'sample-person-avery';
+const sourceId = 'rhythm-plan-source';
+const occurrenceDate = '2027-01-03';
+const planId = planningPlanKey('rhythm', sourceId, occurrenceDate);
+
+function plan(overrides: Partial<PlanningPlan> = {}): PlanningPlan {
+  return {
+    id: planId,
+    sourceKind: 'rhythm',
+    sourceId,
+    occurrenceDate,
+    firstStep: 'Choose a place',
+    revisitDate: '2026-12-27',
+    ...overrides
+  };
+}
+
+function save(
+  currentPlan: PlanningPlan,
+  mode: 'new' | 'edit' | 'next-step',
+  plans: readonly PlanningPlan[] = [],
+  sparks: Parameters<typeof savePlanningPlanCommand>[0]['sparks'] = []
+) {
+  return savePlanningPlanCommand({
+    plan: currentPlan,
+    leadTime: { kind: 'one-week' },
+    mode,
+    plans,
+    settings: [],
+    sparks,
+    ownerId
+  });
+}
 
 describe('local planning metadata', () => {
   it('resolves preset, custom interval, and custom date starts', () => {
@@ -43,5 +85,153 @@ describe('local planning metadata', () => {
   it('handles month rollover and leap days in calendar lead arithmetic', () => {
     expect(planningStartDate('2024-03-15', { kind: 'one-month' })).toBe('2024-02-15');
     expect(planningStartDate('2024-03-30', { kind: 'three-months' })).toBe('2023-12-30');
+  });
+
+  it('creates one linked Spark and updates it with an edited step without duplicating it', () => {
+    const created = save(plan(), 'new');
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    expect(created.plans).toHaveLength(1);
+    expect(created.sparks).toHaveLength(1);
+    const linkedId = created.plans[0]?.linkedSparkId;
+    expect(linkedId).toBeTruthy();
+    if (!linkedId) throw new Error('Expected the new plan to link a Spark.');
+    expect(created.sparks[0]).toMatchObject({
+      id: linkedId,
+      title: 'Choose a place',
+      dueDate: '2026-12-27',
+      alsoLogConnection: false
+    });
+
+    const editedPlan = plan({
+      firstStep: 'Book the table',
+      revisitDate: '2026-12-28',
+      linkedSparkId: linkedId
+    });
+    const edited = save(editedPlan, 'edit', created.plans, created.sparks);
+    expect(edited.ok).toBe(true);
+    if (!edited.ok) return;
+    expect(edited.plans).toHaveLength(1);
+    expect(edited.sparks).toHaveLength(1);
+    expect(edited.sparks[0]).toMatchObject({
+      id: linkedId,
+      title: 'Book the table',
+      dueDate: '2026-12-28'
+    });
+
+    const repeated = save(plan(), 'new', edited.plans, edited.sparks);
+    expect(repeated).toMatchObject({ ok: false });
+    if (!repeated.ok) expect(repeated.error).toContain('already exists');
+  });
+
+  it('requires an explicit action to add a Spark for a legacy unlinked plan', () => {
+    const existing = plan();
+    const saved = save(existing, 'edit', [existing]);
+    expect(saved.ok).toBe(true);
+    if (!saved.ok) return;
+    expect(saved.plans[0]).not.toHaveProperty('linkedSparkId');
+    expect(saved.sparks).toHaveLength(0);
+
+    const added = addPlanningSparkCommand({
+      planId,
+      plans: saved.plans,
+      sparks: saved.sparks,
+      ownerId
+    });
+    expect(added.ok).toBe(true);
+    if (!added.ok) return;
+    expect(added.plans[0]?.linkedSparkId).toBeTruthy();
+    expect(added.sparks).toHaveLength(1);
+    const repeated = addPlanningSparkCommand({
+      planId,
+      plans: added.plans,
+      sparks: added.sparks,
+      ownerId
+    });
+    expect(repeated).toMatchObject({ ok: false });
+    if (!repeated.ok) expect(repeated.error).toContain('already has a linked Spark');
+  });
+
+  it('does not edit completed steps and preserves their history when adding a next step', () => {
+    const created = save(plan(), 'new');
+    if (!created.ok) throw new Error('Expected plan creation to succeed.');
+    const sparkId = created.plans[0]!.linkedSparkId!;
+    const completed = completePersonSpark(
+      created.sparks,
+      createFriendshipData(),
+      sparkId,
+      {
+        id: 'planning-step-completion',
+        type: 'time-together',
+        date: '2026-12-27',
+        participantIds: [ownerId]
+      }
+    );
+    expect(completed.ok).toBe(true);
+    if (!completed.ok) return;
+
+    const changedCompleted = save(plan({
+      firstStep: 'Replace the completed step',
+      linkedSparkId: sparkId
+    }), 'edit', created.plans, completed.value.sparks);
+    expect(changedCompleted).toMatchObject({ ok: false });
+    if (!changedCompleted.ok) expect(changedCompleted.error).toContain('Completed planning-step history');
+
+    const next = save(plan({
+      firstStep: 'Confirm the reservation',
+      revisitDate: '2026-12-30',
+      linkedSparkId: sparkId
+    }), 'next-step', created.plans, completed.value.sparks);
+    expect(next.ok).toBe(true);
+    if (!next.ok) return;
+    expect(next.plans[0]?.linkedSparkId).not.toBe(sparkId);
+    expect(next.sparks).toHaveLength(2);
+    expect(next.sparks.find(spark => spark.id === sparkId)).toMatchObject({
+      completed: true,
+      title: 'Choose a place',
+      dueDate: '2026-12-27'
+    });
+    expect(next.sparks.find(spark => spark.id === next.plans[0]?.linkedSparkId)).toMatchObject({
+      completed: false,
+      title: 'Confirm the reservation',
+      dueDate: '2026-12-30',
+      alsoLogConnection: false
+    });
+    expect(completed.value.friendships.connections).toHaveLength(0);
+  });
+
+  it('reports missing linked Sparks and never silently recreates them while editing', () => {
+    const existing = plan({ linkedSparkId: 'missing-planning-spark' });
+    const result = save(existing, 'edit', [existing]);
+    expect(result).toMatchObject({ ok: false });
+    if (!result.ok) expect(result.error).toContain('unavailable');
+  });
+
+  it('preserves a linked plan and Spark through the current backup envelope', () => {
+    const created = save(plan(), 'new');
+    if (!created.ok) throw new Error('Expected plan creation to succeed.');
+    const data = createSamplePreviewData();
+    data.planningPlans = created.plans;
+    data.planningSettings = created.settings;
+    data.personSparks = created.sparks;
+
+    const parsed = parsePreviewBackup(JSON.stringify(createPreviewEnvelope(data)), occurrenceDate);
+    expect(parsed.valid).toBe(true);
+    if (!parsed.valid) return;
+    expect(parsed.envelope.data.planningPlans).toEqual(created.plans);
+    expect(parsed.envelope.data.planningSettings).toEqual(created.settings);
+    expect(parsed.envelope.data.personSparks).toEqual(created.sparks);
+  });
+
+  it('formats calendar ranges across month and year boundaries without exposing ISO text', () => {
+    expect(addPlanningCalendarMonths('2026-03-31', -1)).toBe('2026-02-28');
+    expect(addPlanningCalendarMonths('2027-01-31', -3)).toBe('2026-10-31');
+    expect(planningStartDate('2027-01-03', { kind: 'one-week' })).toBe('2026-12-27');
+    expect(planningStartDate('2027-01-03', { kind: 'custom-start', startDate: '2026-11-18' }))
+      .toBe('2026-11-18');
+    const range = formatPlanningDateRange('2026-12-30', '2027-01-02');
+    expect(range).toContain('2026');
+    expect(range).toContain('2027');
+    expect(range).not.toContain('2026-12-30');
   });
 });

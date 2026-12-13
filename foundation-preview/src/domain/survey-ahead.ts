@@ -20,7 +20,9 @@ export type SurveyAheadItem = {
   group: SurveyAheadGroupId;
   title: string;
   date: string;
+  endDate?: string;
   periodLabel: string;
+  occasionKind?: 'birthday' | 'anniversary';
   rhythm?: RhythmPreview;
   prayerRequest?: PersonPrayerRequest;
   person?: PersonPreview;
@@ -229,11 +231,16 @@ export function selectSurveyAhead(input: {
   for (const event of input.calendarEvents) {
     const date = calendarLocalDateKey(event.startsAt, input.localTimeZone);
     if (date < input.currentDate || date > currentWeekEnd) continue;
+    const endDate = calendarLocalDateKey(
+      event.endsAt - (event.allDay ? 1 : 0),
+      input.localTimeZone
+    );
     const item = {
       id: `calendar:${event.sourceId}:${event.id}:${date}`,
       kind: 'information' as const,
       title: event.title,
       date,
+      ...(endDate > date ? { endDate } : {}),
       periodLabel: event.sourceName
     };
     groups['this-week'].push({ ...item, group: 'this-week' });
@@ -252,6 +259,7 @@ export function selectSurveyAhead(input: {
       kind: 'occasion',
       title: `${occasion.kind === 'birthday' ? 'Birthday' : 'Anniversary'} · ${occasion.personNames.join(' & ')}`,
       date: occasion.occurrenceDate,
+      occasionKind: occasion.kind,
       periodLabel: occasion.kind === 'birthday' ? 'Birthday' : 'Anniversary',
       group: 'this-week'
     });

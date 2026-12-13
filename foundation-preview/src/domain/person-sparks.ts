@@ -274,7 +274,8 @@ export function completePersonSpark(
   sparks: readonly PersonSpark[],
   friendships: FriendshipData,
   sparkId: string,
-  record: FriendshipConnection
+  record: FriendshipConnection,
+  options: { logConnection?: boolean } = {}
 ): SparkCommandResult<{ sparks: PersonSpark[]; friendships: FriendshipData }> {
   const spark = sparks.find(item => item.id === sparkId);
   if (!spark || spark.archived) return { ok: false, error: 'This Spark is no longer available.' };
@@ -285,7 +286,7 @@ export function completePersonSpark(
   if (!isValidDate(record.date) || record.participantIds.length === 0) {
     return { ok: false, error: 'Choose a valid date and at least one actual participant.' };
   }
-  if (spark.alsoLogConnection === false) {
+  if (spark.alsoLogConnection === false || options.logConnection === false) {
     const completion: PersonSparkCompletion = {
       id: record.id,
       source: 'spark',

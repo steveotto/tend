@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { MouseEvent } from 'react';
 import type { PersonPreview } from '../domain/preview-data.ts';
 import type { SurveyAheadGroupId, SurveyAheadItem, SurveyAheadSelection } from '../domain/survey-ahead.ts';
@@ -15,7 +15,16 @@ import { RhythmCard } from './Cards.tsx';
 import { PersonPrayerCard } from './PersonPrayerCard.tsx';
 import { PlanningPlanDialog } from './PlanningPlanDialog.tsx';
 import type { PlanningLeadTime, PlanningPlan, PlanningSetting, PlanningSourceKind } from '../domain/planning.ts';
-import { planningSettingId } from '../domain/planning.ts';
+import {
+  formatPlanningDate,
+  formatPlanningDateRange,
+  planningPlanForOccurrence,
+  planningSourceForAheadItem,
+  planningSettingId,
+  planningStartDate
+} from '../domain/planning.ts';
+import type { PersonSpark } from '../domain/person-sparks.ts';
+import type { PlanningDialogMode } from './PlanningPlanDialog.tsx';
 
 function dateParts(value: string) {
   const [year, month, day] = value.split('-').map(Number);
@@ -38,6 +47,126 @@ function relativeDay(value: string, currentDate: string): string {
   tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
   if (value === tomorrow.toISOString().slice(0, 10)) return 'Tomorrow';
   return formatDate(value, { weekday: 'short' });
+}
+
+function PlanningCard({
+  sourceName,
+  eventDateLabel,
+  plan,
+  spark,
+  onMakePlan,
+  onEditPlan,
+  onViewSpark,
+  onAddSpark,
+  onRestoreSpark,
+  onAddNextStep
+}: {
+  sourceName: string;
+  eventDateLabel: string;
+  plan?: PlanningPlan;
+  spark?: PersonSpark;
+  onMakePlan?: () => void;
+  onEditPlan?: (mode: PlanningDialogMode) => void;
+  onViewSpark?: (sparkId: string) => void;
+  onAddSpark?: (plan: PlanningPlan) => string | null;
+  onRestoreSpark?: (sparkId: string) => string | null;
+  onAddNextStep?: () => void;
+}) {
+  const [actionError, setActionError] = useState('');
+  const linkedSparkMissing = Boolean(plan?.linkedSparkId && !spark);
+  const completed = Boolean(spark?.completed);
+  const archived = Boolean(spark?.archived);
+
+  function runAction(action: (() => string | null) | undefined) {
+    if (!action) return;
+    const result = action();
+    setActionError(result ?? '');
+  }
+
+  return (
+    <article className={`ahead-view__planning-card${plan ? ' ahead-view__planning-card--started' : ''}`}>
+      {plan && <span className="ahead-view__plan-started">Plan started</span>}
+      <h3>{sourceName}</h3>
+      <p className="ahead-view__planning-event-date">{eventDateLabel}</p>
+      {plan ? (
+        <>
+          <div className="ahead-view__next-step">
+            <span className="ahead-view__next-step-label">NEXT STEP</span>
+            <p>{plan.firstStep}</p>
+            <span className="ahead-view__next-step-date">
+              Work on it {formatPlanningDate(plan.revisitDate)}
+            </span>
+          </div>
+          {linkedSparkMissing && (
+            <p className="ahead-view__plan-warning" role="status">
+              The linked Spark is unavailable. No replacement was created.
+            </p>
+          )}
+          {completed && (
+            <p className="ahead-view__plan-completed" role="status">Preparation step complete</p>
+          )}
+          {archived && (
+            <p className="ahead-view__plan-warning" role="status">The linked Spark is archived.</p>
+          )}
+          <div className="ahead-view__planning-actions">
+            <button type="button" className="ahead-view__text-action" onClick={() => onEditPlan?.('edit')}>
+              Edit plan
+            </button>
+            {spark && (
+              <button
+                type="button"
+                className="ahead-view__text-action"
+                onClick={() => onViewSpark?.(spark.id)}
+              >
+                View Spark
+              </button>
+            )}
+            {completed && (
+              <button
+                type="button"
+                className="ahead-view__text-action"
+                onClick={() => onAddNextStep?.()}
+              >
+                Add next step
+              </button>
+            )}
+            {archived && spark && (
+              <button
+                type="button"
+                className="ahead-view__text-action"
+                onClick={() => runAction(() => onRestoreSpark?.(spark.id) ?? null)}
+              >
+                Restore Spark
+              </button>
+            )}
+            {!plan.linkedSparkId && (
+              <button
+                type="button"
+                className="ahead-view__text-action"
+                onClick={() => runAction(() => onAddSpark?.(plan) ?? null)}
+              >
+                Add Spark
+              </button>
+            )}
+            {linkedSparkMissing && (
+              <button
+                type="button"
+                className="ahead-view__text-action"
+                onClick={() => runAction(() => onAddSpark?.(plan) ?? null)}
+              >
+                Create replacement Spark
+              </button>
+            )}
+          </div>
+          {actionError && <p className="ahead-view__plan-warning" role="alert">{actionError}</p>}
+        </>
+      ) : (
+        <button type="button" className="ahead-view__make-plan" onClick={onMakePlan}>
+          Make a plan
+        </button>
+      )}
+    </article>
+  );
 }
 
 function PlanningDateFooter({
@@ -247,6 +376,7 @@ function ItemRow({
           today={currentDate}
           timeZone={localTimeZone}
           showOwner={false}
+          themeVariant="survey-ahead"
           onPray={() => undefined}
           onTransition={() => undefined}
           onEdit={() => undefined}
@@ -343,6 +473,7 @@ function ThisWeekRow({
               today={selection.currentDate}
               timeZone={localTimeZone}
               showOwner={false}
+              themeVariant="survey-ahead"
               onPray={() => undefined}
               onTransition={() => undefined}
               onEdit={() => undefined}
@@ -492,7 +623,13 @@ export function AheadView({
   statusHandlers,
   planningSettings,
   planningPlans,
-  onSavePlan
+  personSparks,
+  onSavePlan,
+  onAddPlanningSpark,
+  onRestorePlanningSpark,
+  onViewSpark,
+  requestedPlanId,
+  onRequestedPlanHandled
 }: {
   selection: SurveyAheadSelection;
   onOpenDetails: (rhythmId: string, event: MouseEvent<HTMLButtonElement>) => void;
@@ -502,15 +639,28 @@ export function AheadView({
   statusHandlers: RhythmStatusHandlers;
   planningSettings: readonly PlanningSetting[];
   planningPlans: readonly PlanningPlan[];
-  onSavePlan: (plan: PlanningPlan, leadTime: PlanningLeadTime) => string | null;
+  personSparks: readonly PersonSpark[];
+  onSavePlan: (
+    plan: PlanningPlan,
+    leadTime: PlanningLeadTime,
+    mode: PlanningDialogMode
+  ) => string | null;
+  onAddPlanningSpark: (plan: PlanningPlan) => string | null;
+  onRestorePlanningSpark: (sparkId: string) => string | null;
+  onViewSpark: (sparkId: string) => void;
+  requestedPlanId?: string | null;
+  onRequestedPlanHandled?: () => void;
 }) {
   const [planRequest, setPlanRequest] = useState<{
     sourceKind: PlanningSourceKind;
     sourceId: string;
     sourceName: string;
     occurrenceDate: string;
+    eventDateLabel: string;
+    mode: PlanningDialogMode;
+    plan?: PlanningPlan;
   } | null>(null);
-  const planCandidates = [
+  const allItems = [
     ...selection.priorities,
     ...selection.thisWeek,
     ...selection.timeToPlan,
@@ -518,12 +668,77 @@ export function AheadView({
   ].filter((item, index, items) =>
     (item.kind === 'rhythm' || item.kind === 'information' || item.kind === 'occasion')
     && items.findIndex(candidate => candidate.id === item.id) === index
-  ).slice(0, 8);
+  );
+  const candidates = allItems.flatMap(item => {
+    const source = planningSourceForAheadItem(item);
+    return source ? [{ item, ...source }] : [];
+  });
+  const planSettings = new Map(planningSettings.map(setting => [
+    `${setting.sourceKind}:${setting.sourceId}`,
+    setting
+  ]));
+  const startEntries = candidates.flatMap(candidate => {
+    const existing = planningPlanForOccurrence(candidate.item, planningPlans);
+    const setting = planSettings.get(`${candidate.sourceKind}:${candidate.sourceId}`);
+    const planningWindowOpen = candidate.item.readyToPrepare === true
+      || (setting !== undefined
+        && planningStartDate(candidate.item.date, setting.leadTime) <= selection.currentDate);
+    if (!existing && !planningWindowOpen) return [];
+    return [{
+      key: existing?.id ?? candidate.item.id,
+      sourceKind: candidate.sourceKind,
+      sourceId: candidate.sourceId,
+      sourceName: candidate.item.title,
+      eventDateLabel: formatPlanningDateRange(candidate.item.date, candidate.item.endDate),
+      item: candidate.item,
+      ...(existing ? { plan: existing } : {})
+    }];
+  });
+  const startKeys = new Set(startEntries.map(entry => entry.key));
+  const historicalEntries = planningPlans.flatMap(plan => {
+    const item = candidates.find(candidate =>
+      candidate.sourceKind === plan.sourceKind
+      && candidate.sourceId === plan.sourceId
+      && candidate.item.date === plan.occurrenceDate
+    )?.item;
+    const spark = plan.linkedSparkId
+      ? personSparks.find(item => item.id === plan.linkedSparkId)
+      : undefined;
+    const isCurrent = item !== undefined
+      && item.date >= selection.currentDate
+      && !spark?.completed
+      && startKeys.has(plan.id);
+    if (isCurrent) return [];
+    return [{
+      key: plan.id,
+      sourceKind: plan.sourceKind,
+      sourceId: plan.sourceId,
+      sourceName: item?.title ?? 'Saved moment',
+      eventDateLabel: formatPlanningDateRange(item?.date ?? plan.occurrenceDate, item?.endDate),
+      item,
+      plan,
+      spark
+    }];
+  });
+  const availableItems = candidates.filter(candidate =>
+    !planningPlanForOccurrence(candidate.item, planningPlans)
+    && !startEntries.some(entry => entry.item.id === candidate.item.id)
+  );
+  const startGroups = new Map<string, typeof startEntries>();
+  for (const entry of startEntries) {
+    const groupKey = `${entry.sourceKind}:${entry.sourceId}`;
+    startGroups.set(groupKey, [...(startGroups.get(groupKey) ?? []), entry]);
+  }
+  const currentPlanEntry = planRequest?.plan
+    ? planRequest.plan
+    : planRequest
+      ? planningPlans.find(plan =>
+          plan.sourceKind === planRequest.sourceKind
+          && plan.sourceId === planRequest.sourceId
+          && plan.occurrenceDate === planRequest.occurrenceDate)
+      : undefined;
   const existingRequestPlan = planRequest
-    ? planningPlans.find(plan =>
-        plan.sourceKind === planRequest.sourceKind
-        && plan.sourceId === planRequest.sourceId
-        && plan.occurrenceDate === planRequest.occurrenceDate)
+    ? currentPlanEntry
     : undefined;
   const existingRequestSetting = planRequest
     ? planningSettings.find(setting => setting.id === planningSettingId(
@@ -531,6 +746,62 @@ export function AheadView({
         planRequest.sourceId
       ))
     : undefined;
+
+  useEffect(() => {
+    if (!requestedPlanId) return;
+    const plan = planningPlans.find(item => item.id === requestedPlanId);
+    if (plan) {
+        const sourceItem = candidates.find(candidate =>
+          candidate.sourceKind === plan.sourceKind
+          && candidate.sourceId === plan.sourceId
+          && candidate.item.date === plan.occurrenceDate
+        )?.item;
+        setPlanRequest({
+          sourceKind: plan.sourceKind,
+          sourceId: plan.sourceId,
+          sourceName: sourceItem?.title ?? 'Saved moment',
+          occurrenceDate: plan.occurrenceDate,
+          eventDateLabel: formatPlanningDateRange(sourceItem?.date ?? plan.occurrenceDate, sourceItem?.endDate),
+          mode: 'edit',
+          plan
+        });
+    }
+    onRequestedPlanHandled?.();
+  }, [requestedPlanId, planningPlans, selection, onRequestedPlanHandled]);
+
+  function openPlanForItem(
+    item: SurveyAheadItem,
+    mode: PlanningDialogMode = 'new',
+    plan?: PlanningPlan
+  ) {
+    const source = planningSourceForAheadItem(item);
+    if (!source) return;
+    setPlanRequest({
+        ...source,
+        sourceName: item.title,
+        occurrenceDate: item.date,
+        eventDateLabel: formatPlanningDateRange(item.date, item.endDate),
+        mode,
+        ...(plan ? { plan } : {})
+    });
+  }
+
+  function openExistingPlan(
+    entry: (typeof historicalEntries)[number] | (typeof startEntries)[number],
+    mode: PlanningDialogMode
+  ) {
+    if (!entry.plan) return;
+    setPlanRequest({
+        sourceKind: entry.plan.sourceKind,
+        sourceId: entry.plan.sourceId,
+        sourceName: entry.sourceName,
+        occurrenceDate: entry.plan.occurrenceDate,
+        eventDateLabel: entry.eventDateLabel,
+        mode,
+        plan: entry.plan
+    });
+  }
+
   return (
     <main className="weekly-review ahead-view" aria-labelledby="ahead-title">
       <header className="ahead-view__heading">
@@ -538,37 +809,91 @@ export function AheadView({
         <h1 id="ahead-title">Make room for what matters.</h1>
       </header>
       <div className="weekly-review__sections ahead-view__sections">
-        {planCandidates.length > 0 && (
-          <section className="weekly-review__section ahead-view__section" aria-labelledby="ahead-plans-heading">
+        {(startEntries.length > 0 || availableItems.length > 0 || historicalEntries.length > 0) && (
+          <section className="weekly-review__section ahead-view__section ahead-view__planning" aria-labelledby="ahead-plans-heading">
             <header className="weekly-review__section-heading">
-              <h2 id="ahead-plans-heading">Make a plan</h2>
-              <p>Choose a first step and when to revisit it.</p>
+              <h2 id="ahead-plans-heading">Start planning</h2>
+              <p>Take one small step toward an upcoming moment.</p>
             </header>
-            <ul className="ahead-view__items">
-              {planCandidates.map(item => (
-                <li className="ahead-view__item" key={`plan:${item.id}`}>
-                  <button
-                    type="button"
-                    className="ahead-view__plan-button"
-                    onClick={() => setPlanRequest({
-                      sourceKind: item.kind === 'rhythm'
-                        ? 'rhythm'
-                        : item.kind === 'occasion'
-                          ? item.title.startsWith('Birthday') ? 'birthday' : 'anniversary'
-                          : 'calendar',
-                      sourceId: item.kind === 'rhythm'
-                        ? item.rhythm!.id
-                        : item.id,
-                      sourceName: item.title,
-                      occurrenceDate: item.date
-                    })}
-                  >
-                    <strong>{item.title}</strong>
-                    <span>{formatDate(item.date, { weekday: 'short', month: 'short', day: 'numeric' })}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+            {startEntries.length > 0 && (
+              <div className="ahead-view__planning-groups">
+                {[...startGroups.entries()].map(([groupKey, entries]) => (
+                  <div className="ahead-view__planning-group" key={groupKey}>
+                    {entries.length > 1 && (
+                      <h3 className="ahead-view__planning-group-title">
+                        {entries[0]!.sourceName} · {entries.length} moments
+                      </h3>
+                    )}
+                    <ul className="ahead-view__planning-cards">
+                      {entries.map(entry => {
+                        const spark = entry.plan?.linkedSparkId
+                          ? personSparks.find(item => item.id === entry.plan!.linkedSparkId)
+                          : undefined;
+                        return (
+                          <li key={entry.key}>
+                            <PlanningCard
+                              sourceName={entry.sourceName}
+                              eventDateLabel={entry.eventDateLabel}
+                              {...(entry.plan ? { plan: entry.plan } : {})}
+                              {...(spark ? { spark } : {})}
+                              onMakePlan={() => openPlanForItem(entry.item)}
+                              {...(entry.plan ? {
+                                onEditPlan: mode => openExistingPlan(entry, mode),
+                                onAddSpark: onAddPlanningSpark,
+                                onRestoreSpark: onRestorePlanningSpark,
+                                onViewSpark
+                              } : {})}
+                              onAddNextStep={() => entry.plan && openExistingPlan(entry, 'next-step')}
+                            />
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            )}
+            {availableItems.length > 0 && (
+              <details className="ahead-view__plan-something-else">
+                <summary>Plan something else</summary>
+                <ul>
+                  {availableItems.map(({ item, sourceKind, sourceId }) => (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        onClick={() => openPlanForItem(item)}
+                      >
+                        <span>{item.title}</span>
+                        <span>{formatPlanningDateRange(item.date, item.endDate)}</span>
+                      </button>
+                      <span className="visually-hidden">{sourceKind}:{sourceId}</span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+            {historicalEntries.length > 0 && (
+              <details className="ahead-view__older-plans">
+                <summary>Older or completed plans · {historicalEntries.length}</summary>
+                <ul className="ahead-view__planning-cards">
+                  {historicalEntries.map(entry => (
+                    <li key={entry.key}>
+                      <PlanningCard
+                        sourceName={entry.sourceName}
+                        eventDateLabel={entry.eventDateLabel}
+                        plan={entry.plan}
+                        {...(entry.spark ? { spark: entry.spark } : {})}
+                        onEditPlan={mode => openExistingPlan(entry, mode)}
+                        onAddSpark={onAddPlanningSpark}
+                        onRestoreSpark={onRestorePlanningSpark}
+                        onViewSpark={onViewSpark}
+                        onAddNextStep={() => openExistingPlan(entry, 'next-step')}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
           </section>
         )}
         <PrioritiesSection
@@ -626,13 +951,14 @@ export function AheadView({
           sourceId={planRequest.sourceId}
           sourceName={planRequest.sourceName}
           occurrenceDate={planRequest.occurrenceDate}
+          eventDateLabel={planRequest.eventDateLabel}
           {...(existingRequestPlan ? { existing: existingRequestPlan } : {})}
           {...(existingRequestSetting ? { existingLeadTime: existingRequestSetting.leadTime } : {})}
+          mode={planRequest.mode}
+          completedStep={Boolean(existingRequestPlan?.linkedSparkId
+            && personSparks.find(item => item.id === existingRequestPlan.linkedSparkId)?.completed)}
           onCancel={() => setPlanRequest(null)}
-          onSave={(plan, leadTime) => {
-            onSavePlan(plan, leadTime);
-            setPlanRequest(null);
-          }}
+          onSave={onSavePlan}
         />
       )}
     </main>

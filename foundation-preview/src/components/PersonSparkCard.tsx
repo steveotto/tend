@@ -13,18 +13,25 @@ export function PersonSparkCard({
   today,
   onComplete,
   onEdit,
-  onPersonSelect
+  onPersonSelect,
+  planningStep
 }: {
   spark: PersonSpark;
   associatedPeople: readonly PersonPreview[];
   linkedConnection?: FriendshipConnection;
   today: string;
-  onComplete: (spark: PersonSpark, opener: HTMLButtonElement) => void;
+  onComplete: (spark: PersonSpark, opener: HTMLButtonElement) => void | string | null;
   onEdit: (spark: PersonSpark, opener: HTMLButtonElement) => void;
   onPersonSelect: (personId: string) => void;
+  planningStep?: {
+    sourceName: string;
+    eventDateLabel: string;
+    onViewPlan: () => void;
+  };
 }) {
   const headingId = useId();
   const [expanded, setExpanded] = useState(false);
+  const [actionError, setActionError] = useState('');
   const completion = activeCompletion(spark);
   const completedLabel = completion
     ? formatCompletionLabel(completion, linkedConnection)
@@ -34,6 +41,55 @@ export function PersonSparkCard({
     : spark.completed
       ? `Completed${completedLabel ? ` · ${completedLabel}` : ''}`
       : '';
+
+  if (planningStep) {
+    return (
+      <RecordCardFrame
+        className={`rhythm-card--simple person-spark-card person-spark-card--planning${spark.completed ? ' person-spark-card--completed' : ''}`}
+        headingId={headingId}
+      >
+        <div className="person-spark-card__planning-label">PLANNING STEP</div>
+        <h3 id={headingId} className="person-spark-card__title">{spark.title}</h3>
+        <div className="person-spark-card__planning-source">
+          <strong>For: {planningStep.sourceName}</strong>
+          <span>{planningStep.eventDateLabel}</span>
+        </div>
+        <div className="person-spark-card__planning-footer">
+          <span className="person-spark-card__due-date">
+            {formatPersonSparkDueDate(spark.dueDate, today)}
+          </span>
+          {!spark.archived && !spark.completed && (
+            <button
+              type="button"
+              className="person-spark-card__do-it"
+              onClick={event => {
+                const error = onComplete(spark, event.currentTarget);
+                if (error) setActionError(error);
+              }}
+            >
+              Mark step done
+            </button>
+          )}
+          {spark.completed && <span className="person-spark-card__status">Step completed</span>}
+        </div>
+        <div className="person-spark-card__planning-actions">
+          <button type="button" className="person-spark-card__planning-link" onClick={planningStep.onViewPlan}>
+            View plan
+          </button>
+          {!spark.archived && !spark.completed && (
+            <button
+              type="button"
+              className="person-spark-card__planning-link"
+              onClick={event => onEdit(spark, event.currentTarget)}
+            >
+              Do later
+            </button>
+          )}
+        </div>
+        {actionError && <p className="person-spark-card__planning-error" role="alert">{actionError}</p>}
+      </RecordCardFrame>
+    );
+  }
 
   return (
     <RecordCardFrame

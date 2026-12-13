@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createReadStream } from 'node:fs';
-import { stat } from 'node:fs/promises';
+import { mkdir, stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -39,19 +39,34 @@ type BrowserSnooze = {
 type BrowserRhythm = {
   id: string;
   title?: string;
+  completionHistory?: unknown[];
   priority?: { startDate?: string };
   snoozePeriods?: BrowserSnooze[];
 };
 type BrowserSetting = { sourceId: string; leadTime?: { kind?: string } };
-type BrowserPlan = { sourceId: string; firstStep?: string; linkedSparkId?: string };
+type BrowserPlan = {
+  id: string;
+  sourceId: string;
+  firstStep?: string;
+  revisitDate?: string;
+  linkedSparkId?: string;
+};
+type BrowserSpark = {
+  id: string;
+  title?: string;
+  dueDate?: string;
+  completed?: boolean;
+  completionHistory?: Array<{ source?: string }>;
+};
 type BrowserEnvelope = {
   schemaVersion: number;
   data: {
     people: Array<Record<string, unknown>>;
-    personSparks: Array<Record<string, unknown>>;
+    personSparks: BrowserSpark[];
     savedRhythms: BrowserRhythm[];
     planningSettings: BrowserSetting[];
     planningPlans: BrowserPlan[];
+    completedRhythmIds: string[];
   };
 };
 type BrowserAccountRow = {
@@ -265,6 +280,16 @@ await context.route('**/__test_backend/**', async route => {
 const page = await context.newPage();
 page.setDefaultTimeout(15_000);
 page.on('pageerror', error => console.error(`Synthetic browser page error: ${error.message}`));
+async function captureScreenshot(name: string): Promise<void> {
+  const directory = process.env.TEND_E2E_SCREENSHOT_DIR;
+  if (!directory) return;
+  const resolvedDirectory = path.resolve(directory);
+  await mkdir(resolvedDirectory, { recursive: true });
+  await page.screenshot({
+    path: path.join(resolvedDirectory, name),
+    fullPage: true
+  });
+}
 try {
   await page.clock.install({ time: new Date('2026-12-18T12:00:00.000Z') });
   await page.goto(`${appUrl}/app-preview`);
@@ -353,28 +378,122 @@ try {
   envelope = accountEnvelope(saved);
   rhythm = envelope.data.savedRhythms.find(item => item.title === 'Daily connection')!;
 
-  const planCandidate = page.locator('.ahead-view__plan-button')
-    .filter({ hasText: 'Daily connection' })
-    .first();
-  await planCandidate.waitFor();
-  await planCandidate.click();
-  const planDialog = page.getByRole('dialog', { name: 'Daily connection' });
-  await planDialog.getByLabel('Start planning').selectOption('two-weeks');
+  const immediateMakePlan = page.locator('.ahead-view__make-plan').first();
+  let planCandidateOpened = false;
+  if (await immediateMakePlan.count()) {
+    await immediateMakePlan.click();
+    planCandidateOpened = true;
+  } else {
+    const planSomethingElse = page.locator('.ahead-view__plan-something-else');
+    if (await planSomethingElse.count()) {
+      await planSomethingElse.locator('summary').click();
+      const planCandidate = planSomethingElse.getByRole('button').first();
+      await planCandidate.waitFor();
+      await planCandidate.click();
+      planCandidateOpened = true;
+    }
+  }
+  if (!planCandidateOpened) {
+    console.error(`Synthetic Ahead page text: ${(await page.locator('body').innerText()).slice(0, 1800)}`);
+    throw new Error('The synthetic Ahead page has no eligible plan candidate.');
+  }
+  const planDialog = page.getByRole('dialog', { name: 'Make a plan' });
+  const selectedSourceName = (await planDialog.locator('.planning-plan-dialog__source h3').innerText()).trim();
+  const selectedRhythm = envelope.data.savedRhythms.find(item => item.title === selectedSourceName)
+    ?? envelope.data.savedRhythms.find(item => item.title);
+  assert.ok(selectedRhythm, 'The selected synthetic plan source should resolve to a saved Rhythm.');
+  rhythm = selectedRhythm;
   await planDialog.getByLabel('First step').fill('Synthetic browser-to-PostgREST plan');
-  await planDialog.getByLabel('Revisit').fill('2026-12-20');
-  await planDialog.getByRole('button', { name: 'Make a plan' }).click();
+  await planDialog.getByLabel('Work on this step').fill('2026-12-18');
+  await planDialog.getByRole('button', { name: /Start planning/ }).click();
+  await captureScreenshot('planning-period-selector-open.png');
+  await planDialog.getByRole('radio', { name: '2 weeks before' }).check();
+  await captureScreenshot('planning-editor-filled.png');
+  await planDialog.getByRole('button', { name: 'Save plan' }).click();
   await page.clock.runFor(1_000);
   saved = await waitForAccount(row => {
     const data = accountEnvelope(row).data;
-    return data.planningSettings.some(setting =>
-      setting.sourceId === rhythm.id && setting.leadTime?.kind === 'two-weeks'
-    ) && data.planningPlans.some(plan =>
+    const savedPlan = data.planningPlans.find(plan =>
       plan.sourceId === rhythm.id && plan.firstStep === 'Synthetic browser-to-PostgREST plan'
     );
+    return data.planningSettings.some(setting =>
+      setting.sourceId === rhythm.id && setting.leadTime?.kind === 'two-weeks'
+    ) && Boolean(savedPlan?.linkedSparkId)
+      && data.personSparks.some(spark =>
+        spark.id === savedPlan?.linkedSparkId
+        && spark.title === 'Synthetic browser-to-PostgREST plan'
+        && spark.dueDate === '2026-12-18'
+      );
   }, 'the planning setting and occurrence plan to sync');
+  await captureScreenshot('planning-ahead-plan.png');
 
-  const plansBeforeReload = accountEnvelope(saved).data.planningPlans;
+  let plansBeforeReload = accountEnvelope(saved).data.planningPlans;
   assert.ok(plansBeforeReload.some(plan => plan.linkedSparkId === 'spark-backup-compatibility'));
+  const linkedPlan = plansBeforeReload.find(plan =>
+    plan.sourceId === rhythm.id && plan.firstStep === 'Synthetic browser-to-PostgREST plan'
+  )!;
+  assert.ok(linkedPlan.linkedSparkId);
+  const linkedSparkId = linkedPlan.linkedSparkId;
+  const completedRhythmIdsBeforeStep = [...accountEnvelope(saved).data.completedRhythmIds];
+  const sourceCompletionHistoryBefore = [
+    ...(envelope.data.savedRhythms.find(item => item.id === rhythm.id)?.completionHistory ?? [])
+  ];
+  await page.getByRole('navigation', { name: 'Tools and navigation' })
+    .getByRole('button', { name: 'Today', exact: true }).click();
+  const planningSpark = page.locator('.person-spark-card--planning')
+    .filter({ hasText: 'Synthetic browser-to-PostgREST plan' });
+  await planningSpark.waitFor();
+  await planningSpark.getByText(`For: ${selectedSourceName}`, { exact: true }).waitFor();
+  await captureScreenshot('planning-today-spark.png');
+  await planningSpark.getByRole('button', { name: 'Do later' }).click();
+  const sparkEditor = page.getByRole('dialog', { name: 'Edit Spark' });
+  await sparkEditor.locator('input[type="date"][aria-label="Due date"]').fill('2026-12-19');
+  await captureScreenshot('planning-reschedule.png');
+  await sparkEditor.getByRole('button', { name: 'Save changes' }).click();
+  await page.clock.runFor(1_000);
+  saved = await waitForAccount(row => {
+    const data = accountEnvelope(row).data;
+    return data.planningPlans.some(plan =>
+      plan.id === linkedPlan.id && plan.revisitDate === '2026-12-19'
+    ) && data.personSparks.some(spark =>
+      spark.id === linkedSparkId && spark.dueDate === '2026-12-19'
+    );
+  }, 'the rescheduled planning Spark and plan date to sync together');
+  await page.clock.setFixedTime(new Date('2026-12-19T12:00:00.000Z'));
+  await page.reload();
+  await page.getByRole('button', { name: 'Survey' }).waitFor();
+  await page.clock.setFixedTime(new Date('2026-12-19T12:00:00.000Z'));
+  await page.getByRole('navigation', { name: 'Tools and navigation' })
+    .getByRole('button', { name: 'Today', exact: true }).click();
+  const duePlanningSpark = page.locator('.person-spark-card--planning')
+    .filter({ hasText: 'Synthetic browser-to-PostgREST plan' });
+  await duePlanningSpark.waitFor();
+  await duePlanningSpark.getByRole('button', { name: 'Mark step done' }).click();
+  await page.clock.runFor(1_000);
+  saved = await waitForAccount(row => {
+    const data = accountEnvelope(row).data;
+    return data.personSparks.some(spark =>
+      spark.id === linkedSparkId
+      && spark.completed === true
+      && Array.isArray(spark.completionHistory)
+      && spark.completionHistory.some(completion => completion.source === 'spark')
+    );
+  }, 'the planning Spark completion to sync without a Rhythm completion');
+  const completedEnvelope = accountEnvelope(saved);
+  plansBeforeReload = completedEnvelope.data.planningPlans;
+  assert.ok(plansBeforeReload.some(plan => plan.id === linkedPlan.id && plan.linkedSparkId === linkedSparkId));
+  assert.deepEqual(completedEnvelope.data.completedRhythmIds, completedRhythmIdsBeforeStep);
+  assert.deepEqual(
+    completedEnvelope.data.savedRhythms.find(item => item.id === rhythm.id)?.completionHistory ?? [],
+    sourceCompletionHistoryBefore
+  );
+  await page.getByRole('button', { name: 'Survey', exact: true }).click();
+  await page.getByRole('tab', { name: 'Ahead' }).click();
+  await page.locator('.ahead-view__older-plans summary').click();
+  await page.locator('.ahead-view__planning-card--started')
+    .filter({ hasText: 'Synthetic browser-to-PostgREST plan' })
+    .waitFor();
+  await captureScreenshot('planning-completed-step.png');
   await page.reload();
   await page.getByRole('button', { name: 'Survey' }).waitFor();
   const reloaded = await accountRow();
