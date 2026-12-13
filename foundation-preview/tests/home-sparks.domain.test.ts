@@ -5,6 +5,7 @@ import {
   selectHomePersonSparks,
   selectPersonSparksByStatus,
   selectSparksVisibleToPeople,
+  selectSparksVisibleToPeopleOrLinkedToPlans,
   selectSparkVisiblePeople
 } from '../src/domain/home-sparks.ts';
 import { selectOpenPersonSparks } from '../src/domain/person-sparks.ts';
@@ -81,6 +82,22 @@ describe('Home Spark selection', () => {
     expect(visiblePeople.map(person => person.id)).toEqual(['dating', 'parent', 'friend']);
     expect(selectSparksVisibleToPeople(sparks, visiblePeople).map(item => item.id))
       .toEqual(['visible-shared', 'parenting']);
+  });
+
+  it('keeps linked planning Sparks in global Today even when their owner group is filtered out', () => {
+    const linked = spark('planning-step', { ownerId: 'filtered-owner', dueDate: '2026-12-13' });
+    const unrelated = spark('unrelated', { ownerId: 'filtered-owner', dueDate: '2026-12-13' });
+    const visiblePeople = [{ id: 'visible-person', displayName: 'Visible' }];
+    const globalTodaySparks = selectSparksVisibleToPeopleOrLinkedToPlans(
+      [linked, unrelated],
+      visiblePeople,
+      new Set(['planning-step'])
+    );
+
+    expect(globalTodaySparks.map(item => item.id)).toEqual(['planning-step']);
+    expect(selectHomePersonSparks(globalTodaySparks, '2026-12-13').map(item => item.id))
+      .toEqual(['planning-step']);
+    expect(selectHomePersonSparks(globalTodaySparks, '2026-12-12')).toEqual([]);
   });
 
   it('keeps Active, Completed, and Archived states distinct and each record in one section', () => {

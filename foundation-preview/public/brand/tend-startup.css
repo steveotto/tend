@@ -1,0 +1,215 @@
+html,
+body {
+  min-width: 0;
+  min-height: 100%;
+  margin: 0;
+  background: var(--tend-canvas, #f4f7f4);
+}
+
+#root {
+  min-height: 100svh;
+  min-height: 100dvh;
+}
+
+.startup-loading {
+  box-sizing: border-box;
+  display: grid;
+  min-height: 100vh;
+  min-height: 100svh;
+  min-height: 100dvh;
+  place-items: center;
+  padding:
+    max(24px, env(safe-area-inset-top))
+    max(24px, env(safe-area-inset-right))
+    max(24px, env(safe-area-inset-bottom))
+    max(24px, env(safe-area-inset-left));
+  background: var(--tend-canvas, #f4f7f4);
+  color: var(--tend-ink, #1f2a24);
+  text-align: center;
+}
+
+.startup-loading__content {
+  width: min(100%, 340px);
+}
+
+.startup-loading__logo {
+  display: block;
+  width: min(202px, 58vw);
+  height: auto;
+  margin: 0 auto;
+  object-fit: contain;
+  animation: tend-startup-logo-in 600ms ease-out both;
+}
+
+.startup-loading__tagline {
+  margin: 22px 0 0;
+  color: var(--tend-forest, #1c5844);
+  font-family: var(--tend-font-editorial, var(--tend-font-ui, sans-serif));
+  font-size: clamp(1.125rem, 5vw, 1.375rem);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+}
+
+.startup-loading__status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 22px 0 0;
+  color: var(--tend-secondary, #5c6b62);
+  font-family: var(--tend-font-ui, sans-serif);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+.startup-loading__dots {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  height: 1em;
+}
+
+.startup-loading__dots i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--tend-forest, #1c5844);
+  animation: tend-startup-dot 1.1s ease-in-out infinite;
+}
+
+.startup-loading__dots i:nth-child(2) {
+  animation-delay: 140ms;
+}
+
+.startup-loading__dots i:nth-child(3) {
+  animation-delay: 280ms;
+}
+
+.startup-loading__failure {
+  display: none;
+}
+
+.startup-loading__failure p {
+  margin: 0 0 12px;
+  color: var(--tend-secondary, #5c6b62);
+}
+
+.startup-loading__failure a {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  color: var(--tend-forest, #1c5844);
+  font: inherit;
+  font-weight: 700;
+  text-underline-offset: 3px;
+}
+
+.startup-loading__failure a:focus-visible {
+  outline: 3px solid var(--tend-forest, #1c5844);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+.startup-error {
+  box-sizing: border-box;
+  display: grid;
+  min-height: 100vh;
+  min-height: 100svh;
+  min-height: 100dvh;
+  place-items: center;
+  padding:
+    max(24px, env(safe-area-inset-top))
+    max(24px, env(safe-area-inset-right))
+    max(24px, env(safe-area-inset-bottom))
+    max(24px, env(safe-area-inset-left));
+  background: var(--tend-canvas, #f4f7f4);
+  color: var(--tend-ink, #1f2a24);
+  text-align: center;
+}
+
+.startup-error__content {
+  width: min(100%, 440px);
+}
+
+.startup-error h1 {
+  margin: 0 0 12px;
+  color: var(--tend-ink, #1f2a24);
+  font-size: clamp(1.5rem, 6vw, 2rem);
+  line-height: 1.2;
+}
+
+.startup-error p {
+  margin: 0 0 18px;
+  color: var(--tend-secondary, #5c6b62);
+  line-height: 1.5;
+}
+
+.startup-error button,
+.startup-error a {
+  box-sizing: border-box;
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  margin: 4px;
+  padding: 10px 16px;
+  border: 1px solid var(--tend-forest, #1c5844);
+  border-radius: 12px;
+  background: var(--tend-forest, #1c5844);
+  color: var(--tend-surface, #ffffff);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: none;
+  text-underline-offset: 3px;
+}
+
+.startup-error a {
+  background: transparent;
+  color: var(--tend-forest, #1c5844);
+}
+
+.startup-error button:focus-visible,
+.startup-error a:focus-visible {
+  outline: 3px solid var(--tend-forest, #1c5844);
+  outline-offset: 3px;
+}
+
+html[data-startup-failed="true"] .startup-loading__content {
+  display: none;
+}
+
+html[data-startup-failed="true"] .startup-loading__failure {
+  display: block;
+  width: min(100%, 340px);
+}
+
+@keyframes tend-startup-logo-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes tend-startup-dot {
+  0%,
+  60%,
+  100% {
+    opacity: 0.35;
+    transform: translateY(0);
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .startup-loading__logo,
+  .startup-loading__dots i {
+    animation: none;
+  }
+}

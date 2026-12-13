@@ -6,6 +6,8 @@ import {
 import {
   createRhythmSnoozePeriod,
   endRhythmSnoozePeriod,
+  formatSnoozeResumeLabel,
+  formatSnoozeSummary,
   isRhythmSnoozePeriod,
   isRhythmSnoozedAt,
   pausedOccurrenceRanges,
@@ -15,6 +17,22 @@ import {
 import type { RhythmScoreSelection } from '../src/domain/rhythm-scoring.ts';
 
 describe('shared Rhythm period resolution', () => {
+  it('shows a concise local resume date and adds the year only across a year boundary', () => {
+    const now = new Date('2026-12-13T12:00:00.000Z');
+    expect(formatSnoozeResumeLabel({
+      endDateExclusive: '2026-12-14',
+      timeZone: 'America/Los_Angeles'
+    }, now)).toBe('Resumes Mon, Dec 14');
+    expect(formatSnoozeSummary({
+      endDateExclusive: null,
+      timeZone: 'America/Los_Angeles'
+    }, now)).toBe('Snoozed. Until you turn it off.');
+    expect(formatSnoozeResumeLabel({
+      endDateExclusive: '2027-01-01',
+      timeZone: 'America/Los_Angeles'
+    }, now)).toBe('Resumes Fri, Jan 1, 2027');
+  });
+
   it('resolves Today, the configured Monday-based week, and month ends to fixed inclusive ranges', () => {
     expect(resolveRhythmPeriod({
       preset: 'today', startDate: '2028-02-29', endDateInclusive: '2028-02-29'

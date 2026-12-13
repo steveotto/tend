@@ -311,13 +311,12 @@ describe('account-isolated Preview storage', () => {
     await screen.findByRole('button', { name: 'Open profile for Account A' });
   });
 
-  it('does not load or claim the existing synthetic key when account identity is unavailable', async () => {
+  it('keeps account data unopened while identity is pending', () => {
     window.localStorage.setItem(PREVIEW_STORAGE_KEY, JSON.stringify(createPreviewEnvelope(accountData('Unbound'))));
     render(<App identity={{ kind: 'pending' }} />);
-    expect(screen.getByText('Your account data has not been opened.')).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toContain('Getting things ready');
     expect(screen.queryByText('Unbound')).toBeNull();
     expect(window.localStorage.getItem(PREVIEW_STORAGE_KEY)).not.toBeNull();
-    expect(window.localStorage.length).toBe(1);
     expect(window.localStorage.length).toBe(1);
   });
 

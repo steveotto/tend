@@ -597,6 +597,10 @@ type RhythmCardProps = RhythmCardBaseProps & (
       variant: 'planning';
       onDetails: (event: MouseEvent<HTMLButtonElement>) => void;
       planningHeaderAction?: ReactNode;
+      planningMeta?: ReactNode;
+      planningStatus?: ReactNode;
+      planningSummary?: ReactNode;
+      planningActions?: ReactNode;
       planningFooter?: ReactNode;
     }
 );
@@ -660,6 +664,10 @@ export function RhythmCard(props: RhythmCardProps) {
         {...(onOpenCategory ? { onOpenCategory } : {})}
         onDetails={props.onDetails}
         {...(props.planningHeaderAction ? { headerAction: props.planningHeaderAction } : {})}
+        {...(props.planningMeta ? { meta: props.planningMeta } : {})}
+        {...(props.planningStatus ? { status: props.planningStatus } : {})}
+        {...(props.planningSummary ? { summary: props.planningSummary } : {})}
+        {...(props.planningActions ? { actions: props.planningActions } : {})}
         {...(props.planningFooter ? { footer: props.planningFooter } : {})}
         prioritized={prioritized}
         {...(snoozePeriod ? { snoozePeriod } : {})}
@@ -774,6 +782,10 @@ function PlanningRhythmCard({
   onOpenCategory,
   onDetails,
   headerAction,
+  meta,
+  status,
+  summary,
+  actions,
   footer,
   prioritized,
   snoozed,
@@ -786,6 +798,10 @@ function PlanningRhythmCard({
   onOpenCategory?: (categoryId: Destination, openerId: string) => void;
   onDetails: (event: MouseEvent<HTMLButtonElement>) => void;
   headerAction?: ReactNode;
+  meta?: ReactNode;
+  status?: ReactNode;
+  summary?: ReactNode;
+  actions?: ReactNode;
   footer?: ReactNode;
   prioritized: boolean;
   snoozed: boolean;
@@ -807,9 +823,17 @@ function PlanningRhythmCard({
         >
           <span id={headingId} role="heading" aria-level={3}>{rhythm.title}</span>
         </button>
-        {snoozePeriod && <RhythmSnoozeIndicator period={snoozePeriod} />}
         {headerAction && <span className="rhythm-card__planning-star">{headerAction}</span>}
       </div>
+      {meta}
+      {snoozePeriod && (
+        <RhythmSnoozeIndicator
+          period={snoozePeriod}
+          className="rhythm-card__planning-snooze"
+        />
+      )}
+      {status}
+      {summary}
       {rhythm.description?.trim() && (
         <p className="rhythm-card__planning-description">{rhythm.description}</p>
       )}
@@ -820,6 +844,7 @@ function PlanningRhythmCard({
         onOpenCategory={onOpenCategory}
       />
       {footer && <div className="rhythm-card__planning-footer">{footer}</div>}
+      {actions && <div className="rhythm-card__planning-actions">{actions}</div>}
     </RecordCardFrame>
   );
 }

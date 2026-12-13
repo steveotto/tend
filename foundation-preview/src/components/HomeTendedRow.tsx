@@ -1,8 +1,11 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+import { formatSnoozeSummary } from '../domain/rhythm-snooze.ts';
+import type { RhythmSnoozePeriod } from '../domain/rhythm-snooze.ts';
 import { RhythmPriorityStar } from './RhythmPriorityStar.tsx';
+import { RhythmSnoozeIndicator } from './RhythmSnoozeIndicator.tsx';
 
 /** Presentation-only: preserve the full accessible title while fitting its visible copy. */
-export function HomeTendedRow({ rhythmId, title, prioritized, early, timeLabel, dateTime, expanded, panelId, onToggle, snoozeLabel }: {
+export function HomeTendedRow({ rhythmId, title, prioritized, early, timeLabel, dateTime, expanded, panelId, onToggle, snoozePeriod }: {
   rhythmId: string;
   title: string;
   prioritized: boolean;
@@ -12,7 +15,7 @@ export function HomeTendedRow({ rhythmId, title, prioritized, early, timeLabel, 
   expanded: boolean;
   panelId: string;
   onToggle: () => void;
-  snoozeLabel?: string;
+  snoozePeriod?: RhythmSnoozePeriod;
 }) {
   const row = useRef<HTMLButtonElement>(null);
   const copy = useRef<HTMLSpanElement>(null);
@@ -42,8 +45,9 @@ export function HomeTendedRow({ rhythmId, title, prioritized, early, timeLabel, 
     return () => { observer?.disconnect(); window.removeEventListener('resize', measure); };
   }, [title, timeLabel, early, prioritized]);
   const time = timeLabel.replace(/^Tended\s+/i, '');
+  const snoozeLabel = snoozePeriod ? formatSnoozeSummary(snoozePeriod) : undefined;
   return <button ref={row} type="button"
-    className={'home-today-plan__row home-today-plan__row--tended' + (twoLines ? ' home-today-plan__row--two-lines' : '')}
+    className={'home-today-plan__row home-today-plan__row--tended' + (twoLines ? ' home-today-plan__row--two-lines' : '') + (snoozePeriod ? ' home-today-plan__row--snoozed' : '')}
     data-tended-rhythm-done-button={rhythmId}
     aria-label={`${title}${prioritized ? ', prioritized' : ''}${snoozeLabel ? `, ${snoozeLabel}` : ''}, ${timeLabel}${early ? ', early' : ''}`}
     aria-expanded={expanded} aria-controls={panelId} onClick={onToggle}>
@@ -51,7 +55,13 @@ export function HomeTendedRow({ rhythmId, title, prioritized, early, timeLabel, 
     <span className="home-today-plan__row-copy" ref={copy}>
       <span className="home-today-plan__title" ref={titleElement}>
         {prioritized && <RhythmPriorityStar filled className="home-today-plan__priority" />}{title}
-        {snoozeLabel && <span className="home-today-plan__snooze-label">Zzz · {snoozeLabel}</span>}
+        {snoozePeriod && (
+          <RhythmSnoozeIndicator
+            period={snoozePeriod}
+            className="home-today-plan__snooze-label"
+            decorative
+          />
+        )}
       </span>
       <span className="home-today-plan__meta" ref={meta}>
         {early && <span className="home-today-plan__early">EARLY</span>}

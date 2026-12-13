@@ -12,6 +12,7 @@ import {
 import type { PlanningPlan } from '../src/domain/planning.ts';
 import { completePersonSpark } from '../src/domain/person-sparks.ts';
 import { createFriendshipData } from '../src/domain/friendships.ts';
+import { selectHomePersonSparks } from '../src/domain/home-sparks.ts';
 import { createPreviewEnvelope, createSamplePreviewData, parsePreviewBackup } from '../src/domain/preview-state.ts';
 
 const ownerId = 'sample-person-avery';
@@ -122,6 +123,82 @@ describe('local planning metadata', () => {
     const repeated = save(plan(), 'new', edited.plans, edited.sparks);
     expect(repeated).toMatchObject({ ok: false });
     if (!repeated.ok) expect(repeated.error).toContain('already exists');
+  });
+
+  it('surfaces the Hannah-style dated planning step when due and keeps completion separate from its source event', () => {
+    const outing = plan({
+      id: planningPlanKey('rhythm', 'hannah-special-outing', '2026-12-19'),
+      sourceId: 'hannah-special-outing',
+      occurrenceDate: '2026-12-19',
+      firstStep: 'Test',
+      revisitDate: '2026-12-13'
+    });
+    const saved = save(outing, 'new');
+    expect(saved.ok).toBe(true);
+    if (!saved.ok) return;
+    expect(saved.plans[0]).toMatchObject({
+      occurrenceDate: '2026-12-19',
+      revisitDate: '2026-12-13'
+    });
+    const spark = saved.sparks[0]!;
+    const linkedSparkId = saved.plans[0]?.linkedSparkId;
+    if (!linkedSparkId) throw new Error('Expected the new plan to link a Spark.');
+    expect(spark).toMatchObject({
+      id: linkedSparkId,
+      title: 'Test',
+      dueDate: '2026-12-13',
+      completed: false,
+      archived: false,
+      alsoLogConnection: false
+    });
+    expect(selectHomePersonSparks(saved.sparks, '2026-12-12')).toEqual([]);
+    expect(selectHomePersonSparks(saved.sparks, '2026-12-13').map(item => item.id)).toEqual([spark.id]);
+    expect(selectHomePersonSparks(saved.sparks, '2026-12-14').map(item => item.id)).toEqual([spark.id]);
+
+    const edited = save(plan({
+      ...outing,
+      firstStep: 'Test edited',
+      linkedSparkId
+    }), 'edit', saved.plans, saved.sparks);
+    expect(edited.ok).toBe(true);
+    if (!edited.ok) return;
+    expect(edited.plans).toHaveLength(1);
+    expect(edited.sparks).toHaveLength(1);
+    expect(edited.sparks[0]).toMatchObject({
+      id: linkedSparkId,
+      title: 'Test edited',
+      dueDate: '2026-12-13'
+    });
+
+    const completed = completePersonSpark(
+      edited.sparks,
+      createFriendshipData(),
+      spark.id,
+      {
+        id: 'hannah-planning-step-completion',
+        type: 'time-together',
+        date: '2026-12-13',
+        participantIds: [ownerId]
+      }
+    );
+    expect(completed.ok).toBe(true);
+    if (!completed.ok) return;
+    expect(selectHomePersonSparks(completed.value.sparks, '2026-12-13')).toEqual([]);
+    expect(edited.plans[0]?.occurrenceDate).toBe('2026-12-19');
+    expect(completed.value.friendships.connections).toHaveLength(0);
+
+    const next = save(plan({
+      ...outing,
+      firstStep: 'Confirm the outing',
+      revisitDate: '2026-12-14',
+      linkedSparkId
+    }), 'next-step', edited.plans, completed.value.sparks);
+    expect(next.ok).toBe(true);
+    if (!next.ok) return;
+    expect(next.sparks).toHaveLength(2);
+    expect(next.sparks.find(item => item.id === spark.id)?.completed).toBe(true);
+    expect(selectHomePersonSparks(next.sparks, '2026-12-14').map(item => item.title))
+      .toEqual(['Confirm the outing']);
   });
 
   it('requires an explicit action to add a Spark for a legacy unlinked plan', () => {

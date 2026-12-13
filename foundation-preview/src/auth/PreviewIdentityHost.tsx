@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { App } from '../App.tsx';
 import { PreviewBuildLabel } from '../components/PreviewBuildLabel.tsx';
+import { StartupErrorScreen } from '../components/StartupErrorScreen.tsx';
+import { StartupLoadingScreen } from '../components/StartupLoadingScreen.tsx';
 import { createAuthenticatedPreviewIdentity } from '../domain/preview-identity.ts';
 import type { PreviewIdentityState } from '../domain/preview-identity.ts';
 import { createCanonicalAccountApi } from '../storage/canonical-account.ts';
@@ -116,7 +118,20 @@ export function PreviewIdentityHost({
   const hasPublicConfig = authUrl !== null && supabasePublishableKey.trim().length > 0;
 
   useEffect(() => {
-    if (!accessReady || !hasPublicConfig || !authUrl) return;
+    if (!accessReady) {
+      setIdentity({
+        kind: 'error',
+        message: 'Tend sign-in is currently unavailable. Try again later.'
+      });
+      return;
+    }
+    if (!hasPublicConfig || !authUrl) {
+      setIdentity({
+        kind: 'error',
+        message: 'Tend sign-in is not configured. Try again later.'
+      });
+      return;
+    }
     const factory = clientFactory ?? window.supabase?.createClient;
     if (!factory) {
       setIdentity({
@@ -127,6 +142,12 @@ export function PreviewIdentityHost({
     }
 
     let active = true;
+    let startupSettled = false;
+    let startupTimeout: number | null = null;
+    const settleStartup = () => {
+      startupSettled = true;
+      if (startupTimeout !== null) window.clearTimeout(startupTimeout);
+    };
     if (hasRecoveryLinkError(window.location)) {
       setAuthScreen('recovery-error');
       clearRecoveryFragment();
@@ -145,8 +166,17 @@ export function PreviewIdentityHost({
         }
       });
       setClient(authClient);
+      startupTimeout = window.setTimeout(() => {
+        if (!active || startupSettled) return;
+        settleStartup();
+        setIdentity({
+          kind: 'error',
+          message: 'Tend sign-in is taking longer than expected. Reload this page to try again.'
+        });
+      }, 15_000);
       const { data: { subscription } } = authClient.auth.onAuthStateChange((event, session) => {
         if (!active) return;
+        settleStartup();
         if (session && suppressSessionCallbacks.current) return;
         const userId = session?.user?.id ?? null;
         if (userId !== activeUserId.current) {
@@ -179,12 +209,14 @@ export function PreviewIdentityHost({
       });
       return () => {
         active = false;
+        if (startupTimeout !== null) window.clearTimeout(startupTimeout);
         subscription.unsubscribe();
       };
     } catch {
+      if (startupTimeout !== null) window.clearTimeout(startupTimeout);
       setIdentity({
         kind: 'error',
-        message: 'Tend sign-in could not be initialized. Check the public Preview configuration.'
+        message: 'Tend sign-in could not be initialized. Reload this page to try again.'
       });
     }
   }, [accessReady, authUrl, clientFactory, hasPublicConfig, supabasePublishableKey]);
@@ -355,22 +387,6 @@ export function PreviewIdentityHost({
     }
   }
 
-  if (!accessReady) {
-    return (
-      <PreviewAccessNotice
-        title="Preview setup is incomplete"
-        message="Preview sign-in is disabled until the owner-only access policy is configured."
-      />
-    );
-  }
-  if (!authUrl || !supabasePublishableKey.trim()) {
-    return (
-      <PreviewAccessNotice
-        title="Preview sign-in is not configured"
-        message="The required public Tend authentication settings are missing or invalid."
-      />
-    );
-  }
   if (authScreen === 'recovery') {
     return (
       <PreviewAuthLayout
@@ -432,7 +448,7 @@ export function PreviewIdentityHost({
     );
   }
   if (identity.kind === 'pending') {
-    return <PreviewAccessNotice title="Checking Tend sign-in" message="No Preview account data has been opened." />;
+    return <StartupLoadingScreen />;
   }
   if (identity.kind === 'authenticated') {
     return (
@@ -447,7 +463,7 @@ export function PreviewIdentityHost({
     );
   }
   if (identity.kind === 'error') {
-    return <PreviewAccessNotice title="Preview sign-in is unavailable" message={identity.message} />;
+    return <PreviewAccessNotice message={identity.message} />;
   }
 
   if (authScreen === 'sign-up-success') {
@@ -668,13 +684,9 @@ function PreviewAuthLayout({
   );
 }
 
-function PreviewAccessNotice({ title, message }: { title: string; message: string }) {
+function PreviewAccessNotice({ message }: { message: string }) {
   return (
-    <main className="preview-access-state" aria-labelledby="preview-access-title">
-      <h1 id="preview-access-title">{title}</h1>
-      <p>{message}</p>
-      <p><a href={classicUrl}>Open Tend Classic</a></p>
-    </main>
+    <StartupErrorScreen title="Tend sign-in is unavailable" message={message} classicUrl={classicUrl} />
   );
 }
 

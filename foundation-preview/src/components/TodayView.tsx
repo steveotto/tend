@@ -15,7 +15,7 @@ import { activePersonSparkCompletion } from '../domain/person-sparks.ts';
 import {
   selectHomePersonSparks,
   selectPersonSparksByStatus,
-  selectSparksVisibleToPeople,
+  selectSparksVisibleToPeopleOrLinkedToPlans,
   selectSparkVisiblePeople
 } from '../domain/home-sparks.ts';
 import type { PrayerRequestPreview } from '../domain/prayer-session.ts';
@@ -199,6 +199,10 @@ export function TodayView({
     () => personSparks.filter(spark => planningSparkPlans.has(spark.id)),
     [personSparks, planningSparkPlans]
   );
+  const planningSparkIds = useMemo(
+    () => new Set(planningSparkPlans.keys()),
+    [planningSparkPlans]
+  );
   const sparkViewPeople = useMemo(() => {
     const visible = new Map(sparkPeople.map(person => [person.id, person]));
     for (const spark of planningSparks) {
@@ -208,14 +212,12 @@ export function TodayView({
     return [...visible.values()];
   }, [people, planningSparks, sparkPeople]);
   const visibleSparks = useMemo(
-    () => {
-      const combined = new Map(
-        selectSparksVisibleToPeople(personSparks, sparkPeople).map(spark => [spark.id, spark])
-      );
-      for (const spark of planningSparks) combined.set(spark.id, spark);
-      return [...combined.values()];
-    },
-    [personSparks, planningSparks, sparkPeople]
+    () => selectSparksVisibleToPeopleOrLinkedToPlans(
+      personSparks,
+      sparkPeople,
+      planningSparkIds
+    ),
+    [personSparks, sparkPeople, planningSparkIds]
   );
   const homeSparks = useMemo(
     () => selectHomePersonSparks(visibleSparks, localDate),
@@ -330,11 +332,12 @@ export function TodayView({
         weather={weatherController.city && weatherController.weather.status === 'ready' ? <TodayWeather
           report={weatherController.weather.report} localDate={localDate} time={null}
           containerClassName="today-plan__title-weather" compact /> : null}
-        renderCard={rhythm => (
+        renderCard={(rhythm, options) => (
           <RhythmDetailsDialog
             rhythm={rhythm}
             evaluationInstant={evaluationInstant}
             inline
+            suppressHeaderTitleStatus={options?.suppressHeaderTitleStatus ?? false}
             undoPlacement="actions"
             headingId={`today-rhythm-${rhythm.id}-title`}
             people={people}
@@ -403,6 +406,9 @@ export function TodayView({
                       ...planningSelection.laterThisYear
                     ].find(item => planningPlanForOccurrence(item, planningPlans)?.id === plan.id)
                   : undefined;
+                const sourceRhythm = plan?.sourceKind === 'rhythm'
+                  ? rhythms.find(rhythm => rhythm.id === plan.sourceId)
+                  : undefined;
                 return (
                   <li
                     key={spark.id}
@@ -416,7 +422,7 @@ export function TodayView({
                       today={localDate}
                       {...(plan ? {
                         planningStep: {
-                          sourceName: sourceItem?.title ?? 'Saved moment',
+                          sourceName: sourceItem?.title ?? sourceRhythm?.title ?? 'Saved moment',
                           eventDateLabel: formatPlanningDateRange(
                             sourceItem?.date ?? plan.occurrenceDate,
                             sourceItem?.endDate

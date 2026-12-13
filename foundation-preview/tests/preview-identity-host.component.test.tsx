@@ -88,7 +88,8 @@ function fakeAuth(
   initialSession: PreviewSession | null = null,
   updateError: { message: string } | null = null,
   resetError: { message: string } | null = null,
-  withBackupApi = false
+  withBackupApi = false,
+  emitInitialSession = true
 ) {
   let callback: ((event: string, value: PreviewSession | null) => void) | null = null;
   const resetPasswordForEmail = vi.fn(async () => ({ error: resetError }));
@@ -115,7 +116,7 @@ function fakeAuth(
     auth: {
       onAuthStateChange(nextCallback) {
         callback = nextCallback;
-        queueMicrotask(() => callback?.('INITIAL_SESSION', initialSession));
+        if (emitInitialSession) queueMicrotask(() => callback?.('INITIAL_SESSION', initialSession));
         return { data: { subscription: { unsubscribe: vi.fn() } } };
       },
       signUp,
@@ -215,10 +216,51 @@ afterEach(() => {
   restoreMatchMedia?.();
   window.history.replaceState(null, '', '/');
   vi.unstubAllEnvs();
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
 describe('PreviewIdentityHost', () => {
+  it('uses the shared Tend loading presentation before auth resolves', async () => {
+    vi.stubEnv('MODE', 'pages');
+    installMemoryStorage();
+    const auth = fakeAuth();
+    render(
+      <PreviewIdentityHost
+        accessReady
+        supabaseUrl="https://project.supabase.co"
+        supabasePublishableKey="synthetic-public-key"
+        clientFactory={auth.clientFactory}
+      />
+    );
+
+    expect(screen.getByRole('status').textContent).toContain('Getting things ready');
+    expect(screen.getByRole('main').getAttribute('data-startup-loading')).toBe('');
+    expect(screen.getByRole('img', { name: 'Tend' })).toBeTruthy();
+    expect(screen.getByText('Tend to what matters.')).toBeTruthy();
+    await screen.findByRole('heading', { name: 'Sign in with Tend' });
+  });
+
+  it('replaces unresolved authentication loading with an actionable error', async () => {
+    vi.stubEnv('MODE', 'pages');
+    vi.useFakeTimers();
+    installMemoryStorage();
+    const auth = fakeAuth(null, null, null, false, false);
+    render(
+      <PreviewIdentityHost
+        accessReady
+        supabaseUrl="https://project.supabase.co"
+        supabasePublishableKey="synthetic-public-key"
+        clientFactory={auth.clientFactory}
+      />
+    );
+
+    expect(screen.getByRole('status').textContent).toContain('Getting things ready');
+    await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
+    expect(screen.getByRole('alert').textContent).toContain('taking longer than expected');
+    expect(screen.getByRole('button', { name: 'Reload Tend' })).toBeTruthy();
+  });
+
   it('uses production wording on the Pages sign-in screen', async () => {
     vi.stubEnv('MODE', 'pages');
     installMemoryStorage();
@@ -319,7 +361,7 @@ describe('PreviewIdentityHost', () => {
       />
     );
 
-    expect(screen.getByRole('heading', { name: 'Preview setup is incomplete' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Tend sign-in is unavailable' })).toBeTruthy();
     expect(auth.clientFactory).not.toHaveBeenCalled();
     expect(window.localStorage.length).toBe(0);
   });
@@ -336,7 +378,7 @@ describe('PreviewIdentityHost', () => {
       />
     );
 
-    expect(screen.getByRole('heading', { name: 'Preview sign-in is not configured' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Tend sign-in is unavailable' })).toBeTruthy();
     expect(auth.clientFactory).not.toHaveBeenCalled();
     expect(window.localStorage.length).toBe(0);
   });

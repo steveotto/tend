@@ -127,6 +127,25 @@ jobs:
         env:
           TEND_POLISH_SCREENSHOTS: ${{ runner.temp }}/tend-brand-polish-screenshots
         run: npm run test:brand-polish-browser
+      - name: Verify startup loading, hydration, and failure states
+        working-directory: foundation-preview
+        env:
+          TEND_STARTUP_SCREENSHOTS: ${{ runner.temp }}/tend-startup-screenshots
+        run: npm run test:startup-browser
+      - name: Verify responsive Snooze and planning views
+        working-directory: foundation-preview
+        env:
+          TEND_SNOOZE_SCREENSHOTS: ${{ runner.temp }}/tend-snooze-planning-responsive
+        run: npm run test:responsive-browser
+      - name: Upload startup and responsive review screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: startup-and-responsive-review-screenshots
+          path: |
+            ${{ runner.temp }}/tend-startup-screenshots
+            ${{ runner.temp }}/tend-snooze-planning-responsive
+          if-no-files-found: warn
       - name: Upload brand polish screenshots
         if: always()
         uses: actions/upload-artifact@v4

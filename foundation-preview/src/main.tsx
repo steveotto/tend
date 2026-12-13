@@ -1,5 +1,5 @@
 import { StrictMode, useEffect, useState } from 'react';
-import { createRoot } from 'react-dom/client';
+import { createRoot, hydrateRoot } from 'react-dom/client';
 import { App } from './App.tsx';
 import { CatalogApp } from './CatalogApp.tsx';
 import { PreviewIdentityHost } from './auth/PreviewIdentityHost.tsx';
@@ -53,7 +53,7 @@ function DevelopmentPreviewHost() {
   return <App identity={identity} />;
 }
 
-createRoot(rootElement).render(
+const app = (
   <StrictMode>
     <PreviewAppErrorBoundary>
       {isPagesBuild
@@ -66,3 +66,13 @@ createRoot(rootElement).render(
     </PreviewAppErrorBoundary>
   </StrictMode>
 );
+
+if (isPagesBuild) {
+  const watchdog = Number(document.documentElement.dataset.startupWatchdog);
+  delete document.documentElement.dataset.startupFailed;
+  hydrateRoot(rootElement, app);
+  if (Number.isFinite(watchdog)) window.clearTimeout(watchdog);
+  delete document.documentElement.dataset.startupWatchdog;
+} else {
+  createRoot(rootElement).render(app);
+}

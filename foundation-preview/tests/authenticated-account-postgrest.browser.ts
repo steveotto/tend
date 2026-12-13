@@ -48,6 +48,7 @@ type BrowserPlan = {
   id: string;
   sourceId: string;
   firstStep?: string;
+  occurrenceDate?: string;
   revisitDate?: string;
   linkedSparkId?: string;
 };
@@ -56,6 +57,7 @@ type BrowserSpark = {
   title?: string;
   dueDate?: string;
   completed?: boolean;
+  archived?: boolean;
   completionHistory?: Array<{ source?: string }>;
 };
 type BrowserEnvelope = {
@@ -89,6 +91,22 @@ async function accountRow(): Promise<BrowserAccountRow> {
   });
   if (!response.ok) throw new Error(`Synthetic account read returned HTTP ${response.status}.`);
   return await response.json() as BrowserAccountRow;
+}
+
+async function saveSyntheticState(row: BrowserAccountRow, state: Record<string, unknown>): Promise<void> {
+  const response = await fetch(`${postgrestUrl}/rpc/tend_save_user_state`, {
+    method: 'POST',
+    headers: {
+      authorization: `Bearer ${token}`,
+      'content-type': 'application/json'
+    },
+    body: JSON.stringify({
+      p_state: state,
+      p_expected_revision: row.revision,
+      p_schema_version: 1
+    })
+  });
+  assert.equal(response.status, 200, await response.text());
 }
 
 function accountEnvelope(row: BrowserAccountRow): BrowserEnvelope {
@@ -311,12 +329,54 @@ try {
   await page.getByRole('tab', { name: 'Ahead' }).click();
   await page.getByRole('heading', { name: 'Make room for what matters.' }).waitFor();
 
+  let saved = await accountRow();
+  let envelope = accountEnvelope(saved);
+  const unlinkedPlan = envelope.data.planningPlans.find(plan =>
+    plan.firstStep === 'Set aside time together' && !plan.linkedSparkId
+  );
+  assert.ok(unlinkedPlan, 'The fixture includes an existing plan that requires an explicit Add Spark action.');
+  const unlinkedPlanCard = page.locator('.ahead-view__planning-card--started')
+    .filter({ hasText: 'Set aside time together' });
+  if (!(await unlinkedPlanCard.isVisible())) {
+    await page.locator('.ahead-view__older-plans summary').click();
+  }
+  await unlinkedPlanCard.waitFor({ state: 'visible' });
+  await unlinkedPlanCard.getByRole('button', { name: 'Add Spark', exact: true }).click();
+  saved = await waitForAccount(row => {
+    const data = accountEnvelope(row).data;
+    return Boolean(data.planningPlans.find(plan => plan.id === unlinkedPlan.id)?.linkedSparkId);
+  }, 'the explicit Add Spark action for the existing unlinked plan');
+  envelope = accountEnvelope(saved);
+  const explicitlyLinkedPlan = envelope.data.planningPlans.find(plan => plan.id === unlinkedPlan.id)!;
+  const explicitlyLinkedSparkId = explicitlyLinkedPlan.linkedSparkId!;
+  assert.ok(envelope.data.personSparks.some(spark => spark.id === explicitlyLinkedSparkId));
+
+  const stateWithArchivedSpark = JSON.parse(JSON.stringify(saved.state)) as Record<string, unknown>;
+  const archivedEnvelope = stateWithArchivedSpark.tend2AuthenticatedEnvelope as BrowserEnvelope;
+  const archivedSpark = archivedEnvelope.data.personSparks.find(item => item.id === explicitlyLinkedSparkId);
+  assert.ok(archivedSpark);
+  archivedSpark.archived = true;
+  await saveSyntheticState(saved, stateWithArchivedSpark);
+  await page.reload();
+  await page.getByRole('button', { name: 'Survey' }).waitFor();
+  await page.getByRole('button', { name: 'Survey' }).click();
+  await page.getByRole('tab', { name: 'Ahead' }).click();
+  const archivedPlanCard = page.locator('.ahead-view__planning-card--started')
+    .filter({ hasText: 'Set aside time together' });
+  if (!(await archivedPlanCard.isVisible())) {
+    await page.locator('.ahead-view__older-plans summary').click();
+  }
+  await archivedPlanCard.waitFor({ state: 'visible' });
+  await archivedPlanCard.getByRole('button', { name: 'Restore Spark', exact: true }).click();
+  saved = await waitForAccount(row => accountEnvelope(row).data.personSparks.some(spark =>
+    spark.id === explicitlyLinkedSparkId && spark.archived !== true
+  ), 'the explicit restoration of an archived linked Spark');
+
   await page.getByRole('button', { name: 'Snooze Daily connection' }).first().click();
   const snoozeDialog = page.getByRole('dialog', { name: 'Snooze for Daily connection' });
   await snoozeDialog.getByRole('radio', { name: 'Today' }).check();
   await snoozeDialog.getByRole('button', { name: 'Snooze', exact: true }).click();
   await page.clock.runFor(1_000);
-  let saved: BrowserAccountRow;
   try {
     saved = await waitForAccount(row => {
       const rhythm = accountEnvelope(row).data.savedRhythms.find(item => item.title === 'Daily connection');
@@ -355,11 +415,15 @@ try {
     }`);
     throw error;
   }
-  let envelope = accountEnvelope(saved);
+  envelope = accountEnvelope(saved);
   let rhythm = envelope.data.savedRhythms.find(item => item.title === 'Daily connection')!;
   const newSnooze = (rhythm.snoozePeriods ?? []).find(period => period.startDate === '2026-12-18')!;
   assert.equal(newSnooze.scoreSnapshot?.score?.kind, 'rhythm-score');
 
+  const snoozedGroup = page.locator('.ahead-view__snoozed');
+  await snoozedGroup.waitFor();
+  assert.equal(await snoozedGroup.evaluate(element => (element as HTMLDetailsElement).open), false);
+  await snoozedGroup.locator('summary').click();
   await page.getByRole('button', { name: 'Set priority for Daily connection' }).first().click();
   const priorityDialog = page.getByRole('dialog', { name: 'Set priority for Daily connection' });
   await priorityDialog.getByText('This period overlaps an existing Snooze').waitFor();
@@ -378,25 +442,11 @@ try {
   envelope = accountEnvelope(saved);
   rhythm = envelope.data.savedRhythms.find(item => item.title === 'Daily connection')!;
 
-  const immediateMakePlan = page.locator('.ahead-view__make-plan').first();
-  let planCandidateOpened = false;
-  if (await immediateMakePlan.count()) {
-    await immediateMakePlan.click();
-    planCandidateOpened = true;
-  } else {
-    const planSomethingElse = page.locator('.ahead-view__plan-something-else');
-    if (await planSomethingElse.count()) {
-      await planSomethingElse.locator('summary').click();
-      const planCandidate = planSomethingElse.getByRole('button').first();
-      await planCandidate.waitFor();
-      await planCandidate.click();
-      planCandidateOpened = true;
-    }
-  }
-  if (!planCandidateOpened) {
-    console.error(`Synthetic Ahead page text: ${(await page.locator('body').innerText()).slice(0, 1800)}`);
-    throw new Error('The synthetic Ahead page has no eligible plan candidate.');
-  }
+  const selectedOccurrenceDate = '2026-12-18';
+  await page.getByRole('button', { name: /^(?:Edit plan for|Plan) Daily connection$/ }).first().click();
+  const occurrenceChoice = page.getByRole('group', { name: 'Choose an occurrence for Daily connection' });
+  await occurrenceChoice.waitFor();
+  await occurrenceChoice.getByRole('button', { name: /^Plan · Today/ }).click();
   const planDialog = page.getByRole('dialog', { name: 'Make a plan' });
   const selectedSourceName = (await planDialog.locator('.planning-plan-dialog__source h3').innerText()).trim();
   const selectedRhythm = envelope.data.savedRhythms.find(item => item.title === selectedSourceName)
@@ -404,7 +454,7 @@ try {
   assert.ok(selectedRhythm, 'The selected synthetic plan source should resolve to a saved Rhythm.');
   rhythm = selectedRhythm;
   await planDialog.getByLabel('First step').fill('Synthetic browser-to-PostgREST plan');
-  await planDialog.getByLabel('Work on this step').fill('2026-12-18');
+  await planDialog.getByLabel('Work on this step').fill(selectedOccurrenceDate);
   await planDialog.getByRole('button', { name: /Start planning/ }).click();
   await captureScreenshot('planning-period-selector-open.png');
   await planDialog.getByRole('radio', { name: '2 weeks before' }).check();
@@ -414,7 +464,9 @@ try {
   saved = await waitForAccount(row => {
     const data = accountEnvelope(row).data;
     const savedPlan = data.planningPlans.find(plan =>
-      plan.sourceId === rhythm.id && plan.firstStep === 'Synthetic browser-to-PostgREST plan'
+      plan.sourceId === rhythm.id
+        && plan.occurrenceDate === selectedOccurrenceDate
+        && plan.firstStep === 'Synthetic browser-to-PostgREST plan'
     );
     return data.planningSettings.some(setting =>
       setting.sourceId === rhythm.id && setting.leadTime?.kind === 'two-weeks'
@@ -422,7 +474,7 @@ try {
       && data.personSparks.some(spark =>
         spark.id === savedPlan?.linkedSparkId
         && spark.title === 'Synthetic browser-to-PostgREST plan'
-        && spark.dueDate === '2026-12-18'
+        && spark.dueDate === selectedOccurrenceDate
       );
   }, 'the planning setting and occurrence plan to sync');
   await captureScreenshot('planning-ahead-plan.png');
@@ -430,9 +482,15 @@ try {
   let plansBeforeReload = accountEnvelope(saved).data.planningPlans;
   assert.ok(plansBeforeReload.some(plan => plan.linkedSparkId === 'spark-backup-compatibility'));
   const linkedPlan = plansBeforeReload.find(plan =>
-    plan.sourceId === rhythm.id && plan.firstStep === 'Synthetic browser-to-PostgREST plan'
+    plan.sourceId === rhythm.id
+      && plan.occurrenceDate === selectedOccurrenceDate
+      && plan.firstStep === 'Synthetic browser-to-PostgREST plan'
   )!;
   assert.ok(linkedPlan.linkedSparkId);
+  assert.equal(linkedPlan.occurrenceDate, selectedOccurrenceDate);
+  assert.equal(plansBeforeReload.filter(plan =>
+    plan.sourceId === rhythm.id && plan.occurrenceDate === selectedOccurrenceDate
+  ).length, 1, 'Planning the selected occurrence creates exactly one plan.');
   const linkedSparkId = linkedPlan.linkedSparkId;
   const completedRhythmIdsBeforeStep = [...accountEnvelope(saved).data.completedRhythmIds];
   const sourceCompletionHistoryBefore = [
@@ -453,11 +511,17 @@ try {
   await page.clock.runFor(1_000);
   saved = await waitForAccount(row => {
     const data = accountEnvelope(row).data;
-    return data.planningPlans.some(plan =>
-      plan.id === linkedPlan.id && plan.revisitDate === '2026-12-19'
-    ) && data.personSparks.some(spark =>
-      spark.id === linkedSparkId && spark.dueDate === '2026-12-19'
+    const sameOccurrencePlans = data.planningPlans.filter(plan =>
+      plan.sourceId === rhythm.id && plan.occurrenceDate === selectedOccurrenceDate
     );
+    return sameOccurrencePlans.length === 1
+      && sameOccurrencePlans[0]?.id === linkedPlan.id
+      && sameOccurrencePlans[0]?.occurrenceDate === selectedOccurrenceDate
+      && sameOccurrencePlans[0]?.revisitDate === '2026-12-19'
+      && data.personSparks.filter(spark => spark.id === linkedSparkId).length === 1
+      && data.personSparks.some(spark =>
+        spark.id === linkedSparkId && spark.dueDate === '2026-12-19'
+      );
   }, 'the rescheduled planning Spark and plan date to sync together');
   await page.clock.setFixedTime(new Date('2026-12-19T12:00:00.000Z'));
   await page.reload();
@@ -481,7 +545,12 @@ try {
   }, 'the planning Spark completion to sync without a Rhythm completion');
   const completedEnvelope = accountEnvelope(saved);
   plansBeforeReload = completedEnvelope.data.planningPlans;
-  assert.ok(plansBeforeReload.some(plan => plan.id === linkedPlan.id && plan.linkedSparkId === linkedSparkId));
+  assert.ok(plansBeforeReload.some(plan =>
+    plan.id === linkedPlan.id
+      && plan.sourceId === rhythm.id
+      && plan.occurrenceDate === selectedOccurrenceDate
+      && plan.linkedSparkId === linkedSparkId
+  ));
   assert.deepEqual(completedEnvelope.data.completedRhythmIds, completedRhythmIdsBeforeStep);
   assert.deepEqual(
     completedEnvelope.data.savedRhythms.find(item => item.id === rhythm.id)?.completionHistory ?? [],
@@ -490,12 +559,70 @@ try {
   await page.getByRole('button', { name: 'Survey', exact: true }).click();
   await page.getByRole('tab', { name: 'Ahead' }).click();
   await page.locator('.ahead-view__older-plans summary').click();
-  await page.locator('.ahead-view__planning-card--started')
-    .filter({ hasText: 'Synthetic browser-to-PostgREST plan' })
-    .waitFor();
+  const completedPlanCard = page.locator('.ahead-view__planning-card--started')
+    .filter({ hasText: 'Synthetic browser-to-PostgREST plan' });
+  await completedPlanCard.waitFor();
   await captureScreenshot('planning-completed-step.png');
+  await completedPlanCard.getByRole('button', { name: 'Add next step', exact: true }).click();
+  const nextStepDialog = page.getByRole('dialog', { name: 'Add next step' });
+  await nextStepDialog.getByLabel('First step').fill('Synthetic next preparation step');
+  await nextStepDialog.getByLabel('Work on this step').fill('2026-12-19');
+  await nextStepDialog.getByRole('button', { name: 'Save plan', exact: true }).click();
+  saved = await waitForAccount(row => {
+    const data = accountEnvelope(row).data;
+    const plan = data.planningPlans.find(item => item.id === linkedPlan.id);
+    return plan?.sourceId === rhythm.id
+      && plan.occurrenceDate === selectedOccurrenceDate
+      && plan.firstStep === 'Synthetic next preparation step'
+      && Boolean(plan.linkedSparkId)
+      && plan.linkedSparkId !== linkedSparkId
+      && data.personSparks.some(spark =>
+        spark.id === linkedSparkId
+        && spark.completed === true
+        && spark.completionHistory?.some(completion => completion.source === 'spark')
+      )
+      && data.personSparks.some(spark =>
+        spark.id === plan.linkedSparkId
+        && spark.title === 'Synthetic next preparation step'
+        && spark.dueDate === '2026-12-19'
+        && spark.completed !== true
+      );
+  }, 'the next step to create a new linked Spark while retaining completed history');
+  const afterNextStep = accountEnvelope(saved);
+  assert.equal(afterNextStep.data.planningPlans.find(plan => plan.id === linkedPlan.id)?.occurrenceDate,
+    selectedOccurrenceDate, 'Adding the next step preserves the source event date.');
+  assert.deepEqual(afterNextStep.data.completedRhythmIds, completedRhythmIdsBeforeStep);
+  assert.deepEqual(
+    afterNextStep.data.savedRhythms.find(item => item.id === rhythm.id)?.completionHistory ?? [],
+    sourceCompletionHistoryBefore
+  );
+  await page.getByRole('navigation', { name: 'Tools and navigation' })
+    .getByRole('button', { name: 'Today', exact: true }).click();
+  const nextPlanningSpark = page.locator('.person-spark-card--planning')
+    .filter({ hasText: 'Synthetic next preparation step' });
+  const nowToggle = page.getByRole('button', { name: 'Now', exact: true });
+  await nowToggle.click();
+  assert.equal(await nowToggle.getAttribute('aria-pressed'), 'true');
+  await nextPlanningSpark.waitFor();
+  await page.getByRole('button', { name: 'Full day', exact: true }).click();
+  await nextPlanningSpark.waitFor();
+  await nowToggle.click();
   await page.reload();
   await page.getByRole('button', { name: 'Survey' }).waitFor();
+  const afterNextStepReload = accountEnvelope(await accountRow());
+  assert.ok(afterNextStepReload.data.planningPlans.some(plan =>
+    plan.id === linkedPlan.id
+      && plan.sourceId === rhythm.id
+      && plan.occurrenceDate === selectedOccurrenceDate
+      && plan.firstStep === 'Synthetic next preparation step'
+  ));
+  assert.ok(afterNextStepReload.data.personSparks.some(spark =>
+    spark.id === linkedSparkId && spark.completed === true
+  ));
+  assert.deepEqual(afterNextStepReload.data.completedRhythmIds, completedRhythmIdsBeforeStep);
+  const reloadedPlanningSpark = page.locator('.person-spark-card--planning')
+    .filter({ hasText: 'Synthetic next preparation step' });
+  await reloadedPlanningSpark.waitFor();
   const reloaded = await accountRow();
   const reloadedEnvelope = accountEnvelope(reloaded);
   const reloadedRhythm = reloadedEnvelope.data.savedRhythms.find(item => item.title === 'Daily connection')!;
@@ -508,7 +635,10 @@ try {
     setting.sourceId === reloadedRhythm.id && setting.leadTime?.kind === 'two-weeks'
   ));
   assert.ok(reloadedEnvelope.data.planningPlans.some(plan =>
-    plan.firstStep === 'Synthetic browser-to-PostgREST plan'
+    plan.id === linkedPlan.id && plan.firstStep === 'Synthetic next preparation step'
+  ));
+  assert.ok(reloadedEnvelope.data.personSparks.some(spark =>
+    spark.id === linkedSparkId && spark.completed === true
   ));
   assert.ok(reloadedEnvelope.data.planningPlans.some(plan =>
     plan.linkedSparkId === 'spark-backup-compatibility'
@@ -635,7 +765,7 @@ try {
   assert.match(rejectedBody, /TEND_COMPATIBILITY:/);
   assert.equal((await accountRow()).revision, restored.revision, 'Rejected older-client writes do not advance revision.');
 
-  console.log('PASS: synthetic browser sign-in, real PostgREST save/reload, Snooze/priority conflict and snapshot, planning/Spark persistence, confirmed v65 upgrade restore, immutable source, safety copy, and old-client rejection.');
+  console.log('PASS: synthetic browser sign-in, real PostgREST save/reload, Snooze/priority conflict and snapshot, explicit legacy Spark link and archived-link restore, planning/Spark persistence, completion history and Add next step, confirmed v65 upgrade restore, immutable source, safety copy, and old-client rejection.');
 } finally {
   await context.close();
   await browser.close();

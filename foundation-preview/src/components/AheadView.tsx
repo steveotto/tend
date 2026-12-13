@@ -1,16 +1,18 @@
 import { useEffect, useState } from 'react';
 import type { MouseEvent } from 'react';
-import type { PersonPreview } from '../domain/preview-data.ts';
-import type { SurveyAheadGroupId, SurveyAheadItem, SurveyAheadSelection } from '../domain/survey-ahead.ts';
-import { localDateInTimeZone } from '../domain/rhythm-occurrences.ts';
+import type { PersonPreview, RhythmPreview } from '../domain/preview-data.ts';
+import type { SurveyAheadItem, SurveyAheadSelection } from '../domain/survey-ahead.ts';
+import { localDateInTimeZone, addCalendarDays } from '../domain/rhythm-occurrences.ts';
 import type { ResolvedRhythmPeriod } from '../domain/rhythm-period.ts';
 import type { RhythmPriorityPeriod } from '../domain/rhythm-priority.ts';
 import {
-  formatRhythmPriorityDate,
   inclusivePriorityEndDate,
   isRhythmPriorityActiveOnDate
 } from '../domain/rhythm-priority.ts';
+import { activeRhythmSnooze } from '../domain/rhythm-snooze.ts';
 import { RhythmStatusActions } from './RhythmStatusActions.tsx';
+import { RhythmPriorityStar } from './RhythmPriorityStar.tsx';
+import { RhythmSnoozeMoon } from './RhythmSnoozeMoon.tsx';
 import { RhythmCard } from './Cards.tsx';
 import { PersonPrayerCard } from './PersonPrayerCard.tsx';
 import { PlanningPlanDialog } from './PlanningPlanDialog.tsx';
@@ -41,12 +43,168 @@ function formatDate(value: string, options: Intl.DateTimeFormatOptions = {}): st
   }).format(new Date(Date.UTC(year, month - 1, day, 12)));
 }
 
-function relativeDay(value: string, currentDate: string): string {
-  if (value === currentDate) return 'Today';
-  const tomorrow = new Date(`${currentDate}T12:00:00Z`);
-  tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
-  if (value === tomorrow.toISOString().slice(0, 10)) return 'Tomorrow';
-  return formatDate(value, { weekday: 'short' });
+function aheadDateLabel(value: string, currentDate: string): string {
+  const tomorrow = addCalendarDays(currentDate, 1);
+  const date = formatDate(value, {
+    weekday: 'short',
+    ...(value.slice(0, 4) !== currentDate.slice(0, 4) ? { year: 'numeric' } : {})
+  });
+  if (value === currentDate) return `Today · ${date}`;
+  if (value === tomorrow) return `Tomorrow · ${date}`;
+  return date;
+}
+
+function weekEndForDate(value: string): string {
+  const weekday = new Date(`${value}T00:00:00.000Z`).getUTCDay();
+  const monday = addCalendarDays(value, -((weekday + 6) % 7));
+  return addCalendarDays(monday, 6);
+}
+
+function TaskListIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path
+        d="M8.5 6h12M8.5 12h12M8.5 18h12M3.5 6h.01M3.5 12h.01M3.5 18h.01"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function AheadActionGuide() {
+  return (
+    <div className="ahead-view__action-guide" role="group" aria-label="Ahead actions">
+      <p>
+        <RhythmPriorityStar />
+        <span><strong>Star — Prioritize:</strong> Give a Rhythm extra attention.</span>
+      </p>
+      <p>
+        <RhythmSnoozeMoon />
+        <span><strong>Moon — Snooze:</strong> Pause a Rhythm and freeze its score.</span>
+      </p>
+      <p>
+        <TaskListIcon />
+        <span><strong>Task list — Plan:</strong> Choose a first step and when to work on it.</span>
+      </p>
+      <p className="ahead-view__action-guide-help">
+        Planning does not automatically prioritize, unsnooze, or complete a Rhythm.
+      </p>
+    </div>
+  );
+}
+
+function PlanningPlanDetails({
+  plan,
+  spark,
+  onEditPlan,
+  onViewSpark,
+  onAddSpark,
+  onRestoreSpark,
+  onAddNextStep
+}: {
+  plan: PlanningPlan;
+  spark?: PersonSpark;
+  onEditPlan?: () => void;
+  onViewSpark?: (sparkId: string) => void;
+  onAddSpark?: (plan: PlanningPlan) => string | null;
+  onRestoreSpark?: (sparkId: string) => string | null;
+  onAddNextStep?: () => void;
+}) {
+  const [actionError, setActionError] = useState('');
+  const linkedSparkMissing = Boolean(plan.linkedSparkId && !spark);
+  const completed = Boolean(spark?.completed);
+  const archived = Boolean(spark?.archived);
+
+  function runAction(action: (() => string | null) | undefined) {
+    if (!action) return;
+    setActionError(action() ?? '');
+  }
+
+  return (
+    <div className="ahead-view__plan-details">
+      <div className="ahead-view__next-step">
+        <span className="ahead-view__next-step-label">NEXT STEP</span>
+        <p>{plan.firstStep}</p>
+        <span className="ahead-view__next-step-date">
+          Work on it {formatPlanningDate(plan.revisitDate)}
+        </span>
+      </div>
+      {!plan.linkedSparkId && (
+        <p className="ahead-view__plan-warning" role="status">
+          This plan has no linked Spark yet. Add one to show the step in Today.
+        </p>
+      )}
+      {linkedSparkMissing && (
+        <p className="ahead-view__plan-warning" role="status">
+          The linked Spark is unavailable. Create a replacement to show the step in Today.
+        </p>
+      )}
+      {completed && (
+        <p className="ahead-view__plan-completed" role="status">Preparation step complete</p>
+      )}
+      {archived && (
+        <p className="ahead-view__plan-warning" role="status">
+          The linked Spark is archived. Restore it to show the step in Today.
+        </p>
+      )}
+      <div className="ahead-view__planning-actions">
+        {onEditPlan && (
+          <button type="button" className="ahead-view__text-action" onClick={onEditPlan}>
+            Edit plan
+          </button>
+        )}
+        {spark && (
+          <button
+            type="button"
+            className="ahead-view__text-action"
+            onClick={() => onViewSpark?.(spark.id)}
+          >
+            View Spark
+          </button>
+        )}
+        {completed && (
+          <button
+            type="button"
+            className="ahead-view__text-action"
+            onClick={onAddNextStep}
+          >
+            Add next step
+          </button>
+        )}
+        {archived && spark && (
+          <button
+            type="button"
+            className="ahead-view__text-action"
+            onClick={() => runAction(() => onRestoreSpark?.(spark.id) ?? null)}
+          >
+            Restore Spark
+          </button>
+        )}
+        {!plan.linkedSparkId && (
+          <button
+            type="button"
+            className="ahead-view__text-action"
+            onClick={() => runAction(() => onAddSpark?.(plan) ?? null)}
+          >
+            Add Spark
+          </button>
+        )}
+        {linkedSparkMissing && (
+          <button
+            type="button"
+            className="ahead-view__text-action"
+            onClick={() => runAction(() => onAddSpark?.(plan) ?? null)}
+          >
+            Create replacement Spark
+          </button>
+        )}
+      </div>
+      {actionError && <p className="ahead-view__plan-warning" role="alert">{actionError}</p>}
+    </div>
+  );
 }
 
 function PlanningCard({
@@ -72,94 +230,21 @@ function PlanningCard({
   onRestoreSpark?: (sparkId: string) => string | null;
   onAddNextStep?: () => void;
 }) {
-  const [actionError, setActionError] = useState('');
-  const linkedSparkMissing = Boolean(plan?.linkedSparkId && !spark);
-  const completed = Boolean(spark?.completed);
-  const archived = Boolean(spark?.archived);
-
-  function runAction(action: (() => string | null) | undefined) {
-    if (!action) return;
-    const result = action();
-    setActionError(result ?? '');
-  }
-
   return (
     <article className={`ahead-view__planning-card${plan ? ' ahead-view__planning-card--started' : ''}`}>
       {plan && <span className="ahead-view__plan-started">Plan started</span>}
       <h3>{sourceName}</h3>
       <p className="ahead-view__planning-event-date">{eventDateLabel}</p>
       {plan ? (
-        <>
-          <div className="ahead-view__next-step">
-            <span className="ahead-view__next-step-label">NEXT STEP</span>
-            <p>{plan.firstStep}</p>
-            <span className="ahead-view__next-step-date">
-              Work on it {formatPlanningDate(plan.revisitDate)}
-            </span>
-          </div>
-          {linkedSparkMissing && (
-            <p className="ahead-view__plan-warning" role="status">
-              The linked Spark is unavailable. No replacement was created.
-            </p>
-          )}
-          {completed && (
-            <p className="ahead-view__plan-completed" role="status">Preparation step complete</p>
-          )}
-          {archived && (
-            <p className="ahead-view__plan-warning" role="status">The linked Spark is archived.</p>
-          )}
-          <div className="ahead-view__planning-actions">
-            <button type="button" className="ahead-view__text-action" onClick={() => onEditPlan?.('edit')}>
-              Edit plan
-            </button>
-            {spark && (
-              <button
-                type="button"
-                className="ahead-view__text-action"
-                onClick={() => onViewSpark?.(spark.id)}
-              >
-                View Spark
-              </button>
-            )}
-            {completed && (
-              <button
-                type="button"
-                className="ahead-view__text-action"
-                onClick={() => onAddNextStep?.()}
-              >
-                Add next step
-              </button>
-            )}
-            {archived && spark && (
-              <button
-                type="button"
-                className="ahead-view__text-action"
-                onClick={() => runAction(() => onRestoreSpark?.(spark.id) ?? null)}
-              >
-                Restore Spark
-              </button>
-            )}
-            {!plan.linkedSparkId && (
-              <button
-                type="button"
-                className="ahead-view__text-action"
-                onClick={() => runAction(() => onAddSpark?.(plan) ?? null)}
-              >
-                Add Spark
-              </button>
-            )}
-            {linkedSparkMissing && (
-              <button
-                type="button"
-                className="ahead-view__text-action"
-                onClick={() => runAction(() => onAddSpark?.(plan) ?? null)}
-              >
-                Create replacement Spark
-              </button>
-            )}
-          </div>
-          {actionError && <p className="ahead-view__plan-warning" role="alert">{actionError}</p>}
-        </>
+        <PlanningPlanDetails
+          plan={plan}
+          {...(spark ? { spark } : {})}
+          onEditPlan={() => onEditPlan?.('edit')}
+          {...(onViewSpark ? { onViewSpark } : {})}
+          {...(onAddSpark ? { onAddSpark } : {})}
+          {...(onRestoreSpark ? { onRestoreSpark } : {})}
+          {...(onAddNextStep ? { onAddNextStep } : {})}
+        />
       ) : (
         <button type="button" className="ahead-view__make-plan" onClick={onMakePlan}>
           Make a plan
@@ -172,96 +257,50 @@ function PlanningCard({
 function PlanningDateFooter({
   occurrences,
   currentDate,
-  broadLabel,
-  priorityPeriod
+  title
 }: {
   occurrences: readonly SurveyAheadItem[];
   currentDate: string;
-  broadLabel?: string;
-  priorityPeriod?: RhythmPriorityPeriod;
+  title: string;
 }) {
   const [expanded, setExpanded] = useState(false);
   const distinct = [...new Map(occurrences.map(item => [item.date, item])).values()]
     .sort((left, right) => left.date.localeCompare(right.date));
-  const first = broadLabel ? null : distinct[0];
-  const additionalCount = Math.max(0, distinct.length - (first ? 1 : 0));
-  const priorityEnd = priorityPeriod ? inclusivePriorityEndDate(priorityPeriod) : null;
-  const priorityLabel = priorityPeriod
-    ? `Priority period: ${priorityEnd
-      ? `${formatRhythmPriorityDate(priorityPeriod.startDate, { month: 'short', day: 'numeric' })} – ${formatRhythmPriorityDate(priorityEnd, { month: 'short', day: 'numeric', year: 'numeric' })}`
-      : 'until you turn it off'}`
-    : null;
-  if (!first && !broadLabel && !priorityLabel) return null;
+  const first = distinct[0];
+  if (!first) return null;
+  const additional = distinct.slice(1);
   return (
-    <div className="ahead-view__planning-dates">
-      {broadLabel
-        ? <span className="ahead-view__broad-date">{broadLabel}</span>
-        : first && (
-          <>
-            <span className="ahead-view__due-day">{relativeDay(first.date, currentDate)}</span>
-            {additionalCount > 0 && (
-              <button
-                type="button"
-                className="ahead-view__date-disclosure"
-                aria-expanded={expanded}
-                onClick={() => setExpanded(value => !value)}
-              >
-                +{additionalCount} {additionalCount === 1 ? 'date' : 'dates'}
-              </button>
-            )}
-            {expanded && (
-              <ul className="ahead-view__expanded-dates">
-                {distinct.slice(1).map(item => (
-                  <li key={item.id}>
-                    <span>{relativeDay(item.date, currentDate)}</span>
-                    {item.date !== currentDate && <span>{formatDate(item.date, { weekday: 'short' })}</span>}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </>
-        )}
-      {priorityLabel && <span className="ahead-view__priority-period">{priorityLabel}</span>}
+    <div className="ahead-view__date-list">
+      <span className="ahead-view__card-date">
+        {first.endDate && first.endDate > first.date
+          ? formatPlanningDateRange(first.date, first.endDate)
+          : aheadDateLabel(first.date, currentDate)}
+      </span>
+      {additional.length > 0 && (
+        <>
+          <button
+            type="button"
+            className="ahead-view__date-disclosure"
+            aria-label={`Show ${additional.length} more ${additional.length === 1 ? 'date' : 'dates'} for ${title}`}
+            aria-expanded={expanded}
+            onClick={() => setExpanded(value => !value)}
+          >
+            +{additional.length} {additional.length === 1 ? 'date' : 'dates'}
+          </button>
+          {expanded && (
+            <ul className="ahead-view__expanded-dates">
+              {additional.map(item => (
+                <li key={item.id}>
+                  {item.endDate && item.endDate > item.date
+                    ? formatPlanningDateRange(item.date, item.endDate)
+                    : aheadDateLabel(item.date, currentDate)}
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
     </div>
-  );
-}
-
-function isDailyRhythm(item: SurveyAheadItem): boolean {
-  return item.kind === 'rhythm' && (
-    item.schedule?.frequency === 'daily'
-    || item.schedule?.frequency === 'custom'
-      && item.schedule.unit === 'days'
-      && item.schedule.interval === 1
-  );
-}
-
-function isBroadSchedule(item: SurveyAheadItem): boolean {
-  const schedule = item.schedule;
-  return Boolean(schedule && (
-    schedule.frequency === 'monthly'
-    || schedule.frequency === 'quarterly'
-    || schedule.frequency === 'yearly'
-    || schedule.frequency === 'custom' && (schedule.unit === 'months' || schedule.unit === 'years')
-  ));
-}
-
-function priorityAction(
-  item: SurveyAheadItem,
-  evaluationInstant: Date,
-  localTimeZone: string,
-  statusHandlers: RhythmStatusHandlers
-) {
-  if (!item.rhythm || !item.schedule) return null;
-  const timeZone = item.rhythm.scoring?.timeZone
-    ?? item.rhythm.createdTimeZone
-    ?? localTimeZone;
-  return (
-    <RhythmStatusActions
-      rhythm={item.rhythm}
-      currentDate={localDateInTimeZone(evaluationInstant, timeZone)}
-      evaluationInstant={evaluationInstant}
-      {...statusHandlers}
-    />
   );
 }
 
@@ -277,340 +316,438 @@ type RhythmStatusHandlers = {
   onEndSnooze: (rhythmId: string, periodId: string) => string | null;
 };
 
-type ThisWeekRowData = {
-  id: string;
-  item: SurveyAheadItem;
+type AheadCardEntry = {
+  key: string;
+  item?: SurveyAheadItem;
+  rhythm?: RhythmPreview;
   occurrences: readonly SurveyAheadItem[];
-  expandable: boolean;
+  group: 'this-week' | 'coming-up' | 'snoozed';
+  plans: PlanningPlan[];
+  planningWindowOpen: boolean;
 };
 
-function groupThisWeek(items: readonly SurveyAheadItem[]): ThisWeekRowData[] {
-  const groups = new Map<string, ThisWeekRowData>();
-  for (const item of items) {
-    const rhythmId = item.rhythm?.id;
-    const prayerId = item.prayerRequest?.id;
-    const expandable = isDailyRhythm(item) || item.kind === 'prayer';
-    const id = isDailyRhythm(item) && rhythmId
-      ? `daily:${rhythmId}`
-      : item.kind === 'prayer' && prayerId
-        ? `prayer:${prayerId}`
-        : item.id;
-    const current = groups.get(id);
-    if (current) {
-      groups.set(id, { ...current, occurrences: [...current.occurrences, item] });
-    } else {
-      groups.set(id, { id, item, occurrences: [item], expandable });
-    }
-  }
-  return [...groups.values()].sort((left, right) =>
-    left.occurrences[0]!.date.localeCompare(right.occurrences[0]!.date)
-    || left.item.title.localeCompare(right.item.title)
-  );
-}
+type PlanRequest = {
+  sourceKind: PlanningSourceKind;
+  sourceId: string;
+  sourceName: string;
+  occurrenceDate: string;
+  eventDateLabel: string;
+  mode: PlanningDialogMode;
+  plan?: PlanningPlan;
+};
 
-function ItemRow({
-  item,
-  currentDate,
-  group,
-  onOpenDetails,
-  onPersonSelect,
-  evaluationInstant,
-  localTimeZone,
-  statusHandlers
-}: {
-  item: SurveyAheadItem;
-  currentDate: string;
-  group: SurveyAheadGroupId;
-  onOpenDetails: (rhythmId: string, event: MouseEvent<HTMLButtonElement>) => void;
-  onPersonSelect: (personId: PersonPreview['id']) => void;
-  evaluationInstant: Date;
-  localTimeZone: string;
-  statusHandlers: RhythmStatusHandlers;
-}) {
-  const dueLabel = group === 'later' && isBroadSchedule(item)
-    ? item.periodLabel
-    : group === 'plan'
-      ? formatDate(item.date, { weekday: 'short' })
-      : relativeDay(item.date, currentDate);
-  const activePriority = item.rhythm?.priority
-    && isRhythmPriorityActiveOnDate(item.rhythm.priority, item.date)
-    ? item.rhythm.priority
-    : undefined;
-  const headerAction = item.rhythm && item.schedule
-    ? priorityAction(item, evaluationInstant, localTimeZone, statusHandlers)
-    : null;
-
-  if (item.rhythm) {
-    const footer = (
-      <PlanningDateFooter
-        occurrences={[item]}
-        currentDate={currentDate}
-        {...(group === 'later' && isBroadSchedule(item) ? { broadLabel: dueLabel } : {})}
-        {...(activePriority ? { priorityPeriod: activePriority } : {})}
-      />
-    );
-    return (
-      <li className="ahead-view__item">
-        <RhythmCard
-          variant="planning"
-          rhythm={item.rhythm}
-          {...(item.people ? { people: item.people } : {})}
-          priorityDate={item.date}
-          statusInstant={evaluationInstant}
-          onPersonSelect={onPersonSelect}
-          onDetails={event => onOpenDetails(item.rhythm!.id, event)}
-          {...(headerAction ? { planningHeaderAction: headerAction } : {})}
-          planningFooter={footer}
-        />
-      </li>
-    );
-  }
-  if (item.kind === 'prayer' && item.prayerRequest) {
-    const owner = item.person;
-    return (
-      <li className="ahead-view__item ahead-view__prayer-item">
-        <PersonPrayerCard
-          request={item.prayerRequest}
-          {...(owner ? { owner, person: owner } : {})}
-          sharedPeople={[]}
-          today={currentDate}
-          timeZone={localTimeZone}
-          showOwner={false}
-          themeVariant="survey-ahead"
-          onPray={() => undefined}
-          onTransition={() => undefined}
-          onEdit={() => undefined}
-          planning={{
-            footer: (
-              <PlanningDateFooter occurrences={[item]} currentDate={currentDate} />
-            )
-          }}
-        />
-      </li>
-    );
-  }
+function rhythmStatusActions(
+  rhythm: RhythmPreview,
+  evaluationInstant: Date,
+  localTimeZone: string,
+  statusHandlers: RhythmStatusHandlers
+) {
+  const timeZone = rhythm.scoring?.timeZone
+    ?? rhythm.createdTimeZone
+    ?? localTimeZone;
   return (
-    <li className={`ahead-view__item ahead-view__item--${group}`}>
-      <div className="ahead-view__item-main">
-        <div className="ahead-view__item-title-line">
-          <strong className="ahead-view__item-title">{item.title}</strong>
-          <span className="ahead-view__due-day">{dueLabel}</span>
-        </div>
-        {item.periodLabel && <div className="ahead-view__item-context">{item.periodLabel}</div>}
-      </div>
-    </li>
+    <RhythmStatusActions
+      rhythm={rhythm}
+      currentDate={localDateInTimeZone(evaluationInstant, timeZone)}
+      evaluationInstant={evaluationInstant}
+      {...statusHandlers}
+    />
   );
 }
 
-function ThisWeekRow({
-  row,
+function priorityStatusLabel(
+  period: RhythmPriorityPeriod,
+  currentDate: string
+): string {
+  const endDate = inclusivePriorityEndDate(period);
+  if (!endDate) return 'Prioritized · Until you turn it off';
+  const endLabel = formatDate(endDate, {
+    weekday: 'short',
+    ...(endDate.slice(0, 4) !== currentDate.slice(0, 4) ? { year: 'numeric' } : {})
+  });
+  return `Prioritized · through ${endLabel}`;
+}
+
+function PlanActionButton({
+  title,
+  existing,
+  onClick
+}: {
+  title: string;
+  existing: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="ahead-view__plan-action"
+      aria-label={`${existing ? 'Edit plan for' : 'Plan'} ${title}`}
+      onClick={onClick}
+    >
+      <TaskListIcon />
+      {existing ? 'Edit plan' : 'Plan'}
+    </button>
+  );
+}
+
+function OccurrenceChoice({
+  title,
+  items,
+  currentDate,
+  plans,
+  onChoose,
+  onCancel
+}: {
+  title: string;
+  items: readonly SurveyAheadItem[];
+  currentDate: string;
+  plans: readonly PlanningPlan[];
+  onChoose: (item: SurveyAheadItem) => void;
+  onCancel: () => void;
+}) {
+  if (items.length < 2) return null;
+  return (
+    <div className="ahead-view__occurrence-choice" role="group" aria-label={`Choose an occurrence for ${title}`}>
+      <p>Which date would you like to plan?</p>
+      <div>
+        {items.map(item => {
+          const existing = planningPlanForOccurrence(item, plans);
+          const date = aheadDateLabel(item.date, currentDate);
+          return (
+            <button type="button" key={item.id} onClick={() => onChoose(item)}>
+              {existing ? 'Edit plan' : 'Plan'} · {date}
+            </button>
+          );
+        })}
+        <button type="button" className="ahead-view__occurrence-cancel" onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function EntryPlanDetails({
+  entry,
+  personSparks,
+  onOpenSavedPlan,
+  onAddPlanningSpark,
+  onRestorePlanningSpark,
+  onViewSpark,
+  onAddNextStep
+}: {
+  entry: AheadCardEntry;
+  personSparks: readonly PersonSpark[];
+  onOpenSavedPlan: (plan: PlanningPlan, mode: PlanningDialogMode) => void;
+  onAddPlanningSpark: (plan: PlanningPlan) => string | null;
+  onRestorePlanningSpark: (sparkId: string) => string | null;
+  onViewSpark: (sparkId: string) => void;
+  onAddNextStep: (plan: PlanningPlan) => void;
+}) {
+  if (entry.plans.length === 0) return null;
+  const [first, ...more] = entry.plans;
+  const firstSpark = first?.linkedSparkId
+    ? personSparks.find(item => item.id === first.linkedSparkId)
+    : undefined;
+  return (
+    <div className="ahead-view__entry-plans">
+      {first && (
+        <PlanningPlanDetails
+          plan={first}
+          {...(firstSpark ? { spark: firstSpark } : {})}
+          onViewSpark={onViewSpark}
+          onAddSpark={onAddPlanningSpark}
+          onRestoreSpark={onRestorePlanningSpark}
+          onAddNextStep={() => onAddNextStep(first)}
+        />
+      )}
+      {more.length > 0 && (
+        <details className="ahead-view__more-plans">
+          <summary>More plans · {more.length}</summary>
+          {more.map(plan => {
+            const spark = plan.linkedSparkId
+              ? personSparks.find(item => item.id === plan.linkedSparkId)
+              : undefined;
+            return (
+              <div className="ahead-view__more-plan" key={plan.id}>
+                <p>{formatPlanningDateRange(plan.occurrenceDate)}</p>
+                <PlanningPlanDetails
+                  plan={plan}
+                  {...(spark ? { spark } : {})}
+                  onEditPlan={() => onOpenSavedPlan(plan, 'edit')}
+                  onViewSpark={onViewSpark}
+                  onAddSpark={onAddPlanningSpark}
+                  onRestoreSpark={onRestorePlanningSpark}
+                  onAddNextStep={() => onAddNextStep(plan)}
+                />
+              </div>
+            );
+          })}
+        </details>
+      )}
+    </div>
+  );
+}
+
+function RhythmAheadCard({
+  entry,
   selection,
-  onOpenDetails,
-  onPersonSelect,
   evaluationInstant,
   localTimeZone,
-  statusHandlers
+  statusHandlers,
+  occurrenceChoice,
+  onOpenDetails,
+  onPersonSelect,
+  onPlan,
+  onChooseOccurrence,
+  onCancelOccurrenceChoice,
+  personSparks,
+  onOpenSavedPlan,
+  onAddPlanningSpark,
+  onRestorePlanningSpark,
+  onViewSpark,
+  onAddNextStep
 }: {
-  row: ThisWeekRowData;
+  entry: AheadCardEntry;
   selection: SurveyAheadSelection;
-  onOpenDetails: (rhythmId: string, event: MouseEvent<HTMLButtonElement>) => void;
-  onPersonSelect: (personId: PersonPreview['id']) => void;
   evaluationInstant: Date;
   localTimeZone: string;
   statusHandlers: RhythmStatusHandlers;
+  occurrenceChoice: { entryKey: string; items: readonly SurveyAheadItem[] } | null;
+  onOpenDetails: (rhythmId: string, event: MouseEvent<HTMLButtonElement>) => void;
+  onPersonSelect: (personId: PersonPreview['id']) => void;
+  onPlan: (entry: AheadCardEntry) => void;
+  onChooseOccurrence: (item: SurveyAheadItem) => void;
+  onCancelOccurrenceChoice: () => void;
+  personSparks: readonly PersonSpark[];
+  onOpenSavedPlan: (plan: PlanningPlan, mode: PlanningDialogMode) => void;
+  onAddPlanningSpark: (plan: PlanningPlan) => string | null;
+  onRestorePlanningSpark: (sparkId: string) => string | null;
+  onViewSpark: (sparkId: string) => void;
+  onAddNextStep: (plan: PlanningPlan) => void;
 }) {
-  if (!row.expandable) {
-    return (
-      <ItemRow
-        item={row.item}
-        currentDate={selection.currentDate}
-        group="this-week"
-        onOpenDetails={onOpenDetails}
-        onPersonSelect={onPersonSelect}
-        evaluationInstant={evaluationInstant}
-        localTimeZone={localTimeZone}
-        statusHandlers={statusHandlers}
+  const rhythm = entry.rhythm ?? entry.item?.rhythm;
+  if (!rhythm) return null;
+  const firstItem = entry.occurrences[0];
+  const activePriorityItem = entry.occurrences.find(item =>
+    item.rhythm?.priority && isRhythmPriorityActiveOnDate(item.rhythm.priority, item.date)
+  );
+  const priorityPeriod = activePriorityItem?.rhythm?.priority;
+  const priorityDate = activePriorityItem?.date ?? firstItem?.date ?? selection.currentDate;
+  const people = firstItem?.people;
+  const sourceLabel = people?.length
+    ? people.map(person => person.displayName).join(', ')
+    : rhythm.cadence;
+  const selectableOccurrences = entry.occurrences.filter(item => planningSourceForAheadItem(item));
+  const hasPlan = entry.plans.length > 0;
+  const planAction = selectableOccurrences.length > 0
+    ? (
+      <PlanActionButton
+        title={rhythm.title}
+        existing={hasPlan}
+        onClick={() => onPlan(entry)}
       />
-    );
-  }
-  const firstDate = row.occurrences[0]!.date;
-  const activePriority = row.item.rhythm?.priority
-    && isRhythmPriorityActiveOnDate(row.item.rhythm.priority, firstDate)
-    ? row.item.rhythm.priority
-    : undefined;
-  const headerAction = row.item.rhythm && row.item.schedule
-    ? priorityAction(row.item, evaluationInstant, localTimeZone, statusHandlers)
+    )
+    : null;
+  const choice = occurrenceChoice?.entryKey === entry.key
+    ? (
+      <OccurrenceChoice
+        title={rhythm.title}
+        items={occurrenceChoice.items}
+        currentDate={selection.currentDate}
+        plans={entry.plans}
+        onChoose={onChooseOccurrence}
+        onCancel={onCancelOccurrenceChoice}
+      />
+    )
     : null;
 
   return (
     <li className="ahead-view__item">
-      {row.item.rhythm
-        ? (
-          <RhythmCard
-            variant="planning"
-            rhythm={row.item.rhythm}
-            {...(row.item.people ? { people: row.item.people } : {})}
-            priorityDate={firstDate}
-            statusInstant={evaluationInstant}
-            onPersonSelect={onPersonSelect}
-            onDetails={event => onOpenDetails(row.item.rhythm!.id, event)}
-            {...(headerAction ? { planningHeaderAction: headerAction } : {})}
-            planningFooter={(
-              <PlanningDateFooter
-                occurrences={row.occurrences}
-                currentDate={selection.currentDate}
-                {...(activePriority ? { priorityPeriod: activePriority } : {})}
-              />
-            )}
-          />
-        )
-        : row.item.kind === 'prayer' && row.item.prayerRequest
-          ? (
-            <PersonPrayerCard
-              request={row.item.prayerRequest}
-              {...(row.item.person ? { person: row.item.person, owner: row.item.person } : {})}
-              sharedPeople={[]}
-              today={selection.currentDate}
-              timeZone={localTimeZone}
-              showOwner={false}
-              themeVariant="survey-ahead"
-              onPray={() => undefined}
-              onTransition={() => undefined}
-              onEdit={() => undefined}
-              planning={{
-                footer: (
-                  <PlanningDateFooter
-                    occurrences={row.occurrences}
-                    currentDate={selection.currentDate}
-                  />
-                )
-              }}
+      <RhythmCard
+        variant="planning"
+        rhythm={rhythm}
+        {...(people ? { people } : {})}
+        priorityDate={priorityDate}
+        statusInstant={evaluationInstant}
+        onPersonSelect={onPersonSelect}
+        onDetails={event => onOpenDetails(rhythm.id, event)}
+        planningMeta={(
+          <div className="ahead-view__card-meta">
+            <span className="ahead-view__card-source">{sourceLabel}</span>
+            {firstItem
+              ? (
+                <PlanningDateFooter
+                  occurrences={entry.occurrences}
+                  currentDate={selection.currentDate}
+                  title={rhythm.title}
+                />
+              )
+              : <span className="ahead-view__card-date">No upcoming date in this horizon</span>}
+          </div>
+        )}
+        {...(priorityPeriod || entry.planningWindowOpen && !hasPlan
+          ? {
+            planningStatus: (
+              <div className="ahead-view__status-line">
+                {priorityPeriod && (
+                  <p className="ahead-view__priority-status" role="status">
+                    <RhythmPriorityStar filled />
+                    {priorityStatusLabel(priorityPeriod, selection.currentDate)}
+                  </p>
+                )}
+                {entry.planningWindowOpen && !hasPlan && (
+                  <p className="ahead-view__plan-now">Plan now</p>
+                )}
+              </div>
+            )
+          }
+          : {})}
+        {...(entry.plans.length > 0 ? {
+          planningSummary: (
+            <EntryPlanDetails
+              entry={entry}
+              personSparks={personSparks}
+              onOpenSavedPlan={onOpenSavedPlan}
+              onAddPlanningSpark={onAddPlanningSpark}
+              onRestorePlanningSpark={onRestorePlanningSpark}
+              onViewSpark={onViewSpark}
+              onAddNextStep={onAddNextStep}
             />
           )
-          : null}
+        } : {})}
+        planningActions={(
+          <>
+            {rhythmStatusActions(rhythm, evaluationInstant, localTimeZone, statusHandlers)}
+            {planAction}
+            {choice}
+          </>
+        )}
+      />
     </li>
   );
 }
 
-function AheadSection({
-  title,
-  group,
-  items,
+function OtherAheadCard({
+  entry,
   selection,
-  onOpenDetails,
-  onPersonSelect,
-  evaluationInstant,
-  localTimeZone,
-  statusHandlers
+  occurrenceChoice,
+  onPlan,
+  onChooseOccurrence,
+  onCancelOccurrenceChoice,
+  personSparks,
+  onOpenSavedPlan,
+  onAddPlanningSpark,
+  onRestorePlanningSpark,
+  onViewSpark,
+  onAddNextStep
 }: {
-  title: string;
-  group: SurveyAheadGroupId;
-  items: readonly SurveyAheadItem[];
+  entry: AheadCardEntry;
   selection: SurveyAheadSelection;
-  onOpenDetails: (rhythmId: string, event: MouseEvent<HTMLButtonElement>) => void;
-  onPersonSelect: (personId: PersonPreview['id']) => void;
-  evaluationInstant: Date;
-  localTimeZone: string;
-  statusHandlers: RhythmStatusHandlers;
+  occurrenceChoice: { entryKey: string; items: readonly SurveyAheadItem[] } | null;
+  onPlan: (entry: AheadCardEntry) => void;
+  onChooseOccurrence: (item: SurveyAheadItem) => void;
+  onCancelOccurrenceChoice: () => void;
+  personSparks: readonly PersonSpark[];
+  onOpenSavedPlan: (plan: PlanningPlan, mode: PlanningDialogMode) => void;
+  onAddPlanningSpark: (plan: PlanningPlan) => string | null;
+  onRestorePlanningSpark: (sparkId: string) => string | null;
+  onViewSpark: (sparkId: string) => void;
+  onAddNextStep: (plan: PlanningPlan) => void;
 }) {
-  const isLater = group === 'later';
-  if (items.length === 0) return null;
-  const thisWeekRows = group === 'this-week' ? groupThisWeek(items) : [];
-  const itemList = group === 'this-week'
-    ? thisWeekRows.map(row => (
-      <ThisWeekRow
-        key={row.id}
-        row={row}
-        selection={selection}
-        onOpenDetails={onOpenDetails}
-        onPersonSelect={onPersonSelect}
-        evaluationInstant={evaluationInstant}
-        localTimeZone={localTimeZone}
-        statusHandlers={statusHandlers}
-      />
-    ))
-    : items.map(item => (
-      <ItemRow
-        key={item.id}
-        item={item}
+  const item = entry.item;
+  if (!item) return null;
+  const source = planningSourceForAheadItem(item);
+  const hasPlan = entry.plans.length > 0;
+  const choice = occurrenceChoice?.entryKey === entry.key
+    ? (
+      <OccurrenceChoice
+        title={item.title}
+        items={occurrenceChoice.items}
         currentDate={selection.currentDate}
-        group={group}
-        onOpenDetails={onOpenDetails}
-        onPersonSelect={onPersonSelect}
-        evaluationInstant={evaluationInstant}
-        localTimeZone={localTimeZone}
-        statusHandlers={statusHandlers}
+        plans={entry.plans}
+        onChoose={onChooseOccurrence}
+        onCancel={onCancelOccurrenceChoice}
       />
-    ));
-  const instruction = group === 'this-week'
-    ? 'Star what you want to focus on this week.'
-    : 'Star what you want to prioritize.';
+    )
+    : null;
   return (
-    isLater
-      ? (
-        <details className="weekly-review__section ahead-view__section ahead-view__section--distant">
-          <summary className="ahead-view__section-summary" id={`ahead-${group}-heading`}>
-            <span>{title}</span>
-            <span className="weekly-review__count" aria-label={`${items.length} items`}>{items.length}</span>
-            <span className="ahead-view__section-chevron" aria-hidden="true" />
-          </summary>
-          <p className="ahead-view__instruction">{instruction}</p>
-          <ul className="ahead-view__items">{itemList}</ul>
-        </details>
-      )
-      : (
-        <section className="weekly-review__section ahead-view__section" aria-labelledby={`ahead-${group}-heading`}>
-          <h2 id={`ahead-${group}-heading`}>
-            <span>{title}</span>
-            <span className="weekly-review__count" aria-label={`${items.length} items`}>{items.length}</span>
-          </h2>
-          <p className="ahead-view__instruction">{instruction}</p>
-          <ul className="ahead-view__items">{itemList}</ul>
-        </section>
-      )
+    <li className="ahead-view__item">
+      <article className="ahead-view__source-card">
+        {entry.planningWindowOpen && !hasPlan && (
+          <span className="ahead-view__plan-now">Plan now</span>
+        )}
+        <h3>{item.title}</h3>
+        <div className="ahead-view__card-meta">
+          <span className="ahead-view__card-source">{item.periodLabel}</span>
+          <PlanningDateFooter
+            occurrences={entry.occurrences}
+            currentDate={selection.currentDate}
+            title={item.title}
+          />
+        </div>
+        {entry.plans.length > 0 && (
+          <EntryPlanDetails
+            entry={entry}
+            personSparks={personSparks}
+            onOpenSavedPlan={onOpenSavedPlan}
+            onAddPlanningSpark={onAddPlanningSpark}
+            onRestorePlanningSpark={onRestorePlanningSpark}
+            onViewSpark={onViewSpark}
+            onAddNextStep={onAddNextStep}
+          />
+        )}
+        {source && (
+          <div className="ahead-view__source-actions">
+            <PlanActionButton
+              title={item.title}
+              existing={hasPlan}
+              onClick={() => onPlan(entry)}
+            />
+            {choice}
+          </div>
+        )}
+      </article>
+    </li>
   );
 }
 
-function PrioritiesSection({
-  items,
+function PrayerAheadCard({
+  entry,
   selection,
-  onOpenDetails,
-  onPersonSelect,
-  evaluationInstant,
-  localTimeZone,
-  statusHandlers
+  localTimeZone
 }: {
-  items: readonly SurveyAheadItem[];
+  entry: AheadCardEntry;
   selection: SurveyAheadSelection;
-  onOpenDetails: (rhythmId: string, event: MouseEvent<HTMLButtonElement>) => void;
-  onPersonSelect: (personId: PersonPreview['id']) => void;
-  evaluationInstant: Date;
   localTimeZone: string;
-  statusHandlers: RhythmStatusHandlers;
 }) {
-  if (items.length === 0) return null;
+  const item = entry.item;
+  if (!item?.prayerRequest) return null;
+  const owner = item.person;
   return (
-    <section className="weekly-review__section ahead-view__section ahead-view__priorities" aria-labelledby="ahead-priorities-heading">
-      <header className="weekly-review__section-heading">
-        <h2 id="ahead-priorities-heading">Your priorities</h2>
-        <p>Priority periods appear on each Rhythm.</p>
-      </header>
-      <ul className="ahead-view__items">
-        {items.map(item => (
-          <ItemRow
-            key={item.id}
-            item={item}
-            currentDate={selection.currentDate}
-            group={item.group}
-            onOpenDetails={onOpenDetails}
-            onPersonSelect={onPersonSelect}
-            evaluationInstant={evaluationInstant}
-            localTimeZone={localTimeZone}
-            statusHandlers={statusHandlers}
-          />
-        ))}
-      </ul>
-    </section>
+    <li className="ahead-view__item ahead-view__prayer-item">
+      <PersonPrayerCard
+        request={item.prayerRequest}
+        {...(owner ? { owner, person: owner } : {})}
+        sharedPeople={[]}
+        today={selection.currentDate}
+        timeZone={localTimeZone}
+        showOwner={false}
+        themeVariant="survey-ahead"
+        onPray={() => undefined}
+        onTransition={() => undefined}
+        onEdit={() => undefined}
+        planning={{
+          footer: (
+            <PlanningDateFooter
+              occurrences={entry.occurrences}
+              currentDate={selection.currentDate}
+              title={item.title}
+            />
+          )
+        }}
+      />
+    </li>
   );
 }
 
@@ -623,6 +760,7 @@ export function AheadView({
   statusHandlers,
   planningSettings,
   planningPlans,
+  rhythmSources,
   personSparks,
   onSavePlan,
   onAddPlanningSpark,
@@ -639,6 +777,7 @@ export function AheadView({
   statusHandlers: RhythmStatusHandlers;
   planningSettings: readonly PlanningSetting[];
   planningPlans: readonly PlanningPlan[];
+  rhythmSources: readonly RhythmPreview[];
   personSparks: readonly PersonSpark[];
   onSavePlan: (
     plan: PlanningPlan,
@@ -651,24 +790,17 @@ export function AheadView({
   requestedPlanId?: string | null;
   onRequestedPlanHandled?: () => void;
 }) {
-  const [planRequest, setPlanRequest] = useState<{
-    sourceKind: PlanningSourceKind;
-    sourceId: string;
-    sourceName: string;
-    occurrenceDate: string;
-    eventDateLabel: string;
-    mode: PlanningDialogMode;
-    plan?: PlanningPlan;
+  const [planRequest, setPlanRequest] = useState<PlanRequest | null>(null);
+  const [occurrenceChoice, setOccurrenceChoice] = useState<{
+    entryKey: string;
+    items: readonly SurveyAheadItem[];
   } | null>(null);
   const allItems = [
     ...selection.priorities,
     ...selection.thisWeek,
     ...selection.timeToPlan,
     ...selection.laterThisYear
-  ].filter((item, index, items) =>
-    (item.kind === 'rhythm' || item.kind === 'information' || item.kind === 'occasion')
-    && items.findIndex(candidate => candidate.id === item.id) === index
-  );
+  ].filter((item, index, items) => items.findIndex(candidate => candidate.id === item.id) === index);
   const candidates = allItems.flatMap(item => {
     const source = planningSourceForAheadItem(item);
     return source ? [{ item, ...source }] : [];
@@ -677,58 +809,134 @@ export function AheadView({
     `${setting.sourceKind}:${setting.sourceId}`,
     setting
   ]));
-  const startEntries = candidates.flatMap(candidate => {
-    const existing = planningPlanForOccurrence(candidate.item, planningPlans);
-    const setting = planSettings.get(`${candidate.sourceKind}:${candidate.sourceId}`);
-    const planningWindowOpen = candidate.item.readyToPrepare === true
-      || (setting !== undefined
-        && planningStartDate(candidate.item.date, setting.leadTime) <= selection.currentDate);
-    if (!existing && !planningWindowOpen) return [];
+  const weekEnd = weekEndForDate(selection.currentDate);
+  const sixWeekEnd = addCalendarDays(selection.currentDate, 42);
+  const rhythmItems = new Map<string, { item: SurveyAheadItem; occurrences: SurveyAheadItem[] }>();
+  const otherEntries: AheadCardEntry[] = [];
+  for (const item of allItems) {
+    if (item.kind === 'rhythm' && item.rhythm) {
+      const key = `rhythm:${item.rhythm.id}`;
+      const existing = rhythmItems.get(key);
+      if (existing) existing.occurrences.push(item);
+      else rhythmItems.set(key, { item, occurrences: [item] });
+    } else if (item.kind === 'prayer' && item.prayerRequest) {
+      const key = `prayer:${item.prayerRequest.id}`;
+      const existing = rhythmItems.get(key);
+      if (existing) existing.occurrences.push(item);
+      else rhythmItems.set(key, { item, occurrences: [item] });
+    } else {
+      otherEntries.push({
+        key: `item:${item.id}`,
+        item,
+        occurrences: [item],
+        group: item.date <= weekEnd
+          ? 'this-week'
+          : 'coming-up',
+        plans: [],
+        planningWindowOpen: false
+      });
+    }
+  }
+  const entries = [...rhythmItems.entries()].map(([key, group]) => {
+    const occurrences = [...group.occurrences].sort((left, right) => left.date.localeCompare(right.date));
+    const firstItem = occurrences[0]!;
+    const rhythm = firstItem.rhythm;
+    const source = planningSourceForAheadItem(firstItem);
+    const setting = source ? planSettings.get(`${source.sourceKind}:${source.sourceId}`) : undefined;
+    const plans = occurrences.flatMap(item => {
+      const plan = planningPlanForOccurrence(item, planningPlans);
+      return plan ? [plan] : [];
+    }).filter((plan, index, plans) => plans.findIndex(candidate => candidate.id === plan.id) === index);
+    const planningWindowOpen = occurrences.some(item => {
+      if (item.readyToPrepare === true) return true;
+      if (!setting) return false;
+      const startsOn = planningStartDate(item.date, setting.leadTime);
+      return startsOn !== null && startsOn <= selection.currentDate;
+    });
+    return {
+      key,
+      item: firstItem,
+      ...(rhythm ? { rhythm } : {}),
+      occurrences,
+      group: firstItem.date <= weekEnd ? 'this-week' as const : 'coming-up' as const,
+      plans,
+      planningWindowOpen
+    };
+  });
+  otherEntries.forEach(entry => {
+    const source = entry.item ? planningSourceForAheadItem(entry.item) : null;
+    const setting = source ? planSettings.get(`${source.sourceKind}:${source.sourceId}`) : undefined;
+    const plan = entry.item ? planningPlanForOccurrence(entry.item, planningPlans) : undefined;
+    entry.plans = plan ? [plan] : [];
+    if (entry.item && setting) {
+      const startsOn = planningStartDate(entry.item.date, setting.leadTime);
+      entry.planningWindowOpen = startsOn !== null && startsOn <= selection.currentDate;
+    }
+  });
+  const snoozedEntries: AheadCardEntry[] = rhythmSources.flatMap(rhythm => {
+    if (!activeRhythmSnooze(rhythm.snoozePeriods, evaluationInstant)) return [];
+    const key = `rhythm:${rhythm.id}`;
+    const matching = allItems.filter(item => item.rhythm?.id === rhythm.id)
+      .sort((left, right) => left.date.localeCompare(right.date));
+    const plans = matching.flatMap(item => {
+      const plan = planningPlanForOccurrence(item, planningPlans);
+      return plan ? [plan] : [];
+    }).filter((plan, index, values) => values.findIndex(candidate => candidate.id === plan.id) === index);
     return [{
-      key: existing?.id ?? candidate.item.id,
-      sourceKind: candidate.sourceKind,
-      sourceId: candidate.sourceId,
-      sourceName: candidate.item.title,
-      eventDateLabel: formatPlanningDateRange(candidate.item.date, candidate.item.endDate),
-      item: candidate.item,
-      ...(existing ? { plan: existing } : {})
+      key,
+      ...(matching[0] ? { item: matching[0] } : {}),
+      rhythm,
+      occurrences: matching,
+      group: 'snoozed' as const,
+      plans,
+      planningWindowOpen: false
     }];
   });
-  const startKeys = new Set(startEntries.map(entry => entry.key));
-  const historicalEntries = planningPlans.flatMap(plan => {
+  const snoozedIds = new Set(snoozedEntries.map(entry => entry.rhythm?.id));
+  const visibleEntries = [...entries, ...otherEntries]
+    .filter(entry => !entry.rhythm || !snoozedIds.has(entry.rhythm.id));
+  visibleEntries.sort((left, right) =>
+    left.occurrences[0]!.date.localeCompare(right.occurrences[0]!.date)
+    || (left.item?.title ?? left.rhythm?.title ?? '').localeCompare(right.item?.title ?? right.rhythm?.title ?? '')
+  );
+  const thisWeekEntries = visibleEntries.filter(entry => entry.group === 'this-week');
+  const comingUpEntries = visibleEntries.filter(entry =>
+    entry.group === 'coming-up'
+    && (entry.planningWindowOpen || entry.occurrences.some(item => item.date <= sixWeekEnd))
+  ).sort((left, right) =>
+    Number(right.planningWindowOpen) - Number(left.planningWindowOpen)
+    || left.occurrences[0]!.date.localeCompare(right.occurrences[0]!.date)
+    || (left.item?.title ?? left.rhythm?.title ?? '').localeCompare(right.item?.title ?? right.rhythm?.title ?? '')
+  );
+  const laterEntries = visibleEntries.filter(entry =>
+    entry.group === 'coming-up'
+    && !entry.planningWindowOpen
+    && !entry.occurrences.some(item => item.date <= sixWeekEnd)
+  );
+  const representedPlanIds = new Set([
+    ...visibleEntries.flatMap(entry => entry.plans.map(plan => plan.id)),
+    ...snoozedEntries.flatMap(entry => entry.plans.map(plan => plan.id))
+  ]);
+  const historicalEntries = planningPlans.filter(plan => !representedPlanIds.has(plan.id)).map(plan => {
     const item = candidates.find(candidate =>
       candidate.sourceKind === plan.sourceKind
       && candidate.sourceId === plan.sourceId
       && candidate.item.date === plan.occurrenceDate
     )?.item;
-    const spark = plan.linkedSparkId
-      ? personSparks.find(item => item.id === plan.linkedSparkId)
+    const sourceRhythm = plan.sourceKind === 'rhythm'
+      ? rhythmSources.find(rhythm => rhythm.id === plan.sourceId)
       : undefined;
-    const isCurrent = item !== undefined
-      && item.date >= selection.currentDate
-      && !spark?.completed
-      && startKeys.has(plan.id);
-    if (isCurrent) return [];
-    return [{
+    const spark = plan.linkedSparkId
+      ? personSparks.find(candidate => candidate.id === plan.linkedSparkId)
+      : undefined;
+    return {
       key: plan.id,
-      sourceKind: plan.sourceKind,
-      sourceId: plan.sourceId,
-      sourceName: item?.title ?? 'Saved moment',
+      sourceName: item?.title ?? sourceRhythm?.title ?? 'Saved moment',
       eventDateLabel: formatPlanningDateRange(item?.date ?? plan.occurrenceDate, item?.endDate),
-      item,
       plan,
-      spark
-    }];
+      ...(spark ? { spark } : {})
+    };
   });
-  const availableItems = candidates.filter(candidate =>
-    !planningPlanForOccurrence(candidate.item, planningPlans)
-    && !startEntries.some(entry => entry.item.id === candidate.item.id)
-  );
-  const startGroups = new Map<string, typeof startEntries>();
-  for (const entry of startEntries) {
-    const groupKey = `${entry.sourceKind}:${entry.sourceId}`;
-    startGroups.set(groupKey, [...(startGroups.get(groupKey) ?? []), entry]);
-  }
   const currentPlanEntry = planRequest?.plan
     ? planRequest.plan
     : planRequest
@@ -737,9 +945,6 @@ export function AheadView({
           && plan.sourceId === planRequest.sourceId
           && plan.occurrenceDate === planRequest.occurrenceDate)
       : undefined;
-  const existingRequestPlan = planRequest
-    ? currentPlanEntry
-    : undefined;
   const existingRequestSetting = planRequest
     ? planningSettings.find(setting => setting.id === planningSettingId(
         planRequest.sourceKind,
@@ -751,55 +956,146 @@ export function AheadView({
     if (!requestedPlanId) return;
     const plan = planningPlans.find(item => item.id === requestedPlanId);
     if (plan) {
-        const sourceItem = candidates.find(candidate =>
-          candidate.sourceKind === plan.sourceKind
-          && candidate.sourceId === plan.sourceId
-          && candidate.item.date === plan.occurrenceDate
-        )?.item;
-        setPlanRequest({
-          sourceKind: plan.sourceKind,
-          sourceId: plan.sourceId,
-          sourceName: sourceItem?.title ?? 'Saved moment',
-          occurrenceDate: plan.occurrenceDate,
-          eventDateLabel: formatPlanningDateRange(sourceItem?.date ?? plan.occurrenceDate, sourceItem?.endDate),
-          mode: 'edit',
-          plan
-        });
+      const sourceItem = candidates.find(candidate =>
+        candidate.sourceKind === plan.sourceKind
+        && candidate.sourceId === plan.sourceId
+        && candidate.item.date === plan.occurrenceDate
+      )?.item;
+      const sourceRhythm = plan.sourceKind === 'rhythm'
+        ? rhythmSources.find(rhythm => rhythm.id === plan.sourceId)
+        : undefined;
+      setPlanRequest({
+        sourceKind: plan.sourceKind,
+        sourceId: plan.sourceId,
+        sourceName: sourceItem?.title ?? sourceRhythm?.title ?? 'Saved moment',
+        occurrenceDate: plan.occurrenceDate,
+        eventDateLabel: formatPlanningDateRange(sourceItem?.date ?? plan.occurrenceDate, sourceItem?.endDate),
+        mode: 'edit',
+        plan
+      });
     }
     onRequestedPlanHandled?.();
-  }, [requestedPlanId, planningPlans, selection, onRequestedPlanHandled]);
+  }, [requestedPlanId, planningPlans, selection, rhythmSources, onRequestedPlanHandled]);
 
-  function openPlanForItem(
-    item: SurveyAheadItem,
-    mode: PlanningDialogMode = 'new',
-    plan?: PlanningPlan
-  ) {
+  function openPlanForItem(item: SurveyAheadItem) {
     const source = planningSourceForAheadItem(item);
     if (!source) return;
+    const plan = planningPlanForOccurrence(item, planningPlans);
+    setOccurrenceChoice(null);
     setPlanRequest({
-        ...source,
-        sourceName: item.title,
-        occurrenceDate: item.date,
-        eventDateLabel: formatPlanningDateRange(item.date, item.endDate),
-        mode,
-        ...(plan ? { plan } : {})
+      ...source,
+      sourceName: item.title,
+      occurrenceDate: item.date,
+      eventDateLabel: formatPlanningDateRange(item.date, item.endDate),
+      mode: plan ? 'edit' : 'new',
+      ...(plan ? { plan } : {})
     });
   }
 
-  function openExistingPlan(
-    entry: (typeof historicalEntries)[number] | (typeof startEntries)[number],
+  function openPlanForEntry(entry: AheadCardEntry) {
+    const items = entry.occurrences.filter(item => planningSourceForAheadItem(item));
+    if (items.length === 0) return;
+    if (items.length > 1) {
+      setOccurrenceChoice({ entryKey: entry.key, items });
+      return;
+    }
+    openPlanForItem(items[0]!);
+  }
+
+  function openSavedPlan(
+    plan: PlanningPlan,
+    sourceName: string,
+    eventDateLabel: string,
     mode: PlanningDialogMode
   ) {
-    if (!entry.plan) return;
+    setOccurrenceChoice(null);
     setPlanRequest({
-        sourceKind: entry.plan.sourceKind,
-        sourceId: entry.plan.sourceId,
-        sourceName: entry.sourceName,
-        occurrenceDate: entry.plan.occurrenceDate,
-        eventDateLabel: entry.eventDateLabel,
-        mode,
-        plan: entry.plan
+      sourceKind: plan.sourceKind,
+      sourceId: plan.sourceId,
+      sourceName,
+      occurrenceDate: plan.occurrenceDate,
+      eventDateLabel,
+      mode,
+      plan
     });
+  }
+
+  function handleChooseOccurrence(item: SurveyAheadItem) {
+    openPlanForItem(item);
+  }
+
+  function renderEntry(entry: AheadCardEntry) {
+    if (entry.item?.kind === 'prayer') {
+      return (
+        <PrayerAheadCard
+          key={entry.key}
+          entry={entry}
+          selection={selection}
+          localTimeZone={localTimeZone}
+        />
+      );
+    }
+    if (entry.rhythm || entry.item?.rhythm) {
+      return (
+        <RhythmAheadCard
+          key={entry.key}
+          entry={entry}
+          selection={selection}
+          evaluationInstant={evaluationInstant}
+          localTimeZone={localTimeZone}
+          statusHandlers={statusHandlers}
+          occurrenceChoice={occurrenceChoice}
+          onOpenDetails={onOpenDetails}
+          onPersonSelect={onPersonSelect}
+          onPlan={openPlanForEntry}
+          onChooseOccurrence={handleChooseOccurrence}
+          onCancelOccurrenceChoice={() => setOccurrenceChoice(null)}
+          personSparks={personSparks}
+          onOpenSavedPlan={(plan, mode) => openSavedPlan(
+            plan,
+            entry.item?.title ?? entry.rhythm?.title ?? 'Saved moment',
+            formatPlanningDateRange(plan.occurrenceDate),
+            mode
+          )}
+          onAddPlanningSpark={onAddPlanningSpark}
+          onRestorePlanningSpark={onRestorePlanningSpark}
+          onViewSpark={onViewSpark}
+          onAddNextStep={plan => openSavedPlan(
+            plan,
+            entry.item?.title ?? entry.rhythm?.title ?? 'Saved moment',
+            formatPlanningDateRange(plan.occurrenceDate),
+            'next-step'
+          )}
+        />
+      );
+    }
+    return (
+      <OtherAheadCard
+        key={entry.key}
+        entry={entry}
+        selection={selection}
+        occurrenceChoice={occurrenceChoice}
+        onPlan={openPlanForEntry}
+        onChooseOccurrence={handleChooseOccurrence}
+        onCancelOccurrenceChoice={() => setOccurrenceChoice(null)}
+        personSparks={personSparks}
+        onOpenSavedPlan={(plan, mode) => openSavedPlan(
+          plan,
+          entry.item?.title ?? 'Saved moment',
+          formatPlanningDateRange(plan.occurrenceDate),
+          mode
+        )}
+        onAddPlanningSpark={onAddPlanningSpark}
+        onRestorePlanningSpark={onRestorePlanningSpark}
+        onViewSpark={onViewSpark}
+        onAddNextStep={plan => openSavedPlan(
+          plan,
+          entry.item?.title ?? 'Saved moment',
+          formatPlanningDateRange(plan.occurrenceDate),
+          'next-step'
+        )}
+      />
+    );
   }
 
   return (
@@ -807,141 +1103,108 @@ export function AheadView({
       <header className="ahead-view__heading">
         <p>Ahead</p>
         <h1 id="ahead-title">Make room for what matters.</h1>
+        <AheadActionGuide />
       </header>
       <div className="weekly-review__sections ahead-view__sections">
-        {(startEntries.length > 0 || availableItems.length > 0 || historicalEntries.length > 0) && (
-          <section className="weekly-review__section ahead-view__section ahead-view__planning" aria-labelledby="ahead-plans-heading">
-            <header className="weekly-review__section-heading">
-              <h2 id="ahead-plans-heading">Start planning</h2>
-              <p>Take one small step toward an upcoming moment.</p>
-            </header>
-            {startEntries.length > 0 && (
-              <div className="ahead-view__planning-groups">
-                {[...startGroups.entries()].map(([groupKey, entries]) => (
-                  <div className="ahead-view__planning-group" key={groupKey}>
-                    {entries.length > 1 && (
-                      <h3 className="ahead-view__planning-group-title">
-                        {entries[0]!.sourceName} · {entries.length} moments
-                      </h3>
-                    )}
-                    <ul className="ahead-view__planning-cards">
-                      {entries.map(entry => {
-                        const spark = entry.plan?.linkedSparkId
-                          ? personSparks.find(item => item.id === entry.plan!.linkedSparkId)
-                          : undefined;
-                        return (
-                          <li key={entry.key}>
-                            <PlanningCard
-                              sourceName={entry.sourceName}
-                              eventDateLabel={entry.eventDateLabel}
-                              {...(entry.plan ? { plan: entry.plan } : {})}
-                              {...(spark ? { spark } : {})}
-                              onMakePlan={() => openPlanForItem(entry.item)}
-                              {...(entry.plan ? {
-                                onEditPlan: mode => openExistingPlan(entry, mode),
-                                onAddSpark: onAddPlanningSpark,
-                                onRestoreSpark: onRestorePlanningSpark,
-                                onViewSpark
-                              } : {})}
-                              onAddNextStep={() => entry.plan && openExistingPlan(entry, 'next-step')}
-                            />
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </div>
-                ))}
-              </div>
-            )}
-            {availableItems.length > 0 && (
-              <details className="ahead-view__plan-something-else">
-                <summary>Plan something else</summary>
-                <ul>
-                  {availableItems.map(({ item, sourceKind, sourceId }) => (
-                    <li key={item.id}>
-                      <button
-                        type="button"
-                        onClick={() => openPlanForItem(item)}
-                      >
-                        <span>{item.title}</span>
-                        <span>{formatPlanningDateRange(item.date, item.endDate)}</span>
-                      </button>
-                      <span className="visually-hidden">{sourceKind}:{sourceId}</span>
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            )}
-            {historicalEntries.length > 0 && (
-              <details className="ahead-view__older-plans">
-                <summary>Older or completed plans · {historicalEntries.length}</summary>
-                <ul className="ahead-view__planning-cards">
-                  {historicalEntries.map(entry => (
-                    <li key={entry.key}>
-                      <PlanningCard
-                        sourceName={entry.sourceName}
-                        eventDateLabel={entry.eventDateLabel}
-                        plan={entry.plan}
-                        {...(entry.spark ? { spark: entry.spark } : {})}
-                        onEditPlan={mode => openExistingPlan(entry, mode)}
-                        onAddSpark={onAddPlanningSpark}
-                        onRestoreSpark={onRestorePlanningSpark}
-                        onViewSpark={onViewSpark}
-                        onAddNextStep={() => openExistingPlan(entry, 'next-step')}
-                      />
-                    </li>
-                  ))}
+        {thisWeekEntries.length > 0 && (
+          <section className="weekly-review__section ahead-view__section" aria-labelledby="ahead-this-week-heading">
+            <h2 id="ahead-this-week-heading">This week</h2>
+            <ul className="ahead-view__items">
+              {thisWeekEntries.map(renderEntry)}
+            </ul>
+          </section>
+        )}
+        {(comingUpEntries.length > 0 || laterEntries.length > 0) && (
+          <section className="weekly-review__section ahead-view__section" aria-labelledby="ahead-coming-up-heading">
+            <h2 id="ahead-coming-up-heading">Coming up</h2>
+            <ul className="ahead-view__items">
+              {comingUpEntries.map(renderEntry)}
+            </ul>
+            {laterEntries.length > 0 && (
+              <details className="ahead-view__later">
+                <summary>Later this year · {laterEntries.length}</summary>
+                <ul className="ahead-view__items">
+                  {laterEntries.map(renderEntry)}
                 </ul>
               </details>
             )}
           </section>
         )}
-        <PrioritiesSection
-          items={selection.priorities}
-          selection={selection}
-          onOpenDetails={onOpenDetails}
-          onPersonSelect={onPersonSelect}
-          evaluationInstant={evaluationInstant}
-          localTimeZone={localTimeZone}
-          statusHandlers={statusHandlers}
-        />
-        <AheadSection
-          title="This week"
-          group="this-week"
-          items={selection.thisWeek}
-          selection={selection}
-          onOpenDetails={onOpenDetails}
-          onPersonSelect={onPersonSelect}
-          evaluationInstant={evaluationInstant}
-          localTimeZone={localTimeZone}
-          statusHandlers={statusHandlers}
-        />
-        <AheadSection
-          title="Coming up · Time to plan"
-          group="plan"
-          items={selection.timeToPlan}
-          selection={selection}
-          onOpenDetails={onOpenDetails}
-          onPersonSelect={onPersonSelect}
-          evaluationInstant={evaluationInstant}
-          localTimeZone={localTimeZone}
-          statusHandlers={statusHandlers}
-        />
-        <AheadSection
-          title="Later this year"
-          group="later"
-          items={selection.laterThisYear}
-          selection={selection}
-          onOpenDetails={onOpenDetails}
-          onPersonSelect={onPersonSelect}
-          evaluationInstant={evaluationInstant}
-          localTimeZone={localTimeZone}
-          statusHandlers={statusHandlers}
-        />
-        {selection.priorities.length === 0
-          && selection.thisWeek.length === 0
-          && selection.timeToPlan.length === 0
-          && selection.laterThisYear.length === 0
+        {snoozedEntries.length > 0 && (
+          <details className="weekly-review__section ahead-view__section ahead-view__snoozed">
+            <summary>Snoozed · {snoozedEntries.length}</summary>
+            <ul className="ahead-view__items">
+              {snoozedEntries.map(entry => (
+                <RhythmAheadCard
+                  key={entry.key}
+                  entry={entry}
+                  selection={selection}
+                  evaluationInstant={evaluationInstant}
+                  localTimeZone={localTimeZone}
+                  statusHandlers={statusHandlers}
+                  occurrenceChoice={occurrenceChoice}
+                  onOpenDetails={onOpenDetails}
+                  onPersonSelect={onPersonSelect}
+                  onPlan={openPlanForEntry}
+                  onChooseOccurrence={handleChooseOccurrence}
+                  onCancelOccurrenceChoice={() => setOccurrenceChoice(null)}
+                  personSparks={personSparks}
+                  onOpenSavedPlan={(plan, mode) => openSavedPlan(
+                    plan,
+                    entry.rhythm?.title ?? 'Saved moment',
+                    formatPlanningDateRange(plan.occurrenceDate),
+                    mode
+                  )}
+                  onAddPlanningSpark={onAddPlanningSpark}
+                  onRestorePlanningSpark={onRestorePlanningSpark}
+                  onViewSpark={onViewSpark}
+                  onAddNextStep={plan => openSavedPlan(
+                    plan,
+                    entry.rhythm?.title ?? 'Saved moment',
+                    formatPlanningDateRange(plan.occurrenceDate),
+                    'next-step'
+                  )}
+                />
+              ))}
+            </ul>
+          </details>
+        )}
+        {historicalEntries.length > 0 && (
+          <details className="ahead-view__older-plans">
+            <summary>Older or completed plans · {historicalEntries.length}</summary>
+            <ul className="ahead-view__planning-cards">
+              {historicalEntries.map(entry => (
+                <li key={entry.key}>
+                  <PlanningCard
+                    sourceName={entry.sourceName}
+                    eventDateLabel={entry.eventDateLabel}
+                    plan={entry.plan}
+                    {...(entry.spark ? { spark: entry.spark } : {})}
+                    onEditPlan={mode => openSavedPlan(
+                      entry.plan,
+                      entry.sourceName,
+                      entry.eventDateLabel,
+                      mode
+                    )}
+                    onAddSpark={onAddPlanningSpark}
+                    onRestoreSpark={onRestorePlanningSpark}
+                    onViewSpark={onViewSpark}
+                    onAddNextStep={() => openSavedPlan(
+                      entry.plan,
+                      entry.sourceName,
+                      entry.eventDateLabel,
+                      'next-step'
+                    )}
+                  />
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+        {thisWeekEntries.length === 0
+          && comingUpEntries.length === 0
+          && laterEntries.length === 0
+          && snoozedEntries.length === 0
           && <p className="ahead-view__empty">Nothing upcoming is on your list right now.</p>}
       </div>
       {planRequest && (
@@ -952,11 +1215,11 @@ export function AheadView({
           sourceName={planRequest.sourceName}
           occurrenceDate={planRequest.occurrenceDate}
           eventDateLabel={planRequest.eventDateLabel}
-          {...(existingRequestPlan ? { existing: existingRequestPlan } : {})}
+          {...(currentPlanEntry ? { existing: currentPlanEntry } : {})}
           {...(existingRequestSetting ? { existingLeadTime: existingRequestSetting.leadTime } : {})}
           mode={planRequest.mode}
-          completedStep={Boolean(existingRequestPlan?.linkedSparkId
-            && personSparks.find(item => item.id === existingRequestPlan.linkedSparkId)?.completed)}
+          completedStep={Boolean(currentPlanEntry?.linkedSparkId
+            && personSparks.find(item => item.id === currentPlanEntry.linkedSparkId)?.completed)}
           onCancel={() => setPlanRequest(null)}
           onSave={onSavePlan}
         />
