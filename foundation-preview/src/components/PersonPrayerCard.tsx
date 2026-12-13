@@ -30,6 +30,7 @@ export function PersonPrayerCard({
   personPrayerHealth,
   statusLabel,
   showOwner = false,
+  themeVariant = 'default',
   onPray,
   onTransition,
   onEdit,
@@ -48,6 +49,7 @@ export function PersonPrayerCard({
   personPrayerHealth?: PersonPrayerHealthSelection;
   statusLabel?: string;
   showOwner?: boolean;
+  themeVariant?: 'default' | 'survey-ahead';
   onPray: (request: PersonPrayerRequest) => void;
   onTransition: (request: PersonPrayerRequest, transition: PrayerRequestTransition) => void;
   onEdit: (
@@ -95,7 +97,10 @@ export function PersonPrayerCard({
   return (
     <>
       <RecordCardFrame
-        className="rhythm-card--simple person-prayer-card"
+        className={[
+          'rhythm-card--simple person-prayer-card',
+          themeVariant === 'survey-ahead' && 'person-prayer-card--survey-ahead prayer-theme'
+        ].filter(Boolean).join(' ')}
         headingId={headingId}
       >
         <div className="rhythm-card__simple-content person-prayer-card__content">
@@ -105,6 +110,15 @@ export function PersonPrayerCard({
             planning?.headerAction && 'person-prayer-card__heading--planning-action'
           ].filter(Boolean).join(' ')}>
             <div className="person-prayer-card__heading-main">
+              {themeVariant === 'survey-ahead' && (
+                <div className="person-prayer-card__theme-label">
+                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="M12 20.25 6.1 14.6a3.7 3.7 0 0 1 5.2-5.3L12 10l.7-.7a3.7 3.7 0 0 1 5.2 5.3L12 20.25Z" />
+                    <path d="M2.5 14.5h3l2.2 3h4.4l1.5-1.6a1.8 1.8 0 0 1 2.7 0l2.2-2.2h2" />
+                  </svg>
+                  <span>PRAYER</span>
+                </div>
+              )}
               {planning
                 ? (
                   <button

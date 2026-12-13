@@ -37,6 +37,7 @@ import type { ScoringFeedbackAnchor } from './components/ScoringFeedbackBubble.t
 import { ScoringFeedbackSettings } from './components/ScoringFeedbackSettings.tsx';
 import { WeeklyReviewView } from './components/WeeklyReviewView.tsx';
 import { AheadView } from './components/AheadView.tsx';
+import type { PlanningDialogMode } from './components/PlanningPlanDialog.tsx';
 import { SegmentedTabs } from './components/SegmentedTabs.tsx';
 import { RhythmMetadataIcon } from './components/RhythmMetadataIcon.tsx';
 import { RhythmCalendarIcon } from './components/RhythmCalendarIcon.tsx';
@@ -127,6 +128,7 @@ import {
   type CheckInDraftErrors,
   type GoalCheckIn,
   localDateString,
+  isValidDate,
   type MoneyGoal
 } from './domain/money-goals.ts';
 import {
@@ -203,7 +205,10 @@ import {
 } from './domain/survey-review.ts';
 import type { SurveyReviewScope } from './domain/survey-review.ts';
 import type { PlanningLeadTime, PlanningPlan } from './domain/planning.ts';
-import { planningSettingId } from './domain/planning.ts';
+import {
+  addPlanningSparkCommand,
+  savePlanningPlanCommand
+} from './domain/planning.ts';
 import { selectSurveyAhead } from './domain/survey-ahead.ts';
 import {
   deleteDatedCompletion,
@@ -786,6 +791,8 @@ function PreviewWorkspace({
     ? createSamplePreviewData()
     : createEmptyPreviewData();
   const [destination, setDestination] = useState<Destination>('today');
+  const [requestedPlanningPlanId, setRequestedPlanningPlanId] = useState<string | null>(null);
+  const [requestedPlanningSparkId, setRequestedPlanningSparkId] = useState<string | null>(null);
   const primaryTabScrollPositions = useRef<Record<PrimaryTabDestination, number>>({
     today: 0,
     focus: 0,
@@ -2982,6 +2989,14 @@ function PreviewWorkspace({
   }
 
   function editPersonSpark(sparkId: string, draft: PersonSparkDraft): string | null {
+    const linkedPlan = previewData.planningPlans.find(plan => plan.linkedSparkId === sparkId);
+    const currentSpark = previewData.personSparks.find(spark => spark.id === sparkId);
+    if (linkedPlan && currentSpark?.completed) {
+      return 'Completed planning-step history cannot be edited. Add a next step from Ahead instead.';
+    }
+    if (linkedPlan && (!draft.dueDate || !isValidDate(draft.dueDate))) {
+      return 'A linked planning Spark must keep a valid Work on this step date.';
+    }
     const result = updatePersonSpark(
       previewData.personSparks,
       sparkId,
@@ -2989,7 +3004,19 @@ function PreviewWorkspace({
       previewData.people.map(person => person.id)
     );
     if (!result.ok) return result.error;
-    return persistSeasonHistory({ ...previewData, personSparks: result.value }, 'Spark');
+    return persistSeasonHistory({
+      ...previewData,
+      personSparks: result.value,
+      ...(linkedPlan ? {
+        planningPlans: previewData.planningPlans.map(plan => plan.id === linkedPlan.id
+          ? {
+              ...plan,
+              firstStep: draft.title.trim(),
+              revisitDate: draft.dueDate!
+            }
+          : plan)
+      } : {})
+    }, linkedPlan ? 'planning Spark' : 'Spark');
   }
 
   function archivePersonSpark(sparkId: string, archived: boolean): string | null {
@@ -3003,6 +3030,9 @@ function PreviewWorkspace({
   }
 
   function removePersonSpark(sparkId: string, viewerId: PersonId): string | null {
+    if (previewData.planningPlans.some(plan => plan.linkedSparkId === sparkId)) {
+      return 'This Spark is linked to a plan and carries step history, so it cannot be deleted.';
+    }
     const result = deletePersonSpark(
       previewData.personSparks,
       previewData.friendships,
@@ -3671,25 +3701,80 @@ function PreviewWorkspace({
     return persistSeasonHistory({ ...previewData, savedRhythms }, 'Rhythm Snooze');
   }
 
-  function savePlanningPlan(plan: PlanningPlan, leadTime: PlanningLeadTime): string | null {
-    const existingIndex = previewData.planningPlans.findIndex(item =>
-      item.sourceKind === plan.sourceKind
-      && item.sourceId === plan.sourceId
-      && item.occurrenceDate === plan.occurrenceDate);
-    const planningPlans = [...previewData.planningPlans];
-    if (existingIndex >= 0) planningPlans[existingIndex] = plan;
-    else planningPlans.push(plan);
-    const settingId = planningSettingId(plan.sourceKind, plan.sourceId);
-    const settingIndex = previewData.planningSettings.findIndex(item => item.id === settingId);
-    const settings = [...previewData.planningSettings];
-    const setting = { id: settingId, sourceKind: plan.sourceKind, sourceId: plan.sourceId, leadTime };
-    if (settingIndex >= 0) settings[settingIndex] = setting;
-    else settings.push(setting);
+  function savePlanningPlan(
+    plan: PlanningPlan,
+    leadTime: PlanningLeadTime,
+    mode: PlanningDialogMode
+  ): string | null {
+    const result = savePlanningPlanCommand({
+      plan,
+      leadTime,
+      mode,
+      plans: previewData.planningPlans,
+      settings: previewData.planningSettings,
+      sparks: previewData.personSparks,
+      ownerId: previewData.people[0]?.id
+    });
+    if (!result.ok) return result.error;
     return persistSeasonHistory({
       ...previewData,
-      planningPlans,
-      planningSettings: settings
+      personSparks: result.sparks,
+      planningPlans: result.plans,
+      planningSettings: result.settings
     }, 'Planning plan');
+  }
+
+  function addPlanningSpark(plan: PlanningPlan): string | null {
+    const result = addPlanningSparkCommand({
+      planId: plan.id,
+      plans: previewData.planningPlans,
+      sparks: previewData.personSparks,
+      ownerId: previewData.people[0]?.id
+    });
+    if (!result.ok) return result.error;
+    return persistSeasonHistory({
+      ...previewData,
+      personSparks: result.sparks,
+      planningPlans: result.plans
+    }, 'planning Spark');
+  }
+
+  function restorePlanningSpark(sparkId: string): string | null {
+    if (!previewData.planningPlans.some(plan => plan.linkedSparkId === sparkId)) {
+      return 'This Spark is no longer linked to a plan.';
+    }
+    if (!previewData.personSparks.some(spark => spark.id === sparkId)) {
+      return 'The linked Spark is unavailable. No replacement was created.';
+    }
+    return persistSeasonHistory({
+      ...previewData,
+      personSparks: setPersonSparkArchived(previewData.personSparks, sparkId, false)
+    }, 'planning Spark');
+  }
+
+  function completePlanningSpark(sparkId: string): string | null {
+    const spark = previewData.personSparks.find(item => item.id === sparkId);
+    if (!spark || !previewData.planningPlans.some(plan => plan.linkedSparkId === sparkId)) {
+      return 'This planning Spark is no longer available.';
+    }
+    const result = completePersonSpark(
+      previewData.personSparks,
+      previewData.friendships,
+      sparkId,
+      {
+        id: `planning-completion-${globalThis.crypto.randomUUID()}`,
+        type: 'time-together',
+        date: currentDate,
+        participantIds: [spark.ownerId]
+      },
+      { logConnection: false }
+    );
+    if (!result.ok) return result.error;
+    return persistSeasonHistory({
+      ...previewData,
+      personSparks: result.value.sparks,
+      friendships: result.value.friendships
+    }, 'planning step completion');
   }
 
   function endRhythmSnooze(rhythmId: string, periodId: string): string | null {
@@ -5914,7 +5999,16 @@ function PreviewWorkspace({
                         }}
                         planningSettings={previewData.planningSettings}
                         planningPlans={previewData.planningPlans}
+                        personSparks={previewData.personSparks}
                         onSavePlan={savePlanningPlan}
+                        onAddPlanningSpark={addPlanningSpark}
+                        onRestorePlanningSpark={restorePlanningSpark}
+                        onViewSpark={sparkId => {
+                          setRequestedPlanningSparkId(sparkId);
+                          navigate('today');
+                        }}
+                        requestedPlanId={requestedPlanningPlanId}
+                        onRequestedPlanHandled={() => setRequestedPlanningPlanId(null)}
                       />
                     )}
                 </div>
@@ -5927,6 +6021,8 @@ function PreviewWorkspace({
               peopleGroups={resolvedPeopleGroups}
               personDetails={previewData.personDetails}
               personSparks={previewData.personSparks}
+              planningPlans={previewData.planningPlans}
+              planningSelection={aheadSelection}
               friendships={previewData.friendships}
               greeting={greeting}
               evaluationInstant={scoringInstant}
@@ -5967,6 +6063,14 @@ function PreviewWorkspace({
               onArchiveSpark={archivePersonSpark}
               onDeleteSpark={removePersonSpark}
               onUndoSpark={undoSparkCompletion}
+              onCompletePlanningSpark={completePlanningSpark}
+              onViewPlanningPlan={planId => {
+                setRequestedPlanningPlanId(planId);
+                setSurveyTabPreference('ahead');
+                navigate('survey');
+              }}
+              requestedPlanningSparkId={requestedPlanningSparkId}
+              onRequestedPlanningSparkHandled={() => setRequestedPlanningSparkId(null)}
               onCompleteSpark={(spark: PersonSpark, _opener, returnFocus) => {
                 openPersonProfileAt(spark.ownerId, 'connections', undefined, {
                   sparkCompletionId: spark.id,

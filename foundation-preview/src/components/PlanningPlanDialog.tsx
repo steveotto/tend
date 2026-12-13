@@ -1,6 +1,19 @@
-import { useEffect, useRef, useState } from 'react';
+import { useId, useState } from 'react';
 import type { PlanningLeadTime, PlanningPlan, PlanningSourceKind } from '../domain/planning.ts';
-import { planningPlanKey } from '../domain/planning.ts';
+import { formatPlanningDate, planningPlanKey, planningStartDate } from '../domain/planning.ts';
+import { isValidDate } from '../domain/money-goals.ts';
+import { MoneyGoalDialog } from './MoneyGoalDialog.tsx';
+
+export type PlanningDialogMode = 'new' | 'edit' | 'next-step';
+type FixedLeadTime = Exclude<PlanningLeadTime, { kind: 'custom-days' | 'custom-start' }>;
+
+const fixedLeadTimes: readonly { value: FixedLeadTime['kind']; label: string }[] = [
+  { value: 'same-day', label: 'On the day' },
+  { value: 'one-week', label: '1 week before' },
+  { value: 'two-weeks', label: '2 weeks before' },
+  { value: 'one-month', label: '1 month before' },
+  { value: 'three-months', label: '3 months before' }
+];
 
 export function PlanningPlanDialog({
   open,
@@ -8,8 +21,11 @@ export function PlanningPlanDialog({
   sourceId,
   sourceName,
   occurrenceDate,
+  eventDateLabel,
   existing,
   existingLeadTime,
+  mode = existing ? 'edit' : 'new',
+  completedStep = false,
   onCancel,
   onSave
 }: {
@@ -18,120 +34,293 @@ export function PlanningPlanDialog({
   sourceId: string;
   sourceName: string;
   occurrenceDate: string;
+  eventDateLabel?: string;
   existing?: PlanningPlan;
   existingLeadTime?: PlanningLeadTime;
+  mode?: PlanningDialogMode;
+  completedStep?: boolean;
   onCancel: () => void;
-  onSave: (plan: PlanningPlan, leadTime: PlanningLeadTime) => void;
+  onSave: (
+    plan: PlanningPlan,
+    leadTime: PlanningLeadTime,
+    mode: PlanningDialogMode
+  ) => string | null;
 }) {
-  const dialogRef = useRef<HTMLDivElement>(null);
+  const id = useId();
+  const formId = `planning-plan-form-${id}`;
+  const periodListId = `planning-period-options-${id}`;
   const [leadTime, setLeadTime] = useState<PlanningLeadTime>(
-    existingLeadTime ?? { kind: 'same-day'}
+    existingLeadTime ?? { kind: 'same-day' }
   );
-  const [firstStep, setFirstStep] = useState(existing?.firstStep ?? '');
-  const [revisitDate, setRevisitDate] = useState(existing?.revisitDate ?? occurrenceDate);
-  const [customDays, setCustomDays] = useState('7');
-  const [customStart, setCustomStart] = useState(occurrenceDate);
+  const [periodOpen, setPeriodOpen] = useState(false);
+  const [firstStep, setFirstStep] = useState(mode === 'next-step' ? '' : existing?.firstStep ?? '');
+  const [workDate, setWorkDate] = useState(
+    mode === 'next-step' ? '' : existing?.revisitDate ?? occurrenceDate
+  );
+  const [customDays, setCustomDays] = useState(
+    existingLeadTime?.kind === 'custom-days' ? String(existingLeadTime.days) : '7'
+  );
+  const [customStart, setCustomStart] = useState(
+    existingLeadTime?.kind === 'custom-start'
+      ? existingLeadTime.startDate
+      : occurrenceDate
+  );
+  const [saveError, setSaveError] = useState('');
+  const isLocked = mode === 'edit' && completedStep;
+  const eventLabel = eventDateLabel ?? formatPlanningDate(occurrenceDate);
+  const periodLabel = leadTime.kind === 'custom-days'
+    ? `Custom · ${leadTime.days} days before`
+    : leadTime.kind === 'custom-start'
+      ? 'Custom · occurrence-specific date'
+      : fixedLeadTimes.find(option => option.value === leadTime.kind)?.label ?? 'On the day';
+  const resolvedStart = planningStartDate(occurrenceDate, leadTime);
+  const invalidCustomStart = leadTime.kind === 'custom-start' && !isValidDate(customStart);
 
-  useEffect(() => {
-    if (!open) return;
-    dialogRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
-  }, [open]);
+  function chooseFixed(value: FixedLeadTime['kind']) {
+    setLeadTime({ kind: value });
+    setSaveError('');
+  }
+
+  function chooseCustomMode(value: 'custom-days' | 'custom-start') {
+    if (value === 'custom-days') {
+      const days = Number(customDays);
+      setLeadTime({ kind: 'custom-days', days: Number.isInteger(days) ? Math.max(0, Math.min(365, days)) : 7 });
+    } else {
+      setLeadTime({ kind: 'custom-start', startDate: customStart });
+    }
+    setSaveError('');
+  }
+
+  function save() {
+    const resolvedLeadTime: PlanningLeadTime = leadTime.kind === 'custom-days'
+      ? {
+          kind: 'custom-days',
+          days: Math.max(0, Math.min(365, Number(customDays) || 0))
+        }
+      : leadTime;
+    const plan: PlanningPlan = {
+      id: existing?.id ?? planningPlanKey(sourceKind, sourceId, occurrenceDate),
+      sourceKind,
+      sourceId,
+      occurrenceDate,
+      firstStep: firstStep.trim(),
+      revisitDate: workDate,
+      ...(existing?.linkedSparkId ? { linkedSparkId: existing.linkedSparkId } : {})
+    };
+    const message = onSave(plan, resolvedLeadTime, mode);
+    if (message) {
+      setSaveError(message);
+      return;
+    }
+    onCancel();
+  }
 
   if (!open) return null;
 
   return (
-    <div className="planning-plan-dialog-backdrop" role="presentation">
-      <div
-        ref={dialogRef}
-        className="planning-plan-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="planning-plan-title"
-      >
-        <header>
-          <p>Make a plan</p>
-          <h2 id="planning-plan-title">{sourceName}</h2>
-          <p>Due {occurrenceDate}</p>
-        </header>
-        <label>
-          Start planning
-          <select
-            value={leadTime.kind}
-            onChange={event => setLeadTime(
-              event.target.value === 'two-weeks'
-                ? { kind: 'two-weeks' }
-                : event.target.value === 'one-month'
-                  ? { kind: 'one-month' }
-                  : event.target.value === 'three-months'
-                    ? { kind: 'three-months' }
-                    : event.target.value === 'one-week'
-                      ? { kind: 'one-week' }
-                      : event.target.value === 'custom-days'
-                        ? { kind: 'custom-days', days: Number(customDays) || 7 }
-                        : event.target.value === 'custom-start'
-                          ? { kind: 'custom-start', startDate: customStart }
-                          : { kind: 'same-day' }
-            )}
-          >
-            <option value="same-day">On the day</option>
-            <option value="one-week">1 week before</option>
-            <option value="two-weeks">2 weeks before</option>
-            <option value="one-month">1 month before</option>
-            <option value="three-months">3 months before</option>
-            <option value="custom-days">Custom recurring interval</option>
-            <option value="custom-start">Custom planning-start date</option>
-          </select>
-        </label>
-        {leadTime.kind === 'custom-days' && (
-          <label>
-            Days before this occurrence
-            <input type="number" min="0" max="365" value={customDays}
-              onChange={event => setCustomDays(event.target.value)} />
-          </label>
-        )}
-        {leadTime.kind === 'custom-start' && (
-          <label>
-            Planning-start date
-            <input type="date" value={customStart}
-              onChange={event => setCustomStart(event.target.value)} />
-          </label>
-        )}
-        <label>
-          First step
-          <textarea value={firstStep} maxLength={500}
-            onChange={event => setFirstStep(event.target.value)} />
-        </label>
-        <label>
-          Revisit
-          <input type="date" value={revisitDate}
-            onChange={event => setRevisitDate(event.target.value)} />
-        </label>
-        <footer>
-          <button type="button" className="planning-plan-dialog__secondary" onClick={onCancel}>Cancel</button>
+    <MoneyGoalDialog
+      title={mode === 'new' ? 'Make a plan' : mode === 'next-step' ? 'Add next step' : 'Edit plan'}
+      intro="Give an upcoming moment a first step."
+      dialogClassName="planning-plan-dialog"
+      phoneFullScreen
+      scrollableBody
+      trapFocus
+      closeOnEscape
+      stopEscapePropagation
+      closeLabel="Close plan"
+      onClose={onCancel}
+      footer={(
+        <footer className="planning-plan-dialog__actions">
+          <button type="button" className="planning-plan-dialog__secondary" onClick={onCancel}>
+            Cancel
+          </button>
           <button
-            type="button"
+            type="submit"
+            form={formId}
             className="planning-plan-dialog__primary"
-            disabled={firstStep.trim().length === 0}
-            onClick={() => {
-              const resolved: PlanningLeadTime = leadTime.kind === 'custom-days'
-                ? { kind: 'custom-days', days: Math.max(0, Math.min(365, Number(customDays) || 0)) }
-                : leadTime.kind === 'custom-start'
-                  ? { kind: 'custom-start', startDate: customStart }
-                  : leadTime;
-              onSave({
-                id: existing?.id ?? planningPlanKey(sourceKind, sourceId, occurrenceDate),
-                sourceKind,
-                sourceId,
-                occurrenceDate,
-                firstStep: firstStep.trim(),
-                revisitDate
-              }, resolved);
-            }}
+            disabled={firstStep.trim().length === 0 || !isValidDate(workDate) || invalidCustomStart}
           >
-            {existing ? 'Save plan' : 'Make a plan'}
+            Save plan
           </button>
         </footer>
-      </div>
-    </div>
+      )}
+    >
+      <form
+        id={formId}
+        className="planning-plan-dialog__form"
+        onSubmit={event => {
+          event.preventDefault();
+          save();
+        }}
+      >
+        <section className="planning-plan-dialog__source" aria-label="Planning for">
+          <span className="planning-plan-dialog__eyebrow">PLANNING FOR</span>
+          <h3>{sourceName}</h3>
+          <p>{eventLabel}</p>
+        </section>
+
+        <div className="planning-plan-dialog__field">
+          <span className="planning-plan-dialog__field-label">Start planning</span>
+          <button
+            type="button"
+            className="planning-plan-dialog__period-trigger"
+            aria-label={`Start planning: ${periodLabel}`}
+            aria-expanded={periodOpen}
+            aria-controls={periodListId}
+            onClick={() => setPeriodOpen(openNow => !openNow)}
+          >
+            <span>{periodLabel}</span>
+            <svg viewBox="0 0 20 20" aria-hidden="true">
+              <path d="m5 7.5 5 5 5-5" />
+            </svg>
+          </button>
+          <p className="planning-plan-dialog__resolved-date" aria-live="polite">
+            Planning starts {formatPlanningDate(resolvedStart)}
+          </p>
+          {periodOpen && (
+            <fieldset id={periodListId} className="planning-plan-dialog__period-options">
+              <legend className="visually-hidden">Start planning period</legend>
+              {fixedLeadTimes.map(option => (
+                <label
+                  key={option.value}
+                  className={`planning-plan-dialog__period-choice${leadTime.kind === option.value ? ' is-selected' : ''}`}
+                >
+                  <input
+                    type="radio"
+                    name={`planning-period-${id}`}
+                    value={option.value}
+                    checked={leadTime.kind === option.value}
+                    onChange={() => chooseFixed(option.value)}
+                  />
+                  <span>{option.label}</span>
+                  {leadTime.kind === option.value && (
+                    <svg viewBox="0 0 20 20" aria-hidden="true">
+                      <path d="m4 10 4 4 8-8" />
+                    </svg>
+                  )}
+                </label>
+              ))}
+              <label
+                className={`planning-plan-dialog__period-choice${leadTime.kind.startsWith('custom-') ? ' is-selected' : ''}`}
+              >
+                <input
+                  type="radio"
+                  name={`planning-period-${id}`}
+                  value="custom"
+                  checked={leadTime.kind.startsWith('custom-')}
+                  onChange={() => {
+                    if (!leadTime.kind.startsWith('custom-')) chooseCustomMode('custom-days');
+                  }}
+                />
+                <span>Custom</span>
+                {leadTime.kind.startsWith('custom-') && (
+                  <svg viewBox="0 0 20 20" aria-hidden="true">
+                    <path d="m4 10 4 4 8-8" />
+                  </svg>
+                )}
+              </label>
+              {leadTime.kind.startsWith('custom-') && (
+                <div className="planning-plan-dialog__custom-options">
+                  <label className="planning-plan-dialog__custom-choice">
+                    <input
+                      type="radio"
+                      name={`planning-custom-kind-${id}`}
+                      checked={leadTime.kind === 'custom-days'}
+                      onChange={() => chooseCustomMode('custom-days')}
+                    />
+                    <span>Recurring lead interval</span>
+                  </label>
+                  {leadTime.kind === 'custom-days' && (
+                    <label className="planning-plan-dialog__custom-field">
+                      Days before each occurrence
+                      <input
+                        type="number"
+                        min="0"
+                        max="365"
+                        value={customDays}
+                        onChange={event => {
+                          const value = event.currentTarget.value;
+                          setCustomDays(value);
+                          const days = Number(value);
+                          if (Number.isInteger(days) && days >= 0 && days <= 365) {
+                            setLeadTime({ kind: 'custom-days', days });
+                          }
+                        }}
+                      />
+                    </label>
+                  )}
+                  <label className="planning-plan-dialog__custom-choice">
+                    <input
+                      type="radio"
+                      name={`planning-custom-kind-${id}`}
+                      checked={leadTime.kind === 'custom-start'}
+                      onChange={() => chooseCustomMode('custom-start')}
+                    />
+                    <span>Occurrence-specific planning-start date</span>
+                  </label>
+                  {leadTime.kind === 'custom-start' && (
+                    <label className="planning-plan-dialog__custom-field">
+                      Planning-start date
+                      <input
+                        type="date"
+                        value={customStart}
+                        required
+                        onChange={event => {
+                          const value = event.currentTarget.value;
+                          setCustomStart(value);
+                          setLeadTime({ kind: 'custom-start', startDate: value });
+                        }}
+                      />
+                    </label>
+                  )}
+                </div>
+              )}
+            </fieldset>
+          )}
+        </div>
+
+        <label className="planning-plan-dialog__field" htmlFor={`planning-step-${id}`}>
+          <span className="planning-plan-dialog__field-label">First step</span>
+          <input
+            id={`planning-step-${id}`}
+            type="text"
+            value={firstStep}
+            maxLength={500}
+            required
+            disabled={isLocked}
+            onChange={event => {
+              setFirstStep(event.currentTarget.value);
+              setSaveError('');
+            }}
+          />
+        </label>
+
+        <label className="planning-plan-dialog__field" htmlFor={`planning-work-date-${id}`}>
+          <span className="planning-plan-dialog__field-label">Work on this step</span>
+          <input
+            id={`planning-work-date-${id}`}
+            type="date"
+            value={workDate}
+            required
+            disabled={isLocked}
+            onChange={event => {
+              setWorkDate(event.currentTarget.value);
+              setSaveError('');
+            }}
+          />
+        </label>
+
+        {isLocked && (
+          <p className="planning-plan-dialog__locked-note">
+            This step is complete and stays in your history. Use Add next step to create another Spark.
+          </p>
+        )}
+        <p className="planning-plan-dialog__explanation">
+          Save as a linked Spark for {workDate ? formatPlanningDate(workDate) : 'the selected date'}.
+          {' '}{sourceName} stays scheduled for {eventLabel}.
+        </p>
+        {saveError && <p className="planning-plan-dialog__error" role="alert">{saveError}</p>}
+      </form>
+    </MoneyGoalDialog>
   );
 }

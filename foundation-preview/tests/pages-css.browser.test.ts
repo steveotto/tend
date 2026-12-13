@@ -255,6 +255,7 @@ async function verifyBackupDetailsDialogLayout(browser: Browser): Promise<void> 
         }
       }
     }
+
   } finally {
     await page.close();
   }
@@ -434,6 +435,13 @@ async function verifyAheadResponsiveLayout(
             .find(item => item.textContent?.includes('Bedtime Prayer'));
           const prayerFooter = prayerCard?.querySelector<HTMLElement>('.rhythm-card__planning-footer');
           const prayerTitle = prayerCard?.querySelector<HTMLElement>('.person-prayer-card__planning-title');
+          const prayerLabel = prayerCard?.querySelector<HTMLElement>('.person-prayer-card__theme-label');
+          const prayerDetails = prayerCard?.querySelector<HTMLElement>('.person-prayer-card__details');
+          const prayerDateChip = prayerCard?.querySelector<HTMLElement>('.ahead-view__due-day');
+          const prayerDateDisclosure = prayerCard?.querySelector<HTMLElement>('.ahead-view__date-disclosure');
+          const prayerRhythm = rows.find(item => item.textContent?.includes('Bedtime Prayer + Chat'))
+            ?.querySelector<HTMLElement>('.rhythm-card--planning');
+          const prayerVariants = [...(view?.querySelectorAll<HTMLElement>('.person-prayer-card--survey-ahead') ?? [])];
           if (!view || !row || !card || !title || !header || !star || !metadata || !footer) {
             throw new Error(`Ahead responsive fixture is missing: ${
               JSON.stringify({
@@ -458,8 +466,9 @@ async function verifyAheadResponsiveLayout(
               })
             }`);
           }
-          if (!prayerCard || !prayerFooter || !prayerTitle) {
-            throw new Error('Ahead responsive fixture is missing the purple Prayer planning card or full-width footer.');
+          if (!prayerCard || !prayerFooter || !prayerTitle || !prayerLabel || !prayerDetails
+            || !prayerDateChip || !prayerDateDisclosure || !prayerRhythm) {
+            throw new Error('Ahead responsive fixture is missing themed Prayer cards, their date controls, or the Prayer-named Rhythm.');
           }
           const rect = (element: Element) => element.getBoundingClientRect();
           const bounds = {
@@ -473,6 +482,9 @@ async function verifyAheadResponsiveLayout(
             prayerCard: rect(prayerCard),
             prayerTitle: rect(prayerTitle),
             prayerFooter: rect(prayerFooter),
+            prayerLabel: rect(prayerLabel),
+            prayerDateChip: rect(prayerDateChip),
+            prayerDateDisclosure: rect(prayerDateDisclosure),
             routine: rect(routineRow),
             routineDisclosure: rect(routineDisclosure)
           };
@@ -497,8 +509,55 @@ async function verifyAheadResponsiveLayout(
             && routineTitleBounds.top < bounds.routineDisclosure.bottom
             && routineTitleBounds.bottom > bounds.routineDisclosure.top;
           const prayerStyle = getComputedStyle(prayerCard);
+          const prayerBackgroundRules = [...document.styleSheets].flatMap(sheet => {
+            try {
+              return [...sheet.cssRules].flatMap(rule => {
+                if (!(rule instanceof CSSStyleRule) || !prayerCard.matches(rule.selectorText)) return [];
+                const background = rule.style.getPropertyValue('background')
+                  || rule.style.getPropertyValue('background-color');
+                return background ? [{ selector: rule.selectorText, background }] : [];
+              });
+            } catch {
+              return [];
+            }
+          });
+          const prayerTitleStyle = getComputedStyle(prayerTitle);
+          const prayerDetailsStyle = getComputedStyle(prayerDetails);
+          const prayerDateChipStyle = getComputedStyle(prayerDateChip);
+          const prayerDateDisclosureStyle = getComputedStyle(prayerDateDisclosure);
+          const rgb = (color: string) => {
+            const channels = color.match(/[\d.]+/g)?.slice(0, 3).map(Number);
+            if (!channels || channels.length !== 3) throw new Error(`Unexpected computed color: ${color}`);
+            return channels.map(channel => {
+              const normalized = channel / 255;
+              return normalized <= 0.04045
+                ? normalized / 12.92
+                : ((normalized + 0.055) / 1.055) ** 2.4;
+            });
+          };
+          const luminance = (color: string) => {
+            const channels = rgb(color);
+            return channels[0]! * 0.2126 + channels[1]! * 0.7152 + channels[2]! * 0.0722;
+          };
+          const contrast = (foreground: string, background: string) => {
+            const first = luminance(foreground);
+            const second = luminance(background);
+            return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
+          };
           const prayerContent = prayerCard.querySelector<HTMLElement>('.person-prayer-card__content');
           const prayerContentWidth = prayerContent?.getBoundingClientRect().width ?? 0;
+          const prayerVariantChecks = prayerVariants.map(variant => {
+            const variantTitle = variant.querySelector<HTMLElement>('.person-prayer-card__planning-title');
+            const variantDetails = variant.querySelector<HTMLElement>('.person-prayer-card__details');
+            return {
+              hasTitle: Boolean(variantTitle?.textContent?.trim()),
+              titleWidth: variantTitle?.getBoundingClientRect().width ?? 0,
+              titleScrollable: Boolean(variantTitle && variantTitle.scrollWidth > variantTitle.clientWidth + 1),
+              hasDetails: Boolean(variantDetails?.textContent?.trim()),
+              detailsLength: variantDetails?.textContent?.length ?? 0
+            };
+          });
+          const prayerRhythmThemed = prayerRhythm.classList.contains('person-prayer-card--survey-ahead');
           return {
             viewportWidth: document.documentElement.clientWidth,
             documentWidth: document.documentElement.scrollWidth,
@@ -533,7 +592,26 @@ async function verifyAheadResponsiveLayout(
             prayerTitleWidth: bounds.prayerTitle.width,
             prayerContentWidth,
             prayerFooterWidth: bounds.prayerFooter.width,
-            prayerFooterFullWidth: bounds.prayerFooter.width >= prayerContentWidth - 1
+            prayerFooterFullWidth: bounds.prayerFooter.width >= prayerContentWidth - 1,
+            prayerLabelText: prayerLabel.textContent?.trim(),
+            prayerLabelVisible: bounds.prayerLabel.width > 0 && bounds.prayerLabel.height > 0,
+            prayerBackground: prayerStyle.backgroundColor,
+            prayerSurfaceToken: prayerStyle.getPropertyValue('--tend-prayer-surface'),
+            prayerClassNames: prayerCard.className,
+            prayerBackgroundRules,
+            prayerBorder: prayerStyle.borderTopColor,
+            prayerTitleColor: prayerTitleStyle.color,
+            prayerDetailsColor: prayerDetailsStyle.color,
+            prayerTitleContrast: contrast(prayerTitleStyle.color, prayerStyle.backgroundColor),
+            prayerDetailsContrast: contrast(prayerDetailsStyle.color, prayerStyle.backgroundColor),
+            prayerDateChipContrast: contrast(prayerDateChipStyle.color, prayerDateChipStyle.backgroundColor),
+            prayerDateChipBackground: prayerDateChipStyle.backgroundColor,
+            prayerDateChipColor: prayerDateChipStyle.color,
+            prayerDateDisclosureColor: prayerDateDisclosureStyle.color,
+            prayerDateDisclosureVisible: bounds.prayerDateDisclosure.width >= 44 && bounds.prayerDateDisclosure.height >= 44,
+            prayerDateChipVisible: bounds.prayerDateChip.width > 0 && bounds.prayerDateChip.height >= 32,
+            prayerRhythmThemed,
+            prayerVariantChecks
           };
         }, 'Double Date with Hannah & Lucas');
         assert.equal(layout.viewportWidth, width);
@@ -565,6 +643,26 @@ async function verifyAheadResponsiveLayout(
         assert.equal(layout.prayerDisplay, 'block');
         assert.ok(layout.prayerTitleWidth >= layout.prayerContentWidth * 0.8);
         assert.equal(layout.prayerFooterFullWidth, true);
+        assert.equal(layout.prayerLabelText, 'PRAYER');
+        assert.equal(layout.prayerLabelVisible, true);
+        assert.notEqual(layout.prayerBackground, 'rgb(255, 255, 255)', JSON.stringify({
+          surfaceToken: layout.prayerSurfaceToken,
+          classNames: layout.prayerClassNames,
+          rules: layout.prayerBackgroundRules
+        }));
+        assert.notEqual(layout.prayerBorder, 'rgba(0, 0, 0, 0)');
+        assert.ok(layout.prayerTitleContrast >= 4.5);
+        assert.ok(layout.prayerDetailsContrast >= 4.5);
+        assert.ok(layout.prayerDateChipContrast >= 4.5);
+        assert.notEqual(layout.prayerDateChipBackground, 'rgba(0, 0, 0, 0)');
+        assert.notEqual(layout.prayerDateDisclosureColor, 'rgba(0, 0, 0, 0)');
+        assert.equal(layout.prayerDateDisclosureVisible, true);
+        assert.equal(layout.prayerDateChipVisible, true);
+        assert.equal(layout.prayerRhythmThemed, false, 'Prayer-named Rhythms keep their Rhythm presentation.');
+        assert.ok(layout.prayerVariantChecks.length >= 3);
+        assert.ok(layout.prayerVariantChecks.every(variant => variant.hasTitle && variant.titleWidth > 0 && !variant.titleScrollable));
+        assert.ok(layout.prayerVariantChecks.some(variant => !variant.hasDetails));
+        assert.ok(layout.prayerVariantChecks.some(variant => variant.detailsLength > 120));
 
         if (width <= 375) {
           for (const status of ['priority', 'snooze'] as const) {
@@ -648,6 +746,72 @@ async function verifyAheadResponsiveLayout(
             );
           }
         }
+      }
+    }
+
+    await page.setViewportSize({ width: 375, height: 812 });
+    await setPreviewTextSize(page, 'medium');
+    const prayerDisclosure = page.locator(
+      '.person-prayer-card--survey-ahead .ahead-view__date-disclosure'
+    ).first();
+    await prayerDisclosure.click();
+    assert.equal(await prayerDisclosure.getAttribute('aria-expanded'), 'true');
+    await page.locator('.person-prayer-card--survey-ahead .ahead-view__expanded-dates').first().waitFor();
+
+    let softPrayerColors: { background: string; border: string; title: string; chip: string } | null = null;
+    for (const palette of ['soft', 'bright'] as const) {
+      await page.evaluate(value => {
+        document.documentElement.dataset.scorePalette = value;
+      }, palette);
+      const paletteLayout = await page.evaluate(() => {
+        const view = document.querySelector<HTMLElement>('.ahead-view');
+        const cards = [...(view?.querySelectorAll<HTMLElement>('.person-prayer-card--survey-ahead') ?? [])];
+        const card = cards.find(item => item.textContent?.includes('Bedtime Prayer'));
+        const rhythm = [...(view?.querySelectorAll<HTMLElement>('.rhythm-card--planning') ?? [])]
+          .find(item => item.textContent?.includes('Bedtime Prayer + Chat'));
+        const title = card?.querySelector<HTMLElement>('.person-prayer-card__planning-title');
+        const chip = card?.querySelector<HTMLElement>('.ahead-view__due-day');
+        if (!card || !title || !chip || !rhythm) throw new Error('Prayer palette fixture is incomplete.');
+        return {
+          viewportWidth: document.documentElement.clientWidth,
+          documentWidth: document.documentElement.scrollWidth,
+          cardCount: cards.length,
+          background: getComputedStyle(card).backgroundColor,
+          border: getComputedStyle(card).borderTopColor,
+          title: getComputedStyle(title).color,
+          chip: getComputedStyle(chip).backgroundColor,
+          titlesFit: cards.every(item => {
+            const heading = item.querySelector<HTMLElement>('.person-prayer-card__planning-title');
+            return Boolean(heading && heading.getBoundingClientRect().right <= document.documentElement.clientWidth);
+          }),
+          rhythmHasPrayerTheme: rhythm.classList.contains('person-prayer-card--survey-ahead')
+        };
+      });
+      assert.equal(paletteLayout.viewportWidth, 375);
+      assert.equal(paletteLayout.documentWidth, 375);
+      assert.ok(paletteLayout.cardCount >= 3);
+      assert.equal(paletteLayout.titlesFit, true);
+      assert.equal(paletteLayout.rhythmHasPrayerTheme, false);
+      if (palette === 'soft') {
+        softPrayerColors = {
+          background: paletteLayout.background,
+          border: paletteLayout.border,
+          title: paletteLayout.title,
+          chip: paletteLayout.chip
+        };
+      } else {
+        assert.deepEqual({
+          background: paletteLayout.background,
+          border: paletteLayout.border,
+          title: paletteLayout.title,
+          chip: paletteLayout.chip
+        }, softPrayerColors, 'Prayer identity must remain stable in the Bright score palette.');
+      }
+      if (process.env.TEND_SCREENSHOT_DIR) {
+        await page.screenshot({
+          path: path.join(path.resolve(process.env.TEND_SCREENSHOT_DIR), `prayer-ahead-${palette}-375px-medium.png`),
+          fullPage: true
+        });
       }
     }
   } finally {
@@ -7569,6 +7733,24 @@ async function main() {
             timeOfDay: 'evening' as const
           }
         : request
+    );
+    const responsivePrayer = aheadFixture.prayerRequests.find(
+      request => request.id === 'browser-active-prayer-request'
+    );
+    if (!responsivePrayer) throw new Error('Responsive Prayer fixture was not created.');
+    const { details: _details, ...shortPrayer } = responsivePrayer;
+    aheadFixture.prayerRequests.push(
+      {
+          ...shortPrayer,
+          id: 'browser-short-prayer',
+          title: 'Short prayer'
+      },
+      {
+          ...responsivePrayer,
+          id: 'browser-long-prayer',
+          title: 'Prayer for strength, patience, and renewed hope through a difficult season',
+          details: 'A deliberately long synthetic description used to confirm that Prayer request details wrap naturally across narrow phone widths. '.repeat(5)
+      }
     );
     await verifyAheadResponsiveLayout(browser, baseUrl, aheadFixture, dashboardPrayerKey, aheadToday);
 

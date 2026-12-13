@@ -542,6 +542,7 @@ NODE
       TEND_E2E_POSTGREST_URL="http://127.0.0.1:$api_port" \
       TEND_E2E_V65_BACKUP_LABEL_ID="$backup_v65_label_id" \
       TEND_E2E_V65_BACKUP_HASH="$backup_v65_hash" \
+      TEND_E2E_SCREENSHOT_DIR="${TEND_E2E_SCREENSHOT_DIR:-}" \
       node --experimental-strip-types tests/authenticated-account-postgrest.browser.ts
     ) >"$test_log" 2>&1; then
       cat "$test_log" >&2

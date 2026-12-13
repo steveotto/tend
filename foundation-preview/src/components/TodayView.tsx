@@ -1,5 +1,5 @@
 import { HomeTodayPlan } from './HomeTodayPlan.tsx';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { MouseEvent } from 'react';
 import {
   type FoundationPreview,
@@ -46,12 +46,17 @@ import {
 import { PersonSparkCard } from './PersonSparkCard.tsx';
 import { PersonSparkEditorDialog } from './PersonSparkEditorDialog.tsx';
 import { SparksDialog } from './SparksDialog.tsx';
+import type { PlanningPlan } from '../domain/planning.ts';
+import { formatPlanningDateRange, planningPlanForOccurrence } from '../domain/planning.ts';
+import type { SurveyAheadSelection } from '../domain/survey-ahead.ts';
 
 type TodayViewProps = {
   people?: readonly PersonPreview[];
   peopleGroups?: readonly PersonPickerGroup[];
   personDetails?: readonly PersonDetails[];
   personSparks?: readonly PersonSpark[];
+  planningPlans?: readonly PlanningPlan[];
+  planningSelection?: SurveyAheadSelection;
   friendships?: FriendshipData;
   greeting: string;
   evaluationInstant: Date;
@@ -85,6 +90,10 @@ type TodayViewProps = {
     opener: HTMLButtonElement,
     returnFocus: HTMLElement | null
   ) => void;
+  onCompletePlanningSpark?: (sparkId: string) => string | null;
+  onViewPlanningPlan?: (planId: string) => void;
+  requestedPlanningSparkId?: string | null;
+  onRequestedPlanningSparkHandled?: () => void;
   onOpenSparkPerson?: (personId: PersonId, returnFocus: HTMLElement | null) => void;
   foundations: readonly FoundationPreview[];
   onOpenFoundation: (foundationId: string, openerId: string) => void;
@@ -105,6 +114,8 @@ export function TodayView({
   peopleGroups = [],
   personDetails = [],
   personSparks = [],
+  planningPlans = [],
+  planningSelection,
   friendships,
   greeting,
   evaluationInstant,
@@ -134,6 +145,10 @@ export function TodayView({
   onDeleteSpark,
   onUndoSpark,
   onCompleteSpark,
+  onCompletePlanningSpark,
+  onViewPlanningPlan,
+  requestedPlanningSparkId,
+  onRequestedPlanningSparkHandled,
   onOpenSparkPerson,
   onHistory,
   onTend,
@@ -170,9 +185,37 @@ export function TodayView({
     () => selectSparkVisiblePeople(people, availablePeopleGroups, categoryPreferences),
     [people, availablePeopleGroups, categoryPreferences]
   );
+  const planningSparkPlans = useMemo(
+    () => {
+      const bySparkId = new Map<string, PlanningPlan>();
+      for (const plan of planningPlans) {
+        if (plan.linkedSparkId) bySparkId.set(plan.linkedSparkId, plan);
+      }
+      return bySparkId;
+    },
+    [planningPlans]
+  );
+  const planningSparks = useMemo(
+    () => personSparks.filter(spark => planningSparkPlans.has(spark.id)),
+    [personSparks, planningSparkPlans]
+  );
+  const sparkViewPeople = useMemo(() => {
+    const visible = new Map(sparkPeople.map(person => [person.id, person]));
+    for (const spark of planningSparks) {
+      const owner = people.find(person => person.id === spark.ownerId);
+      if (owner) visible.set(owner.id, owner);
+    }
+    return [...visible.values()];
+  }, [people, planningSparks, sparkPeople]);
   const visibleSparks = useMemo(
-    () => selectSparksVisibleToPeople(personSparks, sparkPeople),
-    [personSparks, sparkPeople]
+    () => {
+      const combined = new Map(
+        selectSparksVisibleToPeople(personSparks, sparkPeople).map(spark => [spark.id, spark])
+      );
+      for (const spark of planningSparks) combined.set(spark.id, spark);
+      return [...combined.values()];
+    },
+    [personSparks, planningSparks, sparkPeople]
   );
   const homeSparks = useMemo(
     () => selectHomePersonSparks(visibleSparks, localDate),
@@ -193,6 +236,19 @@ export function TodayView({
         complete: onCompleteSpark
       }
     : null;
+
+  useEffect(() => {
+    if (!requestedPlanningSparkId) return;
+    if (visibleSparks.some(spark => spark.id === requestedPlanningSparkId)) {
+      sparksDialogOpener.current = null;
+      setSparksDialog({
+        key: ++sparksDialogSequence.current,
+        initialSparkId: requestedPlanningSparkId
+      });
+    }
+    onRequestedPlanningSparkHandled?.();
+  }, [requestedPlanningSparkId, visibleSparks, onRequestedPlanningSparkHandled]);
+
   function openSparksDialog(
     opener: HTMLElement,
     request: { initialSparkId?: string; startWithAdd?: boolean } = {}
@@ -312,7 +368,7 @@ export function TodayView({
         )}
       />
 
-      {sparkActions && friendships && sparkPeople.length > 0 && (
+      {sparkActions && friendships && (sparkViewPeople.length > 0 || planningSparks.length > 0) && (
         <section className="today-sparks-section" aria-labelledby="today-sparks-heading">
           <header className="today-sparks-section__heading">
             <div>
@@ -332,11 +388,20 @@ export function TodayView({
             <ul className="person-spark-list today-sparks-section__list">
               {homeSparks.map(spark => {
                 const associatedPeople = [spark.ownerId, ...spark.sharedWith]
-                  .map(id => sparkPeople.find(person => person.id === id))
+                  .map(id => sparkViewPeople.find(person => person.id === id))
                   .filter((person): person is PersonPreview => person !== undefined);
                 const completion = activePersonSparkCompletion(spark);
                 const linkedConnection = completion?.connectionId
                   ? friendships.connections.find(connection => connection.id === completion.connectionId)
+                  : undefined;
+                const plan = planningSparkPlans.get(spark.id);
+                const sourceItem = plan && planningSelection
+                  ? [
+                      ...planningSelection.priorities,
+                      ...planningSelection.thisWeek,
+                      ...planningSelection.timeToPlan,
+                      ...planningSelection.laterThisYear
+                    ].find(item => planningPlanForOccurrence(item, planningPlans)?.id === plan.id)
                   : undefined;
                 return (
                   <li
@@ -349,7 +414,19 @@ export function TodayView({
                       associatedPeople={associatedPeople}
                       {...(linkedConnection ? { linkedConnection } : {})}
                       today={localDate}
-                      onComplete={(item, opener) => onCompleteSpark?.(item, opener, opener)}
+                      {...(plan ? {
+                        planningStep: {
+                          sourceName: sourceItem?.title ?? 'Saved moment',
+                          eventDateLabel: formatPlanningDateRange(
+                            sourceItem?.date ?? plan.occurrenceDate,
+                            sourceItem?.endDate
+                          ),
+                          onViewPlan: () => onViewPlanningPlan?.(plan.id)
+                        }
+                      } : {})}
+                      onComplete={(item, opener) => plan
+                        ? onCompletePlanningSpark?.(item.id) ?? 'This planning step could not be completed.'
+                        : onCompleteSpark?.(item, opener, opener)}
                       onEdit={(item, opener) => openSparkEditor(opener, item)}
                       onPersonSelect={onPersonSelect}
                     />
@@ -376,10 +453,10 @@ export function TodayView({
         </section>
       )}
 
-      {sparksDialog && sparkActions && friendships && sparkPeople.length > 0 && (
+      {sparksDialog && sparkActions && friendships && sparkViewPeople.length > 0 && (
         <SparksDialog
           key={sparksDialog.key}
-          people={sparkPeople}
+          people={sparkViewPeople}
           peopleGroups={peopleGroups}
           sparks={visibleSparks}
           friendships={friendships}
@@ -406,13 +483,13 @@ export function TodayView({
         />
       )}
 
-      {sparkEditor && sparkActions && friendships && sparkPeople.length > 0 && (
+      {sparkEditor && sparkActions && friendships && sparkViewPeople.length > 0 && (
         <PersonSparkEditorDialog
           key={sparkEditor.key}
           spark={sparkEditor.spark}
           {...(sparkEditor.spark ? { initialOwnerId: sparkEditor.spark.ownerId } : {})}
-          viewerId={sparkEditor.spark?.ownerId ?? sparkPeople[0]!.id}
-          people={sparkPeople}
+          viewerId={sparkEditor.spark?.ownerId ?? sparkViewPeople[0]!.id}
+          people={sparkViewPeople}
           peopleGroups={peopleGroups}
           friendships={friendships}
           onCreate={sparkActions.create}
