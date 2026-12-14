@@ -136,9 +136,10 @@ try {
       const attemptsAfterManualRetry = diagnostics === 'missing' ? '4' : '2';
       await page.waitForFunction(expected => document.querySelector('[data-fetch-attempts]')?.textContent === expected,
         attemptsAfterManualRetry);
-      await page.getByRole('button', { name: 'Retry' }).waitFor();
+      await card.waitFor();
+      await card.getByRole('button', { name: 'Retry' }).waitFor();
       assert.equal(await page.getByText('No upcoming occasions or calendar events in this range.').count(), 0);
-      assert.equal(await page.getByRole('button', { name: 'Retry' }).count(), 1);
+      assert.equal(await card.getByRole('button', { name: 'Retry' }).count(), 1);
       await infoButton.click();
       const reopenedDialog = page.getByRole('dialog', { name: 'Calendar error details' });
       await reopenedDialog.getByRole('button', {
