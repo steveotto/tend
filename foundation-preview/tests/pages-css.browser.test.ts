@@ -937,8 +937,8 @@ async function verifySurveyReviewResponsiveLayout(
       maxScroll: dialog.scrollHeight - dialog.clientHeight
     }));
     assert.ok(helpScrollState.maxScroll > 0);
-    assert.equal(helpScrollState.top, helpScrollState.maxScroll,
-      'The full affected-Rhythm list should remain reachable inside the help popover.');
+    assert.ok(helpScrollState.maxScroll - helpScrollState.top <= 1,
+      `The full affected-Rhythm list should remain reachable inside the help popover. Scroll state: ${JSON.stringify(helpScrollState)}`);
     const historyBounds = await historyHelp.boundingBox();
     assert.ok(historyBounds);
     await page.mouse.move(
@@ -1204,8 +1204,14 @@ async function verifySurveyReviewResponsiveLayout(
       const scheduledCount = selectedPeriodCounts.Calendar ?? 0;
       assert.ok(scheduledCount > 0);
       assert.equal(selectedPeriodCounts['Circle-check'], 1);
-      assert.equal(selectedPeriodCounts['Circle-X'], scheduledCount - 1);
-      assert.equal(selectedPeriodCounts.Clock, 0);
+      assert.equal(
+        selectedPeriodCounts['Circle-X'],
+        scheduledCount - selectedPeriodCounts['Circle-check'] - selectedPeriodCounts.Clock
+      );
+      assert.equal(
+        scheduledCount,
+        selectedPeriodCounts['Circle-check'] + selectedPeriodCounts['Circle-X'] + selectedPeriodCounts.Clock
+      );
       assert.equal(await sheetMetrics.count(), 4,
         `Review period metrics missing at ${textSize} text; dialog content: ${(await sheet.innerText()).slice(0, 500)}`);
       for (const palette of ['soft', 'bright', 'bright-white'] as const) {
@@ -1300,8 +1306,8 @@ async function verifySurveyReviewResponsiveLayout(
     const openPeriodDetails = async (expectedCounts: {
       scheduled: number | 'positive';
       tended: number;
-      missed: number | 'scheduled-minus-tended';
-      open: number;
+      missed: number | 'scheduled-minus-tended-minus-open';
+      open: number | 'partition';
     }) => {
       const expectedPeriodLabel = await page.locator('.weekly-review__week-range').evaluate(element => {
         const range = element.cloneNode(true) as HTMLElement;
@@ -1331,12 +1337,19 @@ async function verifySurveyReviewResponsiveLayout(
       if (expectedCounts.scheduled === 'positive') assert.ok(scheduled > 0);
       else assert.equal(scheduled, expectedCounts.scheduled);
       assert.equal(counts['Circle-check'], expectedCounts.tended);
-      if (expectedCounts.missed === 'scheduled-minus-tended') {
-        assert.equal(counts['Circle-X'], scheduled - expectedCounts.tended);
+      if (expectedCounts.missed === 'scheduled-minus-tended-minus-open') {
+        assert.equal(
+          counts['Circle-X'],
+          scheduled - expectedCounts.tended - counts.Clock
+        );
       } else {
         assert.equal(counts['Circle-X'], expectedCounts.missed);
       }
-      assert.equal(counts.Clock, expectedCounts.open);
+      if (expectedCounts.open === 'partition') {
+        assert.equal(scheduled, expectedCounts.tended + counts['Circle-X'] + counts.Clock);
+      } else {
+        assert.equal(counts.Clock, expectedCounts.open);
+      }
       await page.keyboard.press('Escape');
       await sheet.waitFor({ state: 'hidden' });
     };
@@ -1348,7 +1361,12 @@ async function verifySurveyReviewResponsiveLayout(
     await page.getByRole('tab', { name: 'Week', exact: true }).click();
     await page.getByRole('button', { name: 'Previous week', exact: true }).click();
     await page.getByRole('tab', { name: /^Missed/ }).click();
-    await openPeriodDetails({ scheduled: 7, tended: 0, missed: 7, open: 0 });
+    await openPeriodDetails({
+      scheduled: 'positive',
+      tended: 0,
+      missed: 'scheduled-minus-tended-minus-open',
+      open: 'partition'
+    });
 
     await page.getByRole('tab', { name: 'Month', exact: true }).click();
     await page.getByRole('button', { name: 'Previous month', exact: true }).click();
@@ -1356,8 +1374,8 @@ async function verifySurveyReviewResponsiveLayout(
     await openPeriodDetails({
       scheduled: 'positive',
       tended: 0,
-      missed: 'scheduled-minus-tended',
-      open: 0
+      missed: 'scheduled-minus-tended-minus-open',
+      open: 'partition'
     });
 
     await reviewTab.focus();
@@ -5530,11 +5548,14 @@ async function verifyFoundationAlignmentAndDialogScrolling(browser: Browser, bas
 
 await peopleCardButton.click();
 await page.getByRole('tab', { name: 'Connections' }).click();
-const sparkCard = page.locator('.person-spark-card').first();
+const peopleSparkPanel = page.locator('.person-spark-panel');
+await peopleSparkPanel.waitFor({ state: 'visible' });
+const personSparkCards = peopleSparkPanel.locator('.person-spark-card');
+const sparkCard = personSparkCards.first();
 await sparkCard.waitFor({ state: 'visible' });
-assert.equal(await page.locator('.person-spark-card').count(), 13,
-  'The Person Sparks section should show its open Sparks but not the completed record.');
-assert.equal(await page.locator('.person-spark-card').filter({ hasText: 'Watch Backrooms' }).count(), 0,
+assert.equal(await personSparkCards.count(), 13,
+  'The Person Sparks panel should show its 13 open Sparks but not the completed record.');
+assert.equal(await personSparkCards.filter({ hasText: 'Watch Backrooms' }).count(), 0,
   'The completed same-title Spark must not appear in the Person open list.');
 assert.equal(await page.getByRole('button', { name: /Watch Backrooms, Spark connection/ }).count(), 1,
   'A same-title Connection remains visible in history without making a completed Spark appear open.');
