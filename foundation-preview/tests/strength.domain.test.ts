@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
+import { localDateString } from '../src/domain/money-goals.ts';
 import {
   createStrengthData,
   defaultStrengthBetweenSetRestSeconds,
@@ -41,6 +42,8 @@ import {
   saveStrengthScoringSetup,
   selectStrengthConsistency,
   selectStrengthMuscleScores,
+  selectStrengthMuscleTrainingStatus,
+  strengthMuscleTrainingStatusLegend,
   selectStrengthWorkoutRecommendations,
   selectPreviousStrengthSetValues,
   selectNextStrengthSessionSet,
@@ -1441,6 +1444,115 @@ describe('Strength selector and command behavior', () => {
     expect(chest.score).toBe(100);
     expect(selectStrengthMuscleScores(data, '2026-03-08').find(item => item.id === 'abs')?.eligible).toBe(true);
     expect(selectStrengthMuscleScores(data, '2026-03-09').find(item => item.id === 'back')?.historyState).toBe('never-trained');
+  });
+
+  it('maps training dates to schedule statuses independently of Health scores', () => {
+    const data = syntheticData();
+    data.settings.muscleIntervals.chest = 7;
+    data.settings.preferredRestDays.chest = 1;
+    data.settings.muscleIntervals.back = 7;
+    data.settings.muscleIntervals.biceps = 7;
+    data.settings.muscleIntervals.abs = 1;
+    data.settings.preferredRestDays.abs = 0;
+    data.workouts = [
+      { id: 'chest-today', date: '2026-10-22', muscleIds: ['chest'] },
+      { id: 'back-due', date: '2026-10-15', muscleIds: ['back'] },
+      { id: 'biceps-overdue', date: '2026-10-13', muscleIds: ['biceps'] },
+      { id: 'abs-today', date: '2026-10-22', muscleIds: ['abs'] }
+    ];
+
+    const scores = selectStrengthMuscleScores(data, '2026-10-22');
+    const status = (id: StrengthMuscleScore['id']) =>
+      selectStrengthMuscleTrainingStatus(scores.find(score => score.id === id)!);
+
+    expect(status('chest')).toEqual({
+      tone: 'current',
+      label: 'On schedule',
+      restingLabel: 'Resting · ready in 2 days'
+    });
+    expect(status('back')).toEqual({ tone: 'due', label: 'Due today', restingLabel: null });
+    expect(status('biceps')).toEqual({ tone: 'overdue', label: 'Overdue by 2 days', restingLabel: null });
+    expect(status('shoulders')).toEqual({ tone: 'unavailable', label: 'No history', restingLabel: null });
+    expect(status('abs')).toEqual({ tone: 'current', label: 'On schedule', restingLabel: null });
+    expect(strengthMuscleTrainingStatusLegend.map(({ label }) => label))
+      .toEqual(['On schedule', 'Due', 'Overdue', 'No history']);
+  });
+
+  it.each([
+    {
+      transition: 'spring-forward',
+      previousNoon: '2026-03-07T17:00:00.000Z',
+      nextNoon: '2026-03-08T16:00:00.000Z',
+      dueNoon: '2026-03-09T16:00:00.000Z',
+      overdueNoon: '2026-03-10T16:00:00.000Z'
+    },
+    {
+      transition: 'fall-back',
+      previousNoon: '2026-10-31T16:00:00.000Z',
+      nextNoon: '2026-11-01T17:00:00.000Z',
+      dueNoon: '2026-11-02T17:00:00.000Z',
+      overdueNoon: '2026-11-03T17:00:00.000Z'
+    }
+  ])('uses local calendar dates across $transition', ({ previousNoon, nextNoon, dueNoon, overdueNoon }) => {
+    const previousTimezone = process.env.TZ;
+    process.env.TZ = 'America/New_York';
+    try {
+      const previousDate = localDateString(new Date(previousNoon));
+      const nextDate = localDateString(new Date(nextNoon));
+      const dueDate = localDateString(new Date(dueNoon));
+      const overdueDate = localDateString(new Date(overdueNoon));
+      const data = createStrengthData();
+      data.settings.muscleIntervals.chest = 2;
+      data.settings.preferredRestDays.chest = 1;
+      data.workouts = [confirmedChestLog(previousDate, `chest-${previousDate}`)];
+
+      expect([previousDate, nextDate, dueDate, overdueDate]).toEqual(
+        previousDate.startsWith('2026-03')
+          ? ['2026-03-07', '2026-03-08', '2026-03-09', '2026-03-10']
+          : ['2026-10-31', '2026-11-01', '2026-11-02', '2026-11-03']
+      );
+      const statusAt = (date: string) => {
+        const score = selectStrengthMuscleScores(data, date).find(item => item.id === 'chest')!;
+        return { score, status: selectStrengthMuscleTrainingStatus(score) };
+      };
+      expect(statusAt(previousDate).status.tone).toBe('current');
+      expect(statusAt(nextDate).score.daysSince).toBe(1);
+      expect(statusAt(nextDate).status.tone).toBe('current');
+      expect(statusAt(dueDate).status).toMatchObject({ tone: 'due', label: 'Due today' });
+      expect(statusAt(overdueDate).status).toMatchObject({ tone: 'overdue', label: 'Overdue by 1 day' });
+    } finally {
+      if (previousTimezone === undefined) delete process.env.TZ;
+      else process.env.TZ = previousTimezone;
+    }
+  });
+
+  it('keeps daily Abs on schedule through the completed day and marks it due at its next interval', () => {
+    const data = createStrengthData();
+    data.settings.muscleIntervals.abs = 2;
+    data.settings.preferredRestDays.abs = 0;
+    data.workouts = [{ id: 'daily-abs', date: '2026-10-22', muscleIds: ['abs'] }];
+    const statusAt = (date: string) => {
+      const score = selectStrengthMuscleScores(data, date).find(item => item.id === 'abs')!;
+      return selectStrengthMuscleTrainingStatus(score);
+    };
+
+    expect(statusAt('2026-10-22').tone).toBe('current');
+    expect(statusAt('2026-10-23').tone).toBe('current');
+    expect(statusAt('2026-10-24')).toMatchObject({ tone: 'due', label: 'Due today' });
+  });
+
+  it('recalculates status when the configured training interval changes', () => {
+    const data = createStrengthData();
+    data.settings.muscleIntervals.chest = 2;
+    data.workouts = [confirmedChestLog('2026-10-20', 'interval-chest')];
+
+    const statusAt = () => {
+      const score = selectStrengthMuscleScores(data, '2026-10-22').find(item => item.id === 'chest')!;
+      return selectStrengthMuscleTrainingStatus(score);
+    };
+    expect(statusAt().tone).toBe('due');
+    data.settings.muscleIntervals.chest = 3;
+    expect(statusAt().tone).toBe('current');
   });
 
   it('scores Strength Consistency and Health from complete tracked interval windows', () => {
