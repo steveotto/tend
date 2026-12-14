@@ -1,8 +1,7 @@
 import type { CalendarEvent } from './calendar-events.ts';
 import { calendarLocalDateKey } from './calendar-event-presentation.ts';
-import type { PersonPrayerRequest } from './person-prayers.ts';
 import type { PersonPreview, PersonPickerGroup, RhythmPreview } from './preview-data.ts';
-import { addCalendarDays, isPeriodBasedRhythmSchedule, isScheduledDate, localDateInTimeZone, rhythmOccurrencePeriod } from './rhythm-occurrences.ts';
+import { addCalendarDays, isPeriodBasedRhythmSchedule, isScheduledDate, rhythmOccurrencePeriod } from './rhythm-occurrences.ts';
 import { aheadPeriodLabel, planningStartDate } from './ahead.ts';
 import { rhythmSeasonForDate } from './rhythm-seasons.ts';
 import { rhythmScheduleForDate } from './rhythm-schedule.ts';
@@ -12,7 +11,7 @@ import { selectUpcomingPersonOccasions } from './person-occasions.ts';
 import type { PersonDetails } from './person-details.ts';
 
 export type SurveyAheadGroupId = 'this-week' | 'plan' | 'later';
-export type SurveyAheadItemKind = 'rhythm' | 'prayer' | 'information' | 'occasion';
+export type SurveyAheadItemKind = 'rhythm' | 'information' | 'occasion';
 
 export type SurveyAheadItem = {
   id: string;
@@ -24,8 +23,6 @@ export type SurveyAheadItem = {
   periodLabel: string;
   occasionKind?: 'birthday' | 'anniversary';
   rhythm?: RhythmPreview;
-  prayerRequest?: PersonPrayerRequest;
-  person?: PersonPreview;
   people?: readonly PersonPreview[];
   schedule?: RhythmSchedule;
   prepareOnDate?: string | null;
@@ -44,31 +41,6 @@ export type SurveyAheadSelection = {
 function mondayStart(value: string): string {
   const day = new Date(`${value}T00:00:00.000Z`).getUTCDay();
   return addCalendarDays(value, -((day + 6) % 7));
-}
-
-function scheduleForPrayerDate(
-  request: PersonPrayerRequest,
-  date: string,
-  timeZone: string
-): RhythmSchedule | undefined {
-  if (request.scoring) {
-    const season = rhythmSeasonForDate(request.scoring.scheduleHistory, date);
-    return season?.kind === 'scheduled' ? season.schedule : undefined;
-  }
-  if (!request.schedule) return undefined;
-  const createdDate = Number.isFinite(Date.parse(request.createdAt))
-    ? localDateInTimeZone(new Date(request.createdAt), timeZone)
-    : date;
-  return date >= createdDate ? request.schedule : undefined;
-}
-
-function prayerLogDate(
-  log: PersonPrayerRequest['prayerLogs'][number],
-  timeZone: string
-): string | null {
-  if (log.prayedOn) return log.prayedOn;
-  if (!log.prayedAt || !Number.isFinite(Date.parse(log.prayedAt))) return null;
-  return localDateInTimeZone(new Date(log.prayedAt), timeZone);
 }
 
 function rhythmOccurrenceAlreadyCompleted(
@@ -93,19 +65,6 @@ function rhythmOccurrenceAlreadyCompleted(
       return (recordSeason?.id ?? null) === (season?.id ?? null);
     }
     return record.effectiveDate === date;
-  });
-}
-
-function prayerOccurrenceAlreadyCompleted(
-  request: PersonPrayerRequest,
-  schedule: RhythmSchedule,
-  date: string,
-  timeZone: string
-): boolean {
-  const period = rhythmOccurrencePeriod(schedule, date);
-  return request.prayerLogs.some(log => {
-    const logDate = prayerLogDate(log, timeZone);
-    return logDate !== null && logDate >= period.startDate && logDate <= period.endDate;
   });
 }
 
@@ -142,7 +101,6 @@ function dateToYearEnd(value: string): string {
 
 export function selectSurveyAhead(input: {
   rhythms: readonly RhythmPreview[];
-  prayerRequests: readonly PersonPrayerRequest[];
   people: readonly PersonPreview[];
   personDetails?: readonly PersonDetails[];
   peopleGroups?: readonly PersonPickerGroup[];
@@ -202,29 +160,6 @@ export function selectSurveyAhead(input: {
         && !laterByRhythmId.has(rhythm.id)) {
         laterByRhythmId.set(rhythm.id, { ...common, group: 'later' });
       }
-    }
-  }
-
-  for (const request of input.prayerRequests) {
-    if (request.status !== 'active') continue;
-    const timeZone = request.scoring?.timeZone ?? input.localTimeZone;
-    for (let date = input.currentDate; date <= currentWeekEnd; date = addCalendarDays(date, 1)) {
-      const schedule = scheduleForPrayerDate(request, date, timeZone);
-      if (!schedule || !isScheduledDate(schedule, date)
-        || prayerOccurrenceAlreadyCompleted(request, schedule, date, timeZone)) continue;
-      const item = {
-        id: `prayer:${request.id}:${date}`,
-        kind: 'prayer' as const,
-        title: request.title,
-        date,
-        periodLabel: frequencyLabel(schedule, date, input.currentDate),
-        schedule,
-        prayerRequest: request,
-        ...(request.personId && peopleById.has(request.personId)
-          ? { person: peopleById.get(request.personId)! }
-          : {})
-      };
-      groups['this-week'].push({ ...item, group: 'this-week' });
     }
   }
 

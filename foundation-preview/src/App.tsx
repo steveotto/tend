@@ -1714,7 +1714,6 @@ function PreviewWorkspace({
   });
   const aheadSelection = selectSurveyAhead({
     rhythms: editableTodayRhythms,
-    prayerRequests: previewData.prayerRequests,
     people: peopleWithPhotos,
     personDetails: previewData.personDetails,
     peopleGroups: previewData.peopleGroups,

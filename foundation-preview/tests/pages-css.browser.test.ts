@@ -433,21 +433,9 @@ async function verifyAheadResponsiveLayout(
           const routineStar = routineRow?.querySelector<HTMLElement>(
             '.rhythm-status-actions__button--priority, .ahead-view__priority-action'
           ) ?? routineRow?.querySelector<HTMLElement>('button[aria-label*="priority"]');
-          const prayerCard = [...(view?.querySelectorAll<HTMLElement>('.person-prayer-card') ?? [])]
-            .find(item => item.textContent?.includes('Bedtime Prayer'));
-          const prayerFooter = prayerCard?.querySelector<HTMLElement>('.rhythm-card__planning-footer');
-          const prayerTitle = prayerCard?.querySelector<HTMLElement>('.person-prayer-card__planning-title');
-          const prayerLabel = prayerCard?.querySelector<HTMLElement>('.person-prayer-card__theme-label');
-          const prayerDetails = prayerCard?.querySelector<HTMLElement>('.person-prayer-card__details');
-          const prayerDateChip = prayerCard?.querySelector<HTMLElement>(
-            '.ahead-view__due-day, .ahead-view__card-date'
-          );
-          const prayerDateDisclosure = prayerCard?.querySelector<HTMLElement>(
-            '.ahead-view__date-disclosure'
-          ) ?? prayerCard?.querySelector<HTMLElement>('.rhythm-card__planning-footer');
           const prayerRhythm = rows.find(item => item.textContent?.includes('Bedtime Prayer + Chat'))
             ?.querySelector<HTMLElement>('.rhythm-card--planning');
-          const prayerVariants = [...(view?.querySelectorAll<HTMLElement>('.person-prayer-card--survey-ahead') ?? [])];
+          const prayerRequestCount = view?.querySelectorAll('.person-prayer-card').length ?? 0;
           if (!view || !row || !card || !title || !header || !star || !metadata || !footer) {
             throw new Error(`Ahead responsive fixture is missing: ${
               JSON.stringify({
@@ -472,9 +460,8 @@ async function verifyAheadResponsiveLayout(
               })
             }`);
           }
-          if (!prayerCard || !prayerFooter || !prayerTitle || !prayerLabel || !prayerDetails
-            || !prayerRhythm) {
-            throw new Error('Ahead responsive fixture is missing themed Prayer cards, their date controls, or the Prayer-named Rhythm.');
+          if (!prayerRhythm) {
+            throw new Error('Ahead responsive fixture is missing the Prayer-named Rhythm.');
           }
           const rect = (element: Element) => element.getBoundingClientRect();
           const bounds = {
@@ -485,12 +472,6 @@ async function verifyAheadResponsiveLayout(
             star: rect(star),
             metadata: rect(metadata),
             footer: rect(footer),
-            prayerCard: rect(prayerCard),
-            prayerTitle: rect(prayerTitle),
-            prayerFooter: rect(prayerFooter),
-            prayerLabel: rect(prayerLabel),
-            prayerDateChip: rect(prayerDateChip ?? prayerCard),
-            prayerDateDisclosure: rect(prayerDateDisclosure ?? prayerCard),
             routine: rect(routineRow),
             routineDisclosure: routineDisclosure ? rect(routineDisclosure) : null
           };
@@ -515,56 +496,6 @@ async function verifyAheadResponsiveLayout(
             && routineTitleBounds.right > bounds.routineDisclosure.left
             && routineTitleBounds.top < bounds.routineDisclosure.bottom
             && routineTitleBounds.bottom > bounds.routineDisclosure.top);
-          const prayerStyle = getComputedStyle(prayerCard);
-          const prayerBackgroundRules = [...document.styleSheets].flatMap(sheet => {
-            try {
-              return [...sheet.cssRules].flatMap(rule => {
-                if (!(rule instanceof CSSStyleRule) || !prayerCard.matches(rule.selectorText)) return [];
-                const background = rule.style.getPropertyValue('background')
-                  || rule.style.getPropertyValue('background-color');
-                return background ? [{ selector: rule.selectorText, background }] : [];
-              });
-            } catch {
-              return [];
-            }
-          });
-          const prayerTitleStyle = getComputedStyle(prayerTitle);
-          const prayerDetailsStyle = getComputedStyle(prayerDetails);
-          const prayerDateChipStyle = getComputedStyle(prayerDateChip ?? prayerCard);
-          const prayerDateDisclosureStyle = getComputedStyle(prayerDateDisclosure ?? prayerCard);
-          const rgb = (color: string) => {
-            const channels = color.match(/[\d.]+/g)?.slice(0, 3).map(Number);
-            if (!channels || channels.length !== 3) throw new Error(`Unexpected computed color: ${color}`);
-            return channels.map(channel => {
-              const normalized = channel / 255;
-              return normalized <= 0.04045
-                ? normalized / 12.92
-                : ((normalized + 0.055) / 1.055) ** 2.4;
-            });
-          };
-          const luminance = (color: string) => {
-            const channels = rgb(color);
-            return channels[0]! * 0.2126 + channels[1]! * 0.7152 + channels[2]! * 0.0722;
-          };
-          const contrast = (foreground: string, background: string) => {
-            const first = luminance(foreground);
-            const second = luminance(background);
-            return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
-          };
-          const prayerContent = prayerCard.querySelector<HTMLElement>('.person-prayer-card__content');
-          const prayerContentWidth = prayerContent?.getBoundingClientRect().width ?? 0;
-          const prayerVariantChecks = prayerVariants.map(variant => {
-            const variantTitle = variant.querySelector<HTMLElement>('.person-prayer-card__planning-title');
-            const variantDetails = variant.querySelector<HTMLElement>('.person-prayer-card__details');
-            return {
-              hasTitle: Boolean(variantTitle?.textContent?.trim()),
-              titleWidth: variantTitle?.getBoundingClientRect().width ?? 0,
-              titleScrollable: Boolean(variantTitle && variantTitle.scrollWidth > variantTitle.clientWidth + 1),
-              hasDetails: Boolean(variantDetails?.textContent?.trim()),
-              detailsLength: variantDetails?.textContent?.length ?? 0
-            };
-          });
-          const prayerRhythmThemed = prayerRhythm.classList.contains('person-prayer-card--survey-ahead');
           return {
             viewportWidth: document.documentElement.clientWidth,
             documentWidth: document.documentElement.scrollWidth,
@@ -596,31 +527,9 @@ async function verifyAheadResponsiveLayout(
             routineTitleDisclosureOverlap,
             hasDateNight: rows.some(item => item.textContent?.includes('Date Night')),
             hasBedtimePrayerRhythm: rows.some(item => item.textContent?.includes('Bedtime Prayer + Chat')),
-            hasPurplePrayer: Boolean(prayerCard),
-            prayerDisplay: prayerStyle.display,
-            prayerTitleWidth: bounds.prayerTitle.width,
-            prayerContentWidth,
-            prayerFooterWidth: bounds.prayerFooter.width,
-            prayerFooterFullWidth: bounds.prayerFooter.width >= prayerContentWidth - 1,
-            prayerLabelText: prayerLabel.textContent?.trim(),
-            prayerLabelVisible: bounds.prayerLabel.width > 0 && bounds.prayerLabel.height > 0,
-            prayerBackground: prayerStyle.backgroundColor,
-            prayerSurfaceToken: prayerStyle.getPropertyValue('--tend-prayer-surface'),
-            prayerClassNames: prayerCard.className,
-            prayerBackgroundRules,
-            prayerBorder: prayerStyle.borderTopColor,
-            prayerTitleColor: prayerTitleStyle.color,
-            prayerDetailsColor: prayerDetailsStyle.color,
-            prayerTitleContrast: contrast(prayerTitleStyle.color, prayerStyle.backgroundColor),
-            prayerDetailsContrast: contrast(prayerDetailsStyle.color, prayerStyle.backgroundColor),
-            prayerDateChipContrast: contrast(prayerDateChipStyle.color, prayerDateChipStyle.backgroundColor),
-            prayerDateChipBackground: prayerDateChipStyle.backgroundColor,
-            prayerDateChipColor: prayerDateChipStyle.color,
-            prayerDateDisclosureColor: prayerDateDisclosureStyle.color,
-            prayerDateDisclosureVisible: bounds.prayerDateDisclosure.width >= 44 && bounds.prayerDateDisclosure.height >= 44,
-            prayerDateChipVisible: bounds.prayerDateChip.width > 0 && bounds.prayerDateChip.height >= 32,
-            prayerRhythmThemed,
-            prayerVariantChecks
+            standalonePrayerRequestCount: prayerRequestCount,
+            prayerRhythmHasNormalPresentation: prayerRhythm.classList.contains('rhythm-card--planning')
+              && !prayerRhythm.classList.contains('person-prayer-card--survey-ahead')
           };
         }, 'Double Date with Hannah & Lucas');
         assert.equal(layout.viewportWidth, width);
@@ -647,26 +556,10 @@ async function verifyAheadResponsiveLayout(
         assert.equal(layout.routineTitleDisclosureOverlap, false);
         assert.equal(layout.hasDateNight, true);
         assert.equal(layout.hasBedtimePrayerRhythm, true);
-        assert.equal(layout.hasPurplePrayer, true);
-        assert.equal(layout.prayerDisplay, 'block');
-        assert.ok(layout.prayerTitleWidth >= layout.prayerContentWidth * 0.8);
-        assert.equal(layout.prayerFooterFullWidth, true);
-        assert.equal(layout.prayerLabelText, 'PRAYER');
-        assert.equal(layout.prayerLabelVisible, true);
-        assert.notEqual(layout.prayerBackground, 'rgb(255, 255, 255)', JSON.stringify({
-          surfaceToken: layout.prayerSurfaceToken,
-          classNames: layout.prayerClassNames,
-          rules: layout.prayerBackgroundRules
-        }));
-        assert.notEqual(layout.prayerBorder, 'rgba(0, 0, 0, 0)');
-        assert.ok(layout.prayerTitleContrast >= 4.5);
-        assert.ok(layout.prayerDetailsContrast >= 4.5);
-        assert.notEqual(layout.prayerDateDisclosureColor, 'rgba(0, 0, 0, 0)');
-        assert.equal(layout.prayerRhythmThemed, false, 'Prayer-named Rhythms keep their Rhythm presentation.');
-        assert.ok(layout.prayerVariantChecks.length >= 3);
-        assert.ok(layout.prayerVariantChecks.every(variant => variant.hasTitle && variant.titleWidth > 0 && !variant.titleScrollable));
-        assert.ok(layout.prayerVariantChecks.some(variant => !variant.hasDetails));
-        assert.ok(layout.prayerVariantChecks.some(variant => variant.detailsLength > 120));
+        assert.equal(layout.standalonePrayerRequestCount, 0,
+          'Standalone Prayer requests are excluded from every Ahead group.');
+        assert.equal(layout.prayerRhythmHasNormalPresentation, true,
+          'Prayer-named Rhythms keep their shared Rhythm presentation.');
 
         if (width <= 375) {
           for (const status of ['priority', 'snooze'] as const) {
@@ -755,67 +648,88 @@ async function verifyAheadResponsiveLayout(
 
     await page.setViewportSize({ width: 375, height: 812 });
     await setPreviewTextSize(page, 'medium');
-    const prayerDisclosure = page.locator(
-      '.person-prayer-card--survey-ahead .ahead-view__date-disclosure'
-    ).first();
-    await prayerDisclosure.click();
-    assert.equal(await prayerDisclosure.getAttribute('aria-expanded'), 'true');
-    await page.locator('.person-prayer-card--survey-ahead .ahead-view__expanded-dates').first().waitFor();
+    const repeatedRhythm = page.locator('.ahead-view .rhythm-card--planning')
+      .filter({ hasText: 'A compact daily routine for responsive layout' });
+    const repeatedDateDisclosure = repeatedRhythm.locator('.ahead-view__date-disclosure');
+    await repeatedDateDisclosure.click();
+    assert.equal(await repeatedDateDisclosure.getAttribute('aria-expanded'), 'true');
+    const expandedDates = repeatedRhythm.locator('.ahead-view__expanded-dates');
+    await expandedDates.waitFor();
+    assert.equal(await expandedDates.getByRole('columnheader', { name: 'Day' }).count(), 1);
+    assert.equal(await expandedDates.getByRole('columnheader', { name: 'Date' }).count(), 1);
+    assert.ok(await expandedDates.locator('tbody tr').count() > 1);
+    assert.equal(await expandedDates.locator('tbody tr').first().locator('td').first().innerText(), 'Today');
+    const weekday = await expandedDates.locator('tbody tr').nth(2).locator('td').first().innerText();
+    assert.ok(weekday.length > 3 && !/\d/.test(weekday),
+      'Expanded schedule rows should use full weekday names in their own column.');
+    if (process.env.TEND_SCREENSHOT_DIR) {
+      await page.evaluate(() => {
+        document.documentElement.dataset.scorePalette = 'soft';
+      });
+      await repeatedRhythm.screenshot({
+        path: path.join(path.resolve(process.env.TEND_SCREENSHOT_DIR), 'ahead-full-weekday-date-table.png')
+      });
+    }
+    for (const textSize of ['small', 'medium', 'large'] as const) {
+      await setPreviewTextSize(page, textSize);
+      for (const palette of ['soft', 'bright'] as const) {
+        await page.evaluate(value => {
+          document.documentElement.dataset.scorePalette = value;
+        }, palette);
+        for (const width of [320, 375, 390, 430]) {
+          await page.setViewportSize({ width, height: 844 });
+          const tableLayout = await expandedDates.evaluate(table => {
+            const rect = table.getBoundingClientRect();
+            return {
+              viewportWidth: document.documentElement.clientWidth,
+              documentWidth: document.documentElement.scrollWidth,
+              left: rect.left,
+              right: rect.right,
+              scrollWidth: table.scrollWidth,
+              clientWidth: table.clientWidth,
+              cellOverflow: [...table.querySelectorAll<HTMLElement>('th, td')]
+                .some(cell => cell.scrollWidth > cell.clientWidth + 1)
+            };
+          });
+          const context = `${width}px / ${textSize} text / ${palette} palette`;
+          assert.equal(tableLayout.viewportWidth, width, context);
+          assert.equal(tableLayout.documentWidth, width, `Date table must not cause page overflow at ${context}.`);
+          assert.ok(tableLayout.left >= 0 && tableLayout.right <= width, `Date table must fit at ${context}.`);
+          assert.ok(tableLayout.scrollWidth <= tableLayout.clientWidth + 1, `Date table must not clip at ${context}.`);
+          assert.equal(tableLayout.cellOverflow, false, `Date cells must remain readable at ${context}.`);
+        }
+      }
+    }
+    await page.setViewportSize({ width: 375, height: 812 });
+    await setPreviewTextSize(page, 'medium');
 
-    let softPrayerColors: { background: string; border: string; title: string; chip: string } | null = null;
     for (const palette of ['soft', 'bright'] as const) {
       await page.evaluate(value => {
         document.documentElement.dataset.scorePalette = value;
       }, palette);
       const paletteLayout = await page.evaluate(() => {
         const view = document.querySelector<HTMLElement>('.ahead-view');
-        const cards = [...(view?.querySelectorAll<HTMLElement>('.person-prayer-card--survey-ahead') ?? [])];
-        const card = cards.find(item => item.textContent?.includes('Bedtime Prayer'));
         const rhythm = [...(view?.querySelectorAll<HTMLElement>('.rhythm-card--planning') ?? [])]
           .find(item => item.textContent?.includes('Bedtime Prayer + Chat'));
-        const title = card?.querySelector<HTMLElement>('.person-prayer-card__planning-title');
-        const chip = card?.querySelector<HTMLElement>(
-          '.ahead-view__due-day, .ahead-view__card-date'
-        );
-        if (!card || !title || !chip || !rhythm) throw new Error('Prayer palette fixture is incomplete.');
+        if (!view || !rhythm) throw new Error('Prayer-related Rhythm palette fixture is incomplete.');
         return {
           viewportWidth: document.documentElement.clientWidth,
           documentWidth: document.documentElement.scrollWidth,
-          cardCount: cards.length,
-          background: getComputedStyle(card).backgroundColor,
-          border: getComputedStyle(card).borderTopColor,
-          title: getComputedStyle(title).color,
-          chip: getComputedStyle(chip).backgroundColor,
-          titlesFit: cards.every(item => {
-            const heading = item.querySelector<HTMLElement>('.person-prayer-card__planning-title');
-            return Boolean(heading && heading.getBoundingClientRect().right <= document.documentElement.clientWidth);
-          }),
-          rhythmHasPrayerTheme: rhythm.classList.contains('person-prayer-card--survey-ahead')
+          prayerRequestCount: view.querySelectorAll('.person-prayer-card').length,
+          rhythmPresent: rhythm.textContent?.includes('Bedtime Prayer + Chat') ?? false,
+          rhythmUsesSharedCard: rhythm.classList.contains('rhythm-card--planning'),
+          rhythmHasPrayerCardTheme: rhythm.classList.contains('person-prayer-card--survey-ahead')
         };
       });
       assert.equal(paletteLayout.viewportWidth, 375);
       assert.equal(paletteLayout.documentWidth, 375);
-      assert.ok(paletteLayout.cardCount >= 3);
-      assert.equal(paletteLayout.titlesFit, true);
-      assert.equal(paletteLayout.rhythmHasPrayerTheme, false);
-      if (palette === 'soft') {
-        softPrayerColors = {
-          background: paletteLayout.background,
-          border: paletteLayout.border,
-          title: paletteLayout.title,
-          chip: paletteLayout.chip
-        };
-      } else {
-        assert.deepEqual({
-          background: paletteLayout.background,
-          border: paletteLayout.border,
-          title: paletteLayout.title,
-          chip: paletteLayout.chip
-        }, softPrayerColors, 'Prayer identity must remain stable in the Bright score palette.');
-      }
+      assert.equal(paletteLayout.prayerRequestCount, 0);
+      assert.equal(paletteLayout.rhythmPresent, true);
+      assert.equal(paletteLayout.rhythmUsesSharedCard, true);
+      assert.equal(paletteLayout.rhythmHasPrayerCardTheme, false);
       if (process.env.TEND_SCREENSHOT_DIR) {
         await page.screenshot({
-          path: path.join(path.resolve(process.env.TEND_SCREENSHOT_DIR), `prayer-ahead-${palette}-375px-medium.png`),
+          path: path.join(path.resolve(process.env.TEND_SCREENSHOT_DIR), `ahead-rhythms-${palette}-375px-medium.png`),
           fullPage: true
         });
       }
@@ -896,6 +810,23 @@ async function verifySurveyReviewResponsiveLayout(
       await page.evaluate(() => {
         document.documentElement.dataset.scorePalette = 'soft';
       });
+      await page.getByRole('button', { name: 'Previous week', exact: true }).click();
+      await page.locator('.weekly-review__period-rhythms').screenshot({
+        path: path.join(screenshotDirectory, 'survey-review-tended-groups.png')
+      });
+      await page.getByRole('tab', { name: /^Missed ·/ }).click();
+      await page.locator('.weekly-review__period-rhythms').screenshot({
+        path: path.join(screenshotDirectory, 'survey-review-missed-groups.png')
+      });
+      await page.getByRole('button', { name: 'Next week', exact: true }).click();
+      await page.getByRole('tab', { name: /^Open ·/ }).click();
+      const firstOpenOccurrence = page.locator('.weekly-review__list--open > .weekly-review__occurrence').first();
+      await firstOpenOccurrence.waitFor({ state: 'attached' });
+      await firstOpenOccurrence.getByRole('button').click();
+      await page.locator('.weekly-review__period-rhythms').screenshot({
+        path: path.join(screenshotDirectory, 'survey-review-open-compact-row.png')
+      });
+      await page.getByRole('tab', { name: /^Tended ·/ }).click();
     }
     await trendHelpTrigger.focus();
     await page.keyboard.press('Enter');
@@ -1210,6 +1141,57 @@ async function verifySurveyReviewResponsiveLayout(
         document.querySelector('#help-popover-explain-unavailable-review-history-and-list-affected-rhythms') === null
       );
     }
+    await page.getByRole('tab', { name: /^Open ·/ }).click();
+    const firstOpenRow = page.locator('.weekly-review__list--open > .weekly-review__occurrence').first();
+    await firstOpenRow.waitFor({ state: 'attached' });
+    for (const textSize of ['small', 'medium', 'large'] as const) {
+      await setPreviewTextSize(page, textSize);
+      for (const palette of ['soft', 'bright', 'bright-white'] as const) {
+        await page.evaluate(value => {
+          document.documentElement.dataset.scorePalette = value;
+        }, palette);
+        for (const viewport of [
+          { width: 320, height: 844 },
+          { width: 375, height: 812 },
+          { width: 390, height: 844 },
+          { width: 430, height: 932 }
+        ]) {
+          await page.setViewportSize(viewport);
+          await page.evaluate(() => new Promise<void>(resolve => {
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+          }));
+          const openRowLayout = await firstOpenRow.evaluate(row => {
+            const title = row.querySelector<HTMLElement>('.home-today-plan__title');
+            const rowCopy = row.querySelector<HTMLElement>('.home-today-plan__row-copy');
+            if (!title || !rowCopy) throw new Error('Review Open occurrence is missing its shared pending row.');
+            return {
+              documentWidth: document.documentElement.scrollWidth,
+              rowWidth: row.clientWidth,
+              rowScrollWidth: row.scrollWidth,
+              titleWidth: title.getBoundingClientRect().width,
+              titleHeight: title.getBoundingClientRect().height,
+              titleScrollHeight: title.scrollHeight,
+              titleLineHeight: Number.parseFloat(getComputedStyle(title).lineHeight),
+              titleWordCount: title.textContent?.trim().split(/\s+/).length ?? 0,
+              textScale: Number.parseFloat(getComputedStyle(row).getPropertyValue('--app-text-scale')) || 1,
+              rowCopyDirection: getComputedStyle(rowCopy).flexDirection
+            };
+          });
+          assert.equal(openRowLayout.documentWidth, viewport.width,
+            `Open Review rows must not create horizontal page overflow at ${viewport.width}px.`);
+          assert.ok(openRowLayout.rowWidth > 0 && openRowLayout.rowScrollWidth <= openRowLayout.rowWidth + 1,
+            `Open Review row contents must remain inside the card at ${viewport.width}px.`);
+          assert.equal(openRowLayout.rowCopyDirection, 'column');
+          assert.ok(openRowLayout.titleWidth >= 100 * openRowLayout.textScale,
+            `Open titles must receive enough width to wrap at words, not characters, at ${viewport.width}px / ${textSize}.`);
+          assert.ok(openRowLayout.titleHeight <= openRowLayout.titleLineHeight * openRowLayout.titleWordCount * 2,
+            `Open titles must not wrap character-by-character at ${viewport.width}px / ${textSize}.`);
+          assert.ok(openRowLayout.titleScrollHeight <= openRowLayout.titleHeight + 1,
+            `Open titles must not be clipped at ${viewport.width}px / ${textSize}.`);
+        }
+      }
+    }
+    await page.getByRole('tab', { name: /^Tended ·/ }).click();
     const trendChart = page.locator('.weekly-review__chart-scroll');
     await trendChart.waitFor();
     const initialChartLeft = await trendChart.evaluate(element => element.scrollLeft);
@@ -1282,6 +1264,61 @@ async function verifySurveyReviewResponsiveLayout(
     assert.equal(await categoryToggle.getAttribute('aria-expanded'), 'true');
     assert.equal(await page.locator('.weekly-review__foundation-results:not([hidden])').count(), 1);
     assert.ok(await page.locator('.weekly-review__foundation-name').first().isVisible());
+    const foundationSurface = await page.locator('.weekly-review__foundation-results:not([hidden])').evaluate(element => {
+      const style = getComputedStyle(element);
+      return {
+        background: style.backgroundColor,
+        borderRadius: style.borderRadius,
+        borderLeftStyle: style.borderLeftStyle,
+        borderLeftWidth: style.borderLeftWidth,
+        borderLeftColor: style.borderLeftColor
+      };
+    });
+    assert.equal(foundationSurface.background, 'rgb(255, 255, 255)');
+    assert.equal(foundationSurface.borderRadius, '0px');
+    assert.equal(foundationSurface.borderLeftStyle, 'solid');
+    assert.equal(foundationSurface.borderLeftWidth, '1px');
+    for (const textSize of ['small', 'medium', 'large'] as const) {
+      await setPreviewTextSize(page, textSize);
+      for (const palette of ['soft', 'bright'] as const) {
+        await page.evaluate(value => {
+          document.documentElement.dataset.scorePalette = value;
+        }, palette);
+        for (const width of [320, 375, 390, 430]) {
+          await page.setViewportSize({ width, height: 844 });
+          const foundationLayout = await page.locator('.weekly-review__category-card').first().evaluate(card => {
+            const rect = card.getBoundingClientRect();
+            const panel = card.querySelector<HTMLElement>('.weekly-review__foundation-results:not([hidden])');
+            const scoreParts = [...card.querySelectorAll<HTMLElement>(
+              '.weekly-review__category-score, .weekly-review__foundation-score, '
+                + '.weekly-review__category-delta, .weekly-review__delta-placeholder, .weekly-review__expand-icon'
+            )];
+            return {
+              viewportWidth: document.documentElement.clientWidth,
+              documentWidth: document.documentElement.scrollWidth,
+              left: rect.left,
+              right: rect.right,
+              namesFit: [...card.querySelectorAll<HTMLElement>('.weekly-review__foundation-name')]
+                .every(name => name.scrollWidth <= name.clientWidth + 1),
+              scorePartsFit: scoreParts.every(part => {
+                const partRect = part.getBoundingClientRect();
+                return partRect.left >= 0 && partRect.right <= document.documentElement.clientWidth;
+              }),
+              panelBackground: panel ? getComputedStyle(panel).backgroundColor : null,
+              panelBorderRadius: panel ? getComputedStyle(panel).borderRadius : null
+            };
+          });
+          const context = `${width}px / ${textSize} text / ${palette} palette`;
+          assert.equal(foundationLayout.viewportWidth, width, context);
+          assert.equal(foundationLayout.documentWidth, width, `Foundation rows must not cause page overflow at ${context}.`);
+          assert.ok(foundationLayout.left >= 0 && foundationLayout.right <= width, `Category row must fit at ${context}.`);
+          assert.equal(foundationLayout.namesFit, true, `Foundation names must wrap rather than clip at ${context}.`);
+          assert.equal(foundationLayout.scorePartsFit, true, `Scores and actions must fit at ${context}.`);
+          assert.equal(foundationLayout.panelBackground, 'rgb(255, 255, 255)', `Foundation surface must stay white at ${context}.`);
+          assert.equal(foundationLayout.panelBorderRadius, '0px', `Foundation list must not regain a rounded panel at ${context}.`);
+        }
+      }
+    }
     const expandedScoreLayout = await page.locator('.weekly-review__category-card').first().evaluate(card => {
       const scores = [...card.querySelectorAll<HTMLElement>(
         '.weekly-review__category-score, .weekly-review__foundation-score'
@@ -1334,7 +1371,10 @@ async function verifySurveyReviewResponsiveLayout(
     assert.doesNotMatch(summaryMetrics, /eligible follow-through|tended occurrences as a share|open occurrences are excluded/i);
     await page.getByRole('tab', { name: /^Tended/ }).click();
     const longPeriodTitle = 'A deliberately long Review Rhythm name that wraps';
-    const longPeriodRow = page.getByRole('button', { name: new RegExp(`${longPeriodTitle},`) });
+    const longPeriodGroup = page.locator('.weekly-review__occurrence-group').filter({
+      hasText: longPeriodTitle
+    });
+    const longPeriodRow = longPeriodGroup.getByRole('button').first();
     await longPeriodRow.waitFor();
     assert.ok(await longPeriodRow.isVisible());
     assert.ok(await page.locator('.weekly-review__foundation-name').count() > 1,
@@ -1370,7 +1410,8 @@ async function verifySurveyReviewResponsiveLayout(
       );
       const scheduledCount = selectedPeriodCounts.Calendar ?? 0;
       assert.ok(scheduledCount > 0);
-      assert.equal(selectedPeriodCounts['Circle-check'], 1);
+      assert.equal(selectedPeriodCounts['Circle-check'], 3,
+        'The synthetic fixture has three tended occurrences in the selected month.');
       assert.equal(
         selectedPeriodCounts['Circle-X'],
         scheduledCount - selectedPeriodCounts['Circle-check'] - selectedPeriodCounts.Clock
@@ -1475,25 +1516,39 @@ async function verifySurveyReviewResponsiveLayout(
       tended: number;
       missed: number | 'scheduled-minus-tended-minus-open';
       open: number | 'partition';
-    }) => {
+    }, rhythmTitle: string | null = longPeriodTitle) => {
       const expectedPeriodLabel = await page.locator('.weekly-review__week-range').evaluate(element => {
         const range = element.cloneNode(true) as HTMLElement;
         range.querySelector('span')?.remove();
         return range.textContent?.trim() ?? '';
       });
-      const row = page.getByRole('button', { name: new RegExp(`${longPeriodTitle},`) }).first();
+      const row = rhythmTitle
+        ? page.locator('.weekly-review__occurrence-group')
+          .filter({ hasText: rhythmTitle })
+          .getByRole('button')
+          .first()
+        : page.locator('.weekly-review__occurrence-group')
+          .getByRole('button')
+          .first();
       await row.waitFor({ state: 'visible' });
+      const sheetTitle = rhythmTitle
+        ?? await row.evaluate(element =>
+          element.closest('.weekly-review__occurrence-group')
+            ?.querySelector('.weekly-review__occurrence-title')
+            ?.textContent?.trim() ?? ''
+        );
       await row.click();
-      await sheet.waitFor({ state: 'visible' });
+      const openedSheet = page.getByRole('dialog', { name: sheetTitle });
+      await openedSheet.waitFor({ state: 'visible' });
       assert.equal(
-        await sheet.getByRole('heading', { name: longPeriodTitle }).innerText(),
-        longPeriodTitle
+        await openedSheet.getByRole('heading', { name: sheetTitle }).innerText(),
+        sheetTitle
       );
       assert.equal(
-        await sheet.locator('.survey-period-sheet__heading > div > p').innerText(),
+        await openedSheet.locator('.survey-period-sheet__heading > div > p').innerText(),
         expectedPeriodLabel
       );
-      const counts = await sheet.locator('.survey-period-sheet__metric').evaluateAll(elements =>
+      const counts = await openedSheet.locator('.survey-period-sheet__metric').evaluateAll(elements =>
         Object.fromEntries(elements.map(element => {
           const [label, value] = (element.getAttribute('aria-label') ?? '').split(': ');
           return [label, Number(value)];
@@ -1518,7 +1573,7 @@ async function verifySurveyReviewResponsiveLayout(
         assert.equal(counts.Clock, expectedCounts.open);
       }
       await page.keyboard.press('Escape');
-      await sheet.waitFor({ state: 'hidden' });
+      await openedSheet.waitFor({ state: 'hidden' });
     };
 
     await page.getByRole('tab', { name: 'Day', exact: true }).click();
@@ -1533,7 +1588,7 @@ async function verifySurveyReviewResponsiveLayout(
       tended: 0,
       missed: 'scheduled-minus-tended-minus-open',
       open: 'partition'
-    });
+    }, null);
 
     await page.getByRole('tab', { name: 'Month', exact: true }).click();
     await page.getByRole('button', { name: 'Previous month', exact: true }).click();
@@ -1543,7 +1598,7 @@ async function verifySurveyReviewResponsiveLayout(
       tended: 0,
       missed: 'scheduled-minus-tended-minus-open',
       open: 'partition'
-    });
+    }, null);
 
     await reviewTab.focus();
     await page.keyboard.press('ArrowRight');
@@ -8494,7 +8549,7 @@ async function main() {
     const reviewDailySchedule: RhythmSchedule = { frequency: 'daily' };
     const reviewMonthlySchedule: RhythmSchedule = {
       frequency: 'monthly',
-      pattern: { kind: 'dayOfMonth', day: Number(addCalendarDays(reviewToday, 14).slice(8, 10)) }
+      pattern: { kind: 'dayOfMonth', day: Number(reviewToday.slice(8, 10)) }
     };
     const reviewRhythm = (
       id: string,
@@ -8579,20 +8634,28 @@ async function main() {
       minute: '2-digit',
       hourCycle: 'h23'
     }).format(new Date());
-    const reviewCompletionInstant = localDateTimeInZone(
-      reviewToday,
-      reviewCompletionTime,
-      reviewTimeZone
-    ).toISOString();
-    reviewFixture.datedRhythmCompletions = [{
-      id: 'browser-survey-review-completion',
-      rhythmId: reviewDailyId,
-      effectiveDate: reviewToday,
-      localTime: reviewCompletionTime,
-      timeZone: reviewTimeZone,
-      completedAt: reviewCompletionInstant,
-      recordedAt: reviewCompletionInstant
-    }];
+    const reviewPreviousWeekStart = addCalendarDays(reviewWeekStart, -7);
+    const reviewCompletionDates = [
+      reviewPreviousWeekStart,
+      addCalendarDays(reviewPreviousWeekStart, 2),
+      reviewToday
+    ];
+    reviewFixture.datedRhythmCompletions = reviewCompletionDates.map((effectiveDate, index) => {
+      const completionInstant = localDateTimeInZone(
+        effectiveDate,
+        reviewCompletionTime,
+        reviewTimeZone
+      ).toISOString();
+      return {
+        id: `browser-survey-review-completion-${index + 1}`,
+        rhythmId: reviewDailyId,
+        effectiveDate,
+        localTime: reviewCompletionTime,
+        timeZone: reviewTimeZone,
+        completedAt: completionInstant,
+        recordedAt: completionInstant
+      };
+    });
     reviewFixture.completedRhythmIds = [reviewDailyId];
     const reviewPreview = JSON.stringify(createPreviewEnvelope(reviewFixture));
     const reviewValidation = parsePreviewBackup(reviewPreview, reviewToday);

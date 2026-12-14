@@ -35241,6 +35241,32 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
   border-top: 1px solid var(--tend-line);
 }
 
+.weekly-review__occurrence-group {
+  min-width: 0;
+  padding-top: calc(8px * var(--app-text-scale, 1));
+  border-top: 1px solid var(--tend-line);
+}
+
+.weekly-review__occurrence-group:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.weekly-review__occurrence-group-heading {
+  display: grid;
+  gap: calc(2px * var(--app-text-scale, 1));
+  min-width: 0;
+  padding: calc(3px * var(--app-text-scale, 1)) calc(2px * var(--app-text-scale, 1));
+}
+
+.weekly-review__occurrence-group-heading .weekly-review__occurrence-title {
+  color: var(--ink);
+}
+
+.weekly-review__list--grouped {
+  gap: 0;
+}
+
 .weekly-review__occurrence-details {
   display: grid;
   gap: calc(3px * var(--app-text-scale, 1));
@@ -35268,6 +35294,64 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
   font-size: calc(.875rem * var(--app-text-scale, 1));
   line-height: 1.35;
   overflow-wrap: anywhere;
+}
+
+.weekly-review__occurrence--open {
+  display: block;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--tend-line);
+  border-radius: calc(12px * var(--app-text-scale, 1));
+  background: var(--card, #fff);
+}
+
+.weekly-review__occurrence--open > .home-today-plan__row {
+  border-radius: inherit;
+  background: transparent;
+}
+
+.weekly-review__occurrence--open .home-today-plan__row-copy {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: calc(4px * var(--app-text-scale, 1));
+}
+
+.weekly-review__occurrence--open .home-today-plan__title {
+  flex: none;
+  width: 100%;
+  white-space: normal;
+  text-overflow: clip;
+}
+
+.weekly-review__occurrence--open .home-today-plan__row-meta {
+  width: 100%;
+  flex-wrap: wrap;
+}
+
+.weekly-review__open-details {
+  display: grid;
+  gap: calc(8px * var(--app-text-scale, 1));
+  padding: calc(8px * var(--app-text-scale, 1)) calc(14px * var(--app-text-scale, 1));
+  border-top: 1px solid var(--tend-line);
+}
+
+.weekly-review__open-details-button {
+  justify-self: start;
+  min-height: 44px;
+  padding: calc(6px * var(--app-text-scale, 1)) calc(8px * var(--app-text-scale, 1));
+  border: 0;
+  border-radius: calc(8px * var(--app-text-scale, 1));
+  background: transparent;
+  color: var(--tend-forest);
+  font: inherit;
+  font-size: calc(.875rem * var(--app-text-scale, 1));
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.weekly-review__open-details-button:focus-visible {
+  outline: 3px solid var(--tend-forest);
+  outline-offset: 2px;
 }
 
 .weekly-review__empty,
@@ -36722,20 +36806,39 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
 }
 
 .ahead-view__expanded-dates {
-  grid-column: 1 / -1;
-  display: grid;
-  gap: calc(4px * var(--app-text-scale, 1));
-  margin: 2px 0 0;
-  padding: calc(6px * var(--app-text-scale, 1)) 0 0;
-  list-style: none;
+  width: 100%;
+  margin: calc(2px * var(--app-text-scale, 1)) 0 0;
+  border-collapse: collapse;
+  table-layout: auto;
   color: var(--ink-soft);
   font-size: calc(.8125rem * var(--app-text-scale, 1));
 }
 
-.ahead-view__expanded-dates li {
-  display: flex;
-  justify-content: space-between;
-  gap: calc(8px * var(--app-text-scale, 1));
+.ahead-view__expanded-dates th,
+.ahead-view__expanded-dates td {
+  padding: calc(6px * var(--app-text-scale, 1)) calc(8px * var(--app-text-scale, 1)) calc(6px * var(--app-text-scale, 1)) 0;
+  border-bottom: 1px solid var(--tend-line);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.ahead-view__expanded-dates th {
+  color: var(--ink-soft);
+  font-size: calc(.75rem * var(--app-text-scale, 1));
+  font-weight: 650;
+}
+
+.ahead-view__expanded-dates th:first-child,
+.ahead-view__expanded-dates td:first-child {
+  width: 1%;
+  padding-right: calc(14px * var(--app-text-scale, 1));
+  white-space: nowrap;
+}
+
+.ahead-view__expanded-dates tbody tr:last-child td {
+  border-bottom: 0;
 }
 
 .ahead-view__broad-date {
@@ -37410,6 +37513,13 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
   padding: calc(8px * var(--app-text-scale, 1)) calc(10px * var(--app-text-scale, 1));
 }
 
+.weekly-review__foundation-row {
+  grid-template-columns: minmax(0, 1fr) 48px 80px 24px;
+  gap: calc(6px * var(--app-text-scale, 1));
+  padding-left: 0;
+  padding-right: calc(10px * var(--app-text-scale, 1));
+}
+
 .weekly-review__category-toggle {
   border: 0;
   background: transparent;
@@ -37531,10 +37641,11 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
 }
 
 .weekly-review__foundation-results {
-  margin: 0 0 8px;
-  padding: 0 calc(10px * var(--app-text-scale, 1));
-  border-radius: calc(10px * var(--app-text-scale, 1));
-  background: #e2efe6;
+  margin: 0 0 8px calc(13px * var(--app-text-scale, 1));
+  padding: 0 0 0 calc(12px * var(--app-text-scale, 1));
+  border-left: 1px solid var(--tend-line);
+  border-radius: 0;
+  background: #fff;
 }
 
 .weekly-review__foundation-results[hidden] {
@@ -37548,10 +37659,19 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
   font-size: calc(.8125rem * var(--app-text-scale, 1));
 }
 
+.weekly-review__foundation-results > .weekly-review__foundation-label {
+  padding: calc(5px * var(--app-text-scale, 1)) 0;
+  color: var(--ink-soft);
+  font-size: calc(.6875rem * var(--app-text-scale, 1));
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+
 .weekly-review__foundation-row {
   min-height: 52px;
   padding: calc(7px * var(--app-text-scale, 1)) 0;
-  border-top: 1px solid rgba(31, 42, 36, .08);
+  border-top: 1px solid var(--tend-line);
 }
 
 .weekly-review__foundation-row:first-child {
@@ -37560,6 +37680,8 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
 
 .weekly-review__foundation-name {
   font-weight: 500;
+  color: var(--ink-soft);
+  font-size: calc(.8125rem * var(--app-text-scale, 1));
 }
 
 .weekly-review__foundation-score {
@@ -38009,7 +38131,7 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
   .weekly-review__foundation-row {
     grid-template-columns: minmax(0, 1fr) 38px 46px 16px;
     gap: calc(3px * var(--app-text-scale, 1));
-    padding-inline: 0;
+    padding-right: calc(10px * var(--app-text-scale, 1));
   }
 
   .weekly-review__category-score.ma-score {
@@ -38099,29 +38221,28 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
   .weekly-review__foundation-row {
     grid-template-columns: minmax(0, 1fr) 38px 40px 16px;
     grid-template-rows: auto auto;
-    gap: calc(5px * var(--app-text-scale, 1)) calc(3px * var(--app-text-scale, 1));
+    gap: calc(3px * var(--app-text-scale, 1));
   }
 
   .weekly-review__foundation-name {
-    grid-column: 1;
+    grid-column: 1 / -1;
     grid-row: 1;
   }
 
   .weekly-review__foundation-score {
     grid-column: 2;
-    grid-row: 1;
+    grid-row: 2;
   }
 
   .weekly-review__foundation-row .weekly-review__category-delta,
   .weekly-review__foundation-row .weekly-review__delta-placeholder {
-    grid-column: 1;
+    grid-column: 3;
     grid-row: 2;
-    justify-self: start;
-    margin-inline-start: 27px;
   }
 
-  .weekly-review__foundation-results {
-    padding-inline: calc(7px * var(--app-text-scale, 1));
+  .weekly-review__foundation-row .weekly-review__expand-icon {
+    grid-column: 4;
+    grid-row: 2;
   }
 
 }
@@ -39661,13 +39782,9 @@ html[data-score-palette^="bright"] #root .tend-app-preview .score-presentation--
 }
 
 .ahead-view__expanded-dates {
-  display: grid;
+  display: table;
   flex-basis: 100%;
-  gap: 4px;
-  margin: 0;
-  padding: 0;
-  color: var(--ink-soft);
-  list-style: none;
+  min-width: 0;
 }
 
 .ahead-view__date-disclosure:focus-visible,
@@ -39767,6 +39884,15 @@ html[data-score-palette^="bright"] #root .tend-app-preview .score-presentation--
   min-width: 0;
   padding-top: calc(7px * var(--app-text-scale, 1));
   border-top: 1px solid var(--tend-line);
+}
+
+.ahead-view .rhythm-card--planning:has(> .rhythm-card__planning-actions) {
+  padding-bottom: calc(7px * var(--app-text-scale, 1));
+}
+
+.ahead-view .rhythm-card--planning > .rhythm-card__planning-actions {
+  margin-top: calc(-4px * var(--app-text-scale, 1));
+  padding-top: calc(3px * var(--app-text-scale, 1));
 }
 
 .ahead-view__plan-action {

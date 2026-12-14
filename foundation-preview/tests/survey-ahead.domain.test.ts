@@ -3,7 +3,6 @@ import type { RhythmPreview } from '../src/domain/preview-data.ts';
 import type { CalendarEvent } from '../src/domain/calendar-events.ts';
 import { createRhythmSeason, createUnknownRhythmSeason } from '../src/domain/rhythm-seasons.ts';
 import type { RhythmSchedule } from '../src/domain/rhythm-schedule.ts';
-import type { PersonPrayerRequest } from '../src/domain/person-prayers.ts';
 import { selectSurveyAhead } from '../src/domain/survey-ahead.ts';
 
 function rhythm(id: string, schedule: RhythmSchedule, startDate: string): RhythmPreview {
@@ -34,7 +33,6 @@ describe('Survey Ahead selector', () => {
           pattern: { kind: 'dayOfMonth', day: 15 }
         }, '2026-12-01')
       ],
-      prayerRequests: [],
       people: [],
       calendarEvents: [],
       currentDate: '2026-12-29',
@@ -58,7 +56,6 @@ describe('Survey Ahead selector', () => {
     monthly.planningLeadTime = '1-week';
     const selectAt = (currentDate: string) => selectSurveyAhead({
       rhythms: [monthly],
-      prayerRequests: [],
       people: [],
       calendarEvents: [],
       currentDate,
@@ -80,18 +77,10 @@ describe('Survey Ahead selector', () => {
     expect(ready.timeToPlan.filter(item => item.date === '2026-02-27')).toHaveLength(1);
   });
 
-  it('keeps recurring Rhythms, prayer, and dated information in one dated group', () => {
+  it('keeps prayer-related Rhythms and dated information in Ahead', () => {
     const daily = rhythm('daily', { frequency: 'daily' }, '2026-03-01');
-    const prayer: PersonPrayerRequest = {
-      id: 'prayer-1',
-      personId: null,
-      title: 'Pray for a friend',
-      status: 'active',
-      schedule: { frequency: 'daily' },
-      createdAt: '2026-03-01T00:00:00.000Z',
-      updatedAt: '2026-03-01T00:00:00.000Z',
-      prayerLogs: []
-    };
+    const prayTogether = rhythm('pray-together', { frequency: 'daily' }, '2026-03-01');
+    prayTogether.title = 'Pray together';
     const eventDate = new Date('2026-03-04T10:00:00.000Z');
     const event: CalendarEvent = {
       id: 'event-1',
@@ -103,8 +92,7 @@ describe('Survey Ahead selector', () => {
       allDay: false
     };
     const selection = selectSurveyAhead({
-      rhythms: [daily],
-      prayerRequests: [prayer],
+      rhythms: [daily, prayTogether],
       people: [],
       calendarEvents: [event],
       currentDate: '2026-03-02',
@@ -112,8 +100,8 @@ describe('Survey Ahead selector', () => {
     });
     const allItems = selection.thisWeek;
 
-    expect(allItems.filter(item => item.kind === 'rhythm')).toHaveLength(7);
-    expect(allItems.filter(item => item.kind === 'prayer')).toHaveLength(7);
+    expect(allItems.filter(item => item.kind === 'rhythm')).toHaveLength(14);
+    expect(allItems.some(item => item.title === 'Pray together')).toBe(true);
     expect(allItems.filter(item => item.kind === 'information')).toHaveLength(1);
     expect(new Set(allItems.map(item => item.id)).size).toBe(allItems.length);
   });
@@ -126,7 +114,6 @@ describe('Survey Ahead selector', () => {
     }, '2026-03-01');
     const selection = selectSurveyAhead({
       rhythms: [daily, monthly],
-      prayerRequests: [],
       people: [],
       calendarEvents: [],
       currentDate: '2026-03-02',
@@ -151,7 +138,6 @@ describe('Survey Ahead selector', () => {
     second.priority = { startDate: '2026-03-03', endDateExclusive: '2026-03-06' };
     const selection = selectSurveyAhead({
       rhythms: [second, first],
-      prayerRequests: [],
       people: [],
       calendarEvents: [],
       currentDate: '2026-03-02',
@@ -186,7 +172,6 @@ describe('Survey Ahead selector', () => {
     ];
     const selection = selectSurveyAhead({
       rhythms: [unresolved],
-      prayerRequests: [],
       people: [],
       calendarEvents: [],
       currentDate: '2026-12-02',

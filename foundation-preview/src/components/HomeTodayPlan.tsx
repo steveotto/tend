@@ -9,6 +9,7 @@ import { localDateInTimeZone } from '../domain/rhythm-occurrences.ts';
 import { selectHomeTodayPresentation } from '../domain/home-today-presentation.ts';
 import { activeRhythmSnooze, formatSnoozeSummary, isRhythmSnoozedAt } from '../domain/rhythm-snooze.ts';
 import { RhythmSnoozeIndicator } from './RhythmSnoozeIndicator.tsx';
+import { HomePendingRhythmRow } from './HomePendingRhythmRow.tsx';
 
 export function HomeTodayPlan({ rhythms, tendedIds, instant, localDate, settings, weather, renderCard }: {
   rhythms: readonly RhythmPreview[];
@@ -86,14 +87,16 @@ export function HomeTodayPlan({ rhythms, tendedIds, instant, localDate, settings
                 early={early} timeLabel={label ?? 'Tended today'} dateTime={item?.dateTime}
                 expanded={expanded} panelId={panelId} onToggle={() => toggle(rhythm.id)}
                 {...(snooze ? { snoozePeriod: snooze } : {})} /> : (
-                <button type="button" className={`home-today-plan__row${snoozeLabel ? ' home-today-plan__row--snoozed' : ''}`}
-                  aria-label={`${rhythm.title}${snoozeLabel ? `, ${snoozeLabel}` : ''}${group.category === 'scheduled' ? '' : ', Flexible'}`}
-                  aria-expanded={expanded} aria-controls={panelId} onClick={() => toggle(rhythm.id)}>
-                  <span className="home-today-plan__status" aria-hidden="true" />
-                  <span className="home-today-plan__row-copy">
-                    <span className="home-today-plan__title">{rhythm.title}</span>
-                    {snoozeLabel && (
-                      <span className="home-today-plan__row-meta">
+                <HomePendingRhythmRow
+                  title={rhythm.title}
+                  ariaLabel={`${rhythm.title}${snoozeLabel ? `, ${snoozeLabel}` : ''}${group.category === 'scheduled' ? '' : ', Flexible'}`}
+                  expanded={expanded}
+                  panelId={panelId}
+                  onToggle={() => toggle(rhythm.id)}
+                  snoozed={Boolean(snoozeLabel)}
+                  {...(snoozeLabel ? {
+                    meta: (
+                      <>
                         <RhythmSnoozeIndicator
                           period={snooze!}
                           className="home-today-plan__snooze-label"
@@ -102,16 +105,13 @@ export function HomeTodayPlan({ rhythms, tendedIds, instant, localDate, settings
                         {group.category !== 'scheduled' && (
                           <span className="home-today-plan__flexible">FLEXIBLE</span>
                         )}
-                      </span>
-                    )}
-                  </span>
-                  <span className="home-today-plan__row-actions">
-                    {!snoozeLabel && group.category !== 'scheduled' && (
-                      <span className="home-today-plan__flexible">FLEXIBLE</span>
-                    )}
-                    <span className="home-today-plan__chevron" aria-hidden="true">{expanded ? '⌃' : '›'}</span>
-                  </span>
-                </button>
+                      </>
+                    )
+                  } : {})}
+                  {...(!snoozeLabel && group.category !== 'scheduled'
+                    ? { trailing: <span className="home-today-plan__flexible">FLEXIBLE</span> }
+                    : {})}
+                />
               )}
               {expanded && (
                 <div className="home-today-plan__expanded" id={panelId}>

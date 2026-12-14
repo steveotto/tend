@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -698,8 +699,166 @@ describe('Survey Review period navigation and outcome tabs', () => {
       />
     );
 
-    expect(container.querySelectorAll('.weekly-review__list > li')).toHaveLength(6);
-    await user.click(screen.getByRole('button', { name: 'View all 8' }));
-    expect(container.querySelectorAll('.weekly-review__list > li')).toHaveLength(8);
+    expect(container.querySelectorAll('.weekly-review__list:not(.weekly-review__list--grouped) > li'))
+      .toHaveLength(6);
+    await user.click(screen.getByRole('button', { name: 'View all 8 occurrences' }));
+    expect(container.querySelectorAll('.weekly-review__list:not(.weekly-review__list--grouped) > li'))
+      .toHaveLength(8);
+  });
+
+  it('groups Tended and Missed dates by Rhythm ID while preserving occurrence details and totals', async () => {
+    const user = userEvent.setup();
+    const repeated = {
+      rhythmId: 'breakfast-devo',
+      rhythmTitle: 'Breakfast Devo',
+      completionDate: '2026-03-02',
+      status: 'tended' as const,
+      recordIds: ['completion-1'],
+      timeOfDay: 'morning' as const,
+      timeLabel: 'Morning',
+      personNames: ['Amy'],
+      unresolvedPersonCount: 0
+    };
+    const distinctSameTitle = {
+      ...repeated,
+      rhythmId: 'breakfast-devo-other',
+      date: '2026-03-03',
+      recordIds: ['completion-other']
+    };
+    const firstOccurrence = { ...repeated, date: '2026-03-02' };
+    const secondOccurrence = {
+      ...repeated,
+      date: '2026-03-04',
+      completionDate: '2026-03-04',
+      recordIds: ['completion-2']
+    };
+    const missedOccurrences = [{
+      ...repeated,
+      rhythmId: 'missed-rhythm',
+      rhythmTitle: 'Missed Rhythm',
+      date: '2026-03-02',
+      completionDate: null,
+      status: 'missed' as const,
+      recordIds: []
+    }, {
+      ...repeated,
+      rhythmId: 'missed-rhythm',
+      rhythmTitle: 'Missed Rhythm',
+      date: '2026-03-05',
+      completionDate: null,
+      status: 'missed' as const,
+      recordIds: []
+    }];
+    const selection: SurveyReviewOccurrenceSelection = {
+      firstDate: '2026-03-02',
+      lastDate: '2026-03-08',
+      tended: [secondOccurrence, distinctSameTitle, firstOccurrence],
+      missed: missedOccurrences,
+      open: [],
+      historyWarnings: [],
+      followThroughPercent: 60
+    };
+    let opened: string | null = null;
+    function ControlledReview() {
+      const [tab, setTab] = useState<'tended' | 'missed' | 'open'>('tended');
+      return (
+        <WeeklyReviewView
+          selection={selection}
+          currentWeekStartDate="2026-03-02"
+          currentDate="2026-03-08"
+          categoryScores={[]}
+          categoryIds={[]}
+          trend={[]}
+          comparisonDate="2026-03-01"
+          scope="week"
+          monthAnchorDate="2026-03-01"
+          onScopeChange={() => undefined}
+          onDayChange={() => undefined}
+          onWeekChange={() => undefined}
+          onMonthChange={() => undefined}
+          onOpenDetails={occurrence => { opened = occurrence.rhythmId; }}
+          occurrenceTab={tab}
+          onOccurrenceTabChange={setTab}
+        />
+      );
+    }
+    const { container } = render(<ControlledReview />);
+
+    expect(screen.getByRole('tab', { name: 'Tended · 3' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Missed · 2' })).toBeTruthy();
+    expect(container.querySelectorAll('.weekly-review__occurrence-group')).toHaveLength(2);
+    expect(container.querySelectorAll('.weekly-review__occurrence-group-heading .weekly-review__occurrence-title'))
+      .toHaveLength(2);
+    expect(container.querySelectorAll('[data-weekly-review-details]')).toHaveLength(3);
+    expect(container.querySelectorAll('.weekly-review__occurrence-group-heading .weekly-review__people'))
+      .toHaveLength(2);
+    await user.click(screen.getByRole('button', { name: /Breakfast Devo, Tue, Mar 3 · Morning, tended/ }));
+    expect(opened).toBe('breakfast-devo-other');
+
+    await user.click(screen.getByRole('tab', { name: 'Missed · 2' }));
+    expect(container.querySelectorAll('.weekly-review__occurrence-group')).toHaveLength(1);
+    expect(container.querySelectorAll('[data-weekly-review-details]')).toHaveLength(2);
+  });
+
+  it('uses the shared compact pending row for Open occurrences without adding Today actions', async () => {
+    const user = userEvent.setup();
+    const occurrence = {
+      rhythmId: 'open-rhythm',
+      rhythmTitle: 'Open Rhythm',
+      date: '2026-03-08',
+      completionDate: null,
+      status: 'open' as const,
+      recordIds: [],
+      timeOfDay: 'evening' as const,
+      timeLabel: 'Evening',
+      personNames: ['Amy'],
+      unresolvedPersonCount: 0
+    };
+    const selection: SurveyReviewOccurrenceSelection = {
+      firstDate: '2026-03-08',
+      lastDate: '2026-03-08',
+      tended: [],
+      missed: [],
+      open: [occurrence],
+      historyWarnings: [],
+      followThroughPercent: null
+    };
+    let opened: string | null = null;
+    const { container } = render(
+      <WeeklyReviewView
+        selection={selection}
+        currentWeekStartDate="2026-03-02"
+        currentDate="2026-03-08"
+        categoryScores={[]}
+        categoryIds={[]}
+        trend={[]}
+        comparisonDate="2026-03-07"
+        scope="day"
+        monthAnchorDate="2026-03-01"
+        onScopeChange={() => undefined}
+        onDayChange={() => undefined}
+        onWeekChange={() => undefined}
+        onMonthChange={() => undefined}
+        onOpenDetails={value => { opened = `${value.rhythmId}:${value.date}`; }}
+        occurrenceTab="open"
+      />
+    );
+
+    const row = screen.getByRole('button', {
+      name: 'Open Rhythm, Sun, Mar 8 · Evening, Open occurrence'
+    });
+    expect(row.classList.contains('home-today-plan__row')).toBe(true);
+    expect(row.querySelector('.home-today-plan__status')).toBeTruthy();
+    expect(row.querySelector('.home-today-plan__chevron')).toBeTruthy();
+    expect(row.getAttribute('aria-expanded')).toBe('false');
+    await user.click(row);
+    expect(row.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByText('With Amy')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Log|Edit|Tend/ })).toBeNull();
+    await user.click(screen.getByRole('button', {
+      name: 'View period details for Open Rhythm on Sun, Mar 8 · Evening'
+    }));
+    expect(opened).toBe('open-rhythm:2026-03-08');
+    expect(container.querySelectorAll('.weekly-review__occurrence--open')).toHaveLength(1);
   });
 });
