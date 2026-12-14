@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import { SurveyReviewTrend } from '../src/components/SurveyReviewTrend.tsx';
@@ -73,8 +73,8 @@ describe('Survey Review score-change badges', () => {
       ).toEqual(['↑ +20', '↓ −5']);
       expect(container.querySelector('.weekly-review__insight')).toBeNull();
       expect(container.querySelector('.weekly-review__history-notice')).toBeNull();
-      expect(container.querySelector('.weekly-review__trend-empty')?.textContent)
-        .toContain('A trend will appear when recent periods include eligible outcomes.');
+      expect(container.querySelector('.weekly-review__trend-inspection')?.textContent)
+        .toContain('No results yet');
 
       const comparisonPeriod = scope === 'week'
         ? 'the same weekday last week'
@@ -166,13 +166,17 @@ describe('Survey Review score-change badges', () => {
       .toContain('Follow-through');
     expect(container.querySelector('.weekly-review__metric--follow-through')?.textContent)
       .not.toContain('Tended occurrences as a share');
+    expect(container.querySelector('.weekly-review__summary-title')?.textContent)
+      .toContain('This week so far');
+    expect(container.querySelector('.weekly-review__summary-title [aria-label="Explain the Follow-through calculation"]'))
+      .toBeTruthy();
     expect(screen.getByRole('tab', { name: 'Tended · —' })).toBeTruthy();
     expect(screen.getByRole('tab', { name: 'Missed · —' })).toBeTruthy();
     expect(screen.getByRole('tab', { name: 'Open · —' })).toBeTruthy();
     expect(screen.getByRole('status', { name: 'Some history unavailable' }).textContent)
       .toContain('Some history unavailable');
-    expect(container.querySelector('.weekly-review__trend-empty')?.textContent)
-      .toContain('No complete trend values are available');
+    expect(container.querySelector('.weekly-review__trend-inspection')?.textContent)
+      .toContain('Some history unavailable');
     expect(container.querySelectorAll('.weekly-review__history-notice')).toHaveLength(1);
     expect(container.querySelector('.weekly-review__open-note')).toBeNull();
 
@@ -293,7 +297,7 @@ describe('Survey Review score-change badges', () => {
 describe('Survey Review trend', () => {
   it('lets a selected column inspect its period and percentage without changing period navigation', async () => {
     const user = userEvent.setup();
-    render(
+    const { container } = render(
       <SurveyReviewTrend
         scope="month"
         points={[
@@ -338,21 +342,26 @@ describe('Survey Review trend', () => {
     );
 
     expect(screen.getByRole('heading', { name: 'Trends' })).toBeTruthy();
-    expect(screen.getByRole('group', { name: 'Follow-through by recent months' })).toBeTruthy();
-    expect(screen.getByText('↓ 15 pts')).toBeTruthy();
-    expect(screen.getByText('Apr 2026: 60%')).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Follow-through by recent months; horizontally scrollable' })).toBeTruthy();
+    expect(screen.getByText('↓ 15 points from last month')).toBeTruthy();
+    expect(screen.getByText('Apr 2026 · 60%')).toBeTruthy();
+    expect(screen.queryByText(/Comparison unavailable/)).toBeNull();
+    expect(screen.queryByText('View trend data')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'About Follow-through trends' }));
-    expect((await screen.findByRole('tooltip')).textContent).toContain('Follow-through');
-    const marchColumn = screen.getByRole('button', { name: 'Mar 2026: =75%' });
+    const trendHelp = await screen.findByRole('tooltip');
+    expect(trendHelp.textContent)
+      .toBe('See how often you tended your Rhythms over time. Open items don’t count yet. A dash means there isn’t enough information.');
+    expect(container.querySelector('.weekly-review__trend-title')?.contains(trendHelp)).toBe(true);
+    const marchColumn = screen.getByRole('button', { name: 'Mar 2026: 75%' });
     await user.click(marchColumn);
 
     expect(marchColumn.getAttribute('aria-pressed')).toBe('true');
-    expect(screen.getByText('↑ 25 pts')).toBeTruthy();
-    expect(screen.getByText(/Mar 2026\s*:\s*=75%/)).toBeTruthy();
+    expect(screen.getByText('↑ 25 points from previous month')).toBeTruthy();
+    expect(screen.getByText('Mar 2026 · 75%')).toBeTruthy();
   });
 
-  it('labels partial periods and explains a withheld result when history is incomplete', () => {
-    render(
+  it('labels partial periods and distinguishes incomplete history from no results', () => {
+    const { container } = render(
       <SurveyReviewTrend
         scope="month"
         points={[
@@ -385,13 +394,16 @@ describe('Survey Review trend', () => {
     );
 
     expect(screen.getByRole('button', {
-      name: 'This month so far: not shown; 1 history warning, partial period'
+      name: 'This month so far: some history unavailable; percentage withheld, partial period; comparisons use the same elapsed portion'
     })).toBeTruthy();
     expect(screen.getByText('—')).toBeTruthy();
-    expect(screen.getByText('so far vs the same elapsed portion of Feb 2026')).toBeTruthy();
+    expect(screen.getByText('This month · Some history unavailable')).toBeTruthy();
+    expect(container.querySelector('.weekly-review__chart-scroll')).not.toBeNull();
+    expect(container.querySelector('.weekly-review__chart-controls')).not.toBeNull();
+    expect(screen.queryByText(/Comparison unavailable/)).toBeNull();
   });
 
-  it('replaces an all-empty trend with a compact message', () => {
+  it('shows no-results periods as dashes without treating them as zero', () => {
     const point: SurveyReviewTrendPoint = {
       firstDate: '2026-03-01',
       lastDate: '2026-03-10',
@@ -404,14 +416,16 @@ describe('Survey Review trend', () => {
       followThroughPercent: null,
       historyWarningCount: 0
     };
-    render(<SurveyReviewTrend scope="month" points={[point]} />);
+    const { container } = render(<SurveyReviewTrend scope="month" points={[point]} />);
 
-    expect(screen.getByRole('status').textContent)
-      .toBe('A trend will appear when recent periods include eligible outcomes.');
-    expect(document.querySelector('.weekly-review__chart-columns')).toBeNull();
+    expect(screen.getByText('This month · No results yet')).toBeTruthy();
+    expect(screen.getByRole('list', { name: 'Values for recent months' }).textContent)
+      .toContain('This month so far: no results yet, partial period; comparisons use the same elapsed portion');
+    expect(container.querySelector('.weekly-review__chart-scroll')).toBeNull();
+    expect(screen.queryByText('0%')).toBeNull();
   });
 
-  it('summarizes an all-incomplete trend without rendering blank bars', () => {
+  it('keeps incomplete history distinct from a genuine zero-percent result', () => {
     const point: SurveyReviewTrendPoint = {
       firstDate: '2026-03-01',
       lastDate: '2026-03-10',
@@ -424,11 +438,170 @@ describe('Survey Review trend', () => {
       followThroughPercent: null,
       historyWarningCount: 1
     };
-    render(<SurveyReviewTrend scope="month" points={[point]} />);
+    const { container } = render(<SurveyReviewTrend scope="month" points={[point]} />);
 
-    expect(screen.getByRole('status').textContent)
-      .toBe('No complete trend values are available while Rhythm history is incomplete.');
-    expect(document.querySelector('.weekly-review__chart-columns')).toBeNull();
+    expect(screen.getByText('This month · Some history unavailable')).toBeTruthy();
+    expect(screen.getByRole('list', { name: 'Values for recent months' }).textContent)
+      .toContain('This month so far: some history unavailable; percentage withheld, partial period; comparisons use the same elapsed portion');
+    expect(container.querySelector('.weekly-review__chart-scroll')).toBeNull();
+    expect(screen.queryByText('0%')).toBeNull();
+  });
+
+  it('shows exact zero and hides display approximation markers while preserving their accessible meaning', async () => {
+    const user = userEvent.setup();
+    const points: SurveyReviewTrendPoint[] = [{
+      firstDate: '2026-03-01',
+      lastDate: '2026-03-01',
+      label: 'Mar 1',
+      axisLabel: 'Mar 1',
+      partial: false,
+      tendedCount: 0,
+      missedCount: 3,
+      eligibleCount: 3,
+      followThroughPercent: 0,
+      historyWarningCount: 0
+    }, {
+      firstDate: '2026-03-02',
+      lastDate: '2026-03-02',
+      label: 'Mar 2',
+      axisLabel: 'Mar 2',
+      partial: false,
+      tendedCount: 1,
+      missedCount: 2,
+      eligibleCount: 3,
+      followThroughPercent: 100 / 3,
+      historyWarningCount: 0
+    }];
+    render(<SurveyReviewTrend scope="day" points={points} />);
+
+    expect(screen.getByRole('button', { name: 'Mar 1: 0%' })).toBeTruthy();
+    const approximate = screen.getByRole('button', { name: 'Mar 2: approximately 34%' });
+    expect(approximate.textContent).toContain('34%');
+    expect(approximate.textContent).not.toMatch(/[≈=]/);
+    await user.click(approximate);
+    expect(screen.getByText('↑ 33 points from yesterday')).toBeTruthy();
+    expect(screen.getByText('Mar 2 · 34%').getAttribute('aria-label'))
+      .toBe('Mar 2: approximately 34%');
+  });
+
+  it('uses the same elapsed portion of the previous week for a partial comparison', () => {
+    render(
+      <SurveyReviewTrend
+        scope="week"
+        points={[{
+          firstDate: '2026-03-02',
+          lastDate: '2026-03-04',
+          label: 'Week of Mar 2',
+          axisLabel: 'Mar 2',
+          partial: true,
+          tendedCount: 2,
+          missedCount: 3,
+          eligibleCount: 5,
+          followThroughPercent: 40,
+          historyWarningCount: 0
+        }, {
+          firstDate: '2026-03-09',
+          lastDate: '2026-03-11',
+          label: 'This week so far',
+          axisLabel: 'Mar 9',
+          partial: true,
+          tendedCount: 3,
+          missedCount: 2,
+          eligibleCount: 5,
+          followThroughPercent: 60,
+          historyWarningCount: 0
+        }]}
+      />
+    );
+
+    expect(screen.getByText('↑ 20 points from the same elapsed portion of last week')).toBeTruthy();
+  });
+
+  it('scrolls chart history with the previous and next controls without changing Review navigation', async () => {
+    const user = userEvent.setup();
+    const points: SurveyReviewTrendPoint[] = Array.from({ length: 4 }, (_, index) => ({
+      firstDate: `2026-03-0${index + 1}`,
+      lastDate: `2026-03-0${index + 1}`,
+      label: `Mar ${index + 1}`,
+      axisLabel: `Mar ${index + 1}`,
+      partial: false,
+      tendedCount: 1,
+      missedCount: 1,
+      eligibleCount: 2,
+      followThroughPercent: 50,
+      historyWarningCount: 0
+    }));
+    const originalClientWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
+    const originalScrollWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollWidth');
+    Object.defineProperties(HTMLElement.prototype, {
+      clientWidth: {
+        configurable: true,
+        get(this: HTMLElement) {
+          return this.classList.contains('weekly-review__chart-scroll')
+            ? 100
+            : originalClientWidth?.get?.call(this) ?? 0;
+        }
+      },
+      scrollWidth: {
+        configurable: true,
+        get(this: HTMLElement) {
+          return this.classList.contains('weekly-review__chart-scroll')
+            ? 400
+            : originalScrollWidth?.get?.call(this) ?? 0;
+        }
+      }
+    });
+    let container: HTMLElement | undefined;
+    try {
+      container = render(<SurveyReviewTrend scope="day" points={points} />).container;
+    } finally {
+      if (originalClientWidth) Object.defineProperty(HTMLElement.prototype, 'clientWidth', originalClientWidth);
+      else Reflect.deleteProperty(HTMLElement.prototype, 'clientWidth');
+      if (originalScrollWidth) Object.defineProperty(HTMLElement.prototype, 'scrollWidth', originalScrollWidth);
+      else Reflect.deleteProperty(HTMLElement.prototype, 'scrollWidth');
+    }
+    if (!container) throw new Error('The rendered chart container is missing.');
+    const chart = screen.getByRole('region', {
+      name: 'Follow-through by recent days; horizontally scrollable'
+    }) as HTMLDivElement;
+    Object.defineProperties(chart, {
+      clientWidth: { configurable: true, value: 100 },
+      scrollWidth: { configurable: true, value: 400 },
+      scrollLeft: { configurable: true, writable: true, value: chart.scrollLeft }
+    });
+    Object.defineProperty(chart, 'scrollBy', {
+      configurable: true,
+      value: ({ left }: ScrollToOptions) => {
+        chart.scrollLeft += left ?? 0;
+        act(() => {
+          fireEvent.scroll(chart);
+        });
+      }
+    });
+    chart.dispatchEvent(new Event('scroll', { bubbles: true }));
+
+    const earlier = screen.getByRole('button', { name: 'Show previous chart periods' });
+    const later = screen.getByRole('button', { name: 'Show next chart periods' });
+    expect(earlier.textContent).toBe('‹');
+    expect(later.textContent).toBe('›');
+    expect(chart.compareDocumentPosition(earlier) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect((earlier as HTMLButtonElement).disabled).toBe(false);
+    expect((later as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText('Swipe for earlier days')).toBeTruthy();
+    const selectedStatus = container.querySelector('.weekly-review__trend-inspection')?.textContent;
+    await user.click(earlier);
+    expect(chart.scrollLeft).toBe(225);
+    expect((later as HTMLButtonElement).disabled).toBe(false);
+    await user.click(later);
+    expect(chart.scrollLeft).toBe(300);
+    for (let index = 0; index < 4; index += 1) await user.click(earlier);
+    expect(chart.scrollLeft).toBe(0);
+    expect((earlier as HTMLButtonElement).disabled).toBe(true);
+    expect((later as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.queryByText('Swipe for earlier days')).toBeNull();
+    expect(container.querySelector('.weekly-review__trend-inspection')?.textContent).toBe(selectedStatus);
+    await user.click(later);
+    expect(screen.getByText('Swipe for earlier days')).toBeTruthy();
   });
 });
 

@@ -6,12 +6,14 @@ export function HelpPopover({
   label,
   children,
   interactive = false,
-  placement = 'bottom'
+  placement = 'bottom',
+  inline = false
 }: {
   label: string;
   children: ReactNode;
   interactive?: boolean;
   placement?: 'top' | 'bottom';
+  inline?: boolean;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -50,7 +52,7 @@ export function HelpPopover({
   }, [open]);
 
   useLayoutEffect(() => {
-    if (!open) return;
+    if (!open || inline) return;
     const positionContent = () => {
       const trigger = triggerRef.current;
       const content = contentRef.current;
@@ -134,12 +136,27 @@ export function HelpPopover({
       window.removeEventListener('scroll', positionContent, true);
       window.visualViewport?.removeEventListener('resize', positionContent);
     };
-  }, [open, placement]);
+  }, [open, placement, inline]);
+
+  const content = open && (
+    <div
+      ref={contentRef}
+      id={popoverId}
+      className={`help-popover__content${inline ? ' help-popover__content--inline' : ''}`}
+      role={interactive ? 'dialog' : 'tooltip'}
+      aria-label={interactive ? label : undefined}
+      tabIndex={interactive ? -1 : undefined}
+      onPointerDown={event => event.stopPropagation()}
+      onClick={event => event.stopPropagation()}
+    >
+      {children}
+    </div>
+  );
 
   return (
     <div
       ref={rootRef}
-      className="help-popover"
+      className={`help-popover${inline ? ' help-popover--inline' : ''}`}
       onKeyDown={event => {
         if (event.key === 'Escape' && open) {
           event.preventDefault();
@@ -165,21 +182,9 @@ export function HelpPopover({
           <path d="M8 7.3a2.1 2.1 0 1 1 3.6 1.5c-.9.8-1.6 1.1-1.6 2.3m0 2v.1" />
         </svg>
       </button>
-      {open && createPortal(
-        <div
-          ref={contentRef}
-          id={popoverId}
-          className="help-popover__content"
-          role={interactive ? 'dialog' : 'tooltip'}
-          aria-label={interactive ? label : undefined}
-          tabIndex={interactive ? -1 : undefined}
-          onPointerDown={event => event.stopPropagation()}
-          onClick={event => event.stopPropagation()}
-        >
-          {children}
-        </div>,
-        triggerRef.current?.closest('dialog') ?? document.body
-      )}
+      {content && (inline
+        ? content
+        : createPortal(content, triggerRef.current?.closest('dialog') ?? document.body))}
     </div>
   );
 }

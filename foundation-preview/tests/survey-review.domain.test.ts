@@ -114,8 +114,8 @@ describe('Survey Review period selectors', () => {
     };
     const trend = selectSurveyReviewTrend(common);
 
-    expect(trend).toHaveLength(6);
-    expect(trend[0]?.firstDate).toBe('2026-01-26');
+    expect(trend).toHaveLength(12);
+    expect(trend[0]?.firstDate).toBe('2025-12-15');
     expect(trend.at(-1)).toMatchObject({
       firstDate: '2026-03-02',
       lastDate: '2026-03-04',

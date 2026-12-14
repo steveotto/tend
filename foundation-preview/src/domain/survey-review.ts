@@ -202,7 +202,7 @@ export function selectSurveyReviewTrend(input: {
   ));
   const points: SurveyReviewTrendPoint[] = [];
 
-  for (let offset = 5; offset >= 0; offset -= 1) {
+  for (let offset = 11; offset >= 0; offset -= 1) {
     const firstDate = input.scope === 'day'
       ? addCalendarDays(selectedFirstDate, -offset)
       : input.scope === 'week'

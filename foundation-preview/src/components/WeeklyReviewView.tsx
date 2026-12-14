@@ -500,7 +500,12 @@ export function WeeklyReviewView({
       >
         <section className="weekly-review__section weekly-review__period-summary" aria-labelledby="weekly-review-summary-title">
           <header className="weekly-review__section-heading">
-            <h2 id="weekly-review-summary-title">{relativeLabel}</h2>
+            <div className="weekly-review__summary-title">
+              <h2 id="weekly-review-summary-title">{relativeLabel}</h2>
+              <HelpPopover label="Explain the Follow-through calculation">
+                Follow-through is Tended occurrences as a share of completed or missed opportunities. Open occurrences are excluded. Incomplete history or no eligible outcomes means no exact percentage is available.
+              </HelpPopover>
+            </div>
             <p>{rangeLabel}</p>
           </header>
           <div className="weekly-review__summary-metrics">
@@ -517,12 +522,7 @@ export function WeeklyReviewView({
               </strong>
             </div>
             <div className="weekly-review__metric weekly-review__metric--follow-through">
-              <span>
-                Follow-through
-                <HelpPopover label="Explain the Follow-through calculation">
-                  Follow-through is Tended occurrences as a share of completed or missed opportunities. Open occurrences are excluded. Incomplete history or no eligible outcomes means no exact percentage is available.
-                </HelpPopover>
-              </span>
+              <span>Follow-through</span>
               <strong aria-label={historyIncomplete ? 'Unavailable due to incomplete history' : undefined}>
                 {followThrough ? `${followThrough.value}%` : '—'}
               </strong>

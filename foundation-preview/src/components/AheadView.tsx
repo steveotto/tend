@@ -79,18 +79,15 @@ function AheadActionGuide() {
     <div className="ahead-view__action-guide" role="group" aria-label="Ahead actions">
       <p>
         <RhythmPriorityStar />
-        <span><strong>Star — Prioritize:</strong> Give a Rhythm extra attention.</span>
+        <span><strong>Prioritize</strong> — Give it attention.</span>
       </p>
       <p>
         <RhythmSnoozeMoon />
-        <span><strong>Moon — Snooze:</strong> Pause a Rhythm and freeze its score.</span>
+        <span><strong>Snooze</strong> — Pause it for now.</span>
       </p>
       <p>
         <TaskListIcon />
-        <span><strong>Task list — Plan:</strong> Choose a first step and when to work on it.</span>
-      </p>
-      <p className="ahead-view__action-guide-help">
-        Planning does not automatically prioritize, unsnooze, or complete a Rhythm.
+        <span><strong>Plan</strong> — Choose a next step.</span>
       </p>
     </div>
   );
