@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import { SurveyReviewTrend } from '../src/components/SurveyReviewTrend.tsx';
@@ -72,6 +72,7 @@ describe('Survey Review score-change badges', () => {
           .map(element => element.textContent?.trim())
       ).toEqual(['↑ +20', '↓ −5']);
       expect(container.querySelector('.weekly-review__insight')).toBeNull();
+      expect(container.querySelector('.weekly-review__history-notice')).toBeNull();
       expect(container.querySelector('.weekly-review__trend-empty')?.textContent)
         .toContain('A trend will appear when recent periods include eligible outcomes.');
 
@@ -93,7 +94,8 @@ describe('Survey Review score-change badges', () => {
     }
   });
 
-  it('withholds aggregate counts when Rhythm history is incomplete', () => {
+  it('withholds aggregate counts and exposes every affected Rhythm through accessible help', async () => {
+    const user = userEvent.setup();
     const selection: SurveyReviewOccurrenceSelection = {
       firstDate: '2026-03-02',
       lastDate: '2026-03-08',
@@ -113,6 +115,14 @@ describe('Survey Review score-change badges', () => {
         rhythmId: 'missing-rhythm',
         rhythmTitle: 'Missing Rhythm',
         reason: 'Schedule history is unavailable.'
+      }, {
+        rhythmId: 'archived-rhythm',
+        rhythmTitle: 'Archived Rhythm',
+        reason: 'Completion records are unavailable.'
+      }, {
+        rhythmId: 'long-rhythm',
+        rhythmTitle: 'A deliberately long Rhythm name for the affected-history list',
+        reason: 'Its schedule could not be reconstructed.'
       }],
       followThroughPercent: 100
     };
@@ -152,15 +162,33 @@ describe('Survey Review score-change badges', () => {
       .toBe('—');
     expect(container.querySelector('.weekly-review__metric--follow-through strong')?.textContent)
       .toBe('—');
+    expect(container.querySelector('.weekly-review__metric--follow-through')?.textContent)
+      .toContain('Follow-through');
+    expect(container.querySelector('.weekly-review__metric--follow-through')?.textContent)
+      .not.toContain('Tended occurrences as a share');
     expect(screen.getByRole('tab', { name: 'Tended · —' })).toBeTruthy();
     expect(screen.getByRole('tab', { name: 'Missed · —' })).toBeTruthy();
     expect(screen.getByRole('tab', { name: 'Open · —' })).toBeTruthy();
-    expect(screen.getByRole('status', { name: 'History unavailable' }).textContent)
-      .toContain('Counts and trend may be incomplete');
+    expect(screen.getByRole('status', { name: 'Some history unavailable' }).textContent)
+      .toContain('Some history unavailable');
     expect(container.querySelector('.weekly-review__trend-empty')?.textContent)
       .toContain('No complete trend values are available');
-    expect(container.querySelectorAll('.weekly-review__history-warning')).toHaveLength(1);
+    expect(container.querySelectorAll('.weekly-review__history-notice')).toHaveLength(1);
     expect(container.querySelector('.weekly-review__open-note')).toBeNull();
+
+    const trigger = screen.getByRole('button', {
+      name: 'Explain unavailable Review history and list affected Rhythms'
+    });
+    await user.click(trigger);
+    const help = await screen.findByRole('dialog', {
+      name: 'Explain unavailable Review history and list affected Rhythms'
+    });
+    expect(within(help).getByText('Some Rhythm history is unavailable. Counts and trends may be incomplete; unavailable occurrences are not counted as missed.')).toBeTruthy();
+    expect(within(help).getByText('Missing Rhythm: Schedule history is unavailable.')).toBeTruthy();
+    expect(within(help).getByText('Archived Rhythm: Completion records are unavailable.')).toBeTruthy();
+    expect(within(help).getByText('A deliberately long Rhythm name for the affected-history list: Its schedule could not be reconstructed.')).toBeTruthy();
+    await user.keyboard('{Escape}');
+    expect(document.activeElement).toBe(trigger);
   });
 
   it('keeps missed occurrences inspectable without offering a completion action', async () => {
@@ -309,8 +337,12 @@ describe('Survey Review trend', () => {
       />
     );
 
+    expect(screen.getByRole('heading', { name: 'Trends' })).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Follow-through by recent months' })).toBeTruthy();
     expect(screen.getByText('↓ 15 pts')).toBeTruthy();
     expect(screen.getByText('Apr 2026: 60%')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'About Follow-through trends' }));
+    expect((await screen.findByRole('tooltip')).textContent).toContain('Follow-through');
     const marchColumn = screen.getByRole('button', { name: 'Mar 2026: =75%' });
     await user.click(marchColumn);
 

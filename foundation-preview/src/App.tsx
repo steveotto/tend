@@ -197,6 +197,8 @@ import {
   selectSurveyReviewOccurrences
 } from './domain/weekly-review.ts';
 import {
+  selectSurveyPeriodRhythms,
+  selectSurveyScheduledOccurrenceCounts,
   selectSurveyMonthRange,
   selectSurveyPreviousEvaluationDate,
   selectSurveyReviewTrend
@@ -1690,6 +1692,25 @@ function PreviewWorkspace({
     evaluationInstant: scoringInstant,
     localTimeZone: localTimeZone || 'UTC',
     timeBlockSettings: previewData.timeBlocks
+  });
+  const reviewPeriodRhythms = selectSurveyPeriodRhythms({
+    rhythms: editableTodayRhythms,
+    archivedRhythmIds: new Set(previewData.archivedRhythmIds),
+    recordsAvailableRhythmIds: reviewHistoryAvailableIds,
+    scope: weeklyReviewScope,
+    firstDate: reviewFirstDate,
+    lastDate: reviewLastDate,
+    evaluationInstant: scoringInstant,
+    localTimeZone: localTimeZone || 'UTC',
+    timeBlockSettings: previewData.timeBlocks,
+    scores: reviewScores,
+    previousScores: previousReviewScores,
+    reviewSelection: reviewOccurrenceSelection,
+    scheduledOccurrenceCounts: selectSurveyScheduledOccurrenceCounts(
+      editableTodayRhythms,
+      reviewFirstDate,
+      reviewLastDate
+    )
   });
   const aheadSelection = selectSurveyAhead({
     rhythms: editableTodayRhythms,
@@ -5939,6 +5960,7 @@ function PreviewWorkspace({
                         categoryScores={reviewCategoryScores}
                         categoryIds={availableCategories.map(area => area.id)}
                         trend={reviewTrend}
+                        periodRhythms={reviewPeriodRhythms}
                         comparisonDate={previousReviewEvaluationDate}
                         scope={weeklyReviewScope}
                         monthAnchorDate={weeklyReviewMonthAnchorDate}

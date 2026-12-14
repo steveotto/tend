@@ -13350,11 +13350,11 @@ describe('Tend Today preview', () => {
     const summary = document.querySelector<HTMLElement>('.weekly-review__period-summary');
     if (!summary) throw new Error('Review period summary is missing.');
     expect(summary.querySelectorAll('.weekly-review__metric')).toHaveLength(3);
-    expect(screen.getByRole('heading', { name: 'Follow Through trend' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Trends' })).toBeTruthy();
     expect(document.querySelectorAll('.weekly-review__chart-columns')).toHaveLength(0);
     expect(document.querySelector('.weekly-review__trend-empty')?.textContent)
       .toContain('No complete trend values are available while Rhythm history is incomplete.');
-    expect(document.querySelectorAll('.weekly-review__history-warning')).toHaveLength(1);
+    expect(document.querySelectorAll('.weekly-review__history-notice')).toHaveLength(1);
     const review = screen.getByRole('main', { name: 'Review' });
     expect(within(review).getByRole('tab', { name: 'Missed · —' })).toBeTruthy();
     expect(within(review).queryByRole('button', { name: /^Complete / })).toBeNull();
@@ -13706,9 +13706,18 @@ describe('Tend Today preview', () => {
     const savedBeforeOpen = window.localStorage.getItem(PREVIEW_STORAGE_KEY);
 
     await user.click(occurrence);
+    const periodDetails = await screen.findByRole('dialog', { name: 'Review sample' });
+    expect(periodDetails.querySelector('.survey-period-sheet__heading > div > p')?.textContent)
+      .toBe('Mar 9–10, 2026');
+    expect(within(periodDetails).getByRole('group', { name: 'Calendar: 2' })).toBeTruthy();
+    expect(within(periodDetails).getByRole('group', { name: 'Circle-X: 1' })).toBeTruthy();
+    const rhythmDetailsButton = within(periodDetails).getByRole('button', { name: 'Rhythm Details' });
+    await user.click(rhythmDetailsButton);
     const history = await screen.findByRole('region', { name: 'History for Review sample' });
     await user.click(within(history).getByRole('button', { name: 'Close details' }));
 
+    await waitFor(() => expect(document.activeElement).toBe(rhythmDetailsButton));
+    await user.click(within(periodDetails).getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(document.activeElement).toBe(occurrence));
     expect(window.localStorage.getItem(PREVIEW_STORAGE_KEY)).toBe(savedBeforeOpen);
     expect(container.querySelector(`[data-weekly-review-details="${rhythmId}:${weekStart}"]`)).toBeTruthy();
