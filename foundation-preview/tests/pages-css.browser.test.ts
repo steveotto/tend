@@ -20,7 +20,8 @@ import { localDateString } from '../src/domain/money-goals.ts';
 import type { CategoryId } from '../src/domain/preview-data.ts';
 import { localDateTimeInZone } from '../src/domain/rhythm-completion.ts';
 import { addCalendarDays } from '../src/domain/rhythm-occurrences.ts';
-import { createRhythmSeason } from '../src/domain/rhythm-seasons.ts';
+import { createRhythmSeason, createUnknownRhythmSeason } from '../src/domain/rhythm-seasons.ts';
+import { mondayWeekStartForDate } from '../src/domain/weekly-review.ts';
 import type { RhythmSchedule } from '../src/domain/rhythm-schedule.ts';
 import {
   PREVIEW_ACCOUNT_STORAGE_PREFIX,
@@ -830,7 +831,14 @@ async function verifySurveyReviewResponsiveLayout(
   previewData: ReturnType<typeof createSamplePreviewData>,
   storageKey: string
 ): Promise<void> {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const screenshotDirectory = process.env.TEND_SCREENSHOT_DIR
+    ? path.resolve(process.env.TEND_SCREENSHOT_DIR)
+    : null;
+  if (screenshotDirectory) await mkdir(screenshotDirectory, { recursive: true });
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+  });
   await context.addInitScript(({ key, value }) => {
     const session = {
       user: { id: 'c0000000-0000-4000-8000-000000000003', email: 'browser-test@example.test' }
@@ -877,20 +885,100 @@ async function verifySurveyReviewResponsiveLayout(
     await page.getByRole('tab', { name: /^Tended ·/ }).click();
     await page.locator('.weekly-review__category-grid').waitFor({ state: 'attached' });
     await page.locator('.weekly-review__occurrence').first().waitFor({ state: 'attached' });
+    const historyHelpLabel = 'Explain unavailable Review history and list affected Rhythms';
+    const historyHelp = page.getByRole('dialog', { name: historyHelpLabel });
+    const historyHelpTrigger = page.getByRole('button', { name: historyHelpLabel });
+    if (screenshotDirectory) {
+      await page.setViewportSize({ width: 375, height: 812 });
+      await setPreviewTextSize(page, 'medium');
+      await page.evaluate(() => {
+        document.documentElement.dataset.scorePalette = 'soft';
+      });
+      await historyHelpTrigger.click();
+      await historyHelp.waitFor();
+      await page.screenshot({
+        path: path.join(screenshotDirectory, 'survey-review-history-notice-help.png'),
+      });
+      await historyHelp.focus();
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(() =>
+        document.querySelector('#help-popover-explain-unavailable-review-history-and-list-affected-rhythms') === null
+      );
+    }
+    await historyHelpTrigger.focus();
+    await page.keyboard.press('Enter');
+    await historyHelp.waitFor({ state: 'visible' });
+    assert.equal(await historyHelpTrigger.getAttribute('aria-expanded'), 'true');
+    assert.equal(await historyHelp.evaluate(dialog => dialog.contains(document.activeElement)),
+      true, 'Keyboard opening should move focus into the interactive help.');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() =>
+      document.querySelector('#help-popover-explain-unavailable-review-history-and-list-affected-rhythms') === null
+    );
+    assert.equal(await historyHelpTrigger.evaluate(element => element === document.activeElement),
+      true, 'Escape should restore focus to the help trigger.');
+
+    await page.evaluate(() => {
+      document.scrollingElement?.scrollTo(0, 0);
+    });
+    const historyTriggerBounds = await historyHelpTrigger.boundingBox();
+    assert.ok(historyTriggerBounds);
+    await page.touchscreen.tap(
+      historyTriggerBounds.x + historyTriggerBounds.width / 2,
+      historyTriggerBounds.y + historyTriggerBounds.height / 2
+    );
+    await historyHelp.waitFor({ state: 'visible' });
+    assert.equal(await historyHelpTrigger.getAttribute('aria-expanded'), 'true');
+    await historyHelp.evaluate(dialog => {
+      dialog.scrollTop = dialog.scrollHeight;
+    });
+    const helpScrollState = await historyHelp.evaluate(dialog => ({
+      top: dialog.scrollTop,
+      maxScroll: dialog.scrollHeight - dialog.clientHeight
+    }));
+    assert.ok(helpScrollState.maxScroll > 0);
+    assert.equal(helpScrollState.top, helpScrollState.maxScroll,
+      'The full affected-Rhythm list should remain reachable inside the help popover.');
+    const historyBounds = await historyHelp.boundingBox();
+    assert.ok(historyBounds);
+    await page.mouse.move(
+      Math.max(historyBounds.x + historyBounds.width + 8, 382),
+      700
+    );
+    await page.mouse.wheel(0, 800);
+    await page.waitForFunction(() => (document.scrollingElement?.scrollTop ?? 0) > 0);
+    const historyNotice = page.locator('.weekly-review__history-notice > span');
+    await historyNotice.scrollIntoViewIfNeeded();
+    const historyNoticeBounds = await historyNotice.boundingBox();
+    assert.ok(historyNoticeBounds);
+    await page.touchscreen.tap(
+      historyNoticeBounds.x + historyNoticeBounds.width / 2,
+      historyNoticeBounds.y + historyNoticeBounds.height / 2
+    );
+    await page.waitForFunction(() =>
+      document.querySelector('#help-popover-explain-unavailable-review-history-and-list-affected-rhythms') === null
+    );
+    assert.equal(await historyHelpTrigger.getAttribute('aria-expanded'), 'false',
+      'Touch outside the interactive help should dismiss it.');
     const reviewViewports = [
       { width: 320, height: 844 },
       { width: 375, height: 812 },
       { width: 390, height: 844 },
       { width: 430, height: 932 }
     ];
-    for (const palette of ['soft', 'bright', 'bright-white'] as const) {
-      await page.evaluate(value => {
-        document.documentElement.dataset.scorePalette = value;
-      }, palette);
-      for (const textSize of ['small', 'medium', 'large'] as const) {
-        await setPreviewTextSize(page, textSize);
+    for (const textSize of ['small', 'medium', 'large'] as const) {
+      await setPreviewTextSize(page, textSize);
+      await historyHelpTrigger.click();
+      await historyHelp.waitFor();
+      for (const palette of ['soft', 'bright', 'bright-white'] as const) {
+        await page.evaluate(value => {
+          document.documentElement.dataset.scorePalette = value;
+        }, palette);
         for (const viewport of reviewViewports) {
           await page.setViewportSize(viewport);
+          await page.evaluate(() => new Promise<void>(resolve => {
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+          }));
           await page.evaluate(() => {
             const placeholders = [...document.querySelectorAll<HTMLElement>(
               '.weekly-review__category-grid .weekly-review__delta-placeholder'
@@ -957,6 +1045,37 @@ async function verifySurveyReviewResponsiveLayout(
                 }),
               rhythmRowsInsideViewport: rows.every(boundsWithinViewport),
               rhythmRowsFit: rows.every(row => row.scrollWidth <= row.clientWidth + 1),
+              historyHelpInsideViewport: (() => {
+                const help = document.querySelector<HTMLElement>(
+                  '#help-popover-explain-unavailable-review-history-and-list-affected-rhythms'
+                );
+                if (!help) return false;
+                const rect = help.getBoundingClientRect();
+                return rect.left >= 0 && rect.right <= document.documentElement.clientWidth
+                  && rect.top >= 0 && rect.bottom <= window.innerHeight
+                  && help.clientWidth > 0 && help.scrollWidth <= help.clientWidth + 1;
+              })(),
+              historyHelpGeometry: (() => {
+                const help = document.querySelector<HTMLElement>(
+                  '#help-popover-explain-unavailable-review-history-and-list-affected-rhythms'
+                );
+                if (!help) return null;
+                const rect = help.getBoundingClientRect();
+                return {
+                  left: rect.left,
+                  right: rect.right,
+                  top: rect.top,
+                  bottom: rect.bottom,
+                  width: rect.width,
+                  clientWidth: help.clientWidth,
+                  scrollWidth: help.scrollWidth,
+                  clientHeight: help.clientHeight,
+                  scrollHeight: help.scrollHeight
+                };
+              })(),
+              historyHelpListItems: document.querySelectorAll(
+                '#help-popover-explain-unavailable-review-history-and-list-affected-rhythms li'
+              ).length,
               metricHeightsMatch: metricCards.length === 2
                 && Math.abs(metricCards[0]!.getBoundingClientRect().height
                   - metricCards[1]!.getBoundingClientRect().height) < 1,
@@ -968,7 +1087,7 @@ async function verifySurveyReviewResponsiveLayout(
           });
           assert.equal(layout.viewportWidth, viewport.width);
           assert.equal(layout.documentWidth, viewport.width,
-            `Review must not overflow horizontally at ${viewport.width}px, ${textSize} text, ${palette} palette.`);
+            `Review must not overflow horizontally at ${viewport.width}px, ${textSize} text, ${palette} palette; help=${JSON.stringify(layout.historyHelpGeometry)}.`);
           assert.equal(layout.textSize, textSize);
           assert.equal(layout.palette, palette);
           assert.equal(layout.gridInsideViewport, true);
@@ -984,11 +1103,33 @@ async function verifySurveyReviewResponsiveLayout(
           assert.equal(layout.rhythmRowsInsideViewport, true);
           assert.equal(layout.rhythmRowsFit, true,
             `Survey Rhythm cards must contain their contents at ${viewport.width}px and ${textSize} text.`);
+          assert.equal(layout.historyHelpInsideViewport, true,
+            `History help must fit within ${viewport.width}px at ${textSize} text, ${palette} palette: ${JSON.stringify(layout.historyHelpGeometry)}.`);
+          assert.equal(layout.historyHelpListItems, 10,
+            'The open history help must retain every affected Rhythm.');
+          assert.ok(layout.historyHelpGeometry
+            && layout.historyHelpGeometry.scrollHeight > layout.historyHelpGeometry.clientHeight,
+            'Long affected-Rhythm lists must remain scrollable inside the help popover.');
           assert.equal(layout.metricHeightsMatch, true, 'Tended and Missed tiles must have matching heights.');
           assert.equal(layout.metricLabelsAlign, true, 'Tended and Missed labels must share a vertical position.');
           assert.ok(layout.categoryNames.includes('Health & Fitness'));
         }
       }
+      await historyHelp.focus();
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(() =>
+        document.querySelector('#help-popover-explain-unavailable-review-history-and-list-affected-rhythms') === null
+      );
+    }
+    if (screenshotDirectory) {
+      await page.setViewportSize({ width: 375, height: 1100 });
+      await setPreviewTextSize(page, 'medium');
+      await page.evaluate(() => {
+        document.documentElement.dataset.scorePalette = 'soft';
+      });
+      await page.locator('.weekly-review__trend').screenshot({
+        path: path.join(screenshotDirectory, 'survey-review-trends.png')
+      });
     }
 
     await page.getByRole('tab', { name: 'Month', exact: true }).click();
@@ -1022,7 +1163,7 @@ async function verifySurveyReviewResponsiveLayout(
     assert.equal(await page.locator('.weekly-review__scheduled-total').count(), 0,
       'Review must not imply eligible outcomes account for every scheduled occurrence.');
     const summaryMetrics = await page.locator('.weekly-review__summary-metrics').innerText();
-    assert.match(summaryMetrics, /Follow Through/);
+    assert.match(summaryMetrics, /Follow-through/);
     assert.doesNotMatch(summaryMetrics, /eligible follow-through|tended occurrences as a share|open occurrences are excluded/i);
     await page.getByRole('tab', { name: /^Tended/ }).click();
     const longPeriodTitle = 'A deliberately long Review Rhythm name that wraps';
@@ -1031,17 +1172,193 @@ async function verifySurveyReviewResponsiveLayout(
     assert.ok(await longPeriodRow.isVisible());
     assert.ok(await page.locator('.weekly-review__foundation-name').count() > 1,
       'Expanded Category results should show multiple Foundations.');
-    await longPeriodRow.focus();
-    await page.keyboard.press('Enter');
+    if (screenshotDirectory) {
+      await page.setViewportSize({ width: 320, height: 844 });
+      await setPreviewTextSize(page, 'large');
+    }
     const sheet = page.getByRole('dialog', { name: longPeriodTitle });
-    await sheet.waitFor({ state: 'visible' });
-    assert.ok(await sheet.getByRole('region', { name: `History for ${longPeriodTitle}` }).isVisible());
-    assert.equal(await sheet.evaluate(element => element.contains(document.activeElement)), true);
-    await page.keyboard.press('Escape');
-    await page.waitForFunction(() => document.querySelector('.survey-period-sheet') === null);
-    await page.waitForFunction(title =>
-      document.activeElement?.getAttribute('aria-label')?.startsWith(`${title},`),
-    longPeriodTitle);
+    const sheetMetrics = sheet.locator('.survey-period-sheet__metric');
+    for (const textSize of ['small', 'medium', 'large'] as const) {
+      await setPreviewTextSize(page, textSize);
+      await longPeriodRow.focus();
+      await page.keyboard.press('Enter');
+      await sheet.waitFor({ state: 'visible' });
+      assert.ok(await sheet.getByRole('region', { name: 'Occurrence summary' }).isVisible());
+      assert.equal(await sheet.evaluate(element => element.contains(document.activeElement)), true);
+      const selectedPeriodLabel = await page.locator('.weekly-review__week-range').evaluate(element => {
+        const range = element.cloneNode(true) as HTMLElement;
+        range.querySelector('span')?.remove();
+        return range.textContent?.trim() ?? '';
+      });
+      assert.equal(
+        await sheet.locator('.survey-period-sheet__heading > div > p').innerText(),
+        selectedPeriodLabel,
+        'The period details must match the selected Review range.'
+      );
+      const selectedPeriodCounts = await sheet.locator('.survey-period-sheet__metric').evaluateAll(
+        elements => Object.fromEntries(elements.map(element => {
+          const [label, value] = (element.getAttribute('aria-label') ?? '').split(': ');
+          return [label, Number(value)];
+        }))
+      );
+      const scheduledCount = selectedPeriodCounts.Calendar ?? 0;
+      assert.ok(scheduledCount > 0);
+      assert.equal(selectedPeriodCounts['Circle-check'], 1);
+      assert.equal(selectedPeriodCounts['Circle-X'], scheduledCount - 1);
+      assert.equal(selectedPeriodCounts.Clock, 0);
+      assert.equal(await sheetMetrics.count(), 4,
+        `Review period metrics missing at ${textSize} text; dialog content: ${(await sheet.innerText()).slice(0, 500)}`);
+      for (const palette of ['soft', 'bright', 'bright-white'] as const) {
+        await page.evaluate(value => {
+          document.documentElement.dataset.scorePalette = value;
+        }, palette);
+        for (const viewport of reviewViewports) {
+          await page.setViewportSize(viewport);
+          const layout = await sheet.evaluate(element => {
+            const summary = element.querySelector<HTMLElement>('.survey-period-sheet__occurrence-summary');
+            const metrics = [...element.querySelectorAll<HTMLElement>('.survey-period-sheet__metric')];
+            if (!summary || metrics.length !== 4) {
+              throw new Error('Review period details must render all four occurrence tiles.');
+            }
+            const bounds = (node: Element) => {
+              const rect = node.getBoundingClientRect();
+              return {
+                left: rect.left,
+                right: rect.right,
+                top: rect.top,
+                bottom: rect.bottom,
+                centerX: rect.left + rect.width / 2
+              };
+            };
+            const metricLayouts = metrics.map(metric => {
+              const icon = metric.querySelector('svg');
+              const value = metric.querySelector<HTMLElement>('.survey-period-sheet__metric-value strong');
+              const label = metric.querySelector<HTMLElement>('.survey-period-sheet__metric-value > span');
+              const valueGroup = metric.querySelector<HTMLElement>('.survey-period-sheet__metric-value');
+              if (!icon || !value || !label || !valueGroup) {
+                throw new Error('Review period tiles must show icon, number, and label.');
+              }
+              return {
+                tile: bounds(metric),
+                icon: bounds(icon),
+                value: bounds(value),
+                label: bounds(label),
+                fits: metric.scrollWidth <= metric.clientWidth + 1
+                  && valueGroup.scrollWidth <= valueGroup.clientWidth + 1
+              };
+            });
+            const sheetRect = element.getBoundingClientRect();
+            return {
+              documentWidth: document.documentElement.scrollWidth,
+              viewportWidth: document.documentElement.clientWidth,
+              columns: getComputedStyle(summary).gridTemplateColumns.split(' ').length,
+              sheetLeft: sheetRect.left,
+              sheetRight: sheetRect.right,
+              tileHeightsMatch: Math.max(...metricLayouts.map(metric => metric.tile.bottom - metric.tile.top))
+                - Math.min(...metricLayouts.map(metric => metric.tile.bottom - metric.tile.top)) < 1,
+              iconNumberLabelOrder: metricLayouts.every(metric =>
+                metric.icon.bottom <= metric.value.top + 1
+                && metric.value.bottom <= metric.label.top + 1
+                && Math.abs(metric.icon.centerX - metric.value.centerX) < 1
+                && Math.abs(metric.value.centerX - metric.label.centerX) < 1
+              ),
+              metricsFit: metricLayouts.every(metric =>
+                metric.fits
+                && metric.tile.left >= sheetRect.left - 1
+                && metric.tile.right <= sheetRect.right + 1
+              )
+            };
+          });
+          assert.equal(layout.viewportWidth, viewport.width);
+          assert.equal(layout.documentWidth, viewport.width,
+            `Review period details must not overflow at ${viewport.width}px, ${textSize} text, ${palette} palette.`);
+          assert.equal(layout.columns, 2);
+          assert.ok(layout.sheetLeft >= -1 && layout.sheetRight <= viewport.width + 1);
+          assert.equal(layout.tileHeightsMatch, true);
+          assert.equal(layout.iconNumberLabelOrder, true,
+            `Every period tile must stack and center its icon, number, and label at ${viewport.width}px.`);
+          assert.equal(layout.metricsFit, true,
+            `Period tile values and labels must fit at ${viewport.width}px, ${textSize} text, ${palette} palette.`);
+          if (screenshotDirectory && viewport.width === 320 && textSize === 'large' && palette === 'bright-white') {
+            await sheet.screenshot({
+              path: path.join(screenshotDirectory, 'survey-review-period-tiles.png')
+            });
+          }
+        }
+      }
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(100);
+      const periodDialogStates = await page.locator('.survey-period-sheet').evaluateAll(
+        elements => elements.map(element => (element as HTMLDialogElement).open)
+      );
+      assert.deepEqual(periodDialogStates, [], 'Escape must close the Review period sheet.');
+      await page.waitForFunction(title =>
+        document.activeElement?.getAttribute('aria-label')?.startsWith(`${title},`),
+      longPeriodTitle);
+    }
+
+    const openPeriodDetails = async (expectedCounts: {
+      scheduled: number | 'positive';
+      tended: number;
+      missed: number | 'scheduled-minus-tended';
+      open: number;
+    }) => {
+      const expectedPeriodLabel = await page.locator('.weekly-review__week-range').evaluate(element => {
+        const range = element.cloneNode(true) as HTMLElement;
+        range.querySelector('span')?.remove();
+        return range.textContent?.trim() ?? '';
+      });
+      const row = page.getByRole('button', { name: new RegExp(`${longPeriodTitle},`) }).first();
+      await row.waitFor({ state: 'visible' });
+      await row.click();
+      await sheet.waitFor({ state: 'visible' });
+      assert.equal(
+        await sheet.getByRole('heading', { name: longPeriodTitle }).innerText(),
+        longPeriodTitle
+      );
+      assert.equal(
+        await sheet.locator('.survey-period-sheet__heading > div > p').innerText(),
+        expectedPeriodLabel
+      );
+      const counts = await sheet.locator('.survey-period-sheet__metric').evaluateAll(elements =>
+        Object.fromEntries(elements.map(element => {
+          const [label, value] = (element.getAttribute('aria-label') ?? '').split(': ');
+          return [label, Number(value)];
+        }))
+      );
+      const scheduled = counts.Calendar ?? 0;
+      assert.ok(scheduled > 0);
+      if (expectedCounts.scheduled === 'positive') assert.ok(scheduled > 0);
+      else assert.equal(scheduled, expectedCounts.scheduled);
+      assert.equal(counts['Circle-check'], expectedCounts.tended);
+      if (expectedCounts.missed === 'scheduled-minus-tended') {
+        assert.equal(counts['Circle-X'], scheduled - expectedCounts.tended);
+      } else {
+        assert.equal(counts['Circle-X'], expectedCounts.missed);
+      }
+      assert.equal(counts.Clock, expectedCounts.open);
+      await page.keyboard.press('Escape');
+      await sheet.waitFor({ state: 'hidden' });
+    };
+
+    await page.getByRole('tab', { name: 'Day', exact: true }).click();
+    await page.getByRole('tab', { name: /^Tended/ }).click();
+    await openPeriodDetails({ scheduled: 1, tended: 1, missed: 0, open: 0 });
+
+    await page.getByRole('tab', { name: 'Week', exact: true }).click();
+    await page.getByRole('button', { name: 'Previous week', exact: true }).click();
+    await page.getByRole('tab', { name: /^Missed/ }).click();
+    await openPeriodDetails({ scheduled: 7, tended: 0, missed: 7, open: 0 });
+
+    await page.getByRole('tab', { name: 'Month', exact: true }).click();
+    await page.getByRole('button', { name: 'Previous month', exact: true }).click();
+    await page.getByRole('tab', { name: /^Missed/ }).click();
+    await openPeriodDetails({
+      scheduled: 'positive',
+      tended: 0,
+      missed: 'scheduled-minus-tended',
+      open: 0
+    });
 
     await reviewTab.focus();
     await page.keyboard.press('ArrowRight');
@@ -1055,6 +1372,58 @@ async function verifySurveyReviewResponsiveLayout(
     await page.keyboard.press('Enter');
     await page.getByRole('heading', { name: 'Review', level: 1 }).waitFor();
     assert.equal(await page.getByRole('tab', { name: 'Month', exact: true }).getAttribute('aria-selected'), 'true');
+
+    await page.setViewportSize({ width: 320, height: 844 });
+    await setPreviewTextSize(page, 'large');
+    await page.getByRole('button', { name: 'People', exact: true }).click();
+    await page.getByRole('button', { name: 'Open profile for Avery Brooks' }).click();
+    const personProfile = page.getByRole('main', { name: 'Avery Brooks' });
+    await personProfile.getByRole('button', { name: 'Person settings' }).click();
+    const personDialog = page.getByRole('dialog', { name: 'Person settings — Avery Brooks' });
+    const personScroll = personDialog.locator('.person-details-editor__scroll');
+    await personScroll.evaluate(element => {
+      element.scrollTop = element.scrollHeight;
+    });
+    const cadenceHelpTrigger = personDialog.getByRole('button', { name: 'About connection cadence' });
+    await cadenceHelpTrigger.focus();
+    await page.keyboard.press('Enter');
+    const cadenceHelp = personDialog.getByRole('tooltip');
+    await cadenceHelp.waitFor({ state: 'visible' });
+    assert.equal(await cadenceHelpTrigger.getAttribute('aria-expanded'), 'true');
+    const cadenceScrollport = await cadenceHelpTrigger.evaluate(element =>
+      element.closest('dialog')
+        ?.querySelector<HTMLElement>('.person-details-editor__scroll')
+        ?.getBoundingClientRect()
+    );
+    const cadenceHelpGeometry = await cadenceHelp.evaluate(element => {
+      const bounds = element.getBoundingClientRect();
+      return {
+        left: bounds.left,
+        right: bounds.right,
+        top: bounds.top,
+        bottom: bounds.bottom,
+        viewportWidth: document.documentElement.clientWidth
+      };
+    });
+    const cadenceHelpGeometryWithScrollport = {
+      ...cadenceHelpGeometry,
+      scrollport: cadenceScrollport
+        ? { left: cadenceScrollport.left, right: cadenceScrollport.right, top: cadenceScrollport.top, bottom: cadenceScrollport.bottom }
+        : null
+    };
+    assert.ok(cadenceHelpGeometryWithScrollport.left >= 0
+      && cadenceHelpGeometryWithScrollport.right <= cadenceHelpGeometryWithScrollport.viewportWidth,
+    `PersonDetailsEditor help must fit within the screen: ${JSON.stringify(cadenceHelpGeometry)}.`);
+    assert.ok(cadenceHelpGeometryWithScrollport.scrollport
+      && cadenceHelpGeometryWithScrollport.top >= cadenceHelpGeometryWithScrollport.scrollport.top
+      && cadenceHelpGeometryWithScrollport.bottom <= cadenceHelpGeometryWithScrollport.scrollport.bottom,
+    `PersonDetailsEditor help must remain inside its scrolling dialog: ${JSON.stringify(cadenceHelpGeometry)}.`);
+    const cadenceHelpBounds = await cadenceHelp.boundingBox();
+    assert.ok(cadenceHelpBounds);
+    await page.keyboard.press('Escape');
+    assert.equal(await cadenceHelpTrigger.getAttribute('aria-expanded'), 'false');
+    assert.equal(await cadenceHelpTrigger.evaluate(element => element === document.activeElement),
+      true, 'Escape should restore focus in the scrolling Person details dialog.');
   } finally {
     await context.close();
   }
@@ -7930,6 +8299,7 @@ async function main() {
     const reviewFixture = structuredClone(dashboardPrayerFixture);
     const reviewToday = localDateString(new Date());
     const reviewStart = addCalendarDays(reviewToday, -30);
+    const reviewWeekStart = mondayWeekStartForDate(reviewToday);
     const reviewTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
     const reviewDailyId = 'user-rhythm-60000000-0000-4000-8000-000000000101';
     const reviewMonthlyId = 'user-rhythm-60000000-0000-4000-8000-000000000102';
@@ -7966,6 +8336,35 @@ async function main() {
         scheduleHistory: [createRhythmSeason(id, reviewStart, schedule, 'morning')]
       }
     });
+    const reviewUnavailableRhythms = Array.from({ length: 10 }, (_, index) => {
+      const id = `user-rhythm-60000000-0000-4000-8000-${String(index + 103).padStart(12, '0')}`;
+      const knownScheduleStart = reviewToday > reviewWeekStart
+        ? reviewToday
+        : addCalendarDays(reviewToday, 1);
+      return {
+        ...reviewRhythm(
+          id,
+          `Review Rhythm ${index + 1} with unavailable history and a long affected-list label`,
+          reviewDailySchedule,
+          ['faith'],
+          'faith-scripture'
+        ),
+        scoring: {
+          trackingStartDate: reviewStart,
+          timeZone: reviewTimeZone,
+          scheduleHistory: [
+            createRhythmSeason(
+              id,
+              reviewStart,
+              { ...reviewDailySchedule, endDate: addCalendarDays(reviewWeekStart, -1) },
+              'morning'
+            ),
+            createUnknownRhythmSeason(id, reviewWeekStart),
+            createRhythmSeason(id, knownScheduleStart, reviewDailySchedule, 'morning')
+          ]
+        }
+      };
+    });
     reviewFixture.textSize = 'large';
     reviewFixture.surveyTab = 'review';
     reviewFixture.savedRhythms = [
@@ -7982,7 +8381,8 @@ async function main() {
         reviewMonthlySchedule,
         ['parenting'],
         'parenting-guidance-equipping'
-      )
+      ),
+      ...reviewUnavailableRhythms
     ];
     reviewFixture.rhythmHistoryIds = [reviewDailyId, reviewMonthlyId];
     const reviewCompletionTime = new Intl.DateTimeFormat('en-GB', {

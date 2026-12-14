@@ -8,6 +8,7 @@ import type {
 import { formatHealthPercentResult } from '../domain/score-display.ts';
 import type {
   SurveyReviewScope,
+  SurveyPeriodRhythm,
   SurveyReviewTrendPoint
 } from '../domain/survey-review.ts';
 import { shiftSurveyMonth } from '../domain/survey-review.ts';
@@ -16,6 +17,7 @@ import { areas, foundationCatalogue } from '../domain/preview-data.ts';
 import { AreaIcon } from './AreaIcon.tsx';
 import { SegmentedTabs } from './SegmentedTabs.tsx';
 import { HelpPopover } from './HelpPopover.tsx';
+import { SurveyRhythmPeriodSheet } from './SurveyRhythmPeriodSheet.tsx';
 import { useScoreTone } from './ScoreColorSettings.tsx';
 import { SurveyReviewTrend } from './SurveyReviewTrend.tsx';
 
@@ -367,6 +369,7 @@ export function WeeklyReviewView({
   categoryScores,
   categoryIds,
   trend,
+  periodRhythms = [],
   comparisonDate,
   scope,
   monthAnchorDate,
@@ -384,6 +387,7 @@ export function WeeklyReviewView({
   categoryScores: readonly ReviewCategoryScore[];
   categoryIds: readonly (typeof areas)[number]['id'][];
   trend: readonly SurveyReviewTrendPoint[];
+  periodRhythms?: readonly SurveyPeriodRhythm[];
   comparisonDate: string;
   scope: SurveyReviewScope;
   monthAnchorDate: string;
@@ -395,6 +399,10 @@ export function WeeklyReviewView({
   occurrenceTab?: 'tended' | 'missed' | 'open';
   onOccurrenceTabChange?: (tab: 'tended' | 'missed' | 'open') => void;
 }) {
+  const [selectedPeriodDetail, setSelectedPeriodDetail] = useState<{
+    item: SurveyPeriodRhythm;
+    occurrence: WeeklyReviewOccurrence;
+  } | null>(null);
   const historyIncomplete = selection.historyWarnings.length > 0;
   const followThrough = selection.followThroughPercent === null || historyIncomplete
     ? null
@@ -428,6 +436,17 @@ export function WeeklyReviewView({
         ? `the same weekday last week (${fullDateLabel(comparisonDate)})`
         : `the same date last month, where available (${fullDateLabel(comparisonDate)})`
     : `the previous ${scope} end (${fullDateLabel(comparisonDate)})`;
+  const openPeriodDetails = (
+    occurrence: WeeklyReviewOccurrence,
+    event: MouseEvent<HTMLButtonElement>
+  ) => {
+    const item = periodRhythms.find(candidate => candidate.rhythm.id === occurrence.rhythmId);
+    if (!item) {
+      onOpenDetails(occurrence, event);
+      return;
+    }
+    setSelectedPeriodDetail({ item, occurrence });
+  };
 
   return (
     <main className="weekly-review" aria-labelledby="weekly-review-title">
@@ -499,9 +518,9 @@ export function WeeklyReviewView({
             </div>
             <div className="weekly-review__metric weekly-review__metric--follow-through">
               <span>
-                Follow Through
-                <HelpPopover label="Explain eligible follow-through">
-                  Tended occurrences as a share of completed or missed opportunities. Open occurrences are excluded. Incomplete history or no eligible outcomes means no exact percentage is available.
+                Follow-through
+                <HelpPopover label="Explain the Follow-through calculation">
+                  Follow-through is Tended occurrences as a share of completed or missed opportunities. Open occurrences are excluded. Incomplete history or no eligible outcomes means no exact percentage is available.
                 </HelpPopover>
               </span>
               <strong aria-label={historyIncomplete ? 'Unavailable due to incomplete history' : undefined}>
@@ -510,18 +529,27 @@ export function WeeklyReviewView({
             </div>
           </div>
           {historyIncomplete && (
-            <aside className="weekly-review__history-warning" role="status" aria-label="History unavailable">
-              <p>Some Rhythm history is unavailable. Counts and trend may be incomplete; unavailable occurrences are not counted as missed.</p>
-              <details>
-                <summary>View {selection.historyWarnings.length} affected {selection.historyWarnings.length === 1 ? 'Rhythm' : 'Rhythms'}</summary>
-                <ul>
-                  {selection.historyWarnings.map((warning, index) => (
-                    <li key={`${warning.rhythmId}:${warning.reason}:${index}`}>
-                      {warning.rhythmTitle}: {warning.reason}
-                    </li>
-                  ))}
-                </ul>
-              </details>
+            <aside className="weekly-review__history-notice" role="status" aria-label="Some history unavailable">
+              <div className="weekly-review__history-help">
+                <HelpPopover
+                  label="Explain unavailable Review history and list affected Rhythms"
+                  interactive
+                  placement="top"
+                >
+                  <div className="weekly-review__history-help-content">
+                    <p>Some Rhythm history is unavailable. Counts and trends may be incomplete; unavailable occurrences are not counted as missed.</p>
+                    <p>Affected Rhythms:</p>
+                    <ul>
+                      {selection.historyWarnings.map((warning, index) => (
+                        <li key={`${warning.rhythmId}:${warning.reason}:${index}`}>
+                          {warning.rhythmTitle}: {warning.reason}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </HelpPopover>
+              </div>
+              <span>Some history unavailable</span>
             </aside>
           )}
         </section>
@@ -555,18 +583,28 @@ export function WeeklyReviewView({
             className="weekly-review__occurrence-panel"
           >
             {occurrenceTab === 'tended' && (
-              <OccurrenceSection title="Tended" status="tended" occurrences={selection.tended} historyIncomplete={historyIncomplete} rangeLabel={rangeLabel} onOpenDetails={onOpenDetails} />
+              <OccurrenceSection title="Tended" status="tended" occurrences={selection.tended} historyIncomplete={historyIncomplete} rangeLabel={rangeLabel} onOpenDetails={openPeriodDetails} />
             )}
             {occurrenceTab === 'missed' && (
-              <OccurrenceSection title="Missed" status="missed" occurrences={selection.missed} historyIncomplete={historyIncomplete} rangeLabel={rangeLabel} onOpenDetails={onOpenDetails} />
+              <OccurrenceSection title="Missed" status="missed" occurrences={selection.missed} historyIncomplete={historyIncomplete} rangeLabel={rangeLabel} onOpenDetails={openPeriodDetails} />
             )}
             {occurrenceTab === 'open' && (
-              <OccurrenceSection title="Open" status="open" occurrences={selection.open} historyIncomplete={historyIncomplete} rangeLabel={rangeLabel} onOpenDetails={onOpenDetails} />
+              <OccurrenceSection title="Open" status="open" occurrences={selection.open} historyIncomplete={historyIncomplete} rangeLabel={rangeLabel} onOpenDetails={openPeriodDetails} />
             )}
           </div>
         </div>
         </section>
       </div>
+      <SurveyRhythmPeriodSheet
+        item={selectedPeriodDetail?.item ?? null}
+        periodLabel={rangeLabel}
+        onClose={() => setSelectedPeriodDetail(null)}
+        onOpenFullDetails={event => {
+          if (selectedPeriodDetail) {
+            onOpenDetails(selectedPeriodDetail.occurrence, event);
+          }
+        }}
+      />
     </main>
   );
 }

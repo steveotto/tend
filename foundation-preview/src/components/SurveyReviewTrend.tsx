@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { formatHealthPercentResult } from '../domain/score-display.ts';
 import type { SurveyReviewScope, SurveyReviewTrendPoint } from '../domain/survey-review.ts';
+import { HelpPopover } from './HelpPopover.tsx';
 
 export function SurveyReviewTrend({
   points,
@@ -36,7 +37,12 @@ export function SurveyReviewTrend({
       aria-labelledby="weekly-review-trend-title"
     >
       <header className="weekly-review__section-heading">
-        <h2 id="weekly-review-trend-title">Follow Through trend</h2>
+        <div className="weekly-review__trend-title">
+          <h2 id="weekly-review-trend-title">Trends</h2>
+          <HelpPopover label="About Follow-through trends">
+            Trends show Follow-through: Tended occurrences as a share of completed or missed opportunities. Open occurrences are excluded. Partial periods compare the same elapsed portion; a dash means history is incomplete or there are no eligible outcomes.
+          </HelpPopover>
+        </div>
         <p>Recent {periodName}</p>
       </header>
       {hasTrendValue
@@ -59,7 +65,7 @@ export function SurveyReviewTrend({
                     : 'no eligible outcomes'}
               </p>
             )}
-            <div className="weekly-review__chart" role="group" aria-label={`Follow Through by recent ${scope}`}>
+            <div className="weekly-review__chart" role="group" aria-label={`Follow-through by recent ${periodName}`}>
               <div className="weekly-review__chart-grid" aria-hidden="true">
                 {[100, 75, 50, 25, 0].map(value => (
                   <span key={value} className="weekly-review__chart-gridline">

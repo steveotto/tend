@@ -652,7 +652,9 @@ nav.tabs {
   body.mobile-search-open .utility-search {
     position: fixed;
     inset: 0;
-    z-index: 1000;
+    z-index: 2147483647;
+    pointer-events: auto;
+    isolation: isolate;
     display: flex;
     flex-direction: column;
     align-items: stretch;
@@ -5407,9 +5409,6 @@ a:focus-visible {
 }
 
 @media (max-width: 430px) {
-  .survey-period-sheet__occurrence-summary {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .category-header--hero {
     min-height: calc(26px + (73.2px * var(--app-text-scale, 1)));
   }
@@ -11454,11 +11453,14 @@ html:not([data-health-bar-style="rainbow"]) .preview-score-marker { visibility: 
 }
 
 .help-popover__content {
-  position: absolute;
-  z-index: 20;
-  top: calc(100% + 6px);
+  box-sizing: border-box;
+  position: fixed;
+  z-index: 1000;
+  top: 0;
   left: 0;
   width: min(280px, calc(100vw - 48px));
+  max-height: min(65vh, 360px);
+  overflow: auto;
   padding: calc(10px * var(--app-text-scale, 1)) calc(12px * var(--app-text-scale, 1));
   border: 1px solid var(--line, #dfe7e1);
   border-radius: calc(10px * var(--app-text-scale, 1));
@@ -35259,38 +35261,47 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
   line-height: 1.45;
 }
 
-.weekly-review__history-warning {
-  display: grid;
-  gap: calc(4px * var(--app-text-scale, 1));
+.weekly-review__history-notice {
+  display: flex;
+  align-items: center;
+  gap: calc(6px * var(--app-text-scale, 1));
   min-width: 0;
-  padding: calc(9px * var(--app-text-scale, 1)) calc(11px * var(--app-text-scale, 1));
-  border: 1px solid #e0a63c;
-  border-radius: calc(14px * var(--app-text-scale, 1));
-  background: #f6e8c8;
-  color: #8a6a24;
+  color: var(--ink-soft);
   font-size: calc(.8125rem * var(--app-text-scale, 1));
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
 
-.weekly-review__history-warning > p {
+.weekly-review__history-help-content {
+  display: grid;
+  gap: calc(6px * var(--app-text-scale, 1));
+}
+
+.weekly-review__history-help-content > p {
   margin: 0;
 }
 
-.weekly-review__history-warning summary {
-  cursor: pointer;
-  font-weight: 650;
-}
-
-.weekly-review__history-warning ul {
+.weekly-review__history-help-content ul {
   display: grid;
   gap: calc(2px * var(--app-text-scale, 1));
-  margin: 4px 0 0;
+  margin: 0;
   padding-left: calc(20px * var(--app-text-scale, 1));
 }
 
-.weekly-review__history-warning li {
+.weekly-review__history-help-content li {
   overflow-wrap: anywhere;
+}
+
+.weekly-review__history-help {
+  position: relative;
+  flex: none;
+}
+
+.weekly-review__trend-title {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: calc(5px * var(--app-text-scale, 1));
 }
 
 @media (max-width: 430px) {
@@ -36200,7 +36211,7 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
 .survey-period-sheet__metric {
   display: grid;
   justify-items: center;
-  gap: calc(5px * var(--app-text-scale, 1));
+  gap: calc(4px * var(--app-text-scale, 1));
   min-width: 0;
   padding: calc(8px * var(--app-text-scale, 1)) calc(4px * var(--app-text-scale, 1));
   border: 1px solid var(--tend-line);
@@ -36221,8 +36232,23 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
 }
 
 .survey-period-sheet__metric strong {
+  display: block;
   color: var(--ink);
-  font-size: calc(.9375rem * var(--app-text-scale, 1));
+  font-size: calc(1.25rem * var(--app-text-scale, 1));
+  line-height: 1.1;
+}
+
+.survey-period-sheet__metric-value {
+  display: grid;
+  justify-items: center;
+  gap: calc(2px * var(--app-text-scale, 1));
+}
+
+.survey-period-sheet__metric-value > span {
+  font-size: calc(.78rem * var(--app-text-scale, 1));
+  font-weight: 600;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
 }
 
 .survey-period-sheet__comparison,
@@ -36329,6 +36355,12 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
   flex-wrap: wrap;
   gap: calc(8px * var(--app-text-scale, 1));
   margin-top: 22px;
+}
+
+@media (max-width: 430px) {
+  .survey-period-sheet__occurrence-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .ahead-view__items {
@@ -37165,8 +37197,8 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
-.weekly-review__period-summary .weekly-review__history-warning {
-  margin-top: 0;
+.weekly-review__period-summary .weekly-review__history-notice {
+  margin-top: calc(8px * var(--app-text-scale, 1));
 }
 
 .weekly-review__metric--follow-through {
@@ -37654,7 +37686,7 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
 }
 
 .weekly-review__no-occurrences,
-.weekly-review__history-warning {
+.weekly-review__history-notice {
   margin-top: 12px;
 }
 

@@ -18,14 +18,20 @@ export function SurveyRhythmPeriodSheet({
   onOpenFullDetails: (event: MouseEvent<HTMLButtonElement>) => void;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog || !item) return;
+    openerRef.current = document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null;
     if (typeof dialog.showModal === 'function') dialog.showModal();
     else dialog.setAttribute('open', '');
     return () => {
       if (dialog.open && typeof dialog.close === 'function') dialog.close();
+      if (openerRef.current?.isConnected) openerRef.current.focus();
+      openerRef.current = null;
     };
   }, [item]);
 
@@ -67,12 +73,17 @@ export function SurveyRhythmPeriodSheet({
       </div>
       <section className="survey-period-sheet__occurrence-summary" aria-label="Occurrence summary">
         {([
-          ['scheduled', 'Calendar', item.scheduledOccurrenceCount],
-          ['tended', 'Circle-check', item.tendedCount],
-          ['missed', 'Circle-X', item.missedCount],
-          ['open', 'Clock', item.openCount]
-        ] as const).map(([kind, label, value]) => (
-          <div className={`survey-period-sheet__metric is-${kind}`} key={kind}>
+          ['scheduled', 'Calendar', 'Scheduled', item.scheduledOccurrenceCount],
+          ['tended', 'Circle-check', 'Tended', item.tendedCount],
+          ['missed', 'Circle-X', 'Missed', item.missedCount],
+          ['open', 'Clock', 'Open', item.openCount]
+        ] as const).map(([kind, iconLabel, metricLabel, value]) => (
+          <div
+            className={`survey-period-sheet__metric is-${kind}`}
+            key={kind}
+            role="group"
+            aria-label={`${iconLabel}: ${value}`}
+          >
             <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
               {kind === 'scheduled' && (
                 <>
@@ -99,7 +110,10 @@ export function SurveyRhythmPeriodSheet({
                 </>
               )}
             </svg>
-            <span aria-label={`${label}: ${value}`}><strong>{value}</strong> {kind === 'scheduled' ? 'Scheduled' : kind[0]!.toUpperCase() + kind.slice(1)}</span>
+            <span className="survey-period-sheet__metric-value">
+              <strong>{value}</strong>
+              <span>{metricLabel}</span>
+            </span>
           </div>
         ))}
       </section>
