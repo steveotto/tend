@@ -874,6 +874,7 @@ async function verifySurveyReviewResponsiveLayout(
     await aheadTab.press('ArrowLeft');
     assert.equal(await reviewTab.getAttribute('aria-selected'), 'true');
     assert.equal(await reviewTab.evaluate(element => element === document.activeElement), true);
+    await page.getByRole('tab', { name: /^Tended ·/ }).click();
     await page.locator('.weekly-review__category-grid').waitFor({ state: 'attached' });
     await page.locator('.weekly-review__occurrence').first().waitFor({ state: 'attached' });
     const reviewViewports = [
@@ -7984,17 +7985,22 @@ async function main() {
       )
     ];
     reviewFixture.rhythmHistoryIds = [reviewDailyId, reviewMonthlyId];
-    const reviewCompletionDate = addCalendarDays(reviewToday, -1);
+    const reviewCompletionTime = new Intl.DateTimeFormat('en-GB', {
+      timeZone: reviewTimeZone,
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23'
+    }).format(new Date());
     const reviewCompletionInstant = localDateTimeInZone(
-      reviewCompletionDate,
-      '09:00',
+      reviewToday,
+      reviewCompletionTime,
       reviewTimeZone
     ).toISOString();
     reviewFixture.datedRhythmCompletions = [{
       id: 'browser-survey-review-completion',
       rhythmId: reviewDailyId,
-      effectiveDate: reviewCompletionDate,
-      localTime: '09:00',
+      effectiveDate: reviewToday,
+      localTime: reviewCompletionTime,
       timeZone: reviewTimeZone,
       completedAt: reviewCompletionInstant,
       recordedAt: reviewCompletionInstant
