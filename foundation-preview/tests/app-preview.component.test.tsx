@@ -13352,8 +13352,9 @@ describe('Tend Today preview', () => {
     expect(summary.querySelectorAll('.weekly-review__metric')).toHaveLength(3);
     expect(screen.getByRole('heading', { name: 'Trends' })).toBeTruthy();
     expect(document.querySelectorAll('.weekly-review__chart-columns')).toHaveLength(0);
-    expect(document.querySelector('.weekly-review__trend-empty')?.textContent)
-      .toContain('No complete trend values are available while Rhythm history is incomplete.');
+    expect(document.querySelectorAll('.weekly-review__trend ol.visually-hidden li')).toHaveLength(12);
+    expect(document.querySelector('.weekly-review__trend-inspection')?.textContent)
+      .toContain('Some history unavailable');
     expect(document.querySelectorAll('.weekly-review__history-notice')).toHaveLength(1);
     const review = screen.getByRole('main', { name: 'Review' });
     expect(within(review).getByRole('tab', { name: 'Missed · —' })).toBeTruthy();
@@ -13396,10 +13397,13 @@ describe('Tend Today preview', () => {
     expect(await screen.findByRole('heading', { name: 'Make room for what matters.', level: 1 })).toBeTruthy();
     expect(screen.getByText('Ahead', { selector: '.ahead-view__heading > p' })).toBeTruthy();
     const actionGuide = screen.getByRole('group', { name: 'Ahead actions' });
-    expect(within(actionGuide).getByText(/Star — Prioritize:/)).toBeTruthy();
-    expect(within(actionGuide).getByText(/Moon — Snooze:/)).toBeTruthy();
-    expect(within(actionGuide).getByText(/Task list — Plan:/)).toBeTruthy();
-    expect(screen.getByText(/Planning does not automatically prioritize, unsnooze, or complete/)).toBeTruthy();
+    expect(actionGuide.textContent?.replace(/\s+/g, ' '))
+      .toContain('Prioritize — Give it attention.');
+    expect(actionGuide.textContent?.replace(/\s+/g, ' '))
+      .toContain('Snooze — Pause it for now.');
+    expect(actionGuide.textContent?.replace(/\s+/g, ' '))
+      .toContain('Plan — Choose a next step.');
+    expect(actionGuide.textContent).not.toMatch(/Star|Moon|Task list|Planning does not automatically/);
     expect(screen.getByRole('heading', { name: /This week/, level: 2 })).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Coming up', level: 2 })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Your priorities' })).toBeNull();

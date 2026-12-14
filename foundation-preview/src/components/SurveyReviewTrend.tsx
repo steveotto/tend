@@ -1,7 +1,46 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { formatHealthPercentResult } from '../domain/score-display.ts';
 import type { SurveyReviewScope, SurveyReviewTrendPoint } from '../domain/survey-review.ts';
 import { HelpPopover } from './HelpPopover.tsx';
+
+function comparisonPeriod(scope: SurveyReviewScope, partial: boolean, isLatest: boolean): string {
+  const relativePeriod = isLatest ? 'last' : 'previous';
+  if (partial) {
+    if (scope === 'day') return isLatest ? 'the same time yesterday' : 'the same time on the previous day';
+    return `the same elapsed portion of ${relativePeriod} ${scope}`;
+  }
+  if (scope === 'day') return isLatest ? 'yesterday' : 'the previous day';
+  return `${relativePeriod} ${scope}`;
+}
+
+function percentageDescription(result: ReturnType<typeof formatHealthPercentResult>): string {
+  return result.operator === '≈'
+    ? `approximately ${result.value}%`
+    : `${result.value}%`;
+}
+
+function accessibleTrendValue(point: SurveyReviewTrendPoint): string {
+  const result = point.followThroughPercent === null
+    ? null
+    : formatHealthPercentResult(point.followThroughPercent);
+  if (result) {
+    return point.historyWarningCount > 0
+      ? `${percentageDescription(result)}; some history unavailable`
+      : percentageDescription(result);
+  }
+  if (point.historyWarningCount > 0) return 'some history unavailable; percentage withheld';
+  if (point.eligibleCount === 0) return 'no results yet';
+  return 'result unavailable';
+}
+
+function visibleTrendValue(point: SurveyReviewTrendPoint): string {
+  if (point.followThroughPercent !== null) {
+    return `${formatHealthPercentResult(point.followThroughPercent).value}%`;
+  }
+  if (point.historyWarningCount > 0) return 'Some history unavailable';
+  if (point.eligibleCount === 0) return 'No results yet';
+  return '—';
+}
 
 export function SurveyReviewTrend({
   points,
@@ -10,11 +49,13 @@ export function SurveyReviewTrend({
   points: readonly SurveyReviewTrendPoint[];
   scope: SurveyReviewScope;
 }) {
+  const chartRef = useRef<HTMLDivElement>(null);
   const [inspectedFirstDate, setInspectedFirstDate] = useState<string | null>(null);
+  const [canScrollEarlier, setCanScrollEarlier] = useState(false);
+  const [canScrollLater, setCanScrollLater] = useState(false);
   const periodName = scope === 'day' ? 'days' : scope === 'week' ? 'weeks' : 'months';
-  const hasTrendValue = points.some(point => point.followThroughPercent !== null);
-  const hasHistoryGaps = points.some(point => point.historyWarningCount > 0);
-  const hasEligibleOutcomes = points.some(point => point.eligibleCount > 0);
+  const firstPointDate = points[0]?.firstDate ?? null;
+  const latestPointDate = points.at(-1)?.firstDate ?? null;
   const selected = points.find(point => point.firstDate === inspectedFirstDate) ?? points.at(-1) ?? null;
   const selectedIndex = selected ? points.indexOf(selected) : -1;
   const previous = selectedIndex > 0 ? points[selectedIndex - 1] : null;
@@ -24,12 +65,43 @@ export function SurveyReviewTrend({
     && previous?.followThroughPercent !== undefined
       ? selected.followThroughPercent - previous.followThroughPercent
       : null;
-  const deltaLabel = delta === null
-    ? 'Comparison unavailable'
-    : `${delta > 0 ? '↑ ' : delta < 0 ? '↓ ' : ''}${Math.abs(Math.round(delta))} pts`;
-  const selectedResult = selected?.followThroughPercent === null || selected?.followThroughPercent === undefined
-    ? null
-    : formatHealthPercentResult(selected.followThroughPercent);
+  const comparisonFrom = selected
+    ? comparisonPeriod(scope, selected.partial, selectedIndex === points.length - 1)
+    : '';
+  const hasUsableValues = points.some(point => point.followThroughPercent !== null);
+  const noValuesMessage = points.some(point => point.historyWarningCount > 0)
+    ? 'Some history unavailable'
+    : points.every(point => point.eligibleCount === 0)
+      ? 'No results yet'
+      : 'Trend values unavailable';
+  const showNoValuesMessage = selected === null || noValuesMessage !== visibleTrendValue(selected);
+
+  function updateScrollControls() {
+    const chart = chartRef.current;
+    if (!chart) return;
+    const maxScroll = Math.max(0, chart.scrollWidth - chart.clientWidth);
+    setCanScrollEarlier(chart.scrollLeft > 1);
+    setCanScrollLater(chart.scrollLeft < maxScroll - 1);
+  }
+
+  useLayoutEffect(() => {
+    setInspectedFirstDate(null);
+    const chart = chartRef.current;
+    if (!chart) return;
+    chart.scrollLeft = Math.max(0, chart.scrollWidth - chart.clientWidth);
+    updateScrollControls();
+  }, [scope, firstPointDate, latestPointDate, points.length]);
+
+  function scrollChart(direction: -1 | 1) {
+    const chart = chartRef.current;
+    if (!chart) return;
+    const reducedMotion = typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    chart.scrollBy({
+      left: direction * Math.max(1, chart.clientWidth * 0.75),
+      behavior: reducedMotion ? 'auto' : 'smooth'
+    });
+  }
 
   return (
     <section
@@ -39,97 +111,133 @@ export function SurveyReviewTrend({
       <header className="weekly-review__section-heading">
         <div className="weekly-review__trend-title">
           <h2 id="weekly-review-trend-title">Trends</h2>
-          <HelpPopover label="About Follow-through trends">
-            Trends show Follow-through: Tended occurrences as a share of completed or missed opportunities. Open occurrences are excluded. Partial periods compare the same elapsed portion; a dash means history is incomplete or there are no eligible outcomes.
+          <HelpPopover inline label="About Follow-through trends">
+            See how often you tended your Rhythms over time. Open items don’t count yet. A dash means there isn’t enough information.
           </HelpPopover>
         </div>
         <p>Recent {periodName}</p>
       </header>
-      {hasTrendValue
-        ? (
+      {selected && delta !== null && previous && (
+        <p className="weekly-review__trend-comparison" aria-live="polite">
+          <strong>
+            {delta > 0
+              ? `↑ ${Math.round(delta)} points from ${comparisonFrom}`
+              : delta < 0
+                ? `↓ ${Math.abs(Math.round(delta))} points from ${comparisonFrom}`
+                : `No change from ${comparisonFrom}`}
+          </strong>
+        </p>
+      )}
+      {points.length > 0 ? (
+        hasUsableValues ? (
           <>
-            <p className="weekly-review__trend-comparison" aria-live="polite">
-              <strong>{deltaLabel}</strong>
-              <span>
-                {selected && previous
-                  ? ` ${selected.partial ? 'so far vs the same elapsed portion of' : 'vs'} ${previous.label}`
-                  : ' Not enough comparable history'}
-              </span>
-            </p>
-            {selected && (
-              <p className="weekly-review__trend-inspection" aria-live="polite">
-                {selected.label}: {selectedResult
-                  ? `${selectedResult.operator}${selectedResult.value}%`
-                  : selected.historyWarningCount > 0
-                    ? 'history incomplete'
-                    : 'no eligible outcomes'}
-              </p>
-            )}
-            <div className="weekly-review__chart" role="group" aria-label={`Follow-through by recent ${periodName}`}>
-              <div className="weekly-review__chart-grid" aria-hidden="true">
-                {[100, 75, 50, 25, 0].map(value => (
-                  <span key={value} className="weekly-review__chart-gridline">
-                    <small>{value}%</small>
-                  </span>
-                ))}
+            <div
+              className="weekly-review__chart-scroll"
+              id="weekly-review-trend-chart"
+              ref={chartRef}
+              role="region"
+              aria-label={`Follow-through by recent ${periodName}; horizontally scrollable`}
+              tabIndex={0}
+              onScroll={updateScrollControls}
+            >
+              <div
+                className="weekly-review__chart-canvas"
+                style={{ width: `max(100%, ${points.length * 60}px)` }}
+              >
+                <ol className="weekly-review__chart-columns">
+                  {points.map(point => {
+                    const result = point.followThroughPercent === null
+                      ? null
+                      : formatHealthPercentResult(point.followThroughPercent);
+                    const partialDescription = point.partial
+                      ? ', partial period; comparisons use the same elapsed portion'
+                      : '';
+                    return (
+                      <li
+                        className="weekly-review__chart-column"
+                        key={point.firstDate}
+                        data-trend-partial={point.partial}
+                      >
+                        <button
+                          type="button"
+                          className={`weekly-review__chart-select${selected?.firstDate === point.firstDate ? ' is-selected' : ''}`}
+                          aria-pressed={selected?.firstDate === point.firstDate}
+                          aria-label={`${point.label}: ${accessibleTrendValue(point)}${partialDescription}`}
+                          onClick={() => setInspectedFirstDate(point.firstDate)}
+                        >
+                          <span className="weekly-review__chart-plot" aria-hidden="true">
+                            <span
+                              className="weekly-review__chart-bar"
+                              style={{ height: `${Math.max(0, Math.min(100, point.followThroughPercent ?? 0))}%` }}
+                              data-value-available={point.followThroughPercent !== null}
+                            />
+                          </span>
+                          <strong>{result ? `${result.value}%` : '—'}</strong>
+                          <span className="weekly-review__chart-label">{point.axisLabel}</span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ol>
               </div>
-              <ol className="weekly-review__chart-columns">
-              {points.map(point => {
-                const result = point.followThroughPercent === null
-                  ? null
-                  : formatHealthPercentResult(point.followThroughPercent);
-                const accessibleValue = result
-                  ? `${result.operator}${result.value}%`
-                  : point.historyWarningCount > 0
-                    ? `not shown; ${point.historyWarningCount} history warning${point.historyWarningCount === 1 ? '' : 's'}`
-                    : 'no eligible occurrences';
-                return (
-                  <li className="weekly-review__chart-column" key={point.firstDate} data-trend-partial={point.partial}>
-                    <button
-                      type="button"
-                      className={`weekly-review__chart-select${selected?.firstDate === point.firstDate ? ' is-selected' : ''}`}
-                      aria-pressed={selected?.firstDate === point.firstDate}
-                      aria-label={`${point.label}: ${accessibleValue}${point.partial ? ', partial period' : ''}`}
-                      onClick={() => setInspectedFirstDate(point.firstDate)}
-                    >
-                      <span className="weekly-review__chart-plot" aria-hidden="true">
-                        <span
-                          className="weekly-review__chart-bar"
-                          style={{ height: `${Math.max(0, Math.min(100, point.followThroughPercent ?? 0))}%` }}
-                          data-value-available={point.followThroughPercent !== null}
-                        />
-                      </span>
-                      <strong>{result ? `${result.operator}${result.value}%` : '—'}</strong>
-                      <span className="weekly-review__chart-label">{point.axisLabel}</span>
-                    </button>
-                  </li>
-                );
-              })}
-              </ol>
             </div>
-            <details className="weekly-review__trend-data">
-              <summary>View trend data</summary>
-              <ul>
-                {points.map(point => (
-                  <li key={point.firstDate}>
-                    {point.label}: {point.followThroughPercent === null
-                      ? point.historyWarningCount > 0 ? 'history incomplete' : 'no eligible outcomes'
-                      : `${formatHealthPercentResult(point.followThroughPercent).value}%`}
-                  </li>
-                ))}
-              </ul>
-            </details>
+            <div className="weekly-review__chart-footer">
+              {canScrollEarlier
+                ? <p className="weekly-review__chart-hint">Swipe for earlier {periodName}</p>
+                : <span className="weekly-review__chart-hint-placeholder" aria-hidden="true" />}
+              <div className="weekly-review__chart-controls">
+                <button
+                  type="button"
+                  className="weekly-review__chart-control"
+                  aria-label="Show previous chart periods"
+                  aria-controls="weekly-review-trend-chart"
+                  disabled={!canScrollEarlier}
+                  onClick={() => scrollChart(-1)}
+                >
+                  <span aria-hidden="true">‹</span>
+                </button>
+                <button
+                  type="button"
+                  className="weekly-review__chart-control"
+                  aria-label="Show next chart periods"
+                  aria-controls="weekly-review-trend-chart"
+                  disabled={!canScrollLater}
+                  onClick={() => scrollChart(1)}
+                >
+                  <span aria-hidden="true">›</span>
+                </button>
+              </div>
+            </div>
+          </>
+        ) : (
+          <>
+            {showNoValuesMessage && (
+              <p className="weekly-review__trend-unavailable" role="status">{noValuesMessage}</p>
+            )}
+            <ol className="visually-hidden" aria-label={`Values for recent ${periodName}`}>
+              {points.map(point => (
+                <li key={point.firstDate}>
+                  {point.label}: {accessibleTrendValue(point)}
+                  {point.partial ? ', partial period; comparisons use the same elapsed portion' : ''}
+                </li>
+              ))}
+            </ol>
           </>
         )
-        : (
-          <p className="weekly-review__trend-empty" role="status">
-            {hasHistoryGaps
-              ? 'No complete trend values are available while Rhythm history is incomplete.'
-              : hasEligibleOutcomes
-                ? 'Trend values are unavailable for these periods.'
-                : 'A trend will appear when recent periods include eligible outcomes.'}
-          </p>
-        )}
+      ) : (
+        <p className="weekly-review__trend-unavailable" role="status">No results yet</p>
+      )}
+      {selected && (
+        <p
+          className="weekly-review__trend-inspection"
+          aria-live="polite"
+          aria-label={`${selected.label}: ${accessibleTrendValue(selected)}${selected.partial
+            ? ', partial period; comparisons use the same elapsed portion'
+            : ''}`}
+        >
+          {selected.label.replace(/\s+so far$/i, '')} · {visibleTrendValue(selected)}
+        </p>
+      )}
     </section>
   );
 }

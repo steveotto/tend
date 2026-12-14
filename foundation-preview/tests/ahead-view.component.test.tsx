@@ -107,7 +107,7 @@ describe('Survey Ahead combined list', () => {
 
     expect(screen.getAllByRole('heading', { name: 'Date Night' })).toHaveLength(1);
     expect(screen.getByText('Make room for what matters.')).toBeTruthy();
-    expect(screen.getByText(/Give a Rhythm extra attention/)).toBeTruthy();
+    expect(screen.getByText(/Give it attention/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Show 1 more date for Date Night' })).toBeTruthy();
     expect(screen.getByText(/Prioritized · through/)).toBeTruthy();
 

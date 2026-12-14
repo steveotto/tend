@@ -888,6 +888,45 @@ async function verifySurveyReviewResponsiveLayout(
     const historyHelpLabel = 'Explain unavailable Review history and list affected Rhythms';
     const historyHelp = page.getByRole('dialog', { name: historyHelpLabel });
     const historyHelpTrigger = page.getByRole('button', { name: historyHelpLabel });
+    const trendHelpTrigger = page.getByRole('button', { name: 'About Follow-through trends' });
+    const trendHelp = page.locator('.weekly-review__trend .help-popover__content--inline');
+    if (screenshotDirectory) {
+      await page.setViewportSize({ width: 375, height: 1100 });
+      await setPreviewTextSize(page, 'medium');
+      await page.evaluate(() => {
+        document.documentElement.dataset.scorePalette = 'soft';
+      });
+    }
+    await trendHelpTrigger.focus();
+    await page.keyboard.press('Enter');
+    await trendHelp.waitFor({ state: 'visible' });
+    assert.equal(
+      await trendHelp.innerText(),
+      'See how often you tended your Rhythms over time. Open items don’t count yet. A dash means there isn’t enough information.'
+    );
+    assert.equal(await trendHelpTrigger.getAttribute('aria-expanded'), 'true');
+    assert.equal(await trendHelp.evaluate(element => element.closest('.weekly-review__trend-title') !== null), true);
+    assert.equal(await trendHelp.evaluate(element => getComputedStyle(element).position), 'static');
+    assert.equal(await trendHelp.evaluate(element => getComputedStyle(element.parentElement!).display), 'contents');
+    assert.equal(await trendHelp.evaluate(element => {
+      const bounds = element.getBoundingClientRect();
+      const sectionBounds = element.closest('.weekly-review__trend')!.getBoundingClientRect();
+      return bounds.height > 0 && bounds.top >= sectionBounds.top && bounds.bottom <= sectionBounds.bottom;
+    }), true);
+    await page.keyboard.press('Escape');
+    await trendHelp.waitFor({ state: 'detached' });
+    assert.equal(await trendHelpTrigger.getAttribute('aria-expanded'), 'false');
+    assert.equal(await trendHelpTrigger.evaluate(element => element === document.activeElement), true);
+    await trendHelpTrigger.tap();
+    await trendHelp.waitFor({ state: 'visible' });
+    if (screenshotDirectory) {
+      await page.locator('.weekly-review__trend').screenshot({
+        path: path.join(screenshotDirectory, 'survey-review-trends-help-refined.png')
+      });
+    }
+    await page.getByRole('heading', { name: 'Trends', exact: true }).tap();
+    await trendHelp.waitFor({ state: 'detached' });
+    assert.equal(await trendHelpTrigger.getAttribute('aria-expanded'), 'false');
     if (screenshotDirectory) {
       await page.setViewportSize({ width: 375, height: 812 });
       await setPreviewTextSize(page, 'medium');
@@ -1006,7 +1045,10 @@ async function verifySurveyReviewResponsiveLayout(
             };
             const tendedMetric = view.querySelector<HTMLElement>('.weekly-review__metric--tended');
             const missedMetric = view.querySelector<HTMLElement>('.weekly-review__metric--missed');
-            const metricCards = [tendedMetric, missedMetric].filter((card): card is HTMLElement => card !== null);
+            const followThroughMetric = view.querySelector<HTMLElement>('.weekly-review__metric--follow-through');
+            const metricCards = [tendedMetric, missedMetric, followThroughMetric]
+              .filter((card): card is HTMLElement => card !== null);
+            const chartScroll = view.querySelector<HTMLElement>('.weekly-review__chart-scroll');
             const metricLabels = metricCards.map(element =>
               element.querySelector<HTMLElement>('span')?.getBoundingClientRect()
             );
@@ -1029,7 +1071,7 @@ async function verifySurveyReviewResponsiveLayout(
               surveyTabsShareRow: surveyTabs.length === 2
                 && Math.abs(surveyTabs[0]!.getBoundingClientRect().top - surveyTabs[1]!.getBoundingClientRect().top) < 1,
               categoryColumnCount: getComputedStyle(grid).gridTemplateColumns.split(' ').length,
-              expectedColumnCount: document.documentElement.clientWidth <= 560 ? 1 : 2,
+              expectedColumnCount: 1,
               categoryCardsInsideViewport: [...grid.querySelectorAll<HTMLElement>('.weekly-review__category-card')]
                 .every(boundsWithinViewport),
               categoryScoreColumnsAligned: [...categoryScoreColumns.values()].every(positions =>
@@ -1045,6 +1087,34 @@ async function verifySurveyReviewResponsiveLayout(
                 }),
               rhythmRowsInsideViewport: rows.every(boundsWithinViewport),
               rhythmRowsFit: rows.every(row => row.scrollWidth <= row.clientWidth + 1),
+              chartScrollsInternally: chartScroll !== null && chartScroll.scrollWidth > chartScroll.clientWidth + 1,
+              chartColumnCount: view.querySelectorAll('.weekly-review__chart-column').length,
+              chartSelectedIndex: [...view.querySelectorAll<HTMLElement>('.weekly-review__chart-select')]
+                .findIndex(element => element.getAttribute('aria-pressed') === 'true'),
+              chartControlsPresent: view.querySelectorAll('.weekly-review__chart-control').length === 2,
+              chartControlsFollowBars: (() => {
+                const footer = view.querySelector<HTMLElement>('.weekly-review__chart-footer');
+                const chart = view.querySelector<HTMLElement>('.weekly-review__chart-scroll');
+                return footer !== null && chart !== null
+                  && Boolean(chart.compareDocumentPosition(footer) & Node.DOCUMENT_POSITION_FOLLOWING);
+              })(),
+              selectedStatusFollowsControls: (() => {
+                const footer = view.querySelector<HTMLElement>('.weekly-review__chart-footer');
+                const status = view.querySelector<HTMLElement>('.weekly-review__trend-inspection');
+                return footer !== null && status !== null
+                  && Boolean(footer.compareDocumentPosition(status) & Node.DOCUMENT_POSITION_FOLLOWING);
+              })(),
+              chartControlLabelsAreChevronOnly: [...view.querySelectorAll<HTMLElement>('.weekly-review__chart-control')]
+                .every(element => ['‹', '›'].includes(element.textContent?.trim() ?? '')),
+              chartAxisElementsPresent: view.querySelectorAll(
+                '.weekly-review__chart-grid, .weekly-review__chart-gridline'
+              ).length > 0,
+              visibleTrendPercentLabelsHaveNoOperator: [...view.querySelectorAll('.weekly-review__chart-select strong')]
+                .every(element => !/[≈=]/.test(element.textContent ?? '')),
+              categoryNamesWrapBetweenWords: [...grid.querySelectorAll<HTMLElement>('.weekly-review__category-name strong')]
+                .every(element => getComputedStyle(element).overflowWrap === 'normal'
+                  && getComputedStyle(element).wordBreak === 'normal'),
+              comparisonUnavailableVisible: view.textContent?.includes('Comparison unavailable') ?? false,
               historyHelpInsideViewport: (() => {
                 const help = document.querySelector<HTMLElement>(
                   '#help-popover-explain-unavailable-review-history-and-list-affected-rhythms'
@@ -1076,11 +1146,17 @@ async function verifySurveyReviewResponsiveLayout(
               historyHelpListItems: document.querySelectorAll(
                 '#help-popover-explain-unavailable-review-history-and-list-affected-rhythms li'
               ).length,
-              metricHeightsMatch: metricCards.length === 2
-                && Math.abs(metricCards[0]!.getBoundingClientRect().height
-                  - metricCards[1]!.getBoundingClientRect().height) < 1,
-              metricLabelsAlign: metricLabels.length === 2
-                && Math.abs(metricLabels[0]!.top - metricLabels[1]!.top) < 1,
+              metricHeightsMatch: metricCards.length === 3
+                && Math.max(...metricCards.map(card => card.getBoundingClientRect().height))
+                  - Math.min(...metricCards.map(card => card.getBoundingClientRect().height)) < 1,
+              metricLabelsAlign: metricLabels.length === 3
+                && Math.max(...metricLabels.map(label => label!.top))
+                  - Math.min(...metricLabels.map(label => label!.top)) < 1,
+              metricValuesAlign: metricCards.length === 3
+                && Math.max(...metricCards.map(card =>
+                  card.querySelector<HTMLElement>('strong')!.getBoundingClientRect().top))
+                  - Math.min(...metricCards.map(card =>
+                    card.querySelector<HTMLElement>('strong')!.getBoundingClientRect().top)) < 1,
               categoryNames: [...grid.querySelectorAll('.weekly-review__category-name')]
                 .map(element => element.textContent?.trim() ?? '')
             };
@@ -1103,6 +1179,18 @@ async function verifySurveyReviewResponsiveLayout(
           assert.equal(layout.rhythmRowsInsideViewport, true);
           assert.equal(layout.rhythmRowsFit, true,
             `Survey Rhythm cards must contain their contents at ${viewport.width}px and ${textSize} text.`);
+          assert.equal(layout.chartScrollsInternally, true,
+            `Trend history should scroll internally at ${viewport.width}px, ${textSize} text, ${palette} palette.`);
+          assert.equal(layout.chartColumnCount, 12, 'The chart should retain recent history plus earlier browsable periods.');
+          assert.equal(layout.chartSelectedIndex, 11, 'The latest Review period should be selected initially.');
+          assert.equal(layout.chartControlsPresent, true);
+          assert.equal(layout.chartControlsFollowBars, true);
+          assert.equal(layout.selectedStatusFollowsControls, true);
+          assert.equal(layout.chartControlLabelsAreChevronOnly, true);
+          assert.equal(layout.chartAxisElementsPresent, false);
+          assert.equal(layout.visibleTrendPercentLabelsHaveNoOperator, true);
+          assert.equal(layout.categoryNamesWrapBetweenWords, true);
+          assert.equal(layout.comparisonUnavailableVisible, false);
           assert.equal(layout.historyHelpInsideViewport, true,
             `History help must fit within ${viewport.width}px at ${textSize} text, ${palette} palette: ${JSON.stringify(layout.historyHelpGeometry)}.`);
           assert.equal(layout.historyHelpListItems, 10,
@@ -1110,8 +1198,9 @@ async function verifySurveyReviewResponsiveLayout(
           assert.ok(layout.historyHelpGeometry
             && layout.historyHelpGeometry.scrollHeight > layout.historyHelpGeometry.clientHeight,
             'Long affected-Rhythm lists must remain scrollable inside the help popover.');
-          assert.equal(layout.metricHeightsMatch, true, 'Tended and Missed tiles must have matching heights.');
-          assert.equal(layout.metricLabelsAlign, true, 'Tended and Missed labels must share a vertical position.');
+          assert.equal(layout.metricHeightsMatch, true, 'All Review metric tiles must have matching heights.');
+          assert.equal(layout.metricLabelsAlign, true, 'All Review metric labels must share a vertical position.');
+          assert.equal(layout.metricValuesAlign, true, 'All Review metric values must share a vertical position.');
           assert.ok(layout.categoryNames.includes('Health & Fitness'));
         }
       }
@@ -1121,14 +1210,54 @@ async function verifySurveyReviewResponsiveLayout(
         document.querySelector('#help-popover-explain-unavailable-review-history-and-list-affected-rhythms') === null
       );
     }
+    const trendChart = page.locator('.weekly-review__chart-scroll');
+    await trendChart.waitFor();
+    const initialChartLeft = await trendChart.evaluate(element => element.scrollLeft);
+    assert.ok(initialChartLeft > 0, 'The chart should open at the selected, most recent period.');
+    const earlierChartButton = page.getByRole('button', { name: 'Show previous chart periods' });
+    const laterChartButton = page.getByRole('button', { name: 'Show next chart periods' });
+    assert.equal(await laterChartButton.isDisabled(), true);
+    await earlierChartButton.focus();
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(({ previous }) => {
+      const chart = document.querySelector<HTMLElement>('.weekly-review__chart-scroll');
+      return chart !== null && chart.scrollLeft < previous;
+    }, { previous: initialChartLeft });
+    const scrolledEarlier = await trendChart.evaluate(element => element.scrollLeft);
+    assert.ok(scrolledEarlier < initialChartLeft, 'Keyboard controls should reveal earlier trend history.');
+    assert.equal(await laterChartButton.isDisabled(), false);
+    await laterChartButton.focus();
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(({ previous }) => {
+      const chart = document.querySelector<HTMLElement>('.weekly-review__chart-scroll');
+      return chart !== null && chart.scrollLeft > previous;
+    }, { previous: scrolledEarlier });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    assert.equal(await trendChart.evaluate(element => getComputedStyle(element).scrollBehavior), 'auto');
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+
     if (screenshotDirectory) {
       await page.setViewportSize({ width: 375, height: 1100 });
       await setPreviewTextSize(page, 'medium');
       await page.evaluate(() => {
         document.documentElement.dataset.scorePalette = 'soft';
       });
+      await trendChart.evaluate(element => {
+        element.scrollLeft = element.scrollWidth;
+        element.dispatchEvent(new Event('scroll'));
+      });
+      await page.locator('.weekly-review__period-summary').screenshot({
+        path: path.join(screenshotDirectory, 'survey-review-summary-refined.png')
+      });
       await page.locator('.weekly-review__trend').screenshot({
-        path: path.join(screenshotDirectory, 'survey-review-trends.png')
+        path: path.join(screenshotDirectory, 'survey-review-trends-recent-refined.png')
+      });
+      await trendChart.evaluate(element => {
+        element.scrollLeft = 0;
+        element.dispatchEvent(new Event('scroll'));
+      });
+      await page.locator('.weekly-review__trend').screenshot({
+        path: path.join(screenshotDirectory, 'survey-review-trends-earlier-refined.png')
       });
     }
 
@@ -1155,6 +1284,31 @@ async function verifySurveyReviewResponsiveLayout(
     assert.ok(expandedScoreLayout.count > 1, 'Expanded Foundations should render their scores beside the Category score.');
     assert.ok(Math.max(...expandedScoreLayout.centers) - Math.min(...expandedScoreLayout.centers) < 1,
       'Foundation and Category score text should align in the same score column.');
+    if (screenshotDirectory) {
+      await page.setViewportSize({ width: 375, height: 1200 });
+      await setPreviewTextSize(page, 'medium');
+      await page.evaluate(() => {
+        document.documentElement.dataset.scorePalette = 'soft';
+      });
+      await page.locator('.weekly-review__category-overview').screenshot({
+        path: path.join(screenshotDirectory, 'survey-review-category-foundations-expanded.png')
+      });
+    }
+    const aheadTabForGuide = page.getByRole('tab', { name: 'Ahead' });
+    await aheadTabForGuide.click();
+    const actionGuide = page.getByRole('group', { name: 'Ahead actions' });
+    await actionGuide.locator('p').nth(0).waitFor();
+    assert.equal(await actionGuide.locator('p').nth(0).innerText(), 'Prioritize — Give it attention.');
+    assert.equal(await actionGuide.locator('p').nth(1).innerText(), 'Snooze — Pause it for now.');
+    assert.equal(await actionGuide.locator('p').nth(2).innerText(), 'Plan — Choose a next step.');
+    assert.doesNotMatch(await actionGuide.innerText(), /Star|Moon|Task list|Planning does not automatically/);
+    if (screenshotDirectory) {
+      await actionGuide.screenshot({
+        path: path.join(screenshotDirectory, 'survey-ahead-action-guide.png')
+      });
+    }
+    await page.getByRole('tab', { name: 'Review' }).click();
+    if (await categoryToggle.getAttribute('aria-expanded') !== 'true') await categoryToggle.click();
     const firstMonth = await page.locator('.weekly-review__week-range').innerText();
     await page.getByRole('button', { name: 'Previous month', exact: true }).click();
     assert.notEqual(await page.locator('.weekly-review__week-range').innerText(), firstMonth);
