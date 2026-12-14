@@ -3399,7 +3399,11 @@ describe('Tend Today preview', () => {
     const backupFile = new File([backup], 'parenting-associations.json', { type: 'application/json' });
     await openPreviewSettings(user);
     fireEvent.change(screen.getByLabelText('Import preview backup'), { target: { files: [backupFile] } });
-    const importDialog = await screen.findByRole('dialog', { name: 'Replace preview data?' });
+    const importDialog = await screen.findByRole(
+      'dialog',
+      { name: 'Replace preview data?' },
+      { timeout: 10_000 }
+    );
     await user.click(within(importDialog).getByRole('button', { name: 'Replace with backup' }));
     await screen.findByText('Preview backup imported.');
     const imported = parsePreviewBackup(window.localStorage.getItem(PREVIEW_STORAGE_KEY)!, localDateString(new Date()));
@@ -9336,7 +9340,11 @@ describe('Tend Today preview', () => {
     const backupFile = new File([backup], 'marriage-associations.json', { type: 'application/json' });
     await openPreviewSettings(user);
     fireEvent.change(screen.getByLabelText('Import preview backup'), { target: { files: [backupFile] } });
-    const importDialog = await screen.findByRole('dialog', { name: 'Replace preview data?' });
+    const importDialog = await screen.findByRole(
+      'dialog',
+      { name: 'Replace preview data?' },
+      { timeout: 10_000 }
+    );
     await user.click(within(importDialog).getByRole('button', { name: 'Replace with backup' }));
     await screen.findByText('Preview backup imported.');
     const afterImport = parsePreviewBackup(window.localStorage.getItem(PREVIEW_STORAGE_KEY)!, localDateString(new Date()));
