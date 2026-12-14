@@ -1225,6 +1225,12 @@ async function verifySurveyReviewResponsiveLayout(
     }, { previous: initialChartLeft });
     const scrolledEarlier = await trendChart.evaluate(element => element.scrollLeft);
     assert.ok(scrolledEarlier < initialChartLeft, 'Keyboard controls should reveal earlier trend history.');
+    await page.waitForFunction(() => {
+      const button = document.querySelector<HTMLButtonElement>(
+        '.weekly-review__chart-control[aria-label="Show next chart periods"]'
+      );
+      return button !== null && !button.disabled;
+    });
     assert.equal(await laterChartButton.isDisabled(), false);
     await laterChartButton.focus();
     await page.keyboard.press('Enter');
@@ -1232,6 +1238,13 @@ async function verifySurveyReviewResponsiveLayout(
       const chart = document.querySelector<HTMLElement>('.weekly-review__chart-scroll');
       return chart !== null && chart.scrollLeft > previous;
     }, { previous: scrolledEarlier });
+    await page.waitForFunction(() => {
+      const button = document.querySelector<HTMLButtonElement>(
+        '.weekly-review__chart-control[aria-label="Show next chart periods"]'
+      );
+      return button?.disabled === true;
+    });
+    assert.equal(await laterChartButton.isDisabled(), true);
     await page.emulateMedia({ reducedMotion: 'reduce' });
     assert.equal(await trendChart.evaluate(element => getComputedStyle(element).scrollBehavior), 'auto');
     await page.emulateMedia({ reducedMotion: 'no-preference' });
