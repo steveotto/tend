@@ -874,6 +874,8 @@ async function verifySurveyReviewResponsiveLayout(
     await aheadTab.press('ArrowLeft');
     assert.equal(await reviewTab.getAttribute('aria-selected'), 'true');
     assert.equal(await reviewTab.evaluate(element => element === document.activeElement), true);
+    await page.locator('.weekly-review__category-grid').waitFor({ state: 'attached' });
+    await page.locator('.weekly-review__occurrence').first().waitFor({ state: 'attached' });
     const reviewViewports = [
       { width: 320, height: 844 },
       { width: 375, height: 812 },
