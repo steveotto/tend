@@ -20,6 +20,7 @@ import { HelpPopover } from './HelpPopover.tsx';
 import { SurveyRhythmPeriodSheet } from './SurveyRhythmPeriodSheet.tsx';
 import { useScoreTone } from './ScoreColorSettings.tsx';
 import { SurveyReviewTrend } from './SurveyReviewTrend.tsx';
+import { HomePendingRhythmRow } from './HomePendingRhythmRow.tsx';
 
 type ReviewFoundationScore = {
   foundationId: string;
@@ -215,6 +216,7 @@ function CategoryScoreGrid({
                 </span>
               </button>
               <div className="weekly-review__foundation-results" id={panelId} hidden={!expanded}>
+                <p className="weekly-review__foundation-label">Foundations</p>
                 {foundations.length === 0
                   ? <p>No Foundations are currently available in this Category.</p>
                   : foundations.map(({ foundation, score }) => {
@@ -227,13 +229,14 @@ function CategoryScoreGrid({
                           <span>{foundation.name}</span>
                         </span>
                         <span
-                          className={`weekly-review__foundation-score ${scoreTone(result)}${result !== null && Number.isFinite(result) ? ' score-number-badge' : ''}`}
+                          className={`weekly-review__foundation-score ${scoreTone(result)}`}
                           role={result === null ? 'img' : undefined}
                           aria-label={result === null ? `${foundation.name}: Unavailable` : `${foundation.name}: ${resultLabel}`}
                         >
                           {result === null ? '—' : Math.round(result)}
                         </span>
                         <ScoreDelta delta={delta} label={`${foundation.name} change`} />
+                        <span aria-hidden="true" />
                       </div>
                     );
                   })}
@@ -277,33 +280,160 @@ function PersonLine({ occurrence }: { occurrence: WeeklyReviewOccurrence }) {
   );
 }
 
-function OccurrenceRow({
+function occurrenceKey(occurrence: WeeklyReviewOccurrence, index: number): string {
+  return [
+    occurrence.rhythmId,
+    occurrence.date,
+    occurrence.timeOfDay ?? 'no-time',
+    occurrence.completionDate ?? 'no-completion',
+    occurrence.recordIds.join(','),
+    index
+  ].join(':');
+}
+
+function occurrenceDateLabel(occurrence: WeeklyReviewOccurrence): string {
+  return `${monthDay(occurrence.date, true)}${occurrence.timeLabel ? ` · ${occurrence.timeLabel}` : ''}`;
+}
+
+type RhythmOccurrenceGroup = {
+  rhythmId: string;
+  rhythmTitle: string;
+  occurrences: WeeklyReviewOccurrence[];
+};
+
+function groupOccurrences(
+  occurrences: readonly WeeklyReviewOccurrence[]
+): RhythmOccurrenceGroup[] {
+  const grouped = new Map<string, RhythmOccurrenceGroup>();
+  for (const occurrence of occurrences) {
+    const group = grouped.get(occurrence.rhythmId);
+    if (group) group.occurrences.push(occurrence);
+    else grouped.set(occurrence.rhythmId, {
+      rhythmId: occurrence.rhythmId,
+      rhythmTitle: occurrence.rhythmTitle,
+      occurrences: [occurrence]
+    });
+  }
+  const sortByOccurrence = (left: WeeklyReviewOccurrence, right: WeeklyReviewOccurrence) =>
+    left.date.localeCompare(right.date)
+    || (left.timeLabel ?? '').localeCompare(right.timeLabel ?? '')
+    || (left.completionDate ?? '').localeCompare(right.completionDate ?? '')
+    || left.recordIds.join(',').localeCompare(right.recordIds.join(','));
+  return [...grouped.values()]
+    .map(group => ({
+      ...group,
+      occurrences: [...group.occurrences].sort(sortByOccurrence)
+    }))
+    .sort((left, right) =>
+      left.occurrences[0]!.date.localeCompare(right.occurrences[0]!.date)
+      || left.rhythmTitle.localeCompare(right.rhythmTitle)
+      || left.rhythmId.localeCompare(right.rhythmId)
+    );
+}
+
+function GroupedOccurrenceRow({
   occurrence,
+  index,
+  rhythmTitle,
   onOpenDetails
 }: {
   occurrence: WeeklyReviewOccurrence;
+  index: number;
+  rhythmTitle: string;
   onOpenDetails: (occurrence: WeeklyReviewOccurrence, event: MouseEvent<HTMLButtonElement>) => void;
 }) {
-  const key = `${occurrence.rhythmId}:${occurrence.date}`;
+  const key = occurrenceKey(occurrence, index);
   return (
-    <li className={`weekly-review__occurrence${occurrence.status === 'missed' ? ' weekly-review__occurrence--missed' : ''}`} data-weekly-review-key={key}>
+    <li
+      className={`weekly-review__occurrence${occurrence.status === 'missed' ? ' weekly-review__occurrence--missed' : ''}`}
+      data-weekly-review-key={`${occurrence.rhythmId}:${occurrence.date}`}
+    >
       <button
         type="button"
         className="weekly-review__occurrence-details"
         data-weekly-review-details={key}
-        aria-label={`${occurrence.rhythmTitle}, ${monthDay(occurrence.date, true)}${occurrence.timeLabel ? `, ${occurrence.timeLabel}` : ''}`}
+        aria-label={`${rhythmTitle}, ${occurrenceDateLabel(occurrence)}, ${occurrence.status}`}
         onClick={event => onOpenDetails(occurrence, event)}
       >
-        <span className="weekly-review__occurrence-title">{occurrence.rhythmTitle}</span>
-        <span className="weekly-review__occurrence-date">
-          {monthDay(occurrence.date, true)}
-          {occurrence.timeLabel && <span> · {occurrence.timeLabel}</span>}
-        </span>
+        <span className="weekly-review__occurrence-date">{occurrenceDateLabel(occurrence)}</span>
         {occurrence.completionDate && occurrence.completionDate !== occurrence.date && (
           <span className="weekly-review__completion-date">Tended {monthDay(occurrence.completionDate)}</span>
         )}
-        <PersonLine occurrence={occurrence} />
       </button>
+    </li>
+  );
+}
+
+function GroupedRhythmOccurrences({
+  group,
+  onOpenDetails
+}: {
+  group: RhythmOccurrenceGroup;
+  onOpenDetails: (occurrence: WeeklyReviewOccurrence, event: MouseEvent<HTMLButtonElement>) => void;
+}) {
+  const first = group.occurrences[0]!;
+  return (
+    <li className="weekly-review__occurrence-group" data-weekly-review-rhythm-id={group.rhythmId}>
+      <div className="weekly-review__occurrence-group-heading">
+        <span className="weekly-review__occurrence-title">{group.rhythmTitle}</span>
+        <PersonLine occurrence={first} />
+      </div>
+      <ul className="weekly-review__list weekly-review__list--grouped">
+        {group.occurrences.map((occurrence, index) => (
+          <GroupedOccurrenceRow
+            key={occurrenceKey(occurrence, index)}
+            occurrence={occurrence}
+            index={index}
+            rhythmTitle={group.rhythmTitle}
+            onOpenDetails={onOpenDetails}
+          />
+        ))}
+      </ul>
+    </li>
+  );
+}
+
+function OpenOccurrenceRow({
+  occurrence,
+  index,
+  expanded,
+  onToggle,
+  onOpenDetails
+}: {
+  occurrence: WeeklyReviewOccurrence;
+  index: number;
+  expanded: boolean;
+  onToggle: () => void;
+  onOpenDetails: (occurrence: WeeklyReviewOccurrence, event: MouseEvent<HTMLButtonElement>) => void;
+}) {
+  const key = occurrenceKey(occurrence, index);
+  const panelId = `weekly-review-open-${encodeURIComponent(key)}`;
+  return (
+    <li
+      className="weekly-review__occurrence weekly-review__occurrence--open"
+      data-weekly-review-key={`${occurrence.rhythmId}:${occurrence.date}`}
+    >
+      <HomePendingRhythmRow
+        title={occurrence.rhythmTitle}
+        ariaLabel={`${occurrence.rhythmTitle}, ${occurrenceDateLabel(occurrence)}, Open occurrence`}
+        expanded={expanded}
+        panelId={panelId}
+        onToggle={onToggle}
+        meta={<time dateTime={occurrence.date}>{occurrenceDateLabel(occurrence)}</time>}
+      />
+      {expanded && (
+        <div className="home-today-plan__expanded weekly-review__open-details" id={panelId}>
+          <PersonLine occurrence={occurrence} />
+          <button
+            type="button"
+            className="weekly-review__open-details-button"
+            aria-label={`View period details for ${occurrence.rhythmTitle} on ${occurrenceDateLabel(occurrence)}`}
+            onClick={event => onOpenDetails(occurrence, event)}
+          >
+            View period details
+          </button>
+        </div>
+      )}
     </li>
   );
 }
@@ -324,7 +454,18 @@ function OccurrenceSection({
   onOpenDetails: (occurrence: WeeklyReviewOccurrence, event: MouseEvent<HTMLButtonElement>) => void;
 }) {
   const [showAll, setShowAll] = useState(false);
+  const [expandedOpenOccurrences, setExpandedOpenOccurrences] = useState<ReadonlySet<string>>(() => new Set());
+  const groups = status === 'open' ? [] : groupOccurrences(occurrences);
+  const visibleGroups = showAll ? groups : groups.slice(0, 6);
   const visibleOccurrences = showAll ? occurrences : occurrences.slice(0, 6);
+  function toggleOpenOccurrence(key: string) {
+    setExpandedOpenOccurrences(current => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
   return (
     <section
       className={`weekly-review__section weekly-review__section--${status}`}
@@ -339,23 +480,43 @@ function OccurrenceSection({
           </p>
         )
         : (
-          <ul className="weekly-review__list">
-            {visibleOccurrences.map(occurrence => (
-              <OccurrenceRow
-                key={`${occurrence.rhythmId}:${occurrence.date}`}
-                occurrence={occurrence}
-                onOpenDetails={onOpenDetails}
-              />
-            ))}
-          </ul>
+          status === 'open'
+            ? (
+              <ul className="weekly-review__list weekly-review__list--open">
+                {visibleOccurrences.map((occurrence, index) => {
+                  const key = occurrenceKey(occurrence, index);
+                  return (
+                    <OpenOccurrenceRow
+                      key={key}
+                      occurrence={occurrence}
+                      index={index}
+                      expanded={expandedOpenOccurrences.has(key)}
+                      onToggle={() => toggleOpenOccurrence(key)}
+                      onOpenDetails={onOpenDetails}
+                    />
+                  );
+                })}
+              </ul>
+            )
+            : (
+              <ul className="weekly-review__list">
+                {visibleGroups.map(group => (
+                  <GroupedRhythmOccurrences
+                    key={group.rhythmId}
+                    group={group}
+                    onOpenDetails={onOpenDetails}
+                  />
+                ))}
+              </ul>
+            )
         )}
-      {occurrences.length > 6 && (
+      {(status === 'open' ? occurrences.length : groups.length) > 6 && (
         <button
           type="button"
           className="weekly-review__show-more"
           onClick={() => setShowAll(value => !value)}
         >
-          {showAll ? 'Show less' : `View all ${occurrences.length}`}
+          {showAll ? 'Show less' : `View all ${occurrences.length} occurrences`}
         </button>
       )}
     </section>

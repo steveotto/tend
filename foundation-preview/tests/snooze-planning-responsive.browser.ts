@@ -456,14 +456,8 @@ try {
         const aheadPriority = page.locator('.ahead-view .rhythm-card--prioritized')
           .filter({ hasText: 'Read' });
         await aheadPriority.waitFor({ state: 'visible' });
-        const prayerRequestCard = page.locator('.ahead-view .person-prayer-card')
-          .filter({ hasText: 'A peaceful week' });
-        await prayerRequestCard.waitFor({ state: 'visible' });
-        const aheadPrayerSurface = await prayerRequestCard.evaluate(
-          element => getComputedStyle(element).backgroundColor
-        );
-        assert.notEqual(aheadPrayerSurface, snoozeColors.background,
-          'Prayer request cards keep their separate lavender surface.');
+        assert.equal(await page.locator('.ahead-view .person-prayer-card').count(), 0,
+          'Standalone Prayer requests are excluded from Ahead.');
         await capture(page, 'ahead-identity-comparison', width, size, palette);
         const completedPlanCard = page.locator('.ahead-view__planning-card--started')
           .filter({ hasText: 'Completed preparation step' });

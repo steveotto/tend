@@ -104,10 +104,14 @@ try {
           const rect = card.getBoundingClientRect();
           const titleRect = title.getBoundingClientRect();
           const actionRect = actions.getBoundingClientRect();
+          const textScale = Number.parseFloat(getComputedStyle(card).getPropertyValue('--app-text-scale')) || 1;
           return {
             titleWidth: titleRect.width,
             cardWidth: rect.width,
             titleWhiteSpace: getComputedStyle(title).whiteSpace,
+            actionPaddingTop: Number.parseFloat(getComputedStyle(actions).paddingTop),
+            actionBottomGap: rect.bottom - actionRect.bottom,
+            textScale,
             actionsBottom: actionRect.bottom,
             cardBottom: rect.bottom,
             actionButtons: [...actions.querySelectorAll<HTMLButtonElement>('button')].map(button => ({
@@ -121,6 +125,10 @@ try {
           `${prefix}: title receives a full-width text area`);
         assert.ok(actionLayout.actionsBottom <= actionLayout.cardBottom + 1,
           `${prefix}: action row remains inside the card`);
+        assert.ok(actionLayout.actionPaddingTop <= 4 * actionLayout.textScale,
+          `${prefix}: compact action divider spacing is preserved`);
+        assert.ok(actionLayout.actionBottomGap <= 9 * actionLayout.textScale,
+          `${prefix}: reduced bottom spacing is preserved`);
         assert.ok(actionLayout.actionButtons.every(button =>
           button.height >= 44 && button.right <= width + 1
         ), `${prefix}: actions remain contained and meet touch-target size`);
@@ -157,12 +165,11 @@ try {
         assert.ok(contrastRatio(snoozeColors.statusColor, snoozeColors.surface) >= 4.5,
           `${prefix}: Snooze status text meets WCAG AA contrast`);
 
-        const prayerCard = page.locator('.person-prayer-card--survey-ahead').first();
-        const prayerColors = await prayerCard.evaluate(card => ({
-          border: getComputedStyle(card).borderTopColor,
-          background: getComputedStyle(card).backgroundColor
-        }));
-        assert.notEqual(prayerColors.border, snoozeIndigo, `${prefix}: Prayer retains a separate lavender theme`);
+        assert.equal(await page.locator('.ahead-view .person-prayer-card').count(), 0,
+          `${prefix}: standalone Prayer requests are not rendered in Ahead`);
+        assert.equal(await snoozedCard.getByRole('heading', {
+          name: 'Bedtime Prayer + Chat'
+        }).count(), 1, `${prefix}: Prayer-related Rhythms retain their Rhythm presentation`);
 
         if (width === 390 && size === 'medium' && palette === 'soft') {
           await page.screenshot({

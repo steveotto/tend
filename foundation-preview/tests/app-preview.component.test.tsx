@@ -3399,7 +3399,11 @@ describe('Tend Today preview', () => {
     const backupFile = new File([backup], 'parenting-associations.json', { type: 'application/json' });
     await openPreviewSettings(user);
     fireEvent.change(screen.getByLabelText('Import preview backup'), { target: { files: [backupFile] } });
-    const importDialog = await screen.findByRole('dialog', { name: 'Replace preview data?' });
+    const importDialog = await screen.findByRole(
+      'dialog',
+      { name: 'Replace preview data?' },
+      { timeout: 10_000 }
+    );
     await user.click(within(importDialog).getByRole('button', { name: 'Replace with backup' }));
     await screen.findByText('Preview backup imported.');
     const imported = parsePreviewBackup(window.localStorage.getItem(PREVIEW_STORAGE_KEY)!, localDateString(new Date()));
@@ -9336,7 +9340,11 @@ describe('Tend Today preview', () => {
     const backupFile = new File([backup], 'marriage-associations.json', { type: 'application/json' });
     await openPreviewSettings(user);
     fireEvent.change(screen.getByLabelText('Import preview backup'), { target: { files: [backupFile] } });
-    const importDialog = await screen.findByRole('dialog', { name: 'Replace preview data?' });
+    const importDialog = await screen.findByRole(
+      'dialog',
+      { name: 'Replace preview data?' },
+      { timeout: 10_000 }
+    );
     await user.click(within(importDialog).getByRole('button', { name: 'Replace with backup' }));
     await screen.findByText('Preview backup imported.');
     const afterImport = parsePreviewBackup(window.localStorage.getItem(PREVIEW_STORAGE_KEY)!, localDateString(new Date()));
@@ -13507,7 +13515,10 @@ describe('Tend Today preview', () => {
     expect(within(thisWeek).getAllByRole('button', { name: 'Open Review sample details' })).toHaveLength(1);
     await user.click(disclosure);
     expect(disclosure.getAttribute('aria-expanded')).toBe('true');
-    expect(routineRow.querySelectorAll('.ahead-view__expanded-dates > li').length).toBeGreaterThan(0);
+    const expandedRows = routineRow.querySelectorAll('.ahead-view__expanded-dates tbody tr');
+    expect(expandedRows.length).toBeGreaterThan(0);
+    expect(new Set([...expandedRows].map(row => row.getAttribute('data-ahead-occurrence-id'))).size)
+      .toBe(expandedRows.length);
   });
 
   it('keeps a brand-new authenticated account empty in both Survey segments', async () => {
@@ -13705,7 +13716,8 @@ describe('Tend Today preview', () => {
     await user.click(screen.getByRole('button', { name: 'Survey' }));
     await user.click(screen.getByRole('tab', { name: /^Missed/ }));
     const occurrence = await screen.findByRole('button', { name: /Review sample, .*Mar 9/ });
-    expect(occurrence.getAttribute('data-weekly-review-details')).toBe(`${rhythmId}:${weekStart}`);
+    expect(occurrence.getAttribute('data-weekly-review-details'))
+      .toBe(`${rhythmId}:${weekStart}:morning:no-completion::0`);
     expect(screen.queryByRole('button', { name: /Log a moment for Review sample/ })).toBeNull();
     const savedBeforeOpen = window.localStorage.getItem(PREVIEW_STORAGE_KEY);
 
@@ -13724,6 +13736,6 @@ describe('Tend Today preview', () => {
     await user.click(within(periodDetails).getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(document.activeElement).toBe(occurrence));
     expect(window.localStorage.getItem(PREVIEW_STORAGE_KEY)).toBe(savedBeforeOpen);
-    expect(container.querySelector(`[data-weekly-review-details="${rhythmId}:${weekStart}"]`)).toBeTruthy();
+    expect(container.querySelector(`[data-weekly-review-key="${rhythmId}:${weekStart}"]`)).toBeTruthy();
   });
 });

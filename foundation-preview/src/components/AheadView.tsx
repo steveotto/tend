@@ -14,7 +14,6 @@ import { RhythmStatusActions } from './RhythmStatusActions.tsx';
 import { RhythmPriorityStar } from './RhythmPriorityStar.tsx';
 import { RhythmSnoozeMoon } from './RhythmSnoozeMoon.tsx';
 import { RhythmCard } from './Cards.tsx';
-import { PersonPrayerCard } from './PersonPrayerCard.tsx';
 import { PlanningPlanDialog } from './PlanningPlanDialog.tsx';
 import type { PlanningLeadTime, PlanningPlan, PlanningSetting, PlanningSourceKind } from '../domain/planning.ts';
 import {
@@ -52,6 +51,26 @@ function aheadDateLabel(value: string, currentDate: string): string {
   if (value === currentDate) return `Today · ${date}`;
   if (value === tomorrow) return `Tomorrow · ${date}`;
   return date;
+}
+
+function expandedDateDayLabel(value: string, currentDate: string): string {
+  if (value === currentDate) return 'Today';
+  if (value === addCalendarDays(currentDate, 1)) return 'Tomorrow';
+  const { year, month, day } = dateParts(value);
+  return new Intl.DateTimeFormat(undefined, {
+    weekday: 'long',
+    timeZone: 'UTC'
+  }).format(new Date(Date.UTC(year, month - 1, day, 12)));
+}
+
+function expandedDateValue(item: SurveyAheadItem, currentDate: string): string {
+  const date = item.endDate && item.endDate > item.date
+    ? formatPlanningDateRange(item.date, item.endDate)
+    : formatDate(item.date, {
+      ...(item.date.slice(0, 4) !== currentDate.slice(0, 4) ? { year: 'numeric' } : {})
+    });
+  const time = item.rhythm?.timeLabel;
+  return time ? `${date} · ${time}` : date;
 }
 
 function weekEndForDate(value: string): string {
@@ -261,11 +280,12 @@ function PlanningDateFooter({
   title: string;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const distinct = [...new Map(occurrences.map(item => [item.date, item])).values()]
-    .sort((left, right) => left.date.localeCompare(right.date));
-  const first = distinct[0];
+  const orderedOccurrences = [...occurrences].sort((left, right) =>
+    left.date.localeCompare(right.date) || left.id.localeCompare(right.id)
+  );
+  const first = orderedOccurrences[0];
   if (!first) return null;
-  const additional = distinct.slice(1);
+  const additional = orderedOccurrences.slice(1);
   return (
     <div className="ahead-view__date-list">
       <span className="ahead-view__card-date">
@@ -285,15 +305,19 @@ function PlanningDateFooter({
             +{additional.length} {additional.length === 1 ? 'date' : 'dates'}
           </button>
           {expanded && (
-            <ul className="ahead-view__expanded-dates">
-              {additional.map(item => (
-                <li key={item.id}>
-                  {item.endDate && item.endDate > item.date
-                    ? formatPlanningDateRange(item.date, item.endDate)
-                    : aheadDateLabel(item.date, currentDate)}
-                </li>
-              ))}
-            </ul>
+            <table className="ahead-view__expanded-dates" aria-label={`Dates for ${title}`}>
+              <thead>
+                <tr><th scope="col">Day</th><th scope="col">Date</th></tr>
+              </thead>
+              <tbody>
+                {orderedOccurrences.map(item => (
+                  <tr key={item.id} data-ahead-occurrence-id={item.id}>
+                    <td>{expandedDateDayLabel(item.date, currentDate)}</td>
+                    <td>{expandedDateValue(item, currentDate)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           )}
         </>
       )}
@@ -709,45 +733,6 @@ function OtherAheadCard({
   );
 }
 
-function PrayerAheadCard({
-  entry,
-  selection,
-  localTimeZone
-}: {
-  entry: AheadCardEntry;
-  selection: SurveyAheadSelection;
-  localTimeZone: string;
-}) {
-  const item = entry.item;
-  if (!item?.prayerRequest) return null;
-  const owner = item.person;
-  return (
-    <li className="ahead-view__item ahead-view__prayer-item">
-      <PersonPrayerCard
-        request={item.prayerRequest}
-        {...(owner ? { owner, person: owner } : {})}
-        sharedPeople={[]}
-        today={selection.currentDate}
-        timeZone={localTimeZone}
-        showOwner={false}
-        themeVariant="survey-ahead"
-        onPray={() => undefined}
-        onTransition={() => undefined}
-        onEdit={() => undefined}
-        planning={{
-          footer: (
-            <PlanningDateFooter
-              occurrences={entry.occurrences}
-              currentDate={selection.currentDate}
-              title={item.title}
-            />
-          )
-        }}
-      />
-    </li>
-  );
-}
-
 export function AheadView({
   selection,
   onOpenDetails,
@@ -813,11 +798,6 @@ export function AheadView({
   for (const item of allItems) {
     if (item.kind === 'rhythm' && item.rhythm) {
       const key = `rhythm:${item.rhythm.id}`;
-      const existing = rhythmItems.get(key);
-      if (existing) existing.occurrences.push(item);
-      else rhythmItems.set(key, { item, occurrences: [item] });
-    } else if (item.kind === 'prayer' && item.prayerRequest) {
-      const key = `prayer:${item.prayerRequest.id}`;
       const existing = rhythmItems.get(key);
       if (existing) existing.occurrences.push(item);
       else rhythmItems.set(key, { item, occurrences: [item] });
@@ -1022,16 +1002,6 @@ export function AheadView({
   }
 
   function renderEntry(entry: AheadCardEntry) {
-    if (entry.item?.kind === 'prayer') {
-      return (
-        <PrayerAheadCard
-          key={entry.key}
-          entry={entry}
-          selection={selection}
-          localTimeZone={localTimeZone}
-        />
-      );
-    }
     if (entry.rhythm || entry.item?.rhythm) {
       return (
         <RhythmAheadCard

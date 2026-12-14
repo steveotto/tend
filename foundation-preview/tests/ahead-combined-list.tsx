@@ -1,7 +1,6 @@
 import { createRoot } from 'react-dom/client';
 import { AheadView } from '../src/components/AheadView.tsx';
 import type { RhythmPreview, PersonPreview } from '../src/domain/preview-data.ts';
-import type { PersonPrayerRequest } from '../src/domain/person-prayers.ts';
 import type { SurveyAheadItem, SurveyAheadSelection } from '../src/domain/survey-ahead.ts';
 import type { PlanningPlan, PlanningSetting } from '../src/domain/planning.ts';
 import { planningSettingId } from '../src/domain/planning.ts';
@@ -98,27 +97,6 @@ const getaway = rhythm(
 const event = (source: RhythmPreview, date: string, readyToPrepare = false) =>
   rhythmItem(source, date, readyToPrepare);
 
-const prayer: PersonPrayerRequest = {
-  id: 'prayer-bedtime',
-  personId: leah.id,
-  title: 'Bedtime Prayer + Chat',
-  status: 'active',
-  schedule: { frequency: 'weekly', weekdays: [0] },
-  createdAt: '2026-12-01T00:00:00.000Z',
-  updatedAt: '2026-12-01T00:00:00.000Z',
-  prayerLogs: []
-};
-
-const prayerItem: SurveyAheadItem = {
-  id: 'prayer:prayer-bedtime:2026-12-13',
-  kind: 'prayer',
-  group: 'this-week',
-  title: prayer.title,
-  date: '2026-12-13',
-  periodLabel: 'Weekly',
-  prayerRequest: prayer,
-  person: leah
-};
 const birthday: SurveyAheadItem = {
   id: 'occasion:birthday-amy:2026-12-18',
   kind: 'occasion',
@@ -137,7 +115,7 @@ const selection: SurveyAheadSelection = {
     event(reading, '2026-12-14'),
     event(reading, '2026-12-18'),
     event(snoozedRhythm, '2026-12-13'),
-    prayerItem,
+    event(snoozedRhythm, '2026-12-14'),
     birthday
   ],
   timeToPlan: [

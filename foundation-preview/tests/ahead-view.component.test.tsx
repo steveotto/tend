@@ -5,7 +5,6 @@ import { AheadView } from '../src/components/AheadView.tsx';
 import type { RhythmPreview, PersonPreview } from '../src/domain/preview-data.ts';
 import type { SurveyAheadItem, SurveyAheadSelection } from '../src/domain/survey-ahead.ts';
 import type { PlanningPlan } from '../src/domain/planning.ts';
-import type { PersonPrayerRequest } from '../src/domain/person-prayers.ts';
 
 afterEach(cleanup);
 
@@ -118,6 +117,51 @@ describe('Survey Ahead combined list', () => {
     expect(screen.getByRole('heading', { name: /Make a plan/ })).toBeTruthy();
   });
 
+  it('shows the complete expanded schedule with full weekdays and year-aware dates', async () => {
+    const user = userEvent.setup();
+    const dateNight = rhythm({ timeLabel: '7:30 PM' });
+    const occurrences = [
+      rhythmItem(dateNight, '2026-12-30'),
+      rhythmItem(dateNight, '2026-12-31'),
+      rhythmItem(dateNight, '2027-01-01'),
+      {
+        ...rhythmItem(dateNight, '2027-01-01'),
+        id: 'rhythm:rhythm-date-night:2027-01-01-second'
+      },
+      rhythmItem(dateNight, '2027-01-02')
+    ].map(item => ({ ...item, group: 'this-week' as const }));
+    renderAhead({
+      selected: selection({
+        currentDate: '2026-12-30',
+        thisWeek: occurrences
+      }),
+      rhythms: [dateNight]
+    });
+
+    const disclosure = screen.getByRole('button', { name: 'Show 4 more dates for Date Night' });
+    expect(screen.getByText('Today · Wed, Dec 30')).toBeTruthy();
+    await user.click(disclosure);
+
+    const table = screen.getByRole('table', { name: 'Dates for Date Night' });
+    expect(within(table).getAllByRole('row')).toHaveLength(6);
+    expect(within(table).getByRole('columnheader', { name: 'Day' })).toBeTruthy();
+    expect(within(table).getByRole('columnheader', { name: 'Date' })).toBeTruthy();
+    expect(within(table).getByText('Today')).toBeTruthy();
+    expect(within(table).getByText('Tomorrow')).toBeTruthy();
+    expect(within(table).getAllByText('Friday')).toHaveLength(2);
+    expect(within(table).getByText('Saturday')).toBeTruthy();
+    expect(within(table).getAllByText('Jan 1, 2027 · 7:30 PM')).toHaveLength(2);
+    expect(within(table).getByText('Jan 2, 2027 · 7:30 PM')).toBeTruthy();
+    expect([...table.querySelectorAll('tbody tr')].map(row => row.getAttribute('data-ahead-occurrence-id')))
+      .toEqual(occurrences.map(item => item.id));
+
+    await user.click(disclosure);
+    expect(disclosure.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getByRole('button', { name: 'Plan Date Night' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Plan Date Night' }));
+    expect(screen.getByText('Which date would you like to plan?')).toBeTruthy();
+  });
+
   it('keeps actively snoozed Rhythms in the collapsed Snoozed group', async () => {
     const user = userEvent.setup();
     const snoozed = rhythm({
@@ -188,34 +232,19 @@ describe('Survey Ahead combined list', () => {
     expect(screen.getByRole('button', { name: 'Add Spark' })).toBeTruthy();
   });
 
-  it('keeps Prayer source styling and actions distinct from Rhythm controls', () => {
-    const request: PersonPrayerRequest = {
-      id: 'prayer-request',
-      personId: person.id,
-      title: 'Pray for Amy',
-      status: 'active',
-      schedule: { frequency: 'weekly', weekdays: [0] },
-      createdAt: '2026-12-01T00:00:00.000Z',
-      updatedAt: '2026-12-01T00:00:00.000Z',
-      prayerLogs: []
-    };
-    const prayer: SurveyAheadItem = {
-      id: 'prayer:prayer-request:2026-12-13',
-      kind: 'prayer',
-      group: 'this-week',
-      title: request.title,
-      date: '2026-12-13',
-      periodLabel: 'Weekly',
-      prayerRequest: request,
-      person
-    };
-    const { container } = renderAhead({
-      selected: selection({ thisWeek: [prayer] })
+  it('keeps prayer-related Rhythms in Ahead with Rhythm actions', () => {
+    const prayTogether = rhythm({
+      id: 'rhythm-pray-together',
+      title: 'Pray together'
     });
-    const card = container.querySelector('.person-prayer-card--survey-ahead');
-    expect(card).toBeTruthy();
-    expect(card?.querySelector('.rhythm-status-actions')).toBeNull();
-    expect(card?.querySelector('.ahead-view__plan-action')).toBeNull();
+    const { container } = renderAhead({
+      selected: selection({ thisWeek: [rhythmItem(prayTogether, '2026-12-13')] }),
+      rhythms: [prayTogether]
+    });
+    expect(screen.getByRole('heading', { name: 'Pray together' })).toBeTruthy();
+    expect(container.querySelector('.rhythm-status-actions')).toBeTruthy();
+    expect(container.querySelector('.ahead-view__plan-action')).toBeTruthy();
+    expect(container.querySelector('.person-prayer-card')).toBeNull();
   });
 
   it('preserves the collapsed later-this-year horizon', async () => {
