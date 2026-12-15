@@ -22,6 +22,7 @@ export type SurveyAheadItem = {
   endDate?: string;
   periodLabel: string;
   occasionKind?: 'birthday' | 'anniversary';
+  calendarEvent?: CalendarEvent;
   rhythm?: RhythmPreview;
   people?: readonly PersonPreview[];
   schedule?: RhythmSchedule;
@@ -176,7 +177,8 @@ export function selectSurveyAhead(input: {
       title: event.title,
       date,
       ...(endDate > date ? { endDate } : {}),
-      periodLabel: event.sourceName
+      periodLabel: event.sourceName,
+      calendarEvent: event
     };
     groups['this-week'].push({ ...item, group: 'this-week' });
   }

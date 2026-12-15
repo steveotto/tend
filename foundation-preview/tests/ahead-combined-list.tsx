@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client';
 import { AheadView } from '../src/components/AheadView.tsx';
+import type { CalendarEvent } from '../src/domain/calendar-events.ts';
 import type { RhythmPreview, PersonPreview } from '../src/domain/preview-data.ts';
 import type { SurveyAheadItem, SurveyAheadSelection } from '../src/domain/survey-ahead.ts';
 import type { PlanningPlan, PlanningSetting } from '../src/domain/planning.ts';
@@ -96,6 +97,24 @@ const getaway = rhythm(
 );
 const event = (source: RhythmPreview, date: string, readyToPrepare = false) =>
   rhythmItem(source, date, readyToPrepare);
+const calendarEvent: CalendarEvent = {
+  id: 'lexus-oil-change',
+  sourceId: 'family-calendar',
+  sourceName: 'Family Calendar',
+  title: 'Lexus Oil Change',
+  startsAt: Date.parse('2026-12-17T17:00:00.000Z'),
+  endsAt: Date.parse('2026-12-17T18:00:00.000Z'),
+  allDay: false
+};
+const calendarItem: SurveyAheadItem = {
+  id: 'calendar:family-calendar:lexus-oil-change:2026-12-17',
+  kind: 'information',
+  group: 'this-week',
+  title: calendarEvent.title,
+  date: '2026-12-17',
+  periodLabel: calendarEvent.sourceName,
+  calendarEvent
+};
 
 const birthday: SurveyAheadItem = {
   id: 'occasion:birthday-amy:2026-12-18',
@@ -116,6 +135,7 @@ const selection: SurveyAheadSelection = {
     event(reading, '2026-12-18'),
     event(snoozedRhythm, '2026-12-13'),
     event(snoozedRhythm, '2026-12-14'),
+    calendarItem,
     birthday
   ],
   timeToPlan: [

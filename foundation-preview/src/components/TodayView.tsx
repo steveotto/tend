@@ -85,6 +85,7 @@ type TodayViewProps = {
   onArchiveSpark?: (sparkId: string, archived: boolean) => string | null;
   onDeleteSpark?: (sparkId: string, viewerId: PersonId) => string | null;
   onUndoSpark?: (sparkId: string) => string | null;
+  onDeletePlanningStep?: (planId: string) => string | null;
   onCompleteSpark?: (
     spark: PersonSpark,
     opener: HTMLButtonElement,
@@ -144,6 +145,7 @@ export function TodayView({
   onArchiveSpark,
   onDeleteSpark,
   onUndoSpark,
+  onDeletePlanningStep,
   onCompleteSpark,
   onCompletePlanningSpark,
   onViewPlanningPlan,
@@ -427,7 +429,13 @@ export function TodayView({
                             sourceItem?.date ?? plan.occurrenceDate,
                             sourceItem?.endDate
                           ),
-                          onViewPlan: () => onViewPlanningPlan?.(plan.id)
+                          onViewPlan: () => onViewPlanningPlan?.(plan.id),
+                          ...(onDeletePlanningStep
+                            ? { onDeleteStep: () => onDeletePlanningStep(plan.id) }
+                            : {}),
+                          ...(onUndoSpark
+                            ? { onUndo: () => onUndoSpark(spark.id) }
+                            : {})
                         }
                       } : {})}
                       onComplete={(item, opener) => plan

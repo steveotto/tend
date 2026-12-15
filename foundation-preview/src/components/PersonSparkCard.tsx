@@ -1,8 +1,10 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import type { FriendshipConnection } from '../domain/friendships.ts';
 import type { PersonPreview } from '../domain/preview-data.ts';
 import { formatPersonSparkDueDate } from '../domain/home-sparks.ts';
 import type { PersonSpark, PersonSparkCompletion } from '../domain/person-sparks.ts';
+import { AnchoredPopover } from './AnchoredPopover.tsx';
+import { confirmPlanningStepDeletion } from './confirmPlanningStepDeletion.ts';
 import { PersonBadge } from './PersonBadge.tsx';
 import { RecordCardFrame } from './RecordCardFrame.tsx';
 
@@ -27,11 +29,16 @@ export function PersonSparkCard({
     sourceName: string;
     eventDateLabel: string;
     onViewPlan: () => void;
+    onDeleteStep?: () => string | null;
+    onUndo?: () => string | null;
   };
 }) {
   const headingId = useId();
+  const planningMenuId = useId();
+  const planningMenuButtonRef = useRef<HTMLButtonElement>(null);
   const [expanded, setExpanded] = useState(false);
   const [actionError, setActionError] = useState('');
+  const [planningMenuOpen, setPlanningMenuOpen] = useState(false);
   const completion = activeCompletion(spark);
   const completedLabel = completion
     ? formatCompletionLabel(completion, linkedConnection)
@@ -48,7 +55,25 @@ export function PersonSparkCard({
         className={`rhythm-card--simple person-spark-card person-spark-card--planning${spark.completed ? ' person-spark-card--completed' : ''}`}
         headingId={headingId}
       >
-        <div className="person-spark-card__planning-label">PLANNING STEP</div>
+        <div className="person-spark-card__planning-header">
+          <div className="person-spark-card__planning-label">PLANNING STEP</div>
+          <button
+            ref={planningMenuButtonRef}
+            type="button"
+            className="person-spark-card__planning-menu-trigger"
+            aria-label={`Planning step actions for ${spark.title}`}
+            aria-haspopup="menu"
+            aria-expanded={planningMenuOpen}
+            aria-controls={planningMenuOpen ? planningMenuId : undefined}
+            onClick={() => setPlanningMenuOpen(open => !open)}
+          >
+            <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <circle cx="4" cy="10" r="1" />
+              <circle cx="10" cy="10" r="1" />
+              <circle cx="16" cy="10" r="1" />
+            </svg>
+          </button>
+        </div>
         <h3 id={headingId} className="person-spark-card__title">{spark.title}</h3>
         <div className="person-spark-card__planning-source">
           <strong>For: {planningStep.sourceName}</strong>
@@ -67,25 +92,78 @@ export function PersonSparkCard({
                 if (error) setActionError(error);
               }}
             >
-              Mark step done
+              ✓ Done
             </button>
           )}
-          {spark.completed && <span className="person-spark-card__status">Step completed</span>}
-        </div>
-        <div className="person-spark-card__planning-actions">
-          <button type="button" className="person-spark-card__planning-link" onClick={planningStep.onViewPlan}>
-            View plan
-          </button>
-          {!spark.archived && !spark.completed && (
+          {spark.completed && (
+            <span className="person-spark-card__status">
+              ✓ Done{completedLabel ? ` · ${completedLabel}` : ''}
+            </span>
+          )}
+          {spark.archived && !spark.completed && (
+            <span className="person-spark-card__status">Archived</span>
+          )}
+          {spark.completed && !spark.archived && planningStep.onUndo && (
             <button
               type="button"
-              className="person-spark-card__planning-link"
-              onClick={event => onEdit(spark, event.currentTarget)}
+              className="person-spark-card__planning-link person-spark-card__planning-undo"
+              aria-label={`Undo completion of ${spark.title}`}
+              onClick={() => {
+                const error = planningStep.onUndo?.();
+                if (error) setActionError(error);
+              }}
             >
-              Do later
+              Undo
             </button>
           )}
         </div>
+        {planningMenuOpen && (
+          <AnchoredPopover
+            anchorRef={planningMenuButtonRef}
+            id={planningMenuId}
+            label={`Planning step actions for ${spark.title}`}
+            role="menu"
+            className="person-spark-card__planning-menu"
+            onClose={() => setPlanningMenuOpen(false)}
+          >
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setPlanningMenuOpen(false);
+                planningStep.onViewPlan();
+              }}
+            >
+              View plan
+            </button>
+            {!spark.archived && !spark.completed && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setPlanningMenuOpen(false);
+                  if (planningMenuButtonRef.current) onEdit(spark, planningMenuButtonRef.current);
+                }}
+              >
+                Do later
+              </button>
+            )}
+            {planningStep.onDeleteStep && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setPlanningMenuOpen(false);
+                  if (!confirmPlanningStepDeletion()) return;
+                  const error = planningStep.onDeleteStep?.();
+                  if (error) setActionError(error);
+                }}
+              >
+                Delete step
+              </button>
+            )}
+          </AnchoredPopover>
+        )}
         {actionError && <p className="person-spark-card__planning-error" role="alert">{actionError}</p>}
       </RecordCardFrame>
     );

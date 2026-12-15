@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { CalendarEvent } from '../domain/calendar-events.ts';
 import { formatCalendarEventPresentation } from '../domain/calendar-event-presentation.ts';
 import type { PersonOccasion } from '../domain/person-occasions.ts';
@@ -9,12 +10,22 @@ type CalendarEventRowProps = {
   now: number;
   timeZone: string;
 } & (
-  | { event: CalendarEvent; occasion?: never; onPersonSelect?: never }
+  | {
+    event: CalendarEvent;
+    occasion?: never;
+    onPersonSelect?: never;
+    eventAction?: ReactNode;
+    eventContext?: string;
+    eventDetails?: ReactNode;
+  }
   | {
     event?: never;
     occasion: PersonOccasion;
     person?: PersonPreview | undefined;
     onPersonSelect: (personId: PersonId) => void;
+    eventAction?: never;
+    eventContext?: never;
+    eventDetails?: never;
   }
 );
 
@@ -79,11 +90,11 @@ export function CalendarEventRow(props: CalendarEventRowProps) {
     );
   }
 
-  const { event, now, timeZone } = props;
+  const { event, now, timeZone, eventAction, eventContext, eventDetails } = props;
   if (!event) return null;
   const presentation = formatCalendarEventPresentation(event, now, timeZone);
   return (
-    <li className={`calendar-event${presentation.isPast ? ' calendar-event--past' : ''}`}>
+    <li className={`calendar-event${presentation.isPast ? ' calendar-event--past' : ''}${eventAction ? ' calendar-event--with-action' : ''}${eventDetails ? ' calendar-event--ahead' : ''}`}>
       <time className="calendar-event__date-tile" dateTime={new Date(event.startsAt).toISOString()}>
         <span className="calendar-event__month">{presentation.month}</span>
         <span className="calendar-event__day">{presentation.day}</span>
@@ -91,8 +102,11 @@ export function CalendarEventRow(props: CalendarEventRowProps) {
       <span className="calendar-event__details">
         <strong>{event.title}</strong>
         <span className="calendar-event__date-time">{presentation.dateTime}</span>
+        {eventContext && <span className="calendar-event__context">{eventContext}</span>}
       </span>
       <span className="calendar-event__relative">{presentation.relativeDate}</span>
+      {eventAction && <div className="calendar-event__action">{eventAction}</div>}
+      {eventDetails && <div className="calendar-event__planning-details">{eventDetails}</div>}
     </li>
   );
 }

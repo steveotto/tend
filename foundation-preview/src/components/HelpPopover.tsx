@@ -5,15 +5,19 @@ import { createPortal } from 'react-dom';
 export function HelpPopover({
   label,
   children,
+  contentClassName,
   interactive = false,
   placement = 'bottom',
-  inline = false
+  inline = false,
+  inlineContentTarget
 }: {
   label: string;
   children: ReactNode;
+  contentClassName?: string;
   interactive?: boolean;
   placement?: 'top' | 'bottom';
   inline?: boolean;
+  inlineContentTarget?: HTMLElement | null;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -142,12 +146,20 @@ export function HelpPopover({
     <div
       ref={contentRef}
       id={popoverId}
-      className={`help-popover__content${inline ? ' help-popover__content--inline' : ''}`}
+      className={`help-popover__content${inline ? ' help-popover__content--inline' : ''}${contentClassName ? ` ${contentClassName}` : ''}`}
       role={interactive ? 'dialog' : 'tooltip'}
       aria-label={interactive ? label : undefined}
       tabIndex={interactive ? -1 : undefined}
       onPointerDown={event => event.stopPropagation()}
       onClick={event => event.stopPropagation()}
+      onKeyDown={event => {
+        if (event.key === 'Escape' && open) {
+          event.preventDefault();
+          event.stopPropagation();
+          setOpen(false);
+          triggerRef.current?.focus();
+        }
+      }}
     >
       {children}
     </div>
@@ -183,7 +195,9 @@ export function HelpPopover({
         </svg>
       </button>
       {content && (inline
-        ? content
+        ? inlineContentTarget
+          ? createPortal(content, inlineContentTarget)
+          : content
         : createPortal(content, triggerRef.current?.closest('dialog') ?? document.body))}
     </div>
   );

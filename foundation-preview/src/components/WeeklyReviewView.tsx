@@ -165,10 +165,18 @@ function CategoryScoreGrid({
 
   return (
     <section className="weekly-review__section weekly-review__category-overview" aria-labelledby="weekly-review-category-title">
-      <header className="weekly-review__section-heading">
+      <header className="weekly-review__section-heading weekly-review__category-heading">
         <h2 id="weekly-review-category-title">Category balance</h2>
-        <HelpPopover label="About category scores">
-          {`Rhythm schedules use saved history. Past Category and Foundation scores are unavailable because Foundation assignments are not stored historically. Changes compare with ${comparisonLabel}; unavailable values are shown as a dash.`}
+        <HelpPopover
+          inline
+          label="About Category balance"
+          contentClassName="weekly-review__help-popover"
+        >
+          <div className="weekly-review__help-copy">
+            <strong>Balance across your life</strong>
+            <p>See each category’s score and how it changed. Expand a category to see its Foundations.</p>
+            <p className="weekly-review__help-dash">— Not enough information to show a score or change.</p>
+          </div>
         </HelpPopover>
       </header>
       <div className="weekly-review__category-grid">
@@ -560,6 +568,7 @@ export function WeeklyReviewView({
   occurrenceTab?: 'tended' | 'missed' | 'open';
   onOccurrenceTabChange?: (tab: 'tended' | 'missed' | 'open') => void;
 }) {
+  const [summaryHelpTarget, setSummaryHelpTarget] = useState<HTMLDivElement | null>(null);
   const [selectedPeriodDetail, setSelectedPeriodDetail] = useState<{
     item: SurveyPeriodRhythm;
     occurrence: WeeklyReviewOccurrence;
@@ -663,8 +672,17 @@ export function WeeklyReviewView({
           <header className="weekly-review__section-heading">
             <div className="weekly-review__summary-title">
               <h2 id="weekly-review-summary-title">{relativeLabel}</h2>
-              <HelpPopover label="Explain the Follow-through calculation">
-                Follow-through is Tended occurrences as a share of completed or missed opportunities. Open occurrences are excluded. Incomplete history or no eligible outcomes means no exact percentage is available.
+              <HelpPopover
+                inline
+                label="About Follow-through"
+                contentClassName="weekly-review__help-popover"
+                inlineContentTarget={summaryHelpTarget}
+              >
+                <div className="weekly-review__help-copy">
+                  <strong>How often you followed through</strong>
+                  <p>The percentage you tended out of the Rhythms you tended or missed. Open items don’t count yet.</p>
+                  <p className="weekly-review__help-dash">— Not enough information to show a percentage.</p>
+                </div>
               </HelpPopover>
             </div>
             <p>{rangeLabel}</p>
@@ -689,8 +707,12 @@ export function WeeklyReviewView({
               </strong>
             </div>
           </div>
+          <div
+            className="weekly-review__summary-help-slot"
+            ref={setSummaryHelpTarget}
+          />
           {historyIncomplete && (
-            <aside className="weekly-review__history-notice" role="status" aria-label="Some history unavailable">
+            <aside className="weekly-review__history-notice" role="status" aria-label="Some history is missing.">
               <div className="weekly-review__history-help">
                 <HelpPopover
                   label="Explain unavailable Review history and list affected Rhythms"
@@ -698,7 +720,7 @@ export function WeeklyReviewView({
                   placement="top"
                 >
                   <div className="weekly-review__history-help-content">
-                    <p>Some Rhythm history is unavailable. Counts and trends may be incomplete; unavailable occurrences are not counted as missed.</p>
+                    <p>Some history is missing. Counts and trends may be incomplete; unavailable occurrences are not counted as missed.</p>
                     <p>Affected Rhythms:</p>
                     <ul>
                       {selection.historyWarnings.map((warning, index) => (
@@ -710,7 +732,7 @@ export function WeeklyReviewView({
                   </div>
                 </HelpPopover>
               </div>
-              <span>Some history unavailable</span>
+              <span>Some history is missing.</span>
             </aside>
           )}
         </section>

@@ -175,6 +175,103 @@ function SparksHomeHarness({
 }
 
 describe('shared Spark cards and Home library', () => {
+  it('uses a compact planning Spark row with the shared action menu and deletion confirmation', async () => {
+    const user = userEvent.setup();
+    const spark = makeSpark('planning-step', {
+      title: 'Call the venue',
+      dueDate: '2026-12-27'
+    });
+    const onComplete = vi.fn(() => null);
+    const onEdit = vi.fn();
+    const onViewPlan = vi.fn();
+    const onDeleteStep = vi.fn(() => null);
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const { container } = render(
+      <PersonSparkCard
+        spark={spark}
+        associatedPeople={[]}
+        today={today}
+        onComplete={onComplete}
+        onEdit={onEdit}
+        onPersonSelect={vi.fn()}
+        planningStep={{
+          sourceName: 'Dinner with Avery',
+          eventDateLabel: 'Jan 3, 2027',
+          onViewPlan,
+          onDeleteStep
+        }}
+      />
+    );
+
+    const card = screen.getByRole('article', { name: spark.title });
+    expect(within(card).getByText('PLANNING STEP')).toBeTruthy();
+    expect(within(card).getByText('For: Dinner with Avery')).toBeTruthy();
+    expect(within(card).getByText('Jan 3, 2027')).toBeTruthy();
+    expect(within(card).getByRole('button', { name: '✓ Done' })).toBeTruthy();
+    expect(within(card).queryByText('Mark step done')).toBeNull();
+    expect(container.querySelector('.person-spark-card__planning-actions')).toBeNull();
+
+    await user.click(within(card).getByRole('button', { name: `Planning step actions for ${spark.title}` }));
+    let menu = screen.getByRole('menu', { name: `Planning step actions for ${spark.title}` });
+    await user.click(within(menu).getByRole('menuitem', { name: 'View plan' }));
+    expect(onViewPlan).toHaveBeenCalledOnce();
+
+    await user.click(within(card).getByRole('button', { name: `Planning step actions for ${spark.title}` }));
+    menu = screen.getByRole('menu', { name: `Planning step actions for ${spark.title}` });
+    await user.click(within(menu).getByRole('menuitem', { name: 'Do later' }));
+    expect(onEdit).toHaveBeenCalledWith(spark, within(card).getByRole('button', {
+      name: `Planning step actions for ${spark.title}`
+    }));
+
+    await user.click(within(card).getByRole('button', { name: `Planning step actions for ${spark.title}` }));
+    menu = screen.getByRole('menu', { name: `Planning step actions for ${spark.title}` });
+    await user.click(within(menu).getByRole('menuitem', { name: 'Delete step' }));
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('linked planning Spark'));
+    expect(confirm.mock.results[0]?.value).toBe(true);
+    expect(onDeleteStep).toHaveBeenCalledOnce();
+    confirm.mockRestore();
+  });
+
+  it('keeps completed planning history visible and exposes its existing undo action', async () => {
+    const user = userEvent.setup();
+    const spark = makeSpark('completed-planning-step', {
+      title: 'Confirm the reservation',
+      completed: true,
+      completionHistory: [{
+        id: 'planning-completion',
+        source: 'legacy',
+        date: today,
+        completedAt: `${today}T18:00:00.000Z`,
+        legacyEventId: 'planning-completion'
+      }]
+    });
+    const onUndo = vi.fn(() => null);
+    render(
+      <PersonSparkCard
+        spark={spark}
+        associatedPeople={[]}
+        today={today}
+        onComplete={vi.fn()}
+        onEdit={vi.fn()}
+        onPersonSelect={vi.fn()}
+        planningStep={{
+          sourceName: 'Dinner with Avery',
+          eventDateLabel: 'Jan 3, 2027',
+          onViewPlan: vi.fn(),
+          onUndo
+        }}
+      />
+    );
+
+    const card = screen.getByRole('article', { name: spark.title });
+    expect(within(card).getByText(/✓ Done/)).toBeTruthy();
+    const undo = within(card).getByRole('button', {
+      name: `Undo completion of ${spark.title}`
+    });
+    await user.click(undo);
+    expect(onUndo).toHaveBeenCalledOnce();
+  });
+
   it('saves Home Add and Edit directly back to Home instead of opening the library', async () => {
     const user = userEvent.setup();
     render(<SparksHomeHarness initialSparks={[]} />);

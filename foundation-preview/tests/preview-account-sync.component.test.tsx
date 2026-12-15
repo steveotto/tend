@@ -7,6 +7,7 @@ import { PreviewAccountSync } from '../src/components/PreviewAccountSync.tsx';
 import { PreviewBackupImportControl } from '../src/components/PreviewBackupImportControl.tsx';
 import type { PreviewPersistenceStatus } from '../src/components/PreviewDataControls.tsx';
 import { createAuthenticatedPreviewIdentity } from '../src/domain/preview-identity.ts';
+import { deletePlanningPlanCommand, planningPlanKey, savePlanningPlanCommand } from '../src/domain/planning.ts';
 import {
   createEmptyPreviewData,
   createPreviewEnvelope,
@@ -226,6 +227,7 @@ function Browser({
   localSaveStatus = localSaveConfirmed ? 'saved' : 'saving',
   localSaveError = null,
   localSaveDiagnostic,
+  planningPlanId,
   recoveryActions,
   isIdentityCurrent = () => true,
   onRestoreCall
@@ -242,6 +244,7 @@ function Browser({
   localSaveStatus?: PreviewPersistenceStatus['kind'];
   localSaveError?: string | null;
   localSaveDiagnostic?: PreviewStorageDiagnostic | null;
+  planningPlanId?: string;
   recoveryActions?: ReactNode;
   isIdentityCurrent?: () => boolean;
   onRestoreCall?: () => void;
@@ -319,6 +322,30 @@ function Browser({
     setRaw(result.raw);
   }
 
+  function deletePlanningStep() {
+    if (!planningPlanId) return;
+    const owner = data.people[0];
+    if (!owner) throw new Error('Synthetic preview fixture needs a Person.');
+    const deleted = deletePlanningPlanCommand({
+      planId: planningPlanId,
+      plans: data.planningPlans,
+      sparks: data.personSparks,
+      friendships: data.friendships,
+      viewerId: owner.id
+    });
+    if (!deleted.ok) throw new Error(deleted.error);
+    const next = {
+      ...data,
+      planningPlans: deleted.plans,
+      personSparks: deleted.sparks,
+      friendships: deleted.friendships
+    };
+    const result = writePreview(storage, next, raw, { currentDate });
+    if (result.kind !== 'saved') throw new Error('Synthetic planning deletion did not save.');
+    setData(next);
+    setRaw(result.raw);
+  }
+
   function restore(
     next: PreviewData,
     expectedRaw: string | null,
@@ -381,6 +408,9 @@ function Browser({
       <button type="button" onClick={() => editPerson('Second device edit')}>Edit second device</button>
       <button type="button" onClick={editPrayer}>Edit Prayer on this device</button>
       <button type="button" onClick={editStrengthWarmup}>Edit warmup configuration</button>
+      {planningPlanId && data.planningPlans.some(plan => plan.id === planningPlanId) && (
+        <button type="button" onClick={deletePlanningStep}>Delete synthetic planning step</button>
+      )}
       <div ref={setSyncTarget} />
       <div hidden={!recoveryOpen} ref={setRecoveryTarget} />
       <PreviewAccountSync
@@ -546,6 +576,71 @@ describe('Preview account sync', () => {
     expect(synced.envelope.data.planningSettings).toEqual(data.planningSettings);
     expect(synced.envelope.data.planningPlans).toEqual(data.planningPlans);
     expect(synced.envelope.data.planningPlans[0]?.linkedSparkId).toBe(compatibilityFixtureSparkId());
+  });
+
+  it('keeps a deleted planning step and linked Spark removed after account sync and reload', async () => {
+    const parsedFixture = parsePreviewBackup(
+      JSON.stringify(createBackupCompatibilityEnvelope(68)),
+      currentDate
+    );
+    if (!parsedFixture.valid) throw new Error('The synthetic planning sync fixture did not parse.');
+    const data = parsedFixture.envelope.data;
+    const owner = data.people[0];
+    const sourceRhythm = data.savedRhythms.find(rhythm => rhythm.id === compatibilityFixtureRhythmId());
+    if (!owner || !sourceRhythm) throw new Error('Synthetic preview fixture needs a Person and Rhythm.');
+    const occurrenceDate = '2099-01-03';
+    const planId = planningPlanKey('rhythm', sourceRhythm.id, occurrenceDate);
+    const saved = savePlanningPlanCommand({
+      plan: {
+        id: planId,
+        sourceKind: 'rhythm',
+        sourceId: sourceRhythm.id,
+        occurrenceDate,
+        firstStep: 'Schedule the visit',
+        revisitDate: '2098-12-27'
+      },
+      leadTime: { kind: 'one-week' },
+      mode: 'new',
+      plans: data.planningPlans,
+      settings: data.planningSettings,
+      sparks: data.personSparks,
+      ownerId: owner.id
+    });
+    if (!saved.ok) throw new Error(saved.error);
+    data.planningPlans = saved.plans;
+    data.planningSettings = saved.settings;
+    data.personSparks = saved.sparks;
+    const linkedSparkId = saved.plans.find(plan => plan.id === planId)?.linkedSparkId;
+    if (!linkedSparkId) throw new Error('Synthetic planning step did not create its linked Spark.');
+
+    const service = backend(cloudRecord(data));
+    const storage = makeStorage(data);
+    const renderSync = () => render(
+      <Browser api={service.api} storage={storage.storage} initialData={data} planningPlanId={planId} />
+    );
+    const firstRender = renderSync();
+    await screen.findByText('Saved to your account');
+    fireEvent.click(screen.getByRole('button', { name: 'Delete synthetic planning step' }));
+    await waitForRevision(service, 2);
+
+    const synced = parsePreviewBackup(JSON.stringify(service.record?.document), currentDate);
+    expect(synced.valid).toBe(true);
+    if (!synced.valid) throw new Error('The synchronized deletion envelope did not parse.');
+    expect(synced.envelope.data.planningPlans.some(plan => plan.id === planId)).toBe(false);
+    expect(synced.envelope.data.personSparks.some(spark => spark.id === linkedSparkId)).toBe(false);
+    expect(synced.envelope.data.savedRhythms.find(rhythm => rhythm.id === sourceRhythm.id))
+      .toEqual(sourceRhythm);
+
+    firstRender.unmount();
+    renderSync();
+    await screen.findByText('Saved to your account');
+    expect(service.record?.revision).toBe(2);
+    expect(screen.queryByText('Delete synthetic planning step')).toBeNull();
+    const reloaded = parsePreviewBackup(JSON.stringify(service.record?.document), currentDate);
+    expect(reloaded.valid).toBe(true);
+    if (!reloaded.valid) throw new Error('The reloaded deletion envelope did not parse.');
+    expect(reloaded.envelope.data.planningPlans.some(plan => plan.id === planId)).toBe(false);
+    expect(reloaded.envelope.data.personSparks.some(spark => spark.id === linkedSparkId)).toBe(false);
   });
 
   it('shows sanitized canonical-read diagnostics without saving or changing device storage', async () => {
