@@ -89,6 +89,13 @@ try {
           `${prefix}: the prioritized Rhythm is not duplicated`);
 
         const priorityCard = page.locator('.rhythm-card--planning').filter({ hasText: 'Date Night' });
+        const priorityDisclosure = priorityCard.getByRole('button', { name: 'Expand Date Night' });
+        assert.equal(await priorityDisclosure.getAttribute('aria-expanded'), 'false',
+          `${prefix}: Ahead Rhythm cards start collapsed`);
+        assert.equal(await priorityCard.locator('.rhythm-card__planning-actions').count(), 1,
+          `${prefix}: the action footer is rendered once while collapsed`);
+        assert.equal(await priorityCard.getByRole('button', { name: 'Do it' }).count(), 0,
+          `${prefix}: future Rhythm cards do not expose Today completion actions`);
         assert.equal(await priorityCard.getByRole('button', {
           name: 'Edit priority period for Date Night'
         }).count(), 1, `${prefix}: Priority control is present`);
@@ -98,16 +105,27 @@ try {
         assert.equal(await priorityCard.getByRole('button', {
           name: 'Plan Date Night'
         }).count(), 1, `${prefix}: Plan control is present`);
+        const calendarCard = page.locator('.ahead-view .calendar-event')
+          .filter({ hasText: 'Lexus Oil Change' });
+        assert.equal(await calendarCard.count(), 1, `${prefix}: calendar events use the shared event row`);
+        assert.match(await calendarCard.innerText(), /Thu, Dec 17 · 5:00 PM–6:00 PM/,
+          `${prefix}: calendar event keeps its local date and time`);
+        assert.equal(await calendarCard.getByRole('button', { name: 'Plan Lexus Oil Change' }).count(), 1,
+          `${prefix}: calendar Plan action remains compact and available`);
         const actionLayout = await priorityCard.evaluate(card => {
           const title = card.querySelector<HTMLElement>('.rhythm-card__planning-details')!;
           const actions = card.querySelector<HTMLElement>('.rhythm-card__planning-actions')!;
           const rect = card.getBoundingClientRect();
           const titleRect = title.getBoundingClientRect();
           const actionRect = actions.getBoundingClientRect();
-          const textScale = Number.parseFloat(getComputedStyle(card).getPropertyValue('--app-text-scale')) || 1;
+          const cardStyle = getComputedStyle(card);
+          const textScale = Number.parseFloat(cardStyle.getPropertyValue('--app-text-scale')) || 1;
+          const cardContentWidth = rect.width
+            - Number.parseFloat(cardStyle.paddingLeft)
+            - Number.parseFloat(cardStyle.paddingRight);
           return {
             titleWidth: titleRect.width,
-            cardWidth: rect.width,
+            cardContentWidth,
             titleWhiteSpace: getComputedStyle(title).whiteSpace,
             actionPaddingTop: Number.parseFloat(getComputedStyle(actions).paddingTop),
             actionBottomGap: rect.bottom - actionRect.bottom,
@@ -121,8 +139,8 @@ try {
           };
         });
         assert.equal(actionLayout.titleWhiteSpace, 'normal', `${prefix}: Rhythm title wraps normally`);
-        assert.ok(actionLayout.titleWidth >= actionLayout.cardWidth * 0.7,
-          `${prefix}: title receives a full-width text area`);
+        assert.ok(actionLayout.titleWidth >= actionLayout.cardContentWidth * 0.7,
+          `${prefix}: title receives a full-width text area (${JSON.stringify(actionLayout)})`);
         assert.ok(actionLayout.actionsBottom <= actionLayout.cardBottom + 1,
           `${prefix}: action row remains inside the card`);
         assert.ok(actionLayout.actionPaddingTop <= 4 * actionLayout.textScale,
@@ -176,6 +194,23 @@ try {
             path: path.join(screenshotDirectory, 'combined-list.png'),
             fullPage: true
           });
+          await priorityCard.screenshot({
+            path: path.join(screenshotDirectory, 'ahead-rhythm-collapsed.png')
+          });
+          await calendarCard.screenshot({
+            path: path.join(screenshotDirectory, 'ahead-calendar-event.png')
+          });
+          await priorityDisclosure.click();
+          assert.equal(await priorityCard.getByRole('button', { name: 'Collapse Date Night' })
+            .getAttribute('aria-expanded'), 'true');
+          assert.equal(await priorityCard.locator('.rhythm-card__planning-actions').count(), 1,
+            'The action footer remains singular when expanded.');
+          assert.equal(await priorityCard.getByRole('button', { name: 'Plan Date Night' }).count(), 1);
+          await page.screenshot({
+            path: path.join(screenshotDirectory, 'ahead-rhythm-expanded.png'),
+            fullPage: true
+          });
+          await priorityCard.getByRole('button', { name: 'Collapse Date Night' }).click();
           await page.locator('.ahead-view__date-disclosure').first().click();
           await page.screenshot({
             path: path.join(screenshotDirectory, 'expanded-dates.png'),

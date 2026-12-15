@@ -10412,11 +10412,18 @@ html:not([data-health-bar-style="rainbow"]) .preview-score-marker { visibility: 
   box-shadow: 0 4px 14px color-mix(in srgb, var(--spark-icon-stroke) 7%, transparent);
 }
 
+.person-spark-card__planning-header,
 .person-spark-card__planning-label,
 .person-spark-card__planning-source,
-.person-spark-card__planning-footer,
-.person-spark-card__planning-actions {
+.person-spark-card__planning-footer {
   min-width: 0;
+}
+
+.person-spark-card__planning-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(8px * var(--app-text-scale, 1));
 }
 
 .person-spark-card__planning-label {
@@ -10430,6 +10437,68 @@ html:not([data-health-bar-style="rainbow"]) .preview-score-marker { visibility: 
 .person-spark-card--planning .person-spark-card__title {
   font-size: calc(1.0625rem * var(--app-text-scale, 1));
   overflow-wrap: anywhere;
+}
+
+.person-spark-card__planning-menu-trigger {
+  display: grid;
+  flex: 0 0 calc(44px * var(--app-text-scale, 1));
+  width: calc(44px * var(--app-text-scale, 1));
+  height: calc(44px * var(--app-text-scale, 1));
+  place-items: center;
+  border: 0;
+  border-radius: calc(10px * var(--app-text-scale, 1));
+  background: transparent;
+  color: var(--tend-secondary);
+  cursor: pointer;
+}
+
+.person-spark-card__planning-menu-trigger:hover,
+.person-spark-card__planning-menu-trigger[aria-expanded="true"] {
+  background: var(--tend-mist);
+}
+
+.person-spark-card__planning-menu-trigger:focus-visible,
+.person-spark-card__planning-menu button:focus-visible {
+  outline: 3px solid var(--tend-forest);
+  outline-offset: 2px;
+}
+
+.person-spark-card__planning-menu-trigger svg {
+  width: calc(20px * var(--app-text-scale, 1));
+  height: calc(20px * var(--app-text-scale, 1));
+  stroke: currentColor;
+  stroke-width: 1.7;
+}
+
+.person-spark-card__planning-menu {
+  z-index: 1002;
+  display: grid;
+  gap: calc(2px * var(--app-text-scale, 1));
+  width: max-content;
+  min-width: min(190px, calc(100vw - 24px));
+  padding: calc(5px * var(--app-text-scale, 1));
+  overflow: auto;
+  border: 1px solid var(--tend-line);
+  border-radius: calc(12px * var(--app-text-scale, 1));
+  background: var(--tend-canvas);
+  box-shadow: 0 8px 24px rgb(26 39 30 / 16%);
+}
+
+.person-spark-card__planning-menu button {
+  min-height: calc(44px * var(--app-text-scale, 1));
+  padding: calc(7px * var(--app-text-scale, 1)) calc(10px * var(--app-text-scale, 1));
+  border: 0;
+  border-radius: calc(8px * var(--app-text-scale, 1));
+  background: transparent;
+  color: var(--tend-ink);
+  font: inherit;
+  font-size: calc(.84rem * var(--app-text-scale, 1));
+  text-align: left;
+  cursor: pointer;
+}
+
+.person-spark-card__planning-menu button:hover {
+  background: var(--tend-mist);
 }
 
 .person-spark-card__planning-source {
@@ -10465,14 +10534,6 @@ html:not([data-health-bar-style="rainbow"]) .preview-score-marker { visibility: 
   flex: 0 1 auto;
   padding-inline: calc(12px * var(--app-text-scale, 1));
   border-radius: calc(11px * var(--app-text-scale, 1));
-}
-
-.person-spark-card__planning-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: calc(6px * var(--app-text-scale, 1)) calc(16px * var(--app-text-scale, 1));
-  padding-top: calc(8px * var(--app-text-scale, 1));
-  border-top: 1px solid color-mix(in srgb, var(--spark-border) 45%, var(--tend-line));
 }
 
 .person-spark-card__planning-link {
@@ -35415,6 +35476,52 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
   gap: calc(5px * var(--app-text-scale, 1));
 }
 
+.weekly-review .weekly-review__category-heading {
+  display: grid;
+  grid-template-columns: minmax(0, auto) min-content;
+  align-items: center;
+  justify-content: center;
+  gap: calc(5px * var(--app-text-scale, 1));
+  min-width: 0;
+  min-height: 2.4em;
+  font-size: calc(.78rem * var(--app-text-scale, 1));
+}
+
+.weekly-review .weekly-review__category-heading {
+  justify-content: initial;
+}
+
+.weekly-review__help-popover {
+  background: color-mix(in srgb, var(--tend-canvas, #fff) 92%, var(--tend-ink, #1f2a24));
+  border-color: var(--tend-line);
+  text-align: left;
+}
+
+.weekly-review__help-copy {
+  display: grid;
+  gap: calc(4px * var(--app-text-scale, 1));
+  min-width: 0;
+}
+
+.weekly-review__help-copy > strong {
+  color: var(--tend-ink);
+  font-size: calc(.78rem * var(--app-text-scale, 1));
+  font-weight: 750;
+}
+
+.weekly-review__help-copy > p {
+  margin: 0;
+  color: var(--tend-secondary);
+  font-size: calc(.78rem * var(--app-text-scale, 1));
+  line-height: 1.45;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.weekly-review__help-copy > .weekly-review__help-dash {
+  padding-top: calc(2px * var(--app-text-scale, 1));
+}
+
 @media (max-width: 430px) {
   .weekly-review__occurrence {
     grid-template-columns: minmax(0, 1fr);
@@ -35716,6 +35823,12 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
 .planning-plan-dialog__secondary {
   background: transparent;
   color: var(--tend-ink);
+}
+
+.planning-plan-dialog__delete {
+  border-color: color-mix(in srgb, var(--tend-danger, #8b2f27) 45%, var(--tend-line)) !important;
+  background: transparent;
+  color: var(--tend-danger, #8b2f27);
 }
 
 .planning-plan-dialog__primary {
@@ -36586,30 +36699,30 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
 .rhythm-card__planning-header {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
+  align-items: center;
   gap: calc(8px * var(--app-text-scale, 1));
   width: 100%;
+  min-width: 0;
+}
+
+.rhythm-card__planning-controls {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: calc(3px * var(--app-text-scale, 1));
+  min-width: 0;
+}
+
+.rhythm-card__planning-meta,
+.rhythm-card__planning-expanded {
+  display: grid;
+  gap: calc(8px * var(--app-text-scale, 1));
   min-width: 0;
 }
 
 .rhythm-card__planning-star {
   min-width: calc(92px * var(--app-text-scale, 1));
   justify-self: end;
-}
-
-.ahead-view .rhythm-card--planning.rhythm-card--snoozed .rhythm-card__planning-header {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.ahead-view .rhythm-card--planning.rhythm-card--snoozed .rhythm-card__planning-star {
-  flex: none;
-  grid-column: 1;
-  grid-row: 2;
-  justify-self: stretch;
-  min-width: 0;
-  width: 100%;
-  height: auto;
-  justify-content: flex-end;
 }
 
 .rhythm-card__planning-details,
@@ -36629,12 +36742,41 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
   word-break: normal;
 }
 
+.rhythm-card__planning-details {
+  display: flex;
+  min-height: calc(44px * var(--app-text-scale, 1));
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(8px * var(--app-text-scale, 1));
+}
+
 .rhythm-card__planning-details [role="heading"],
 .person-prayer-card__planning-title [role="heading"] {
   display: block;
   font-size: calc(1rem * var(--app-text-scale, 1));
   font-weight: 750;
   line-height: 1.3;
+}
+
+.rhythm-card__planning-chevron {
+  flex: 0 0 calc(18px * var(--app-text-scale, 1));
+  width: calc(18px * var(--app-text-scale, 1));
+  height: calc(18px * var(--app-text-scale, 1));
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+  transition: transform 160ms ease;
+}
+
+.rhythm-card__planning-details[aria-expanded="true"] .rhythm-card__planning-chevron {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rhythm-card__planning-chevron {
+    transition: none;
+  }
 }
 
 .rhythm-card__planning-details:focus-visible,
@@ -36661,7 +36803,7 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
   line-height: 1.35;
 }
 
-.rhythm-card--planning > .today-rhythm-details__association-metadata-row {
+.rhythm-card--planning .rhythm-card__planning-expanded > .today-rhythm-details__association-metadata-row {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
@@ -37894,10 +38036,14 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
 .weekly-review__period-summary .weekly-review__metric > span {
   display: grid;
   min-height: 2.4em;
-  place-items: center;
+  place-items: start center;
   font-size: calc(.78rem * var(--app-text-scale, 1));
   line-height: 1.2;
   overflow-wrap: anywhere;
+}
+
+.weekly-review__summary-help-slot:empty {
+  display: none;
 }
 
 .weekly-review__period-summary .weekly-review__metric strong {
@@ -39729,11 +39875,11 @@ html[data-score-palette^="bright"] #root .tend-app-preview .score-presentation--
 }
 
 .ahead-view .rhythm-card--planning .rhythm-card__planning-header {
-  display: block;
+  display: grid;
 }
 
 .ahead-view .rhythm-card--planning .rhythm-card__planning-details {
-  min-height: 0;
+  min-height: calc(44px * var(--app-text-scale, 1));
   padding: 0;
 }
 
@@ -39922,6 +40068,57 @@ html[data-score-palette^="bright"] #root .tend-app-preview .score-presentation--
   flex: 0 0 calc(19px * var(--app-text-scale, 1));
   width: calc(19px * var(--app-text-scale, 1));
   height: calc(19px * var(--app-text-scale, 1));
+}
+
+.ahead-view .calendar-event--with-action {
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  grid-template-areas:
+    "date details action"
+    "date details relative";
+  align-items: center;
+}
+
+.ahead-view .calendar-event__action {
+  display: flex;
+  grid-area: action;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.ahead-view .calendar-event--with-action .calendar-event__relative {
+  justify-self: end;
+  text-align: right;
+}
+
+.ahead-view .calendar-event__context {
+  color: var(--ink-soft);
+  font-size: calc(.75rem * var(--app-text-scale, 1));
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.ahead-view .ahead-view__plan-action--compact {
+  min-width: calc(44px * var(--app-text-scale, 1));
+  min-height: calc(44px * var(--app-text-scale, 1));
+  margin-left: 0;
+  padding-inline: calc(5px * var(--app-text-scale, 1));
+  font-size: calc(.75rem * var(--app-text-scale, 1));
+}
+
+.ahead-view .ahead-view__plan-action--compact svg {
+  flex-basis: calc(16px * var(--app-text-scale, 1));
+  width: calc(16px * var(--app-text-scale, 1));
+  height: calc(16px * var(--app-text-scale, 1));
+}
+
+.ahead-view .calendar-event__planning-details {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: calc(8px * var(--app-text-scale, 1));
+  min-width: 0;
+  padding-top: calc(8px * var(--app-text-scale, 1));
+  border-top: 1px solid var(--tend-line);
 }
 
 .ahead-view__source-card {

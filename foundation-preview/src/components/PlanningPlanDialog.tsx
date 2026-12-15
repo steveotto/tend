@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import type { PlanningLeadTime, PlanningPlan, PlanningSourceKind } from '../domain/planning.ts';
 import { formatPlanningDate, planningPlanKey, planningStartDate } from '../domain/planning.ts';
 import { isValidDate } from '../domain/money-goals.ts';
+import { confirmPlanningStepDeletion } from './confirmPlanningStepDeletion.ts';
 import { MoneyGoalDialog } from './MoneyGoalDialog.tsx';
 
 export type PlanningDialogMode = 'new' | 'edit' | 'next-step';
@@ -27,7 +28,8 @@ export function PlanningPlanDialog({
   mode = existing ? 'edit' : 'new',
   completedStep = false,
   onCancel,
-  onSave
+  onSave,
+  onDeleteStep
 }: {
   open: boolean;
   sourceKind: PlanningSourceKind;
@@ -45,6 +47,7 @@ export function PlanningPlanDialog({
     leadTime: PlanningLeadTime,
     mode: PlanningDialogMode
   ) => string | null;
+  onDeleteStep?: (planId: string) => string | null;
 }) {
   const id = useId();
   const formId = `planning-plan-form-${id}`;
@@ -115,6 +118,16 @@ export function PlanningPlanDialog({
     onCancel();
   }
 
+  function deleteStep() {
+    if (!existing || mode !== 'edit' || !onDeleteStep || !confirmPlanningStepDeletion()) return;
+    const message = onDeleteStep(existing.id);
+    if (message) {
+      setSaveError(message);
+      return;
+    }
+    onCancel();
+  }
+
   if (!open) return null;
 
   return (
@@ -131,6 +144,15 @@ export function PlanningPlanDialog({
       onClose={onCancel}
       footer={(
         <footer className="planning-plan-dialog__actions">
+          {existing && mode === 'edit' && onDeleteStep && (
+            <button
+              type="button"
+              className="planning-plan-dialog__delete"
+              onClick={deleteStep}
+            >
+              Delete step
+            </button>
+          )}
           <button type="button" className="planning-plan-dialog__secondary" onClick={onCancel}>
             Cancel
           </button>

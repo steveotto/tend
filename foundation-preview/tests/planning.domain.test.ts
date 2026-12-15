@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   addPlanningCalendarMonths,
   addPlanningSparkCommand,
+  deletePlanningPlanCommand,
   formatPlanningDateRange,
   planningPlanKey,
   planningStartDate,
@@ -282,6 +283,90 @@ describe('local planning metadata', () => {
     const result = save(existing, 'edit', [existing]);
     expect(result).toMatchObject({ ok: false });
     if (!result.ok) expect(result.error).toContain('unavailable');
+  });
+
+  it('deletes a planning step and linked completion history atomically while preserving other plans and preferences', () => {
+    const first = save(plan(), 'new');
+    if (!first.ok) throw new Error('Expected plan creation to succeed.');
+    const otherPlan = plan({
+      id: planningPlanKey('rhythm', 'another-rhythm', occurrenceDate),
+      sourceId: 'another-rhythm',
+      firstStep: 'Choose a different place'
+    });
+    const second = savePlanningPlanCommand({
+      plan: otherPlan,
+      leadTime: { kind: 'two-weeks' },
+      mode: 'new',
+      plans: first.plans,
+      settings: first.settings,
+      sparks: first.sparks,
+      ownerId
+    });
+    if (!second.ok) throw new Error('Expected the unrelated plan to be created.');
+    const deletedSparkId = first.plans[0]!.linkedSparkId!;
+    const completed = completePersonSpark(
+      second.sparks,
+      createFriendshipData(),
+      deletedSparkId,
+      {
+        id: 'planning-step-delete-completion',
+        type: 'time-together',
+        date: occurrenceDate,
+        participantIds: [ownerId]
+      }
+    );
+    if (!completed.ok) throw new Error('Expected planning step completion to succeed.');
+
+    const deleted = deletePlanningPlanCommand({
+      planId,
+      plans: second.plans,
+      sparks: completed.value.sparks,
+      friendships: completed.value.friendships,
+      viewerId: ownerId
+    });
+    expect(deleted.ok).toBe(true);
+    if (!deleted.ok) return;
+    expect(deleted.plans).toEqual([second.plans.find(item => item.id === otherPlan.id)]);
+    expect(deleted.sparks.some(spark => spark.id === deletedSparkId)).toBe(false);
+    expect(deleted.sparks.map(spark => spark.title)).toEqual(['Choose a different place']);
+    expect(deleted.friendships.connections).toEqual(completed.value.friendships.connections);
+
+    const data = createSamplePreviewData();
+    data.planningPlans = deleted.plans;
+    data.planningSettings = second.settings;
+    data.personSparks = deleted.sparks;
+    data.friendships = deleted.friendships;
+    const parsed = parsePreviewBackup(JSON.stringify(createPreviewEnvelope(data)), occurrenceDate);
+    expect(parsed.valid).toBe(true);
+    if (!parsed.valid) return;
+    expect(parsed.envelope.data.planningPlans.some(item => item.id === planId)).toBe(false);
+    expect(parsed.envelope.data.personSparks.some(spark => spark.id === deletedSparkId)).toBe(false);
+    expect(parsed.envelope.data.planningSettings).toContainEqual({
+      id: 'planning-setting:rhythm:rhythm-plan-source',
+      sourceKind: 'rhythm',
+      sourceId,
+      leadTime: { kind: 'one-week' }
+    });
+    const staleAdd = addPlanningSparkCommand({
+      planId,
+      plans: parsed.envelope.data.planningPlans,
+      sparks: parsed.envelope.data.personSparks,
+      ownerId
+    });
+    expect(staleAdd).toMatchObject({ ok: false });
+    if (!staleAdd.ok) expect(staleAdd.error).toContain('no longer available');
+  });
+
+  it('removes a plan with a missing linked Spark without recreating that Spark', () => {
+    const orphaned = plan({ linkedSparkId: 'missing-planning-spark' });
+    const deleted = deletePlanningPlanCommand({
+      planId,
+      plans: [orphaned],
+      sparks: [],
+      friendships: createFriendshipData(),
+      viewerId: ownerId
+    });
+    expect(deleted).toMatchObject({ ok: true, plans: [], sparks: [] });
   });
 
   it('preserves a linked plan and Spark through the current backup envelope', () => {

@@ -412,6 +412,11 @@ try {
         const aheadSnoozed = page.locator('.ahead-view .rhythm-card--snoozed')
           .filter({ hasText: 'Bedtime Prayer + Chat' });
         await aheadSnoozed.waitFor({ state: 'visible' });
+        const aheadDisclosure = aheadSnoozed.locator('.rhythm-card__planning-details');
+        assert.equal(await aheadDisclosure.getAttribute('aria-expanded'), 'false');
+        assert.equal(await aheadSnoozed.locator('.rhythm-snooze-indicator').count(), 0);
+        assert.equal(await aheadSnoozed.locator('.ahead-view__card-meta').count(), 0);
+        await aheadDisclosure.click();
         const aheadStatus = aheadSnoozed.locator('.rhythm-snooze-indicator');
         await aheadStatus.getByText('Resumes Mon, Dec 14', { exact: true }).waitFor();
         assert.ok(await aheadStatus.getAttribute('aria-label'));
@@ -522,7 +527,31 @@ try {
         const now = page.getByRole('button', { name: 'Now', exact: true });
         await now.click();
         assert.equal(await now.getAttribute('aria-pressed'), 'true');
-        await planningSpark.getByRole('button', { name: 'Do later', exact: true }).click();
+        const planningMenuTrigger = planningSpark.getByRole('button', {
+          name: 'Planning step actions for Prepare for family visit'
+        });
+        await planningMenuTrigger.click();
+        const planningMenu = page.getByRole('menu', {
+          name: 'Planning step actions for Prepare for family visit'
+        });
+        await planningMenu.waitFor({ state: 'visible' });
+        await planningMenu.getByRole('menuitem', { name: 'View plan', exact: true }).waitFor();
+        await planningMenu.getByRole('menuitem', { name: 'Do later', exact: true }).waitFor();
+        await planningMenu.getByRole('menuitem', { name: 'Delete step', exact: true }).waitFor();
+        if (width === 375 && size === 'medium' && palette === 'soft') {
+          await planningSpark.screenshot({
+            path: path.join(screenshotDirectory, 'today-planning-spark-compact.png')
+          });
+          await page.screenshot({
+            path: path.join(screenshotDirectory, 'today-planning-spark-menu.png')
+          });
+        }
+        await page.keyboard.press('Escape');
+        assert.equal(await planningMenuTrigger.getAttribute('aria-expanded'), 'false');
+        assert.equal(await planningMenuTrigger.evaluate(element => element === document.activeElement),
+          true, 'Closing the planning Spark menu restores focus to its trigger.');
+        await planningMenuTrigger.click();
+        await page.getByRole('menuitem', { name: 'Do later', exact: true }).click();
         const rescheduleDialog = page.getByRole('dialog', { name: 'Edit Spark' });
         await rescheduleDialog.waitFor();
         assert.equal(

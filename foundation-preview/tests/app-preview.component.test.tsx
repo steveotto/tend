@@ -13362,7 +13362,7 @@ describe('Tend Today preview', () => {
     expect(document.querySelectorAll('.weekly-review__chart-columns')).toHaveLength(0);
     expect(document.querySelectorAll('.weekly-review__trend ol.visually-hidden li')).toHaveLength(12);
     expect(document.querySelector('.weekly-review__trend-inspection')?.textContent)
-      .toContain('Some history unavailable');
+      .toContain('Some history is missing.');
     expect(document.querySelectorAll('.weekly-review__history-notice')).toHaveLength(1);
     const review = screen.getByRole('main', { name: 'Review' });
     expect(within(review).getByRole('tab', { name: 'Missed · —' })).toBeTruthy();
@@ -13448,7 +13448,7 @@ describe('Tend Today preview', () => {
     await user.click(screen.getByRole('tab', { name: 'Ahead' }));
 
     const thisWeek = screen.getByRole('region', { name: /This week/ });
-    const opener = within(thisWeek).getAllByRole('button', { name: 'Open Review sample details' })[0]!;
+    const opener = within(thisWeek).getAllByRole('button', { name: 'Details for Review sample' })[0]!;
     await user.click(opener);
     const details = await screen.findByRole('dialog', { name: 'Review sample' });
     await user.click(within(details).getByRole('button', { name: 'Close details' }));
@@ -13501,18 +13501,27 @@ describe('Tend Today preview', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-03-10T12:00:00.000Z'));
     const user = userEvent.setup();
+    const accountId = '33333333-3333-4333-8333-333333333340';
+    const identity = createAuthenticatedPreviewIdentity(accountId, 1);
     const { data } = weeklyReviewFixture();
-    window.localStorage.setItem(PREVIEW_STORAGE_KEY, JSON.stringify(createPreviewEnvelope(data)));
-    render(<App />);
+    window.localStorage.setItem(
+      `${PREVIEW_ACCOUNT_STORAGE_PREFIX}:${accountId}`,
+      JSON.stringify(createPreviewEnvelope(data))
+    );
+    render(<App identity={identity} />);
     await user.click(await screen.findByRole('button', { name: 'Survey' }));
     await user.click(screen.getByRole('tab', { name: 'Ahead' }));
     const thisWeek = screen.getByRole('region', { name: /This week/ });
-    const disclosure = within(thisWeek).getAllByRole('button', { name: /Show \d+ more dates? for Review sample/ })
-      .find(button => button.closest('.rhythm-card--planning')?.textContent?.includes('Review sample'));
-    if (!disclosure) throw new Error('Review sample planning date disclosure is missing.');
-    const routineRow = disclosure.closest('.ahead-view__item');
+    const expandButton = await within(thisWeek).findByRole('button', { name: 'Expand Review sample' });
+    const rhythmCard = expandButton.closest<HTMLElement>('.rhythm-card--planning');
+    if (!rhythmCard) throw new Error('Review sample planning card is missing.');
+    expect(within(rhythmCard).queryByRole('button', { name: /Show \d+ more dates? for Review sample/ }))
+      .toBeNull();
+    const routineRow = rhythmCard.closest('.ahead-view__item');
     if (!(routineRow instanceof HTMLElement)) throw new Error('Review sample planning row is missing.');
-    expect(within(thisWeek).getAllByRole('button', { name: 'Open Review sample details' })).toHaveLength(1);
+    expect(within(thisWeek).getAllByRole('button', { name: 'Details for Review sample' })).toHaveLength(1);
+    await user.click(expandButton);
+    const disclosure = within(rhythmCard).getByRole('button', { name: /Show \d+ more dates? for Review sample/ });
     await user.click(disclosure);
     expect(disclosure.getAttribute('aria-expanded')).toBe('true');
     const expandedRows = routineRow.querySelectorAll('.ahead-view__expanded-dates tbody tr');
@@ -13582,9 +13591,11 @@ describe('Tend Today preview', () => {
     expect(priorityAction.getAttribute('aria-pressed')).toBe('true');
     const prioritizedCard = priorityAction.closest('.rhythm-card--planning');
     expect(prioritizedCard).not.toBeNull();
+    expect(within(prioritizedCard as HTMLElement).queryByText(/Prioritized/)).toBeNull();
+    await user.click(within(prioritizedCard as HTMLElement).getByRole('button', { name: 'Expand Review sample' }));
     expect(within(prioritizedCard as HTMLElement).getByText(/Prioritized/)).toBeTruthy();
     expect(screen.queryByRole('region', { name: 'Your priorities' })).toBeNull();
-    expect(screen.getAllByRole('button', { name: 'Open Review sample details' })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'Details for Review sample' })).toHaveLength(1);
 
     app.rerender(<App identity={identityB} />);
     await screen.findByRole('button', { name: 'Survey' });
@@ -13698,7 +13709,7 @@ describe('Tend Today preview', () => {
     await user.click(await screen.findByRole('button', { name: 'Survey' }));
     await user.click(screen.getByRole('tab', { name: 'Ahead' }));
 
-    await user.click(screen.getByRole('button', { name: 'Open Review sample details' }));
+    await user.click(screen.getByRole('button', { name: 'Details for Review sample' }));
     const details = await screen.findByRole('dialog', { name: 'Review sample' });
     await user.click(within(details).getByRole('button', { name: 'Edit Review sample' }));
     const editor = await screen.findByRole('dialog', { name: 'Edit Rhythm' });

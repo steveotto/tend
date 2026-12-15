@@ -207,6 +207,7 @@ import type { SurveyReviewScope } from './domain/survey-review.ts';
 import type { PlanningLeadTime, PlanningPlan } from './domain/planning.ts';
 import {
   addPlanningSparkCommand,
+  deletePlanningPlanCommand,
   savePlanningPlanCommand
 } from './domain/planning.ts';
 import { selectSurveyAhead } from './domain/survey-ahead.ts';
@@ -3037,6 +3038,23 @@ function PreviewWorkspace({
       personSparks: result.value.sparks,
       friendships: result.value.friendships
     }, 'Spark');
+  }
+
+  function deletePlanningStep(planId: string): string | null {
+    const result = deletePlanningPlanCommand({
+      planId,
+      plans: previewData.planningPlans,
+      sparks: previewData.personSparks,
+      friendships: previewData.friendships,
+      ...(previewData.people[0] ? { viewerId: previewData.people[0].id } : {})
+    });
+    if (!result.ok) return result.error;
+    return persistSeasonHistory({
+      ...previewData,
+      planningPlans: result.plans,
+      personSparks: result.sparks,
+      friendships: result.friendships
+    }, 'planning step');
   }
 
   function undoSparkCompletion(sparkId: string): string | null {
@@ -5995,6 +6013,7 @@ function PreviewWorkspace({
                         rhythmSources={allTodayRhythms}
                         personSparks={previewData.personSparks}
                         onSavePlan={savePlanningPlan}
+                        onDeletePlanningStep={deletePlanningStep}
                         onAddPlanningSpark={addPlanningSpark}
                         onRestorePlanningSpark={restorePlanningSpark}
                         onViewSpark={sparkId => {
@@ -6058,6 +6077,7 @@ function PreviewWorkspace({
               onDeleteSpark={removePersonSpark}
               onUndoSpark={undoSparkCompletion}
               onCompletePlanningSpark={completePlanningSpark}
+              onDeletePlanningStep={deletePlanningStep}
               onViewPlanningPlan={planId => {
                 setRequestedPlanningPlanId(planId);
                 setSurveyTabPreference('ahead');

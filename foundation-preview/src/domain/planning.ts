@@ -1,5 +1,6 @@
 import { isValidDate } from './money-goals.ts';
-import { createPersonSpark } from './person-sparks.ts';
+import { deletePersonSpark, createPersonSpark } from './person-sparks.ts';
+import type { FriendshipData } from './friendships.ts';
 import type { PersonId } from './preview-data.ts';
 import type { PersonSpark } from './person-sparks.ts';
 import type { SurveyAheadItem } from './survey-ahead.ts';
@@ -354,6 +355,52 @@ export function addPlanningSparkCommand(input: {
     ok: true,
     sparks: created.value,
     plans: input.plans.map(item => item.id === plan.id ? { ...item, linkedSparkId: sparkId } : item)
+  };
+}
+
+export function deletePlanningPlanCommand(input: {
+  planId: string;
+  plans: readonly PlanningPlan[];
+  sparks: readonly PersonSpark[];
+  friendships: FriendshipData;
+  viewerId?: PersonId;
+}): {
+  ok: true;
+  plans: PlanningPlan[];
+  sparks: PersonSpark[];
+  friendships: FriendshipData;
+} | { ok: false; error: string } {
+  const plan = input.plans.find(item => item.id === input.planId);
+  if (!plan) return { ok: false, error: 'This planning step is no longer available.' };
+
+  let sparks = [...input.sparks];
+  let friendships = input.friendships;
+  if (plan.linkedSparkId) {
+    const linkedSpark = sparks.find(spark => spark.id === plan.linkedSparkId);
+    if (linkedSpark && linkedSpark.ownerId !== input.viewerId) {
+      return { ok: false, error: 'The linked planning Spark is not owned by this profile. No data was changed.' };
+    }
+    if (linkedSpark) {
+      if (!input.viewerId) {
+        return { ok: false, error: 'A profile is required to remove the linked planning Spark.' };
+      }
+      const deleted = deletePersonSpark(
+        sparks,
+        friendships,
+        linkedSpark.id,
+        input.viewerId
+      );
+      if (!deleted.ok) return { ok: false, error: deleted.error };
+      sparks = deleted.value.sparks;
+      friendships = deleted.value.friendships;
+    }
+  }
+
+  return {
+    ok: true,
+    plans: input.plans.filter(item => item.id !== plan.id),
+    sparks,
+    friendships
   };
 }
 

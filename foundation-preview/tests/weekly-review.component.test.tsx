@@ -169,17 +169,37 @@ describe('Survey Review score-change badges', () => {
       .not.toContain('Tended occurrences as a share');
     expect(container.querySelector('.weekly-review__summary-title')?.textContent)
       .toContain('This week so far');
-    expect(container.querySelector('.weekly-review__summary-title [aria-label="Explain the Follow-through calculation"]'))
+    expect(container.querySelector('.weekly-review__summary-title [aria-label="About Follow-through"]'))
       .toBeTruthy();
     expect(screen.getByRole('tab', { name: 'Tended · —' })).toBeTruthy();
     expect(screen.getByRole('tab', { name: 'Missed · —' })).toBeTruthy();
     expect(screen.getByRole('tab', { name: 'Open · —' })).toBeTruthy();
-    expect(screen.getByRole('status', { name: 'Some history unavailable' }).textContent)
-      .toContain('Some history unavailable');
+    expect(screen.getByRole('status', { name: 'Some history is missing.' }).textContent)
+      .toContain('Some history is missing.');
     expect(container.querySelector('.weekly-review__trend-inspection')?.textContent)
-      .toContain('Some history unavailable');
+      .toContain('Some history is missing.');
     expect(container.querySelectorAll('.weekly-review__history-notice')).toHaveLength(1);
     expect(container.querySelector('.weekly-review__open-note')).toBeNull();
+
+    const followThroughTrigger = screen.getByRole('button', { name: 'About Follow-through' });
+    const metrics = container.querySelector('.weekly-review__summary-metrics') as HTMLElement;
+    const metricsBeforeHelp = metrics.innerHTML;
+    await user.click(followThroughTrigger);
+    const followThroughHelp = screen.getByRole('tooltip');
+    expect(within(followThroughHelp).getByText('How often you followed through')).toBeTruthy();
+    expect(within(followThroughHelp).getByText('The percentage you tended out of the Rhythms you tended or missed. Open items don’t count yet.')).toBeTruthy();
+    expect(within(followThroughHelp).getByText('— Not enough information to show a percentage.')).toBeTruthy();
+    expect(followThroughHelp.classList.contains('help-popover__content--inline')).toBe(true);
+    const helpSlot = container.querySelector('.weekly-review__summary-help-slot') as HTMLElement;
+    expect(helpSlot.contains(followThroughHelp)).toBe(true);
+    expect(metrics.contains(followThroughHelp)).toBe(false);
+    expect(metrics.innerHTML).toBe(metricsBeforeHelp);
+    expect([...metrics.querySelectorAll('.weekly-review__metric > span')].map(element => element.textContent))
+      .toEqual(['Tended', 'Missed', 'Follow-through']);
+    expect([...metrics.querySelectorAll('.weekly-review__metric > strong')].map(element => element.textContent))
+      .toEqual(['—', '—', '—']);
+    await user.keyboard('{Escape}');
+    expect(document.activeElement).toBe(followThroughTrigger);
 
     const trigger = screen.getByRole('button', {
       name: 'Explain unavailable Review history and list affected Rhythms'
@@ -188,7 +208,7 @@ describe('Survey Review score-change badges', () => {
     const help = await screen.findByRole('dialog', {
       name: 'Explain unavailable Review history and list affected Rhythms'
     });
-    expect(within(help).getByText('Some Rhythm history is unavailable. Counts and trends may be incomplete; unavailable occurrences are not counted as missed.')).toBeTruthy();
+    expect(within(help).getByText('Some history is missing. Counts and trends may be incomplete; unavailable occurrences are not counted as missed.')).toBeTruthy();
     expect(within(help).getByText('Missing Rhythm: Schedule history is unavailable.')).toBeTruthy();
     expect(within(help).getByText('Archived Rhythm: Completion records are unavailable.')).toBeTruthy();
     expect(within(help).getByText('A deliberately long Rhythm name for the affected-history list: Its schedule could not be reconstructed.')).toBeTruthy();
@@ -286,9 +306,12 @@ describe('Survey Review score-change badges', () => {
       .toBe('—');
     expect(container.querySelector('.weekly-review__delta-placeholder')?.getAttribute('aria-label'))
       .toBe('Faith change: no comparable change');
-    await user.click(screen.getByRole('button', { name: 'About category scores' }));
-    expect(screen.getByText(/Foundation assignments are not stored historically/)).toBeTruthy();
-    expect(screen.getByText(/unavailable values are shown as a dash/)).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'About Category balance' }));
+    const help = await screen.findByRole('tooltip');
+    expect(within(help).getByText('Balance across your life')).toBeTruthy();
+    expect(within(help).getByText('See each category’s score and how it changed. Expand a category to see its Foundations.')).toBeTruthy();
+    expect(within(help).getByText('— Not enough information to show a score or change.')).toBeTruthy();
+    expect(container.querySelector('.weekly-review__category-heading')?.contains(help)).toBe(true);
     await user.click(screen.getByRole('button', { name: /Faith, Unavailable/ }));
     expect(container.querySelectorAll('.weekly-review__delta-placeholder[title="No comparable change"]'))
       .toHaveLength(2);
@@ -348,10 +371,11 @@ describe('Survey Review trend', () => {
     expect(screen.getByText('Apr 2026 · 60%')).toBeTruthy();
     expect(screen.queryByText(/Comparison unavailable/)).toBeNull();
     expect(screen.queryByText('View trend data')).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'About Follow-through trends' }));
+    await user.click(screen.getByRole('button', { name: 'About Trends' }));
     const trendHelp = await screen.findByRole('tooltip');
-    expect(trendHelp.textContent)
-      .toBe('See how often you tended your Rhythms over time. Open items don’t count yet. A dash means there isn’t enough information.');
+    expect(within(trendHelp).getByText('Your progress over time')).toBeTruthy();
+    expect(within(trendHelp).getByText('Each bar shows your follow-through for that day, week, or month.')).toBeTruthy();
+    expect(within(trendHelp).getByText('— Not enough information yet.')).toBeTruthy();
     expect(container.querySelector('.weekly-review__trend-title')?.contains(trendHelp)).toBe(true);
     const marchColumn = screen.getByRole('button', { name: 'Mar 2026: 75%' });
     await user.click(marchColumn);
@@ -395,10 +419,10 @@ describe('Survey Review trend', () => {
     );
 
     expect(screen.getByRole('button', {
-      name: 'This month so far: some history unavailable; percentage withheld, partial period; comparisons use the same elapsed portion'
+      name: 'This month so far: some history is missing; percentage withheld, partial period; comparisons use the same elapsed portion'
     })).toBeTruthy();
     expect(screen.getByText('—')).toBeTruthy();
-    expect(screen.getByText('This month · Some history unavailable')).toBeTruthy();
+    expect(screen.getByText('This month · Some history is missing.')).toBeTruthy();
     expect(container.querySelector('.weekly-review__chart-scroll')).not.toBeNull();
     expect(container.querySelector('.weekly-review__chart-controls')).not.toBeNull();
     expect(screen.queryByText(/Comparison unavailable/)).toBeNull();
@@ -441,9 +465,9 @@ describe('Survey Review trend', () => {
     };
     const { container } = render(<SurveyReviewTrend scope="month" points={[point]} />);
 
-    expect(screen.getByText('This month · Some history unavailable')).toBeTruthy();
+    expect(screen.getByText('This month · Some history is missing.')).toBeTruthy();
     expect(screen.getByRole('list', { name: 'Values for recent months' }).textContent)
-      .toContain('This month so far: some history unavailable; percentage withheld, partial period; comparisons use the same elapsed portion');
+      .toContain('This month so far: some history is missing; percentage withheld, partial period; comparisons use the same elapsed portion');
     expect(container.querySelector('.weekly-review__chart-scroll')).toBeNull();
     expect(screen.queryByText('0%')).toBeNull();
   });

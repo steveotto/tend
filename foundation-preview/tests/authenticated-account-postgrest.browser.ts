@@ -503,7 +503,10 @@ try {
   await planningSpark.waitFor();
   await planningSpark.getByText(`For: ${selectedSourceName}`, { exact: true }).waitFor();
   await captureScreenshot('planning-today-spark.png');
-  await planningSpark.getByRole('button', { name: 'Do later' }).click();
+  await planningSpark.getByRole('button', {
+    name: 'Planning step actions for Synthetic browser-to-PostgREST plan'
+  }).click();
+  await page.getByRole('menuitem', { name: 'Do later', exact: true }).click();
   const sparkEditor = page.getByRole('dialog', { name: 'Edit Spark' });
   await sparkEditor.locator('input[type="date"][aria-label="Due date"]').fill('2026-12-19');
   await captureScreenshot('planning-reschedule.png');
@@ -532,7 +535,7 @@ try {
   const duePlanningSpark = page.locator('.person-spark-card--planning')
     .filter({ hasText: 'Synthetic browser-to-PostgREST plan' });
   await duePlanningSpark.waitFor();
-  await duePlanningSpark.getByRole('button', { name: 'Mark step done' }).click();
+  await duePlanningSpark.getByRole('button', { name: '✓ Done', exact: true }).click();
   await page.clock.runFor(1_000);
   saved = await waitForAccount(row => {
     const data = accountEnvelope(row).data;
@@ -641,6 +644,68 @@ try {
     spark.id === linkedSparkId && spark.completed === true
   ));
   assert.ok(reloadedEnvelope.data.planningPlans.some(plan =>
+    plan.linkedSparkId === 'spark-backup-compatibility'
+  ));
+  const planBeforeDeletion = reloadedEnvelope.data.planningPlans.find(plan => plan.id === linkedPlan.id);
+  assert.ok(planBeforeDeletion?.linkedSparkId);
+  const nextStepSparkId = planBeforeDeletion.linkedSparkId;
+  const sourceRhythmBeforeDeletion = reloadedEnvelope.data.savedRhythms.find(item => item.id === rhythm.id);
+  assert.ok(sourceRhythmBeforeDeletion);
+
+  const reloadedPlanningSparkActions = reloadedPlanningSpark.getByRole('button', {
+    name: 'Planning step actions for Synthetic next preparation step'
+  });
+  await reloadedPlanningSparkActions.click();
+  let deletionConfirmation = '';
+  page.once('dialog', async dialog => {
+    assert.equal(dialog.type(), 'confirm');
+    deletionConfirmation = dialog.message();
+    await dialog.accept();
+  });
+  await page.getByRole('menuitem', { name: 'Delete step', exact: true }).click();
+  assert.match(deletionConfirmation, /linked planning Spark and its completion history will also be removed/);
+  assert.match(deletionConfirmation, /The Rhythm or event, other steps, and unrelated history will remain/);
+  saved = await waitForAccount(row => {
+    const data = accountEnvelope(row).data;
+    return !data.planningPlans.some(plan => plan.id === linkedPlan.id)
+      && !data.personSparks.some(spark => spark.id === nextStepSparkId)
+      && data.personSparks.some(spark =>
+        spark.id === linkedSparkId
+        && spark.completed === true
+        && spark.completionHistory?.some(completion => completion.source === 'spark')
+      )
+      && data.planningPlans.some(plan => plan.linkedSparkId === 'spark-backup-compatibility');
+  }, 'the deleted planning step and linked Spark to sync without changing the source Rhythm or completed history');
+  const afterPlanningDeletion = accountEnvelope(saved).data;
+  assert.deepEqual(
+    afterPlanningDeletion.savedRhythms.find(item => item.id === rhythm.id),
+    sourceRhythmBeforeDeletion
+  );
+  assert.deepEqual(afterPlanningDeletion.completedRhythmIds, completedRhythmIdsBeforeStep);
+  assert.ok(afterPlanningDeletion.personSparks.some(spark =>
+    spark.id === linkedSparkId
+    && spark.completed === true
+    && spark.completionHistory?.some(completion => completion.source === 'spark')
+  ));
+  await page.reload();
+  await page.getByRole('button', { name: 'Survey' }).waitFor();
+  await page.locator('.person-spark-card--planning')
+    .filter({ hasText: 'Synthetic next preparation step' })
+    .waitFor({ state: 'detached' });
+  const afterDeletionReload = accountEnvelope(await accountRow()).data;
+  assert.equal(afterDeletionReload.planningPlans.some(plan => plan.id === linkedPlan.id), false);
+  assert.equal(afterDeletionReload.personSparks.some(spark => spark.id === nextStepSparkId), false);
+  assert.deepEqual(
+    afterDeletionReload.savedRhythms.find(item => item.id === rhythm.id),
+    sourceRhythmBeforeDeletion
+  );
+  assert.deepEqual(afterDeletionReload.completedRhythmIds, completedRhythmIdsBeforeStep);
+  assert.ok(afterDeletionReload.personSparks.some(spark =>
+    spark.id === linkedSparkId
+    && spark.completed === true
+    && spark.completionHistory?.some(completion => completion.source === 'spark')
+  ));
+  assert.ok(afterDeletionReload.planningPlans.some(plan =>
     plan.linkedSparkId === 'spark-backup-compatibility'
   ));
 
@@ -765,7 +830,7 @@ try {
   assert.match(rejectedBody, /TEND_COMPATIBILITY:/);
   assert.equal((await accountRow()).revision, restored.revision, 'Rejected older-client writes do not advance revision.');
 
-  console.log('PASS: synthetic browser sign-in, real PostgREST save/reload, Snooze/priority conflict and snapshot, explicit legacy Spark link and archived-link restore, planning/Spark persistence, completion history and Add next step, confirmed v65 upgrade restore, immutable source, safety copy, and old-client rejection.');
+  console.log('PASS: synthetic browser sign-in, real PostgREST save/reload, Snooze/priority conflict and snapshot, explicit legacy Spark link and archived-link restore, planning/Spark persistence, completion history, Add next step, synced planning-step deletion without source or unrelated history changes, confirmed v65 upgrade restore, immutable source, safety copy, and old-client rejection.');
 } finally {
   await context.close();
   await browser.close();

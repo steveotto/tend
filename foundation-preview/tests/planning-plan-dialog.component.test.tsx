@@ -17,6 +17,37 @@ const existingPlan: PlanningPlan = {
 };
 
 describe('planning plan editor', () => {
+  it('lets completed planning steps be deleted with a clear linked-Spark confirmation', async () => {
+    const user = userEvent.setup();
+    const onCancel = vi.fn();
+    const onDeleteStep = vi.fn(() => null);
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    render(
+      <PlanningPlanDialog
+        open
+        sourceKind="rhythm"
+        sourceId="source"
+        sourceName="Dinner with Avery"
+        occurrenceDate="2027-01-03"
+        existing={existingPlan}
+        mode="edit"
+        completedStep
+        onCancel={onCancel}
+        onSave={() => null}
+        onDeleteStep={onDeleteStep}
+      />
+    );
+
+    const dialog = screen.getByRole('dialog', { name: 'Edit plan' });
+    expect((within(dialog).getByLabelText('First step') as HTMLInputElement).disabled).toBe(true);
+    await user.click(within(dialog).getByRole('button', { name: 'Delete step' }));
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('linked planning Spark'));
+    expect(confirm.mock.results[0]?.value).toBe(true);
+    expect(onDeleteStep).toHaveBeenCalledWith(existingPlan.id);
+    expect(onCancel).toHaveBeenCalledOnce();
+    confirm.mockRestore();
+  });
+
   it('shows a human-readable source summary and cancels without saving draft edits', async () => {
     const user = userEvent.setup();
     const onCancel = vi.fn();

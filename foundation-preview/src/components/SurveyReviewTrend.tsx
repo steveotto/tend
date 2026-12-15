@@ -25,10 +25,10 @@ function accessibleTrendValue(point: SurveyReviewTrendPoint): string {
     : formatHealthPercentResult(point.followThroughPercent);
   if (result) {
     return point.historyWarningCount > 0
-      ? `${percentageDescription(result)}; some history unavailable`
+      ? `${percentageDescription(result)}; some history is missing`
       : percentageDescription(result);
   }
-  if (point.historyWarningCount > 0) return 'some history unavailable; percentage withheld';
+  if (point.historyWarningCount > 0) return 'some history is missing; percentage withheld';
   if (point.eligibleCount === 0) return 'no results yet';
   return 'result unavailable';
 }
@@ -37,7 +37,7 @@ function visibleTrendValue(point: SurveyReviewTrendPoint): string {
   if (point.followThroughPercent !== null) {
     return `${formatHealthPercentResult(point.followThroughPercent).value}%`;
   }
-  if (point.historyWarningCount > 0) return 'Some history unavailable';
+  if (point.historyWarningCount > 0) return 'Some history is missing.';
   if (point.eligibleCount === 0) return 'No results yet';
   return '—';
 }
@@ -70,7 +70,7 @@ export function SurveyReviewTrend({
     : '';
   const hasUsableValues = points.some(point => point.followThroughPercent !== null);
   const noValuesMessage = points.some(point => point.historyWarningCount > 0)
-    ? 'Some history unavailable'
+    ? 'Some history is missing.'
     : points.every(point => point.eligibleCount === 0)
       ? 'No results yet'
       : 'Trend values unavailable';
@@ -111,8 +111,16 @@ export function SurveyReviewTrend({
       <header className="weekly-review__section-heading">
         <div className="weekly-review__trend-title">
           <h2 id="weekly-review-trend-title">Trends</h2>
-          <HelpPopover inline label="About Follow-through trends">
-            See how often you tended your Rhythms over time. Open items don’t count yet. A dash means there isn’t enough information.
+          <HelpPopover
+            inline
+            label="About Trends"
+            contentClassName="weekly-review__help-popover"
+          >
+            <div className="weekly-review__help-copy">
+              <strong>Your progress over time</strong>
+              <p>Each bar shows your follow-through for that day, week, or month.</p>
+              <p className="weekly-review__help-dash">— Not enough information yet.</p>
+            </div>
           </HelpPopover>
         </div>
         <p>Recent {periodName}</p>
