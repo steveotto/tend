@@ -43,6 +43,36 @@ const newYorkTimeZone = [
 ].join('\r\n');
 
 describe('calendar feed reader', () => {
+  it('retains calendar event location and description for expandable Ahead details', () => {
+    const raw = calendar([
+      'BEGIN:VEVENT',
+      'UID:details-event',
+      'DTSTART:20270103T150000Z',
+      'DTEND:20270103T160000Z',
+      'SUMMARY:Synthetic oil change',
+      'LOCATION:North parking lot',
+      'DESCRIPTION:Bring the service records.',
+      'END:VEVENT'
+    ].join('\r\n'));
+    const result = parseCalendarFeedForRange(
+      raw,
+      source,
+      Date.parse('2027-01-03T00:00:00Z'),
+      Date.parse('2027-01-04T00:00:00Z'),
+      'UTC'
+    );
+
+    expect(result.valid).toBe(true);
+    if (!result.valid) return;
+    expect(result.events).toHaveLength(1);
+    expect(result.events[0]).toMatchObject({
+      sourceName: 'Synthetic calendar',
+      title: 'Synthetic oil change',
+      location: 'North parking lot',
+      description: 'Bring the service records.'
+    });
+  });
+
   it('reuses timezone formatters when parsing many events in the same zone', () => {
     const raw = calendar(Array.from({ length: 100 }, (_, index) => [
       'BEGIN:VEVENT',

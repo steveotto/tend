@@ -701,6 +701,7 @@ function OtherAheadCard({
         event={item.calendarEvent}
         now={evaluationInstant.getTime()}
         timeZone={localTimeZone}
+        expandable
         eventContext={item.periodLabel}
         {...(source ? {
           eventAction: (

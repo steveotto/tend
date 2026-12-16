@@ -895,7 +895,7 @@ async function verifySurveyReviewResponsiveLayout(
       });
       await page.getByRole('button', { name: 'Next week', exact: true }).click();
       await page.getByRole('tab', { name: /^Open ·/ }).click();
-      const firstOpenOccurrence = page.locator('.weekly-review__list--open > .weekly-review__occurrence').first();
+      const firstOpenOccurrence = page.locator('.weekly-review__rhythm-card.is-open .home-today-plan__row').first();
       await firstOpenOccurrence.waitFor({ state: 'attached' });
       await firstOpenOccurrence.getByRole('button').click();
       await page.locator('.weekly-review__period-rhythms').screenshot({
@@ -1305,7 +1305,7 @@ async function verifySurveyReviewResponsiveLayout(
       );
     }
     await page.getByRole('tab', { name: /^Open ·/ }).click();
-    const firstOpenRow = page.locator('.weekly-review__list--open > .weekly-review__occurrence').first();
+    const firstOpenRow = page.locator('.weekly-review__rhythm-card.is-open .home-today-plan__row').first();
     await firstOpenRow.waitFor({ state: 'attached' });
     for (const textSize of ['small', 'medium', 'large'] as const) {
       await setPreviewTextSize(page, textSize);
@@ -1534,10 +1534,10 @@ async function verifySurveyReviewResponsiveLayout(
     assert.doesNotMatch(summaryMetrics, /eligible follow-through|tended occurrences as a share|open occurrences are excluded/i);
     await page.getByRole('tab', { name: /^Tended/ }).click();
     const longPeriodTitle = 'A deliberately long Review Rhythm name that wraps';
-    const longPeriodGroup = page.locator('.weekly-review__occurrence-group').filter({
+    const longPeriodGroup = page.locator('.weekly-review__rhythm-card').filter({
       hasText: longPeriodTitle
     });
-    const longPeriodRow = longPeriodGroup.getByRole('button').first();
+    const longPeriodRow = longPeriodGroup.locator('.weekly-review__period-details-link').first();
     await longPeriodRow.waitFor();
     assert.ok(await longPeriodRow.isVisible());
     assert.ok(await page.locator('.weekly-review__foundation-name').count() > 1,
@@ -1670,7 +1670,7 @@ async function verifySurveyReviewResponsiveLayout(
       );
       assert.deepEqual(periodDialogStates, [], 'Escape must close the Review period sheet.');
       await page.waitForFunction(title =>
-        document.activeElement?.getAttribute('aria-label')?.startsWith(`${title},`),
+        document.activeElement?.getAttribute('aria-label') === `View period details for ${title}`,
       longPeriodTitle);
     }
 
@@ -1686,18 +1686,18 @@ async function verifySurveyReviewResponsiveLayout(
         return range.textContent?.trim() ?? '';
       });
       const row = rhythmTitle
-        ? page.locator('.weekly-review__occurrence-group')
+        ? page.locator('.weekly-review__rhythm-card')
           .filter({ hasText: rhythmTitle })
-          .getByRole('button')
+          .locator('.weekly-review__period-details-link')
           .first()
-        : page.locator('.weekly-review__occurrence-group')
-          .getByRole('button')
+        : page.locator('.weekly-review__rhythm-card')
+          .locator('.weekly-review__period-details-link')
           .first();
       await row.waitFor({ state: 'visible' });
       const sheetTitle = rhythmTitle
         ?? await row.evaluate(element =>
-          element.closest('.weekly-review__occurrence-group')
-            ?.querySelector('.weekly-review__occurrence-title')
+          element.closest('.weekly-review__rhythm-card')
+            ?.querySelector('.home-today-plan__title')
             ?.textContent?.trim() ?? ''
         );
       await row.click();

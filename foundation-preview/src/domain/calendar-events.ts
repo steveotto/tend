@@ -9,6 +9,8 @@ export type CalendarEvent = {
   startsAt: number;
   endsAt: number;
   allDay: boolean;
+  location?: string;
+  description?: string;
 };
 
 export type CalendarFeedIssue = {
@@ -70,6 +72,11 @@ function parseLocalDate(value: string): DateParts | null {
 
 function localDateKey(parts: DateParts): string {
   return `${parts.year.toString().padStart(4, '0')}-${parts.month.toString().padStart(2, '0')}-${parts.day.toString().padStart(2, '0')}`;
+}
+
+function eventTextProperty(component: ICAL.Component, name: string): string | undefined {
+  const value = component.getFirstPropertyValue(name);
+  return typeof value === 'string' && value.trim() ? value.trim() : undefined;
 }
 
 function shiftDate(parts: DateParts, days: number): DateParts {
@@ -765,6 +772,8 @@ function parseCalendarFeed(
           continue;
         }
         const uid = event.uid || `event-${eventNumber}`;
+        const location = eventTextProperty(occurrenceComponent, 'location');
+        const description = eventTextProperty(occurrenceComponent, 'description');
         events.push({
           id: `${source.id}:${uid}:${start.toICALString()}`,
           sourceId: source.id,
@@ -772,7 +781,9 @@ function parseCalendarFeed(
           title: details.item.summary || '(untitled)',
           startsAt,
           endsAt,
-          allDay: occurrenceAllDay
+          allDay: occurrenceAllDay,
+          ...(location ? { location } : {}),
+          ...(description ? { description } : {})
         });
         includedOccurrenceCount += 1;
         if (query.kind === 'upcoming' && includedOccurrenceCount >= 3) break;
@@ -834,6 +845,8 @@ function parseCalendarFeed(
               timedEndsAt,
               formatters
             )) continue;
+            const location = eventTextProperty(exceptionComponent, 'location');
+            const description = eventTextProperty(exceptionComponent, 'description');
             events.push({
               id: `${source.id}:${event.uid || `event-${eventNumber}`}:${start.toICALString()}`,
               sourceId: source.id,
@@ -841,7 +854,9 @@ function parseCalendarFeed(
               title: exception.summary || '(untitled)',
               startsAt,
               endsAt,
-              allDay
+              allDay,
+              ...(location ? { location } : {}),
+              ...(description ? { description } : {})
             });
           } catch {
             issues.push({

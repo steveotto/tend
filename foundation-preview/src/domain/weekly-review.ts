@@ -25,6 +25,7 @@ export type WeeklyReviewOccurrence = {
   completionDate: string | null;
   status: WeeklyReviewStatus;
   recordIds: readonly string[];
+  completionTimeLabel?: string;
   timeOfDay?: RhythmTimeValue;
   timeLabel?: string;
   personNames: readonly string[];
@@ -56,6 +57,18 @@ export function mondayWeekStartForDate(date: string): string {
   if (!isValidDate(date)) throw new RangeError('A valid local date is required.');
   const weekday = new Date(`${date}T00:00:00.000Z`).getUTCDay();
   return addCalendarDays(date, -((weekday + 6) % 7));
+}
+
+function completionTimeLabel(value: string | undefined): string | undefined {
+  const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(value ?? '');
+  if (!match) return undefined;
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  return new Intl.DateTimeFormat('en-US', {
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZone: 'UTC'
+  }).format(new Date(Date.UTC(2020, 0, 1, hour, minute)));
 }
 
 export function selectSurveyReviewOccurrences(input: {
@@ -181,6 +194,10 @@ export function selectSurveyReviewOccurrences(input: {
       const personNames = personIds
         .map(personId => peopleById.get(personId))
         .filter((name): name is string => name !== undefined);
+      const completionTime = occurrence.recordIds
+        .map(recordId => records.find(record => record.id === recordId)?.localTime)
+        .find((value): value is string => value !== undefined);
+      const completedAtTimeLabel = completionTimeLabel(completionTime);
       const entry: WeeklyReviewOccurrence = {
         rhythmId: rhythm.id,
         rhythmTitle: rhythm.title,
@@ -188,6 +205,7 @@ export function selectSurveyReviewOccurrences(input: {
         completionDate: occurrence.completionDate,
         status,
         recordIds: occurrence.recordIds,
+        ...(completedAtTimeLabel ? { completionTimeLabel: completedAtTimeLabel } : {}),
         ...(timeOfDay === undefined ? {} : { timeOfDay }),
         ...(timeOfDay === undefined
           ? {}

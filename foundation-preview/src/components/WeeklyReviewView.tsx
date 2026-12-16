@@ -21,6 +21,8 @@ import { SurveyRhythmPeriodSheet } from './SurveyRhythmPeriodSheet.tsx';
 import { useScoreTone } from './ScoreColorSettings.tsx';
 import { SurveyReviewTrend } from './SurveyReviewTrend.tsx';
 import { HomePendingRhythmRow } from './HomePendingRhythmRow.tsx';
+import { PersonBadge } from './PersonBadge.tsx';
+import type { PersonId, PersonPreview } from '../domain/preview-data.ts';
 
 type ReviewFoundationScore = {
   foundationId: string;
@@ -273,21 +275,6 @@ function fullDateLabel(value: string): string {
   }).format(new Date(Date.UTC(year, month - 1, day, 12)));
 }
 
-function PersonLine({ occurrence }: { occurrence: WeeklyReviewOccurrence }) {
-  if (occurrence.personNames.length === 0 && occurrence.unresolvedPersonCount === 0) return null;
-  const names = occurrence.personNames.join(', ');
-  const unresolved = occurrence.unresolvedPersonCount > 0
-    ? `${occurrence.unresolvedPersonCount} associated ${occurrence.unresolvedPersonCount === 1 ? 'Person is' : 'People are'} unavailable`
-    : '';
-  return (
-    <span className="weekly-review__people">
-      {names ? `With ${names}` : ''}
-      {names && unresolved ? ' · ' : ''}
-      {unresolved}
-    </span>
-  );
-}
-
 function occurrenceKey(occurrence: WeeklyReviewOccurrence, index: number): string {
   return [
     occurrence.rhythmId,
@@ -339,109 +326,206 @@ function groupOccurrences(
     );
 }
 
-function GroupedOccurrenceRow({
+function occurrenceSummary(group: RhythmOccurrenceGroup): string {
+  if (group.occurrences.length === 1) return occurrenceDateLabel(group.occurrences[0]!);
+  return `${group.occurrences.length} occurrences · ${periodRangeLabel(
+    group.occurrences[0]!.date,
+    group.occurrences.at(-1)!.date
+  )}`;
+}
+
+function PersonAssociations({
+  group,
+  rhythm,
+  people,
+  onPersonSelect
+}: {
+  group: RhythmOccurrenceGroup;
+  rhythm: SurveyPeriodRhythm['rhythm'] | undefined;
+  people: readonly PersonPreview[];
+  onPersonSelect: (personId: PersonId) => void;
+}) {
+  const personIds = rhythm?.personIds ?? [];
+  const byId = new Map(people.map(person => [person.id, person]));
+  const associatedPeople = personIds
+    .map(personId => byId.get(personId))
+    .filter((person): person is PersonPreview => person !== undefined);
+  const unresolvedCount = group.occurrences[0]?.unresolvedPersonCount ?? 0;
+  if (associatedPeople.length === 0 && unresolvedCount === 0) return null;
+  return (
+    <div className="weekly-review__people-badges">
+      {associatedPeople.length > 0 && (
+        <div className="rhythm-person-badge-list" role="group" aria-label={`People associated with ${group.rhythmTitle}`}>
+          {associatedPeople.map(person => (
+            <PersonBadge
+              key={person.id}
+              person={person}
+              displayNameMode="none"
+              onSelect={onPersonSelect}
+            />
+          ))}
+        </div>
+      )}
+      {unresolvedCount > 0 && (
+        <span className="weekly-review__people-unavailable">
+          {unresolvedCount} associated {unresolvedCount === 1 ? 'person is' : 'people are'} unavailable
+        </span>
+      )}
+    </div>
+  );
+}
+
+function ReviewOccurrenceRow({
   occurrence,
   index,
   rhythmTitle,
-  onOpenDetails
+  onOpenDetails,
+  onTend,
+  undoableCompletionId,
+  onUndoCompletion
 }: {
   occurrence: WeeklyReviewOccurrence;
   index: number;
   rhythmTitle: string;
   onOpenDetails: (occurrence: WeeklyReviewOccurrence, event: MouseEvent<HTMLButtonElement>) => void;
+  onTend?: (occurrence: WeeklyReviewOccurrence, event: MouseEvent<HTMLButtonElement>) => void;
+  undoableCompletionId?: string;
+  onUndoCompletion?: (completionId: string) => void;
 }) {
   const key = occurrenceKey(occurrence, index);
   return (
     <li
-      className={`weekly-review__occurrence${occurrence.status === 'missed' ? ' weekly-review__occurrence--missed' : ''}`}
+      className={`weekly-review__occurrence weekly-review__occurrence--${occurrence.status}`}
       data-weekly-review-key={`${occurrence.rhythmId}:${occurrence.date}`}
     >
-      <button
-        type="button"
-        className="weekly-review__occurrence-details"
-        data-weekly-review-details={key}
-        aria-label={`${rhythmTitle}, ${occurrenceDateLabel(occurrence)}, ${occurrence.status}`}
-        onClick={event => onOpenDetails(occurrence, event)}
-      >
-        <span className="weekly-review__occurrence-date">{occurrenceDateLabel(occurrence)}</span>
-        {occurrence.completionDate && occurrence.completionDate !== occurrence.date && (
-          <span className="weekly-review__completion-date">Tended {monthDay(occurrence.completionDate)}</span>
+      <div className="weekly-review__occurrence-row">
+        <button
+          type="button"
+          className="weekly-review__occurrence-details"
+          data-weekly-review-details={key}
+          aria-label={`View details for ${rhythmTitle}, ${occurrenceDateLabel(occurrence)}, ${occurrence.status}`}
+          onClick={event => onOpenDetails(occurrence, event)}
+        >
+          <span className="weekly-review__occurrence-date">{occurrenceDateLabel(occurrence)}</span>
+          {occurrence.completionDate && occurrence.completionDate !== occurrence.date && (
+            <span className="weekly-review__completion-date">
+              Tended {monthDay(occurrence.completionDate)}
+              {occurrence.completionTimeLabel ? ` · ${occurrence.completionTimeLabel}` : ''}
+            </span>
+          )}
+        </button>
+        {onUndoCompletion
+          && undoableCompletionId
+          && occurrence.recordIds.includes(undoableCompletionId)
+          && (
+            <button
+              type="button"
+              className="weekly-review__undo-occurrence"
+              aria-label={`Undo Tend for ${rhythmTitle} on ${fullDateLabel(occurrence.date)}`}
+              onClick={event => {
+                event.stopPropagation();
+                onUndoCompletion(undoableCompletionId);
+              }}
+            >
+              Undo
+            </button>
+          )}
+        <span className={`weekly-review__occurrence-status is-${occurrence.status}`}>
+          {occurrence.status === 'tended' ? 'Tended' : occurrence.status === 'missed' ? 'Missed' : 'Open'}
+        </span>
+        {onTend && occurrence.status !== 'tended' && (
+          <button
+            type="button"
+            className="weekly-review__tend-occurrence"
+            aria-label={`Tend ${rhythmTitle} occurrence on ${fullDateLabel(occurrence.date)}`}
+            onClick={event => {
+              event.stopPropagation();
+              onTend(occurrence, event);
+            }}
+          >
+            Tend
+          </button>
         )}
-      </button>
+      </div>
     </li>
   );
 }
 
 function GroupedRhythmOccurrences({
   group,
-  onOpenDetails
-}: {
-  group: RhythmOccurrenceGroup;
-  onOpenDetails: (occurrence: WeeklyReviewOccurrence, event: MouseEvent<HTMLButtonElement>) => void;
-}) {
-  const first = group.occurrences[0]!;
-  return (
-    <li className="weekly-review__occurrence-group" data-weekly-review-rhythm-id={group.rhythmId}>
-      <div className="weekly-review__occurrence-group-heading">
-        <span className="weekly-review__occurrence-title">{group.rhythmTitle}</span>
-        <PersonLine occurrence={first} />
-      </div>
-      <ul className="weekly-review__list weekly-review__list--grouped">
-        {group.occurrences.map((occurrence, index) => (
-          <GroupedOccurrenceRow
-            key={occurrenceKey(occurrence, index)}
-            occurrence={occurrence}
-            index={index}
-            rhythmTitle={group.rhythmTitle}
-            onOpenDetails={onOpenDetails}
-          />
-        ))}
-      </ul>
-    </li>
-  );
-}
-
-function OpenOccurrenceRow({
-  occurrence,
-  index,
+  status,
   expanded,
   onToggle,
-  onOpenDetails
+  periodRhythms,
+  people,
+  onPersonSelect,
+  onOpenDetails,
+  onTend,
+  undoableCompletionId,
+  onUndoCompletion
 }: {
-  occurrence: WeeklyReviewOccurrence;
-  index: number;
+  group: RhythmOccurrenceGroup;
+  status: WeeklyReviewOccurrence['status'];
   expanded: boolean;
   onToggle: () => void;
+  periodRhythms: readonly SurveyPeriodRhythm[];
+  people: readonly PersonPreview[];
+  onPersonSelect: (personId: PersonId) => void;
   onOpenDetails: (occurrence: WeeklyReviewOccurrence, event: MouseEvent<HTMLButtonElement>) => void;
+  onTend?: (occurrence: WeeklyReviewOccurrence, event: MouseEvent<HTMLButtonElement>) => void;
+  undoableCompletionId?: string;
+  onUndoCompletion?: (completionId: string) => void;
 }) {
-  const key = occurrenceKey(occurrence, index);
-  const panelId = `weekly-review-open-${encodeURIComponent(key)}`;
+  const first = group.occurrences[0]!;
+  const rhythm = periodRhythms.find(item => item.rhythm.id === group.rhythmId)?.rhythm;
+  const panelId = `weekly-review-${status}-${encodeURIComponent(group.rhythmId)}`;
   return (
-    <li
-      className="weekly-review__occurrence weekly-review__occurrence--open"
-      data-weekly-review-key={`${occurrence.rhythmId}:${occurrence.date}`}
-    >
+    <li className={`weekly-review__rhythm-card is-${status}`} data-weekly-review-rhythm-id={group.rhythmId}>
       <HomePendingRhythmRow
-        title={occurrence.rhythmTitle}
-        ariaLabel={`${occurrence.rhythmTitle}, ${occurrenceDateLabel(occurrence)}, Open occurrence`}
+        className={`weekly-review__rhythm-toggle is-${status}`}
+        title={group.rhythmTitle}
+        ariaLabel={`${group.rhythmTitle}, ${occurrenceSummary(group)}, ${status}. ${expanded ? 'Hide' : 'Show'} details`}
         expanded={expanded}
         panelId={panelId}
         onToggle={onToggle}
-        meta={<time dateTime={occurrence.date}>{occurrenceDateLabel(occurrence)}</time>}
+        status={status}
+        meta={<span>{occurrenceSummary(group)}</span>}
       />
-      {expanded && (
-        <div className="home-today-plan__expanded weekly-review__open-details" id={panelId}>
-          <PersonLine occurrence={occurrence} />
-          <button
-            type="button"
-            className="weekly-review__open-details-button"
-            aria-label={`View period details for ${occurrence.rhythmTitle} on ${occurrenceDateLabel(occurrence)}`}
-            onClick={event => onOpenDetails(occurrence, event)}
-          >
-            View period details
-          </button>
-        </div>
-      )}
+      <div className="weekly-review__rhythm-expanded" id={panelId} hidden={!expanded}>
+        {rhythm?.description?.trim() && (
+          <p className="weekly-review__rhythm-description">{rhythm.description}</p>
+        )}
+        <PersonAssociations
+          group={group}
+          rhythm={rhythm}
+          people={people}
+          onPersonSelect={onPersonSelect}
+        />
+        <ul className="weekly-review__list weekly-review__list--grouped">
+          {group.occurrences.map((occurrence, index) => (
+            <ReviewOccurrenceRow
+              key={occurrenceKey(occurrence, index)}
+              occurrence={occurrence}
+              index={index}
+              rhythmTitle={group.rhythmTitle}
+              onOpenDetails={onOpenDetails}
+              {...(onTend ? { onTend } : {})}
+              {...(undoableCompletionId ? { undoableCompletionId } : {})}
+              {...(onUndoCompletion ? { onUndoCompletion } : {})}
+            />
+          ))}
+        </ul>
+      </div>
+      <footer className="weekly-review__rhythm-footer">
+        <button
+          type="button"
+          className="weekly-review__period-details-link"
+          aria-label={`View period details for ${group.rhythmTitle}`}
+          onClick={event => onOpenDetails(first, event)}
+        >
+          View period details <span aria-hidden="true">→</span>
+        </button>
+      </footer>
     </li>
   );
 }
@@ -452,28 +536,34 @@ function OccurrenceSection({
   occurrences,
   historyIncomplete,
   rangeLabel,
-  onOpenDetails
+  periodRhythms,
+  people,
+  expandedRhythms,
+  onToggleRhythm,
+  onPersonSelect,
+  onOpenDetails,
+  onTend,
+  undoableCompletionId,
+  onUndoCompletion
 }: {
   title: string;
   status: 'tended' | 'missed' | 'open';
   occurrences: readonly WeeklyReviewOccurrence[];
   historyIncomplete: boolean;
   rangeLabel: string;
+  periodRhythms: readonly SurveyPeriodRhythm[];
+  people: readonly PersonPreview[];
+  expandedRhythms: ReadonlySet<string>;
+  onToggleRhythm: (rhythmId: string) => void;
+  onPersonSelect: (personId: PersonId) => void;
   onOpenDetails: (occurrence: WeeklyReviewOccurrence, event: MouseEvent<HTMLButtonElement>) => void;
+  onTend?: (occurrence: WeeklyReviewOccurrence, event: MouseEvent<HTMLButtonElement>) => void;
+  undoableCompletionId?: string;
+  onUndoCompletion?: (completionId: string) => void;
 }) {
   const [showAll, setShowAll] = useState(false);
-  const [expandedOpenOccurrences, setExpandedOpenOccurrences] = useState<ReadonlySet<string>>(() => new Set());
-  const groups = status === 'open' ? [] : groupOccurrences(occurrences);
+  const groups = groupOccurrences(occurrences);
   const visibleGroups = showAll ? groups : groups.slice(0, 6);
-  const visibleOccurrences = showAll ? occurrences : occurrences.slice(0, 6);
-  function toggleOpenOccurrence(key: string) {
-    setExpandedOpenOccurrences(current => {
-      const next = new Set(current);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  }
   return (
     <section
       className={`weekly-review__section weekly-review__section--${status}`}
@@ -488,37 +578,26 @@ function OccurrenceSection({
           </p>
         )
         : (
-          status === 'open'
-            ? (
-              <ul className="weekly-review__list weekly-review__list--open">
-                {visibleOccurrences.map((occurrence, index) => {
-                  const key = occurrenceKey(occurrence, index);
-                  return (
-                    <OpenOccurrenceRow
-                      key={key}
-                      occurrence={occurrence}
-                      index={index}
-                      expanded={expandedOpenOccurrences.has(key)}
-                      onToggle={() => toggleOpenOccurrence(key)}
-                      onOpenDetails={onOpenDetails}
-                    />
-                  );
-                })}
-              </ul>
-            )
-            : (
-              <ul className="weekly-review__list">
-                {visibleGroups.map(group => (
-                  <GroupedRhythmOccurrences
-                    key={group.rhythmId}
-                    group={group}
-                    onOpenDetails={onOpenDetails}
-                  />
-                ))}
-              </ul>
-            )
+          <ul className="weekly-review__list weekly-review__rhythm-list">
+            {visibleGroups.map(group => (
+              <GroupedRhythmOccurrences
+                key={group.rhythmId}
+                group={group}
+                status={status}
+                expanded={expandedRhythms.has(group.rhythmId)}
+                onToggle={() => onToggleRhythm(group.rhythmId)}
+                periodRhythms={periodRhythms}
+                people={people}
+                onPersonSelect={onPersonSelect}
+                onOpenDetails={onOpenDetails}
+                {...(onTend ? { onTend } : {})}
+                {...(undoableCompletionId ? { undoableCompletionId } : {})}
+                {...(onUndoCompletion ? { onUndoCompletion } : {})}
+              />
+            ))}
+          </ul>
         )}
-      {(status === 'open' ? occurrences.length : groups.length) > 6 && (
+      {groups.length > 6 && (
         <button
           type="button"
           className="weekly-review__show-more"
@@ -542,11 +621,16 @@ export function WeeklyReviewView({
   comparisonDate,
   scope,
   monthAnchorDate,
+  people = [],
   onScopeChange,
   onDayChange,
   onWeekChange,
   onMonthChange,
   onOpenDetails,
+  onPersonSelect = () => undefined,
+  onTendOccurrence,
+  undoableCompletionId,
+  onUndoCompletion,
   occurrenceTab = 'missed',
   onOccurrenceTabChange = () => undefined
 }: {
@@ -560,11 +644,16 @@ export function WeeklyReviewView({
   comparisonDate: string;
   scope: SurveyReviewScope;
   monthAnchorDate: string;
+  people?: readonly PersonPreview[];
   onScopeChange: (scope: SurveyReviewScope) => void;
   onDayChange: (date: string) => void;
   onWeekChange: (weekStartDate: string) => void;
   onMonthChange: (monthAnchorDate: string) => void;
   onOpenDetails: (occurrence: WeeklyReviewOccurrence, event: MouseEvent<HTMLButtonElement>) => void;
+  onPersonSelect?: (personId: PersonId) => void;
+  onTendOccurrence?: (occurrence: WeeklyReviewOccurrence, event: MouseEvent<HTMLButtonElement>) => void;
+  undoableCompletionId?: string;
+  onUndoCompletion?: (completionId: string) => void;
   occurrenceTab?: 'tended' | 'missed' | 'open';
   onOccurrenceTabChange?: (tab: 'tended' | 'missed' | 'open') => void;
 }) {
@@ -573,6 +662,7 @@ export function WeeklyReviewView({
     item: SurveyPeriodRhythm;
     occurrence: WeeklyReviewOccurrence;
   } | null>(null);
+  const [expandedRhythms, setExpandedRhythms] = useState<ReadonlySet<string>>(() => new Set());
   const historyIncomplete = selection.historyWarnings.length > 0;
   const followThrough = selection.followThroughPercent === null || historyIncomplete
     ? null
@@ -617,6 +707,14 @@ export function WeeklyReviewView({
     }
     setSelectedPeriodDetail({ item, occurrence });
   };
+  function toggleRhythm(rhythmId: string) {
+    setExpandedRhythms(current => {
+      const next = new Set(current);
+      if (next.has(rhythmId)) next.delete(rhythmId);
+      else next.add(rhythmId);
+      return next;
+    });
+  }
 
   return (
     <main className="weekly-review" aria-labelledby="weekly-review-title">
@@ -766,13 +864,57 @@ export function WeeklyReviewView({
             className="weekly-review__occurrence-panel"
           >
             {occurrenceTab === 'tended' && (
-              <OccurrenceSection title="Tended" status="tended" occurrences={selection.tended} historyIncomplete={historyIncomplete} rangeLabel={rangeLabel} onOpenDetails={openPeriodDetails} />
+              <OccurrenceSection
+                title="Tended"
+                status="tended"
+                occurrences={selection.tended}
+                historyIncomplete={historyIncomplete}
+                rangeLabel={rangeLabel}
+                periodRhythms={periodRhythms}
+                people={people}
+                expandedRhythms={expandedRhythms}
+                onToggleRhythm={toggleRhythm}
+                onPersonSelect={onPersonSelect}
+                onOpenDetails={openPeriodDetails}
+                {...(undoableCompletionId ? { undoableCompletionId } : {})}
+                {...(onUndoCompletion ? { onUndoCompletion } : {})}
+              />
             )}
             {occurrenceTab === 'missed' && (
-              <OccurrenceSection title="Missed" status="missed" occurrences={selection.missed} historyIncomplete={historyIncomplete} rangeLabel={rangeLabel} onOpenDetails={openPeriodDetails} />
+              <OccurrenceSection
+                title="Missed"
+                status="missed"
+                occurrences={selection.missed}
+                historyIncomplete={historyIncomplete}
+                rangeLabel={rangeLabel}
+                periodRhythms={periodRhythms}
+                people={people}
+                expandedRhythms={expandedRhythms}
+                onToggleRhythm={toggleRhythm}
+                onPersonSelect={onPersonSelect}
+                onOpenDetails={openPeriodDetails}
+                {...(onTendOccurrence ? { onTend: onTendOccurrence } : {})}
+                {...(undoableCompletionId ? { undoableCompletionId } : {})}
+                {...(onUndoCompletion ? { onUndoCompletion } : {})}
+              />
             )}
             {occurrenceTab === 'open' && (
-              <OccurrenceSection title="Open" status="open" occurrences={selection.open} historyIncomplete={historyIncomplete} rangeLabel={rangeLabel} onOpenDetails={openPeriodDetails} />
+              <OccurrenceSection
+                title="Open"
+                status="open"
+                occurrences={selection.open}
+                historyIncomplete={historyIncomplete}
+                rangeLabel={rangeLabel}
+                periodRhythms={periodRhythms}
+                people={people}
+                expandedRhythms={expandedRhythms}
+                onToggleRhythm={toggleRhythm}
+                onPersonSelect={onPersonSelect}
+                onOpenDetails={openPeriodDetails}
+                {...(onTendOccurrence ? { onTend: onTendOccurrence } : {})}
+                {...(undoableCompletionId ? { undoableCompletionId } : {})}
+                {...(onUndoCompletion ? { onUndoCompletion } : {})}
+              />
             )}
           </div>
         </div>
@@ -780,6 +922,13 @@ export function WeeklyReviewView({
       </div>
       <SurveyRhythmPeriodSheet
         item={selectedPeriodDetail?.item ?? null}
+        occurrences={selectedPeriodDetail
+          ? [
+              ...selection.tended,
+              ...selection.missed,
+              ...selection.open
+            ].filter(occurrence => occurrence.rhythmId === selectedPeriodDetail.item.rhythm.id)
+          : []}
         periodLabel={rangeLabel}
         onClose={() => setSelectedPeriodDetail(null)}
         onOpenFullDetails={event => {
