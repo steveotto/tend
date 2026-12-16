@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import type { MouseEvent } from 'react';
 import { addCalendarDays } from '../domain/rhythm-scoring.ts';
+import type { RhythmScoreResult } from '../domain/rhythm-scoring.ts';
 import type {
   SurveyReviewOccurrenceSelection,
   WeeklyReviewOccurrence
@@ -22,7 +23,15 @@ import { useScoreTone } from './ScoreColorSettings.tsx';
 import { SurveyReviewTrend } from './SurveyReviewTrend.tsx';
 import { HomePendingRhythmRow } from './HomePendingRhythmRow.tsx';
 import { PersonBadge } from './PersonBadge.tsx';
-import type { PersonId, PersonPreview } from '../domain/preview-data.ts';
+import { RhythmCompletionActions } from './RhythmCompletionActions.tsx';
+import { RhythmDetailsDialog } from './RhythmDetailsDialog.tsx';
+import type { Destination } from './AppNavigation.tsx';
+import type {
+  FoundationPreview,
+  PersonId,
+  PersonPreview,
+  RhythmPreview
+} from '../domain/preview-data.ts';
 
 type ReviewFoundationScore = {
   foundationId: string;
@@ -451,6 +460,46 @@ function ReviewOccurrenceRow({
   );
 }
 
+function ReviewOpenOccurrenceActions({
+  group,
+  occurrences,
+  actionLabel,
+  actionAccessibleLabel,
+  completedLabel,
+  onTend
+}: {
+  group: RhythmOccurrenceGroup;
+  occurrences: readonly WeeklyReviewOccurrence[];
+  actionLabel: string | undefined;
+  actionAccessibleLabel: string | undefined;
+  completedLabel: string | undefined;
+  onTend: (occurrence: WeeklyReviewOccurrence, event: MouseEvent<HTMLButtonElement>) => void;
+}) {
+  return (
+    <>
+      {occurrences.map((occurrence, index) => (
+        <Fragment key={occurrenceKey(occurrence, index)}>
+          <div
+            className={`weekly-review__open-occurrence-date${index === 0 ? ' is-first' : ''}`}
+            data-review-open-occurrence-date={occurrence.date}
+          >
+            {occurrenceDateLabel(occurrence)}
+          </div>
+          <RhythmCompletionActions
+            rhythmId={occurrence.rhythmId}
+            rhythmTitle={`${group.rhythmTitle}, ${occurrenceDateLabel(occurrence)}`}
+            completed={false}
+            {...(actionLabel ? { actionLabel } : {})}
+            {...(actionAccessibleLabel ? { actionAccessibleLabel } : {})}
+            {...(completedLabel ? { completedLabel } : {})}
+            onTend={event => onTend(occurrence, event)}
+          />
+        </Fragment>
+      ))}
+    </>
+  );
+}
+
 function GroupedRhythmOccurrences({
   group,
   status,
@@ -461,6 +510,12 @@ function GroupedRhythmOccurrences({
   onPersonSelect,
   onOpenDetails,
   onTend,
+  evaluationInstant,
+  foundations,
+  relatedRhythms,
+  rhythmScores,
+  onOpenFoundation,
+  onOpenCategory,
   undoableCompletionId,
   onUndoCompletion
 }: {
@@ -473,6 +528,12 @@ function GroupedRhythmOccurrences({
   onPersonSelect: (personId: PersonId) => void;
   onOpenDetails: (occurrence: WeeklyReviewOccurrence, event: MouseEvent<HTMLButtonElement>) => void;
   onTend?: (occurrence: WeeklyReviewOccurrence, event: MouseEvent<HTMLButtonElement>) => void;
+  evaluationInstant?: Date;
+  foundations?: readonly FoundationPreview[];
+  relatedRhythms?: readonly RhythmPreview[];
+  rhythmScores?: ReadonlyMap<string, RhythmScoreResult>;
+  onOpenFoundation?: (foundationId: string, openerId: string) => void;
+  onOpenCategory?: (categoryId: Destination, openerId: string) => void;
   undoableCompletionId?: string;
   onUndoCompletion?: (completionId: string) => void;
 }) {
@@ -484,37 +545,95 @@ function GroupedRhythmOccurrences({
       <HomePendingRhythmRow
         className={`weekly-review__rhythm-toggle is-${status}`}
         title={group.rhythmTitle}
-        ariaLabel={`${group.rhythmTitle}, ${occurrenceSummary(group)}, ${status}. ${expanded ? 'Hide' : 'Show'} details`}
+        ariaLabel={status === 'open'
+          ? `${group.rhythmTitle}. ${expanded ? 'Hide' : 'Show'} details`
+          : `${group.rhythmTitle}, ${occurrenceSummary(group)}, ${status}. ${expanded ? 'Hide' : 'Show'} details`}
         expanded={expanded}
         panelId={panelId}
         onToggle={onToggle}
         status={status}
-        meta={<span>{occurrenceSummary(group)}</span>}
+        {...(status === 'open' ? {} : { meta: <span>{occurrenceSummary(group)}</span> })}
       />
-      <div className="weekly-review__rhythm-expanded" id={panelId} hidden={!expanded}>
-        {rhythm?.description?.trim() && (
-          <p className="weekly-review__rhythm-description">{rhythm.description}</p>
-        )}
-        <PersonAssociations
-          group={group}
-          rhythm={rhythm}
-          people={people}
-          onPersonSelect={onPersonSelect}
-        />
-        <ul className="weekly-review__list weekly-review__list--grouped">
-          {group.occurrences.map((occurrence, index) => (
-            <ReviewOccurrenceRow
-              key={occurrenceKey(occurrence, index)}
-              occurrence={occurrence}
-              index={index}
-              rhythmTitle={group.rhythmTitle}
-              onOpenDetails={onOpenDetails}
-              {...(onTend ? { onTend } : {})}
-              {...(undoableCompletionId ? { undoableCompletionId } : {})}
-              {...(onUndoCompletion ? { onUndoCompletion } : {})}
+      <div
+        className={`weekly-review__rhythm-expanded${status === 'open' ? ' weekly-review__rhythm-expanded--open' : ''}`}
+        id={panelId}
+        hidden={!expanded}
+      >
+        {status === 'open' && rhythm ? (
+          <RhythmDetailsDialog
+            rhythm={rhythm}
+            {...(evaluationInstant ? { evaluationInstant } : {})}
+            inline
+            presentation="full-card"
+            headingId={`${panelId}-title`}
+            people={people}
+            {...(foundations ? { foundations } : {})}
+            {...(relatedRhythms ? { relatedRhythms } : {})}
+            {...(rhythmScores ? { rhythmScores } : {})}
+            onPersonSelect={onPersonSelect}
+            {...(onOpenFoundation ? { onOpenFoundation } : {})}
+            {...(onOpenCategory ? { onOpenCategory } : {})}
+            completed={false}
+            renderInlineCompletionActions={onTend
+              ? context => (
+                <ReviewOpenOccurrenceActions
+                  group={group}
+                  occurrences={group.occurrences}
+                  actionLabel={context.actionLabel}
+                  actionAccessibleLabel={context.actionAccessibleLabel}
+                  completedLabel={context.completedLabel}
+                  onTend={onTend}
+                />
+              )
+              : () => null}
+            onHistory={event => onOpenDetails(first, event)}
+            onClose={() => undefined}
+          />
+        ) : status === 'open' ? (
+          <>
+            <p className="weekly-review__rhythm-unavailable" role="status">
+              Rhythm details are unavailable for this occurrence.
+            </p>
+            {onTend && (
+              <div className="weekly-review__open-fallback-actions">
+                <ReviewOpenOccurrenceActions
+                  group={group}
+                  occurrences={group.occurrences}
+                  actionLabel={undefined}
+                  actionAccessibleLabel={undefined}
+                  completedLabel={undefined}
+                  onTend={onTend}
+                />
+              </div>
+            )}
+          </>
+        ) : (
+          <>
+            {rhythm?.description?.trim() && (
+              <p className="weekly-review__rhythm-description">{rhythm.description}</p>
+            )}
+            <PersonAssociations
+              group={group}
+              rhythm={rhythm}
+              people={people}
+              onPersonSelect={onPersonSelect}
             />
-          ))}
-        </ul>
+            <ul className="weekly-review__list weekly-review__list--grouped">
+              {group.occurrences.map((occurrence, index) => (
+                <ReviewOccurrenceRow
+                  key={occurrenceKey(occurrence, index)}
+                  occurrence={occurrence}
+                  index={index}
+                  rhythmTitle={group.rhythmTitle}
+                  onOpenDetails={onOpenDetails}
+                  {...(onTend ? { onTend } : {})}
+                  {...(undoableCompletionId ? { undoableCompletionId } : {})}
+                  {...(onUndoCompletion ? { onUndoCompletion } : {})}
+                />
+              ))}
+            </ul>
+          </>
+        )}
       </div>
       <footer className="weekly-review__rhythm-footer">
         <button
@@ -543,6 +662,12 @@ function OccurrenceSection({
   onPersonSelect,
   onOpenDetails,
   onTend,
+  evaluationInstant,
+  foundations,
+  relatedRhythms,
+  rhythmScores,
+  onOpenFoundation,
+  onOpenCategory,
   undoableCompletionId,
   onUndoCompletion
 }: {
@@ -553,6 +678,12 @@ function OccurrenceSection({
   rangeLabel: string;
   periodRhythms: readonly SurveyPeriodRhythm[];
   people: readonly PersonPreview[];
+  evaluationInstant?: Date;
+  foundations?: readonly FoundationPreview[];
+  relatedRhythms?: readonly RhythmPreview[];
+  rhythmScores?: ReadonlyMap<string, RhythmScoreResult>;
+  onOpenFoundation?: (foundationId: string, openerId: string) => void;
+  onOpenCategory?: (categoryId: Destination, openerId: string) => void;
   expandedRhythms: ReadonlySet<string>;
   onToggleRhythm: (rhythmId: string) => void;
   onPersonSelect: (personId: PersonId) => void;
@@ -591,6 +722,12 @@ function OccurrenceSection({
                 onPersonSelect={onPersonSelect}
                 onOpenDetails={onOpenDetails}
                 {...(onTend ? { onTend } : {})}
+                {...(evaluationInstant ? { evaluationInstant } : {})}
+                {...(foundations ? { foundations } : {})}
+                {...(relatedRhythms ? { relatedRhythms } : {})}
+                {...(rhythmScores ? { rhythmScores } : {})}
+                {...(onOpenFoundation ? { onOpenFoundation } : {})}
+                {...(onOpenCategory ? { onOpenCategory } : {})}
                 {...(undoableCompletionId ? { undoableCompletionId } : {})}
                 {...(onUndoCompletion ? { onUndoCompletion } : {})}
               />
@@ -622,6 +759,12 @@ export function WeeklyReviewView({
   scope,
   monthAnchorDate,
   people = [],
+  evaluationInstant,
+  foundations,
+  relatedRhythms,
+  rhythmScores,
+  onOpenFoundation,
+  onOpenCategory,
   onScopeChange,
   onDayChange,
   onWeekChange,
@@ -645,6 +788,12 @@ export function WeeklyReviewView({
   scope: SurveyReviewScope;
   monthAnchorDate: string;
   people?: readonly PersonPreview[];
+  evaluationInstant?: Date;
+  foundations?: readonly FoundationPreview[];
+  relatedRhythms?: readonly RhythmPreview[];
+  rhythmScores?: ReadonlyMap<string, RhythmScoreResult>;
+  onOpenFoundation?: (foundationId: string, openerId: string) => void;
+  onOpenCategory?: (categoryId: Destination, openerId: string) => void;
   onScopeChange: (scope: SurveyReviewScope) => void;
   onDayChange: (date: string) => void;
   onWeekChange: (weekStartDate: string) => void;
@@ -872,6 +1021,12 @@ export function WeeklyReviewView({
                 rangeLabel={rangeLabel}
                 periodRhythms={periodRhythms}
                 people={people}
+                {...(evaluationInstant ? { evaluationInstant } : {})}
+                {...(foundations ? { foundations } : {})}
+                {...(relatedRhythms ? { relatedRhythms } : {})}
+                {...(rhythmScores ? { rhythmScores } : {})}
+                {...(onOpenFoundation ? { onOpenFoundation } : {})}
+                {...(onOpenCategory ? { onOpenCategory } : {})}
                 expandedRhythms={expandedRhythms}
                 onToggleRhythm={toggleRhythm}
                 onPersonSelect={onPersonSelect}
@@ -889,6 +1044,12 @@ export function WeeklyReviewView({
                 rangeLabel={rangeLabel}
                 periodRhythms={periodRhythms}
                 people={people}
+                {...(evaluationInstant ? { evaluationInstant } : {})}
+                {...(foundations ? { foundations } : {})}
+                {...(relatedRhythms ? { relatedRhythms } : {})}
+                {...(rhythmScores ? { rhythmScores } : {})}
+                {...(onOpenFoundation ? { onOpenFoundation } : {})}
+                {...(onOpenCategory ? { onOpenCategory } : {})}
                 expandedRhythms={expandedRhythms}
                 onToggleRhythm={toggleRhythm}
                 onPersonSelect={onPersonSelect}
@@ -907,6 +1068,12 @@ export function WeeklyReviewView({
                 rangeLabel={rangeLabel}
                 periodRhythms={periodRhythms}
                 people={people}
+                {...(evaluationInstant ? { evaluationInstant } : {})}
+                {...(foundations ? { foundations } : {})}
+                {...(relatedRhythms ? { relatedRhythms } : {})}
+                {...(rhythmScores ? { rhythmScores } : {})}
+                {...(onOpenFoundation ? { onOpenFoundation } : {})}
+                {...(onOpenCategory ? { onOpenCategory } : {})}
                 expandedRhythms={expandedRhythms}
                 onToggleRhythm={toggleRhythm}
                 onPersonSelect={onPersonSelect}

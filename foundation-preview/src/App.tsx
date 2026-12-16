@@ -6148,6 +6148,12 @@ function PreviewWorkspace({
                         trend={reviewTrend}
                         periodRhythms={reviewPeriodRhythms}
                         people={peopleWithPhotos}
+                        evaluationInstant={scoringInstant}
+                        foundations={foundationCatalogue}
+                        relatedRhythms={scoredRhythms}
+                        rhythmScores={rhythmScoreResults}
+                        onOpenFoundation={foundationId => navigateToFoundation(foundationId, 'today')}
+                        onOpenCategory={categoryId => navigate(categoryId)}
                         comparisonDate={previousReviewEvaluationDate}
                         scope={weeklyReviewScope}
                         monthAnchorDate={weeklyReviewMonthAnchorDate}

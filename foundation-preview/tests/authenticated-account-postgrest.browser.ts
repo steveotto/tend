@@ -844,11 +844,13 @@ try {
   );
   await firstReviewCard().getByRole('button', { name: /Show details/ }).click();
   await secondReviewCard().getByRole('button', { name: /Show details/ }).click();
-  assert.equal(await reviewResults.locator('.weekly-review__occurrence').count(), 3,
+  assert.equal(await reviewResults.locator('[data-review-open-occurrence-date]').count(), 3,
     'The Open list retains each individual occurrence despite grouping by Rhythm.');
-  const openTendButton = firstReviewCard().locator('.weekly-review__tend-occurrence');
+  const openTendButton = firstReviewCard().locator(
+    '[data-review-open-occurrence-date="2026-12-19"] + button[data-rhythm-tend-button]'
+  );
   assert.equal(await openTendButton.count(), 1, await firstReviewCard().innerText());
-  assert.match(await openTendButton.getAttribute('aria-label') ?? '', /Dec 19, 2026/);
+  assert.match(await openTendButton.getAttribute('aria-label') ?? '', /Dec 19/);
   await openTendButton.click();
   const openDateInput = page.getByLabel('Date') as Locator;
   assert.equal(await openDateInput.inputValue(), '2026-12-19');

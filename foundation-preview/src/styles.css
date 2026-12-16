@@ -35491,6 +35491,67 @@ dialog.money-goal-dialog.rhythm-history-view__log-dialog:not(.dialog--phone-full
   border-top: 1px solid var(--tend-line);
 }
 
+.weekly-review__rhythm-expanded--open {
+  padding: calc(12px * var(--app-text-scale, 1)) calc(16px * var(--app-text-scale, 1)) calc(16px * var(--app-text-scale, 1));
+}
+
+.weekly-review__rhythm-expanded--open .today-rhythm-details-dialog--inline {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.weekly-review__rhythm-expanded--open .today-rhythm-details__surface {
+  padding: 0;
+  background: transparent;
+}
+
+.weekly-review__rhythm-expanded--open .today-rhythm-details__header {
+  padding: 0;
+}
+
+.weekly-review__rhythm-expanded--open .today-rhythm-details__content--inline {
+  padding: 0;
+  margin-top: calc(12px * var(--app-text-scale, 1));
+}
+
+.weekly-review__rhythm-expanded--open .today-rhythm-details__actions--inline {
+  display: block;
+  width: 100%;
+}
+
+.weekly-review__open-occurrence-date {
+  min-width: 0;
+  color: var(--ink-soft);
+  font-size: calc(.875rem * var(--app-text-scale, 1));
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.weekly-review__open-occurrence-date:not(.is-first) {
+  margin-top: calc(12px * var(--app-text-scale, 1));
+  padding-top: calc(12px * var(--app-text-scale, 1));
+  border-top: 1px solid var(--tend-line);
+}
+
+.weekly-review__rhythm-expanded--open .weekly-review__open-occurrence-date + .rhythm-card__tend {
+  margin-top: calc(8px * var(--app-text-scale, 1));
+}
+
+.weekly-review__rhythm-unavailable {
+  margin: 0 0 calc(10px * var(--app-text-scale, 1));
+  color: var(--ink-soft);
+  font-size: calc(.875rem * var(--app-text-scale, 1));
+  line-height: 1.45;
+}
+
+.weekly-review__open-fallback-actions {
+  display: grid;
+  gap: calc(10px * var(--app-text-scale, 1));
+}
+
 .weekly-review__rhythm-description {
   margin: 0 0 calc(10px * var(--app-text-scale, 1));
   color: var(--ink-soft);
