@@ -23,6 +23,7 @@ window.fetch = async input => {
   if (String(input) !== '/api/calendar/read') {
     throw new Error(`Unexpected external request in calendar review fixture: ${String(input)}`);
   }
+  await new Promise<void>(resolve => window.setTimeout(resolve, 50));
   fetchAttempts++;
   const counter = document.querySelector<HTMLElement>('[data-fetch-attempts]');
   if (counter) counter.textContent = String(fetchAttempts);

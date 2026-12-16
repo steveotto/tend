@@ -133,9 +133,15 @@ try {
       const attemptsBeforeManualRetry = diagnostics === 'missing' ? '2' : '1';
       assert.equal(await page.locator('[data-fetch-attempts]').innerText(), attemptsBeforeManualRetry);
       await page.getByRole('button', { name: 'Retry' }).click();
+      await page.waitForFunction(
+        () => document.querySelector('.calendar-agenda-content')?.getAttribute('aria-busy') === 'true'
+      );
       const attemptsAfterManualRetry = diagnostics === 'missing' ? '4' : '2';
       await page.waitForFunction(expected => document.querySelector('[data-fetch-attempts]')?.textContent === expected,
         attemptsAfterManualRetry);
+      await page.waitForFunction(
+        () => document.querySelector('.calendar-agenda-content')?.getAttribute('aria-busy') === 'false'
+      );
       await card.waitFor();
       await card.getByRole('button', { name: 'Retry' }).waitFor();
       assert.equal(await page.getByText('No upcoming occasions or calendar events in this range.').count(), 0);
