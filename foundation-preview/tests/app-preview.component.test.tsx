@@ -13458,7 +13458,7 @@ describe('Tend Today preview', () => {
     expect(document.activeElement).toBe(opener);
   });
 
-  it('shows the selected occurrence list without a second Rhythm score row', async () => {
+  it('shows grouped occurrence details without a second Rhythm score row', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-03-10T20:00:00.000Z'));
     const user = userEvent.setup();
@@ -13471,7 +13471,9 @@ describe('Tend Today preview', () => {
     expect(screen.getByRole('tab', { name: 'Week' }).getAttribute('aria-selected')).toBe('true');
     const results = screen.getByRole('region', { name: 'Rhythm occurrence list' });
     await user.click(within(results).getByRole('tab', { name: /^Missed/ }));
-    const occurrence = await within(results).findByRole('button', { name: /Review sample, .*Mar 9/ });
+    const rhythmToggle = await within(results).findByRole('button', { name: /Review sample, .*Mar 9.*Show details/ });
+    await user.click(rhythmToggle);
+    const occurrence = await within(results).findByRole('button', { name: /View details for Review sample, .*Mar 9/ });
     expect(within(results).queryByText(/Rhythm Health/)).toBeNull();
     expect(occurrence.getAttribute('data-weekly-review-details')).toContain(data.savedRhythms[0]!.id);
   });
@@ -13716,7 +13718,7 @@ describe('Tend Today preview', () => {
     expect((within(editor).getByLabelText('Title') as HTMLInputElement).value).toBe('Review sample');
   });
 
-  it('opens historical occurrence details without offering a completion action', async () => {
+  it('offers historical Tend and opens full-screen occurrence details', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-03-10T20:00:00.000Z'));
     const user = userEvent.setup();
@@ -13726,10 +13728,17 @@ describe('Tend Today preview', () => {
     await screen.findByRole('button', { name: 'Survey' });
     await user.click(screen.getByRole('button', { name: 'Survey' }));
     await user.click(screen.getByRole('tab', { name: /^Missed/ }));
-    const occurrence = await screen.findByRole('button', { name: /Review sample, .*Mar 9/ });
+    const rhythmToggle = await screen.findByRole('button', { name: /Review sample, .*Mar 9.*Show details/ });
+    await user.click(rhythmToggle);
+    const occurrence = await screen.findByRole('button', { name: /View details for Review sample, .*Mar 9/ });
     expect(occurrence.getAttribute('data-weekly-review-details'))
       .toBe(`${rhythmId}:${weekStart}:morning:no-completion::0`);
-    expect(screen.queryByRole('button', { name: /Log a moment for Review sample/ })).toBeNull();
+    expect(screen.getByRole('button', { name: `Tend Review sample occurrence on ${new Intl.DateTimeFormat('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: 'UTC'
+    }).format(new Date(`${weekStart}T12:00:00Z`))}` })).toBeTruthy();
     const savedBeforeOpen = window.localStorage.getItem(PREVIEW_STORAGE_KEY);
 
     await user.click(occurrence);
@@ -13744,9 +13753,61 @@ describe('Tend Today preview', () => {
     await user.click(within(history).getByRole('button', { name: 'Close details' }));
 
     await waitFor(() => expect(document.activeElement).toBe(rhythmDetailsButton));
-    await user.click(within(periodDetails).getByRole('button', { name: 'Close' }));
+    await user.click(within(periodDetails).getByRole('button', { name: 'Back to Review' }));
     await waitFor(() => expect(document.activeElement).toBe(occurrence));
     expect(window.localStorage.getItem(PREVIEW_STORAGE_KEY)).toBe(savedBeforeOpen);
     expect(container.querySelector(`[data-weekly-review-key="${rhythmId}:${weekStart}"]`)).toBeTruthy();
+  });
+
+  it('tends the selected historical occurrence and exposes an exact Undo action', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-03-10T20:00:00.000Z'));
+    const user = userEvent.setup();
+    const { data } = weeklyReviewFixture();
+    window.localStorage.setItem(PREVIEW_STORAGE_KEY, JSON.stringify(createPreviewEnvelope(data)));
+    render(<App />);
+    await user.click(await screen.findByRole('button', { name: 'Survey' }));
+    const results = screen.getByRole('region', { name: 'Rhythm occurrence list' });
+    await user.click(within(results).getByRole('tab', { name: /^Missed/ }));
+    await user.click(await within(results).findByRole('button', {
+      name: /Review sample, .*Mar 9.*Show details/
+    }));
+    await user.click(within(results).getByRole('button', {
+      name: /Tend Review sample occurrence on Mar 9, 2026/
+    }));
+    await screen.findByRole('heading', { name: 'When did you tend it?' });
+    const dateInput = screen.getByLabelText('Date') as HTMLInputElement;
+    expect(dateInput.value).toBe('2026-03-09');
+    fireEvent.change(dateInput, { target: { value: '2026-03-10' } });
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect((await screen.findByRole('alert')).textContent)
+      .toContain('Tend must be recorded for the selected Review occurrence.');
+    const rejectedSave = parsePreviewBackup(
+      window.localStorage.getItem(PREVIEW_STORAGE_KEY)!,
+      '2026-03-10'
+    );
+    expect(rejectedSave.valid).toBe(true);
+    if (rejectedSave.valid) expect(rejectedSave.envelope.data.datedRhythmCompletions).toHaveLength(0);
+    fireEvent.change(dateInput, { target: { value: '2026-03-09' } });
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => {
+      const saved = parsePreviewBackup(window.localStorage.getItem(PREVIEW_STORAGE_KEY)!, '2026-03-10');
+      expect(saved.valid && saved.envelope.data.datedRhythmCompletions.some(record =>
+        record.rhythmId === data.savedRhythms[0]!.id && record.effectiveDate === '2026-03-09'
+      )).toBe(true);
+    });
+
+    await user.click(within(results).getByRole('tab', { name: /^Tended/ }));
+    const undo = await within(results).findByRole('button', {
+      name: /Undo Tend for Review sample on Mar 9, 2026/
+    });
+    await user.click(undo);
+    await waitFor(() => {
+      const saved = parsePreviewBackup(window.localStorage.getItem(PREVIEW_STORAGE_KEY)!, '2026-03-10');
+      expect(saved.valid && saved.envelope.data.datedRhythmCompletions.some(record =>
+        record.rhythmId === data.savedRhythms[0]!.id && record.effectiveDate === '2026-03-09'
+      )).toBe(false);
+    });
   });
 });

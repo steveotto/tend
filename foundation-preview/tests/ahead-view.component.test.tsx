@@ -299,7 +299,7 @@ describe('Survey Ahead combined list', () => {
     expect(selectedPeople).toEqual([secondPerson.id]);
   });
 
-  it('renders Ahead calendar events through the Today event row with their timezone and a compact Plan action', async () => {
+  it('renders an expandable Ahead calendar event with timezone details and an independent Plan footer', async () => {
     const user = userEvent.setup();
     const event: CalendarEvent = {
       id: 'lexus-oil-change',
@@ -308,7 +308,9 @@ describe('Survey Ahead combined list', () => {
       title: 'Lexus Oil Change',
       startsAt: Date.parse('2026-12-19T01:00:00.000Z'),
       endsAt: Date.parse('2026-12-19T02:00:00.000Z'),
-      allDay: false
+      allDay: false,
+      location: 'North parking lot',
+      description: 'Bring the service records.'
     };
     const item: SurveyAheadItem = {
       id: 'calendar:family-calendar:lexus-oil-change:2026-12-18',
@@ -324,16 +326,28 @@ describe('Survey Ahead combined list', () => {
       localTimeZone: 'America/Los_Angeles'
     });
 
-    const eventRow = container.querySelector('.calendar-event--with-action');
+    const eventRow = container.querySelector('.calendar-event--expandable');
     expect(eventRow).toBeTruthy();
     expect(eventRow?.querySelector('.calendar-event__date-tile')?.textContent).toContain('DEC');
     expect(within(eventRow as HTMLElement).getByText('Lexus Oil Change')).toBeTruthy();
-    expect(within(eventRow as HTMLElement).getByText('Fri, Dec 18 · 5:00 PM–6:00 PM')).toBeTruthy();
-    expect(within(eventRow as HTMLElement).getByText('Family calendar')).toBeTruthy();
+    const expandButton = within(eventRow as HTMLElement).getByRole('button', { name: /Lexus Oil Change.*Show event details/ });
+    expect(expandButton.getAttribute('aria-expanded')).toBe('false');
+    expect(within(eventRow as HTMLElement).queryByText('Bring the service records.')).toBeNull();
+    expect(within(eventRow as HTMLElement).queryByText('Fri, Dec 18 · 5:00 PM–6:00 PM')).toBeNull();
+    expect(within(eventRow as HTMLElement).getAllByRole('button')).toHaveLength(2);
 
     await user.click(within(eventRow as HTMLElement).getByRole('button', { name: 'Plan Lexus Oil Change' }));
     expect(screen.getByRole('dialog', { name: 'Make a plan' })).toBeTruthy();
     expect(within(screen.getByRole('dialog', { name: 'Make a plan' })).getByText('Dec 18, 2026')).toBeTruthy();
+    expect(expandButton.getAttribute('aria-expanded')).toBe('false');
+    await user.keyboard('{Escape}');
+    await user.click(expandButton);
+    expect(expandButton.getAttribute('aria-expanded')).toBe('true');
+    expect(within(eventRow as HTMLElement).getByText('Fri, Dec 18 · 5:00 PM–6:00 PM')).toBeTruthy();
+    expect(within(eventRow as HTMLElement).getByText('Calendar · Family calendar')).toBeTruthy();
+    expect(within(eventRow as HTMLElement).getByText('Location · North parking lot')).toBeTruthy();
+    expect(within(eventRow as HTMLElement).getByText('Bring the service records.')).toBeTruthy();
+    expect(within(eventRow as HTMLElement).getAllByRole('button')).toHaveLength(2);
   });
 
   it('offers Plan for occasions without adding unsupported Priority or Snooze actions', () => {

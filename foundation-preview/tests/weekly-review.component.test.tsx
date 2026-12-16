@@ -1,12 +1,13 @@
 import { useState } from 'react';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import { SurveyReviewTrend } from '../src/components/SurveyReviewTrend.tsx';
 import { WeeklyReviewView } from '../src/components/WeeklyReviewView.tsx';
 import { foundationCatalogue } from '../src/domain/preview-data.ts';
-import type { SurveyReviewTrendPoint } from '../src/domain/survey-review.ts';
+import type { SurveyPeriodRhythm, SurveyReviewTrendPoint } from '../src/domain/survey-review.ts';
 import type { SurveyReviewOccurrenceSelection } from '../src/domain/weekly-review.ts';
+import type { PersonPreview, RhythmPreview } from '../src/domain/preview-data.ts';
 
 afterEach(cleanup);
 
@@ -216,9 +217,10 @@ describe('Survey Review score-change badges', () => {
     expect(document.activeElement).toBe(trigger);
   });
 
-  it('keeps missed occurrences inspectable without offering a completion action', async () => {
+  it('offers an occurrence-specific Tend action for an expanded Missed card', async () => {
     const user = userEvent.setup();
     let opened = false;
+    let tended: string | null = null;
     const selection: SurveyReviewOccurrenceSelection = {
       firstDate: '2026-03-02',
       lastDate: '2026-03-08',
@@ -253,11 +255,21 @@ describe('Survey Review score-change badges', () => {
         onWeekChange={() => undefined}
         onMonthChange={() => undefined}
         onOpenDetails={() => { opened = true; }}
+        onTendOccurrence={occurrence => { tended = `${occurrence.rhythmId}:${occurrence.date}`; }}
       />
     );
 
-    expect(screen.queryByRole('button', { name: /Log a moment/ })).toBeNull();
-    await user.click(screen.getByRole('button', { name: /Missed Rhythm/ }));
+    const toggle = screen.getByRole('button', { name: /Missed Rhythm.*Show details/ });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getByRole('button', { name: 'View period details for Missed Rhythm' })).toBeTruthy();
+    await user.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    await user.click(screen.getByRole('button', {
+      name: 'Tend Missed Rhythm occurrence on Mar 3, 2026'
+    }));
+    expect(tended).toBe('missed-rhythm:2026-03-03');
+    expect(opened).toBe(false);
+    await user.click(screen.getByRole('button', { name: 'View period details for Missed Rhythm' }));
     expect(opened).toBe(true);
   });
 
@@ -730,7 +742,7 @@ describe('Survey Review period navigation and outcome tabs', () => {
       .toHaveLength(8);
   });
 
-  it('groups Tended and Missed dates by Rhythm ID while preserving occurrence details and totals', async () => {
+  it('groups all outcomes by Rhythm ID while preserving occurrence totals and occurrence-specific actions', async () => {
     const user = userEvent.setup();
     const repeated = {
       rhythmId: 'breakfast-devo',
@@ -783,6 +795,7 @@ describe('Survey Review period navigation and outcome tabs', () => {
       followThroughPercent: 60
     };
     let opened: string | null = null;
+    const tended: string[] = [];
     function ControlledReview() {
       const [tab, setTab] = useState<'tended' | 'missed' | 'open'>('tended');
       return (
@@ -801,6 +814,7 @@ describe('Survey Review period navigation and outcome tabs', () => {
           onWeekChange={() => undefined}
           onMonthChange={() => undefined}
           onOpenDetails={occurrence => { opened = occurrence.rhythmId; }}
+          onTendOccurrence={occurrence => { tended.push(occurrence.date); }}
           occurrenceTab={tab}
           onOccurrenceTabChange={setTab}
         />
@@ -810,21 +824,36 @@ describe('Survey Review period navigation and outcome tabs', () => {
 
     expect(screen.getByRole('tab', { name: 'Tended · 3' })).toBeTruthy();
     expect(screen.getByRole('tab', { name: 'Missed · 2' })).toBeTruthy();
-    expect(container.querySelectorAll('.weekly-review__occurrence-group')).toHaveLength(2);
-    expect(container.querySelectorAll('.weekly-review__occurrence-group-heading .weekly-review__occurrence-title'))
-      .toHaveLength(2);
-    expect(container.querySelectorAll('[data-weekly-review-details]')).toHaveLength(3);
-    expect(container.querySelectorAll('.weekly-review__occurrence-group-heading .weekly-review__people'))
-      .toHaveLength(2);
-    await user.click(screen.getByRole('button', { name: /Breakfast Devo, Tue, Mar 3 · Morning, tended/ }));
+    expect(container.querySelectorAll('.weekly-review__rhythm-card')).toHaveLength(2);
+    expect(container.querySelectorAll('.weekly-review__rhythm-expanded:not([hidden]) [data-weekly-review-details]'))
+      .toHaveLength(0);
+    const sameTitleGroups = container.querySelectorAll('[data-weekly-review-rhythm-id]');
+    expect([...sameTitleGroups].map(group => group.getAttribute('data-weekly-review-rhythm-id')))
+      .toEqual(['breakfast-devo', 'breakfast-devo-other']);
+    const secondSameTitle = screen.getByRole('button', {
+      name: /Breakfast Devo, Tue, Mar 3 · Morning, tended\. Show details/
+    });
+    await user.click(secondSameTitle);
+    expect(container.querySelectorAll('.weekly-review__rhythm-expanded:not([hidden]) [data-weekly-review-details]'))
+      .toHaveLength(1);
+    await user.click(screen.getByRole('button', {
+      name: /View details for Breakfast Devo, Tue, Mar 3 · Morning, tended/
+    }));
     expect(opened).toBe('breakfast-devo-other');
 
     await user.click(screen.getByRole('tab', { name: 'Missed · 2' }));
-    expect(container.querySelectorAll('.weekly-review__occurrence-group')).toHaveLength(1);
-    expect(container.querySelectorAll('[data-weekly-review-details]')).toHaveLength(2);
+    expect(container.querySelectorAll('.weekly-review__rhythm-card')).toHaveLength(1);
+    const missedToggle = screen.getByRole('button', { name: /Missed Rhythm.*Show details/ });
+    await user.click(missedToggle);
+    expect(container.querySelectorAll('.weekly-review__rhythm-expanded:not([hidden]) [data-weekly-review-details]'))
+      .toHaveLength(2);
+    const tendButtons = screen.getAllByRole('button', { name: /Tend Missed Rhythm occurrence on/ });
+    expect(tendButtons).toHaveLength(2);
+    await user.click(tendButtons[1]!);
+    expect(tended).toEqual(['2026-03-05']);
   });
 
-  it('uses the shared compact pending row for Open occurrences without adding Today actions', async () => {
+  it('uses the shared expandable row for Open groups and keeps the footer separate from Tend', async () => {
     const user = userEvent.setup();
     const occurrence = {
       rhythmId: 'open-rhythm',
@@ -848,6 +877,7 @@ describe('Survey Review period navigation and outcome tabs', () => {
       followThroughPercent: null
     };
     let opened: string | null = null;
+    let tended: string | null = null;
     const { container } = render(
       <WeeklyReviewView
         selection={selection}
@@ -864,25 +894,135 @@ describe('Survey Review period navigation and outcome tabs', () => {
         onWeekChange={() => undefined}
         onMonthChange={() => undefined}
         onOpenDetails={value => { opened = `${value.rhythmId}:${value.date}`; }}
+        onTendOccurrence={value => { tended = `${value.rhythmId}:${value.date}`; }}
         occurrenceTab="open"
       />
     );
 
-    const row = screen.getByRole('button', {
-      name: 'Open Rhythm, Sun, Mar 8 · Evening, Open occurrence'
-    });
+    const row = screen.getByRole('button', { name: /Open Rhythm, Sun, Mar 8 · Evening, open. Show details/ });
     expect(row.classList.contains('home-today-plan__row')).toBe(true);
     expect(row.querySelector('.home-today-plan__status')).toBeTruthy();
     expect(row.querySelector('.home-today-plan__chevron')).toBeTruthy();
     expect(row.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getByRole('button', { name: 'View period details for Open Rhythm' })).toBeTruthy();
     await user.click(row);
     expect(row.getAttribute('aria-expanded')).toBe('true');
-    expect(screen.getByText('With Amy')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Log|Edit|Tend/ })).toBeNull();
-    await user.click(screen.getByRole('button', {
-      name: 'View period details for Open Rhythm on Sun, Mar 8 · Evening'
-    }));
+    expect(screen.queryByText('With Amy')).toBeNull();
+    const tendButton = screen.getByRole('button', { name: 'Tend Open Rhythm occurrence on Mar 8, 2026' });
+    await user.click(tendButton);
+    expect(tended).toBe('open-rhythm:2026-03-08');
+    await user.click(screen.getByRole('button', { name: 'View period details for Open Rhythm' }));
     expect(opened).toBe('open-rhythm:2026-03-08');
-    expect(container.querySelectorAll('.weekly-review__occurrence--open')).toHaveLength(1);
+    expect(container.querySelectorAll('.weekly-review__rhythm-card')).toHaveLength(1);
+  });
+
+  it('shows person badges and chronological full-screen period details, then restores Review expansion', async () => {
+    const user = userEvent.setup();
+    const people: PersonPreview[] = [
+      { id: 'person-amy', displayName: 'Amy Chen' },
+      { id: 'person-jordan', displayName: 'Jordan Lee' }
+    ];
+    const rhythm: RhythmPreview = {
+      id: 'reflection-rhythm',
+      title: 'Morning reflection',
+      description: 'Take a few minutes to reflect before the day begins.',
+      automation: 'manual',
+      status: 'Not confirmed',
+      categoryIds: ['faith'],
+      personIds: people.map(person => person.id),
+      secondaryFoundationIds: []
+    };
+    const item: SurveyPeriodRhythm = {
+      rhythm,
+      firstDate: '2026-03-02',
+      lastDate: '2026-03-08',
+      occurrenceDates: ['2026-03-02', '2026-03-08'],
+      scheduledOccurrenceCount: 2,
+      tendedCount: 0,
+      eligibleCount: 1,
+      missedCount: 1,
+      openCount: 1,
+      score: null,
+      previousScore: null,
+      delta: null
+    };
+    const missed = {
+      rhythmId: rhythm.id,
+      rhythmTitle: rhythm.title,
+      date: '2026-03-02',
+      completionDate: null,
+      status: 'missed' as const,
+      recordIds: [],
+      timeOfDay: 'morning' as const,
+      timeLabel: 'Morning',
+      personNames: ['Amy Chen', 'Jordan Lee'],
+      unresolvedPersonCount: 0
+    };
+    const open = {
+      ...missed,
+      date: '2026-03-08',
+      status: 'open' as const
+    };
+    const selection: SurveyReviewOccurrenceSelection = {
+      firstDate: item.firstDate,
+      lastDate: item.lastDate,
+      tended: [],
+      missed: [missed],
+      open: [open],
+      historyWarnings: [],
+      followThroughPercent: 0
+    };
+    const selectedPeople: string[] = [];
+    const { container } = render(
+      <WeeklyReviewView
+        selection={selection}
+        currentWeekStartDate="2026-03-02"
+        currentDate="2026-03-08"
+        categoryScores={[]}
+        categoryIds={[]}
+        trend={[]}
+        periodRhythms={[item]}
+        people={people}
+        comparisonDate="2026-03-01"
+        scope="week"
+        monthAnchorDate="2026-03-01"
+        onScopeChange={() => undefined}
+        onDayChange={() => undefined}
+        onWeekChange={() => undefined}
+        onMonthChange={() => undefined}
+        onOpenDetails={() => undefined}
+        onPersonSelect={personId => selectedPeople.push(personId)}
+        occurrenceTab="missed"
+      />
+    );
+
+    const missedToggle = screen.getByRole('button', { name: /Morning reflection.*Show details/ });
+    await user.click(missedToggle);
+    expect(screen.getByText(rhythm.description!)).toBeTruthy();
+    const amyBadge = screen.getByRole('button', { name: 'Open synthetic profile for Amy Chen' });
+    const jordanBadge = screen.getByRole('button', { name: 'Open synthetic profile for Jordan Lee' });
+    expect(amyBadge.textContent).toBe('AC');
+    expect(jordanBadge.textContent).toBe('JL');
+    expect(screen.queryByText('Amy Chen')).toBeNull();
+    await user.click(jordanBadge);
+    expect(selectedPeople).toEqual(['person-jordan']);
+    expect(missedToggle.getAttribute('aria-expanded')).toBe('true');
+
+    await user.click(screen.getByRole('button', { name: 'View period details for Morning reflection' }));
+    const dialog = screen.getByRole('dialog', { name: 'Morning reflection' });
+    expect(within(dialog).getByRole('button', { name: 'Back to Review' })).toBeTruthy();
+    expect(within(dialog).getByText('Occurrence history')).toBeTruthy();
+    expect(within(dialog).getByText('Monday, March 2, 2026')).toBeTruthy();
+    expect(within(dialog).getByText('Sunday, March 8, 2026')).toBeTruthy();
+    expect(within(dialog).getByText('Missed', { selector: 'strong' })).toBeTruthy();
+    expect(within(dialog).getByText('Open', { selector: 'strong' })).toBeTruthy();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Back to Review' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: rhythm.title })).toBeNull());
+    expect(missedToggle.getAttribute('aria-expanded')).toBe('true');
+    await user.click(screen.getByRole('tab', { name: 'Open · 1' }));
+    expect(screen.getByRole('button', { name: /Morning reflection.*Hide details/ })
+      .getAttribute('aria-expanded')).toBe('true');
+    expect(container.querySelectorAll('.weekly-review__rhythm-card')).toHaveLength(1);
   });
 });

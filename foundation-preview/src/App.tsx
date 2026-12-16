@@ -1094,7 +1094,13 @@ function PreviewWorkspace({
     restore?: SavedRhythm;
   } | null>(null);
   const [detailsInitialView, setDetailsInitialView] = useState<'details' | 'history'>('details');
-  const [completionDialogRhythmId, setCompletionDialogRhythmId] = useState<string | null>(null);
+  const [completionDialogRequest, setCompletionDialogRequest] = useState<{
+    rhythmId: string;
+    initialDate?: string;
+    reviewOccurrenceDate?: string;
+  } | null>(null);
+  const [reviewUndoCompletionId, setReviewUndoCompletionId] = useState<string | null>(null);
+  const reviewCompletionContext = useRef<{ rhythmId: string; occurrenceDate: string } | null>(null);
   const scoredCompletionIds = useRef(new Set<string>());
   const [scoringFeedbackQueue, setScoringFeedbackQueue] = useState<{
     impact: ScoringFeedbackImpact;
@@ -1111,6 +1117,7 @@ function PreviewWorkspace({
     mode: StrengthMode;
     workoutId?: string;
     initialDate?: string;
+    reviewOccurrenceDate?: string;
     requestId: number;
     opener?: HTMLButtonElement;
   } | null>(null);
@@ -1121,6 +1128,7 @@ function PreviewWorkspace({
     opener: HTMLButtonElement;
     rhythm?: (typeof todayRhythms)[number];
     initialDate?: string;
+    reviewOccurrenceDate?: string;
   } | null>(null);
   const cardioLogRequestSequence = useRef(0);
   const [flexibilityLogRequest, setFlexibilityLogRequest] = useState<{
@@ -1128,6 +1136,7 @@ function PreviewWorkspace({
     opener: HTMLButtonElement;
     rhythm: (typeof todayRhythms)[number];
     initialDate?: string;
+    reviewOccurrenceDate?: string;
   } | null>(null);
   const flexibilityLogRequestSequence = useRef(0);
   const [weightLogRequest, setWeightLogRequest] = useState<{
@@ -1135,6 +1144,7 @@ function PreviewWorkspace({
     opener: HTMLButtonElement;
     rhythm?: (typeof todayRhythms)[number];
     initialDate?: string;
+    reviewOccurrenceDate?: string;
   } | null>(null);
   const weightLogRequestSequence = useRef(0);
   const [rhythmEditor, setRhythmEditor] = useState<{
@@ -1556,8 +1566,8 @@ function PreviewWorkspace({
   const activeRhythmIsToday = activeRhythm !== null && editableTodayRhythms.some(rhythm => rhythm.id === activeRhythm.id);
   const activeRhythmIsArchived = activeRhythm !== null && previewData.archivedRhythmIds.includes(activeRhythm.id);
   const activeRhythmForDetails = activeRhythm;
-  const completionDialogRhythm = completionDialogRhythmId
-    ? allTodayRhythms.find(rhythm => rhythm.id === completionDialogRhythmId) ?? null
+  const completionDialogRhythm = completionDialogRequest
+    ? allTodayRhythms.find(rhythm => rhythm.id === completionDialogRequest.rhythmId) ?? null
     : null;
   const currentDate = localDateString(scoringInstant);
   const currentReviewWeekStartDate = mondayWeekStartForDate(currentDate);
@@ -2456,7 +2466,7 @@ function PreviewWorkspace({
   }, [activeRhythmId]);
 
   useEffect(() => {
-    if (completionDialogRhythmId !== null) {
+    if (completionDialogRequest !== null) {
       wasCompletionDialogOpen.current = true;
       return;
     }
@@ -2497,7 +2507,7 @@ function PreviewWorkspace({
     });
     completionDialogOpener.current = null;
     return () => { cancelled = true; };
-  }, [completionDialogRhythmId]);
+  }, [completionDialogRequest]);
 
   useEffect(() => {
     if (rhythmEditor) {
@@ -3234,9 +3244,41 @@ function PreviewWorkspace({
     setActiveRhythmId(id);
   }
 
-  function openCompletion(id: string, event: MouseEvent<HTMLButtonElement>) {
-    if (!isEditableRhythmId(id) || completedRhythms.has(id)
+  function isReviewOccurrenceEligible(rhythmId: string, occurrenceDate: string): boolean {
+    return [...reviewOccurrenceSelection.missed, ...reviewOccurrenceSelection.open]
+      .some(occurrence => occurrence.rhythmId === rhythmId && occurrence.date === occurrenceDate);
+  }
+
+  function reviewCompletionDateError(
+    context: { rhythmId: string; occurrenceDate: string } | null,
+    previous: readonly { id: string; rhythmId: string; effectiveDate: string }[],
+    next: readonly { id: string; rhythmId: string; effectiveDate: string }[]
+  ): string | null {
+    if (!context) return null;
+    const previousIds = new Set(previous.map(record => record.id));
+    const added = next.filter(record =>
+      !previousIds.has(record.id) && record.rhythmId === context.rhythmId);
+    if (added.length !== 1 || added[0]?.effectiveDate !== context.occurrenceDate) {
+      return 'Tend must be recorded for the selected Review occurrence.';
+    }
+    return null;
+  }
+
+  function openCompletion(
+    id: string,
+    event: MouseEvent<HTMLButtonElement>,
+    options: { reviewOccurrenceDate?: string } = {}
+  ) {
+    const reviewOccurrenceDate = options.reviewOccurrenceDate;
+    const fromReview = reviewOccurrenceDate !== undefined;
+    reviewCompletionContext.current = null;
+    if (!isEditableRhythmId(id)
+      || (!fromReview && completedRhythms.has(id))
+      || (fromReview && !isReviewOccurrenceEligible(id, reviewOccurrenceDate))
       || previewData.archivedRhythmIds.includes(id)) return;
+    reviewCompletionContext.current = fromReview
+      ? { rhythmId: id, occurrenceDate: reviewOccurrenceDate }
+      : null;
     const rhythmItem = event.currentTarget.closest<HTMLElement>('[data-tended-rhythm-item]');
     const feedbackView = rhythmItem?.closest<HTMLElement>('[data-scoring-feedback-view]');
     const view = feedbackView?.dataset.scoringFeedbackView;
@@ -3254,7 +3296,11 @@ function PreviewWorkspace({
         setFlexibilityLogRequest({
           requestId: flexibilityLogRequestSequence.current,
           opener: event.currentTarget,
-          rhythm
+          rhythm,
+          ...(reviewOccurrenceDate ? {
+            initialDate: reviewOccurrenceDate,
+            reviewOccurrenceDate
+          } : {})
         });
         navigate('health', { categoryTabDefault: false });
         return;
@@ -3264,7 +3310,11 @@ function PreviewWorkspace({
         setCardioLogRequest({
           requestId: cardioLogRequestSequence.current,
           opener: event.currentTarget,
-          rhythm
+          rhythm,
+          ...(reviewOccurrenceDate ? {
+            initialDate: reviewOccurrenceDate,
+            reviewOccurrenceDate
+          } : {})
         });
         navigate('health', { categoryTabDefault: false });
         return;
@@ -3274,7 +3324,11 @@ function PreviewWorkspace({
         setWeightLogRequest({
           requestId: weightLogRequestSequence.current,
           opener: event.currentTarget,
-          rhythm
+          rhythm,
+          ...(reviewOccurrenceDate ? {
+            initialDate: reviewOccurrenceDate,
+            reviewOccurrenceDate
+          } : {})
         });
         navigate('health', { categoryTabDefault: false });
         return;
@@ -3288,6 +3342,10 @@ function PreviewWorkspace({
           rhythmId: id,
           mode: mode?.mode ?? 'recommended',
           ...(mode?.workoutId ? { workoutId: mode.workoutId } : {}),
+          ...(reviewOccurrenceDate ? {
+            initialDate: reviewOccurrenceDate,
+            reviewOccurrenceDate
+          } : {}),
           requestId: strengthLogRequestSequence.current,
           opener: event.currentTarget
         });
@@ -3299,6 +3357,10 @@ function PreviewWorkspace({
         rhythmId: id,
         mode: mode?.mode ?? 'recommended',
         ...(mode?.workoutId ? { workoutId: mode.workoutId } : {}),
+        ...(reviewOccurrenceDate ? {
+          initialDate: reviewOccurrenceDate,
+          reviewOccurrenceDate
+        } : {}),
         requestId: strengthLogRequestSequence.current,
         opener: event.currentTarget
       });
@@ -3306,7 +3368,13 @@ function PreviewWorkspace({
       return;
     }
     completionDialogOpener.current = event.currentTarget;
-    setCompletionDialogRhythmId(id);
+    setCompletionDialogRequest({
+      rhythmId: id,
+      ...(reviewOccurrenceDate ? {
+        initialDate: reviewOccurrenceDate,
+        reviewOccurrenceDate
+      } : {})
+    });
   }
 
   function openRhythmEditor(
@@ -3843,6 +3911,11 @@ function PreviewWorkspace({
   }
 
   function saveStrengthData(strength: PreviewData['strength']): string | null {
+    const reviewContext = reviewCompletionContext.current;
+    if (reviewContext
+      && !isReviewOccurrenceEligible(reviewContext.rhythmId, reviewContext.occurrenceDate)) {
+      return 'This Review occurrence is no longer eligible to tend. No workout changes were saved.';
+    }
     if (!validateStrengthData(
       strength,
       true,
@@ -3887,6 +3960,10 @@ function PreviewWorkspace({
     const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     for (const log of strength.workouts) {
       if (!log.rhythmId) continue;
+      if (reviewContext
+        && (log.rhythmId !== reviewContext.rhythmId || log.date !== reviewContext.occurrenceDate)) {
+        return 'Tend must be recorded for the selected Review occurrence. No workout changes were saved.';
+      }
       const previous = previousLogs.get(log.id);
       const rhythm = allTodayRhythms.find(item => item.id === log.rhythmId);
       if (!rhythm || rhythm.healthLogCapability !== 'workout'
@@ -3968,7 +4045,11 @@ function PreviewWorkspace({
       } else {
         datedRhythmCompletions.push(completion.record);
       }
-      if (!activeRhythmCompletions.some(item => item.completionId === log.completionId)) {
+      const historicalReviewCompletion = reviewContext !== null
+        && reviewContext.rhythmId === log.rhythmId
+        && log.date !== currentDate;
+      if (!historicalReviewCompletion
+        && !activeRhythmCompletions.some(item => item.completionId === log.completionId)) {
         activeRhythmCompletions = [
           ...activeRhythmCompletions.filter(item => item.rhythmId !== log.rhythmId),
           { rhythmId: log.rhythmId, completionId: log.completionId }
@@ -3986,6 +4067,12 @@ function PreviewWorkspace({
       completedRhythmIds,
       rhythmHistoryIds
     };
+    const reviewDateError = reviewCompletionDateError(
+      reviewContext,
+      previewData.datedRhythmCompletions,
+      datedRhythmCompletions
+    );
+    if (reviewDateError) return `${reviewDateError} No workout changes were saved.`;
     const error = persistSeasonHistory(nextData, 'Strength data');
     if (error) return error;
     recordNewActivityCompletionFeedback(nextData);
@@ -3993,6 +4080,11 @@ function PreviewWorkspace({
   }
 
   function saveWeightData(weight: PreviewData['weight']): string | null {
+    const reviewContext = reviewCompletionContext.current;
+    if (reviewContext
+      && !isReviewOccurrenceEligible(reviewContext.rhythmId, reviewContext.occurrenceDate)) {
+      return 'This Review occurrence is no longer eligible to tend. No Weight changes were saved.';
+    }
     const result = saveWeightDataCommand({
       previous: previewData.weight,
       next: weight,
@@ -4011,6 +4103,12 @@ function PreviewWorkspace({
       }
     });
     if (!result.valid) return result.error;
+    const reviewDateError = reviewCompletionDateError(
+      reviewContext,
+      previewData.datedRhythmCompletions,
+      result.completionState.datedRhythmCompletions
+    );
+    if (reviewDateError) return `${reviewDateError} No Weight changes were saved.`;
     const nextData = {
       ...previewData,
       weight: result.weight,
@@ -4023,6 +4121,11 @@ function PreviewWorkspace({
   }
 
   function saveCardioData(cardio: PreviewData['cardio']): string | null {
+    const reviewContext = reviewCompletionContext.current;
+    if (reviewContext
+      && !isReviewOccurrenceEligible(reviewContext.rhythmId, reviewContext.occurrenceDate)) {
+      return 'This Review occurrence is no longer eligible to tend. No Cardio changes were saved.';
+    }
     const result = saveCardioDataCommand({
       previous: previewData.cardio,
       next: cardio,
@@ -4041,6 +4144,12 @@ function PreviewWorkspace({
       }
     });
     if (!result.valid) return result.error;
+    const reviewDateError = reviewCompletionDateError(
+      reviewContext,
+      previewData.datedRhythmCompletions,
+      result.completionState.datedRhythmCompletions
+    );
+    if (reviewDateError) return `${reviewDateError} No Cardio changes were saved.`;
     const nextData = {
       ...previewData,
       cardio: result.cardio,
@@ -4053,6 +4162,11 @@ function PreviewWorkspace({
   }
 
   function saveFlexibilityData(flexibility: PreviewData['flexibility']): string | null {
+    const reviewContext = reviewCompletionContext.current;
+    if (reviewContext
+      && !isReviewOccurrenceEligible(reviewContext.rhythmId, reviewContext.occurrenceDate)) {
+      return 'This Review occurrence is no longer eligible to tend. No Flexibility changes were saved.';
+    }
     const saved = saveFlexibilityDataCommand({
       previous: previewData.flexibility,
       next: flexibility,
@@ -4080,6 +4194,12 @@ function PreviewWorkspace({
     const previousGuidedIds = new Set((previewData.flexibility.guidedSessions ?? []).map(session => session.id));
     for (const session of flexibility.guidedSessions ?? []) {
       if (previousGuidedIds.has(session.id) || !session.linkedRhythmId) continue;
+      if (reviewContext
+        && (session.linkedRhythmId !== reviewContext.rhythmId
+          || session.date !== reviewContext.occurrenceDate
+          || session.rhythmOccurrence !== reviewContext.occurrenceDate)) {
+        return 'Tend must be recorded for the selected Review occurrence. No stretch changes were saved.';
+      }
       const rhythm = allTodayRhythms.find(item => item.id === session.linkedRhythmId);
       if (!rhythm || rhythm.healthLogCapability !== 'flexibility'
         || !isEditableRhythmId(rhythm.id) || previewData.archivedRhythmIds.includes(rhythm.id)
@@ -4132,6 +4252,12 @@ function PreviewWorkspace({
       }
       if (!rhythmHistoryIds.includes(rhythm.id)) rhythmHistoryIds.push(rhythm.id);
     }
+    const reviewDateError = reviewCompletionDateError(
+      reviewContext,
+      previewData.datedRhythmCompletions,
+      datedRhythmCompletions
+    );
+    if (reviewDateError) return `${reviewDateError} No Flexibility changes were saved.`;
     const nextData = {
       ...previewData,
       flexibility: saved.flexibility,
@@ -4515,8 +4641,9 @@ function PreviewWorkspace({
 
   function saveDatedCompletion(
     candidate: RhythmCompletionRecord,
-    sourceOrParticipantIds: 'tend' | 'history' | readonly import('./domain/preview-data.ts').PersonId[] = 'tend',
-    explicitParticipantIds?: readonly import('./domain/preview-data.ts').PersonId[]
+    sourceOrParticipantIds: 'tend' | 'history' | 'review' | readonly import('./domain/preview-data.ts').PersonId[] = 'tend',
+    explicitParticipantIds?: readonly import('./domain/preview-data.ts').PersonId[],
+    reviewOccurrenceDate?: string
   ): string | null {
     const source = typeof sourceOrParticipantIds === 'string' ? sourceOrParticipantIds : 'tend';
     const connectionParticipantIds = typeof sourceOrParticipantIds === 'string'
@@ -4526,25 +4653,39 @@ function PreviewWorkspace({
       return 'A new completion must include its selected local time. No completion was saved.';
     }
     const record = candidate;
+    if (source === 'review'
+      && (!reviewOccurrenceDate || !isReviewOccurrenceEligible(record.rhythmId, reviewOccurrenceDate))) {
+      return 'This Review occurrence is no longer eligible to tend. No completion was saved.';
+    }
+    if (source === 'review' && record.effectiveDate !== reviewOccurrenceDate) {
+      return 'Tend must be recorded for the selected Review occurrence. No completion was saved.';
+    }
     if (previewData.datedRhythmCompletions.some(item => item.id === record.id)
       || previewData.rhythmCompletionOverrides.some(item => item.id === record.id)
       || todayRhythms.some(rhythm => rhythm.completionHistory?.some(item => item.id === record.id))) {
       return 'This completion is already saved. No duplicate completion or Connection was created.';
+    }
+    if (source === 'review' && previewData.datedRhythmCompletions.some(item =>
+      item.rhythmId === record.rhythmId && item.effectiveDate === record.effectiveDate
+    )) {
+      return 'This occurrence already has a completion. No duplicate record was created.';
     }
     if (source === 'history' && allTodayRhythms.some(rhythm =>
       rhythm.id === record.rhythmId && rhythm.categoryIds?.includes('health')
     )) {
       return 'Log a workout from the Strength Rhythm so its history stays linked.';
     }
-    const isTendAction = source === 'tend';
+    const isTendAction = source === 'tend' || source === 'review';
+    const alreadyCompletedToday = completedRhythms.has(record.rhythmId)
+      && (source !== 'review' || record.effectiveDate === currentDate);
     if (!isEditableRhythmId(record.rhythmId)
       || !resolveRhythmsForIdentity(identity, previewData.savedRhythms)
         .some(rhythm => rhythm.id === record.rhythmId)
       || previewData.archivedRhythmIds.includes(record.rhythmId)
-      || (isTendAction && completedRhythms.has(record.rhythmId))) {
+      || (isTendAction && alreadyCompletedToday)) {
       return 'This Rhythm cannot be completed right now. No completion was saved.';
     }
-    if (isTendAction && completedRhythms.has(record.rhythmId)) {
+    if (isTendAction && alreadyCompletedToday) {
       return 'This Rhythm cannot be completed twice. No completion or Connection was saved.';
     }
     if (connectionParticipantIds !== undefined
@@ -4564,7 +4705,7 @@ function PreviewWorkspace({
       rhythmHistoryIds: previewData.rhythmHistoryIds.includes(record.rhythmId)
         ? previewData.rhythmHistoryIds
         : [...previewData.rhythmHistoryIds, record.rhythmId],
-      ...(isTendAction
+      ...(isTendAction && (source !== 'review' || record.effectiveDate === currentDate)
         ? {
             completedRhythmIds: previewData.completedRhythmIds.includes(record.rhythmId)
               ? previewData.completedRhythmIds
@@ -4631,6 +4772,7 @@ function PreviewWorkspace({
     setPreviewData(nextData);
     setAutoSaveEnabled(true);
     setPersistenceStatus({ kind: 'saved' });
+    if (source === 'review') setReviewUndoCompletionId(record.id);
     if (isTendAction) recordScoringFeedback(record);
     return null;
   }
@@ -4782,6 +4924,21 @@ function PreviewWorkspace({
       };
     });
     return null;
+  }
+
+  function undoReviewCompletion(completionId: string) {
+    if (reviewUndoCompletionId !== completionId) return;
+    if (!previewData.datedRhythmCompletions.some(item => item.id === completionId)
+      || isFitnessLinkedCompletion(previewData, completionId)) return;
+    setScoringFeedbackQueue(current => current.filter(notification =>
+      notification.impact.completionId !== completionId
+    ));
+    const error = deleteDatedCompletionRecord(completionId);
+    if (error) {
+      setRhythmConnectionNotice(error);
+      return;
+    }
+    setReviewUndoCompletionId(null);
   }
 
   function undoTend(id: string, expectedCompletionId?: string): boolean {
@@ -5286,7 +5443,10 @@ function PreviewWorkspace({
       onHome={() => navigate('today')}
       hidden={!strengthRhythmFlowActive && (destination !== 'health' || profilePersonId !== null)}
       rhythmFlowOverlay={strengthRhythmFlowActive}
-      onStrengthRhythmLogClosed={() => setStrengthRhythmFlowActive(false)}
+      onStrengthRhythmLogClosed={() => {
+        setStrengthRhythmFlowActive(false);
+        reviewCompletionContext.current = null;
+      }}
       strength={{
         data: previewData.strength,
         healthScore: strengthCategoryScore,
@@ -5322,6 +5482,9 @@ function PreviewWorkspace({
         onLogRequestOpened: requestId => {
           setWeightLogRequest(current => current?.requestId === requestId ? null : current);
         },
+        onLogRequestClosed: () => {
+          reviewCompletionContext.current = null;
+        },
         onQuickLog: event => {
           weightLogRequestSequence.current += 1;
           setWeightLogRequest({
@@ -5340,6 +5503,9 @@ function PreviewWorkspace({
         pendingLogRequest: cardioLogRequest,
         onLogRequestOpened: requestId => {
           setCardioLogRequest(current => current?.requestId === requestId ? null : current);
+        },
+        onLogRequestClosed: () => {
+          reviewCompletionContext.current = null;
         },
         onQuickLog: event => {
           cardioLogRequestSequence.current += 1;
@@ -5369,6 +5535,9 @@ function PreviewWorkspace({
           setFlexibilityLogRequest(current =>
             current?.requestId === requestId ? null : current
           );
+        },
+        onLogRequestClosed: () => {
+          reviewCompletionContext.current = null;
         },
       }}
       rhythms={healthCategoryRhythms}
@@ -5978,6 +6147,7 @@ function PreviewWorkspace({
                         categoryIds={availableCategories.map(area => area.id)}
                         trend={reviewTrend}
                         periodRhythms={reviewPeriodRhythms}
+                        people={peopleWithPhotos}
                         comparisonDate={previousReviewEvaluationDate}
                         scope={weeklyReviewScope}
                         monthAnchorDate={weeklyReviewMonthAnchorDate}
@@ -5991,6 +6161,18 @@ function PreviewWorkspace({
                         onWeekChange={setWeeklyReviewWeekStartDate}
                         onMonthChange={setWeeklyReviewMonthAnchorDate}
                         onOpenDetails={(occurrence, event) => openRhythmHistory(occurrence.rhythmId, event)}
+                        onPersonSelect={openPersonProfile}
+                        {...(reviewUndoCompletionId
+                          && !isFitnessLinkedCompletion(previewData, reviewUndoCompletionId)
+                          ? {
+                              undoableCompletionId: reviewUndoCompletionId,
+                              onUndoCompletion: undoReviewCompletion
+                            }
+                          : {})}
+                        onTendOccurrence={(occurrence, event) =>
+                          openCompletion(occurrence.rhythmId, event, {
+                            reviewOccurrenceDate: occurrence.date
+                          })}
                         occurrenceTab={weeklyReviewOccurrenceTab}
                         onOccurrenceTabChange={setWeeklyReviewOccurrenceTab}
                       />
@@ -6638,7 +6820,7 @@ function PreviewWorkspace({
               : 'Preview data needs attention. Open More → Save & sync to review recovery and storage options.'}
         </p>
       )}
-      {activeScoringFeedback && completionDialogRhythmId === null && (
+      {activeScoringFeedback && completionDialogRequest === null && (
         <ScoringFeedbackBubble
           key={activeScoringFeedback.impact.completionId}
           impact={activeScoringFeedback.impact}
@@ -6766,11 +6948,19 @@ function PreviewWorkspace({
         <RhythmCompletionDialog
           rhythm={completionDialogRhythm}
           people={peopleWithPhotos}
-          onSave={(record, participantIds) =>
-            saveDatedCompletion(record, 'tend', participantIds)}
+          {...(completionDialogRequest?.initialDate
+            ? { initialDate: completionDialogRequest.initialDate }
+            : {})}
+          onSave={(record, participantIds) => saveDatedCompletion(
+            record,
+            completionDialogRequest?.reviewOccurrenceDate ? 'review' : 'tend',
+            participantIds,
+            completionDialogRequest?.reviewOccurrenceDate
+          )}
           onClose={() => {
-            setCompletionDialogRhythmId(null);
+            setCompletionDialogRequest(null);
             scoringFeedbackOrigin.current = null;
+            reviewCompletionContext.current = null;
           }}
         />
       )}

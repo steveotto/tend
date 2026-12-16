@@ -1,45 +1,110 @@
 import { useEffect, useRef } from 'react';
 import type { MouseEvent } from 'react';
 import type { SurveyPeriodRhythm } from '../domain/survey-review.ts';
+import type { WeeklyReviewOccurrence } from '../domain/weekly-review.ts';
 import { foundationRhythmIds } from '../domain/foundation-rhythm-associations.ts';
 import { foundationCatalogue } from '../domain/preview-data.ts';
 import { FoundationIcon } from './FoundationIcon.tsx';
 import { CategoryHealthBadge } from './Cards.tsx';
 
+let periodDetailSequence = 0;
+const periodDetailHistoryKey = 'tendSurveyReviewPeriodDetails';
+
+function fullDate(value: string): string {
+  const [year, month, day] = value.split('-').map(Number);
+  return new Intl.DateTimeFormat('en-US', {
+    weekday: 'long',
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: 'UTC'
+  }).format(new Date(Date.UTC(year!, month! - 1, day!, 12)));
+}
+
 export function SurveyRhythmPeriodSheet({
   item,
+  occurrences = [],
   periodLabel,
   onClose,
   onOpenFullDetails
 }: {
   item: SurveyPeriodRhythm | null;
+  occurrences?: readonly WeeklyReviewOccurrence[];
   periodLabel: string;
   onClose: () => void;
   onOpenFullDetails: (event: MouseEvent<HTMLButtonElement>) => void;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
+  const backButtonRef = useRef<HTMLButtonElement>(null);
+  const historyTokenRef = useRef<string | null>(null);
+  const scrollTopRef = useRef(0);
+  const itemId = item?.rhythm.id ?? null;
 
   useEffect(() => {
     const dialog = dialogRef.current;
-    if (!dialog || !item) return;
+    if (!dialog || itemId === null) return;
     openerRef.current = document.activeElement instanceof HTMLElement
       ? document.activeElement
       : null;
+    scrollTopRef.current = (document.scrollingElement ?? document.documentElement).scrollTop;
+    periodDetailSequence += 1;
+    const token = `period-${periodDetailSequence}`;
+    historyTokenRef.current = token;
+    window.history.pushState(
+      { ...(window.history.state ?? {}), [periodDetailHistoryKey]: token },
+      '',
+      window.location.href
+    );
     if (typeof dialog.showModal === 'function') dialog.showModal();
     else dialog.setAttribute('open', '');
+    backButtonRef.current?.focus({ preventScroll: true });
+
+    function handleHistory(event: PopStateEvent) {
+      if (event.state?.[periodDetailHistoryKey] !== token) onClose();
+    }
+    window.addEventListener('popstate', handleHistory);
     return () => {
+      window.removeEventListener('popstate', handleHistory);
       if (dialog.open && typeof dialog.close === 'function') dialog.close();
+      if (window.history.state?.[periodDetailHistoryKey] === token) {
+        const state = { ...(window.history.state ?? {}) };
+        delete state[periodDetailHistoryKey];
+        window.history.replaceState(state, '', window.location.href);
+      }
+      historyTokenRef.current = null;
       if (openerRef.current?.isConnected) openerRef.current.focus();
       openerRef.current = null;
+      window.requestAnimationFrame(() => {
+        (document.scrollingElement ?? document.documentElement).scrollTop = scrollTopRef.current;
+      });
     };
-  }, [item]);
+  }, [itemId]);
 
   if (!item) return null;
+
+  function closeDetails() {
+    if (historyTokenRef.current
+      && window.history.state?.[periodDetailHistoryKey] === historyTokenRef.current) {
+      window.history.back();
+    } else {
+      onClose();
+    }
+  }
 
   const feeds = foundationRhythmIds(item.rhythm)
     .map(id => foundationCatalogue.find(foundation => foundation.id === id))
     .filter((foundation): foundation is (typeof foundationCatalogue)[number] => Boolean(foundation));
+  const rows: { date: string; occurrence: WeeklyReviewOccurrence | null; key: string }[] = [];
+  for (const date of [...item.occurrenceDates].sort((left, right) => left.localeCompare(right))) {
+    const matching = occurrences.filter(occurrence => occurrence.date === date);
+    if (matching.length === 0) rows.push({ date, occurrence: null, key: `${date}:unavailable` });
+    else matching.forEach((occurrence, index) => rows.push({
+      date,
+      occurrence,
+      key: `${date}:${index}`
+    }));
+  }
 
   return (
     <dialog
@@ -48,10 +113,10 @@ export function SurveyRhythmPeriodSheet({
       aria-labelledby="survey-period-sheet-title"
       onCancel={event => {
         event.preventDefault();
-        onClose();
+        closeDetails();
       }}
       onClick={event => {
-        if (event.target === event.currentTarget) onClose();
+        if (event.target === event.currentTarget) closeDetails();
       }}
     >
       <header className="survey-period-sheet__heading">
@@ -59,7 +124,14 @@ export function SurveyRhythmPeriodSheet({
           <p>{periodLabel}</p>
           <h2 id="survey-period-sheet-title">{item.rhythm.title}</h2>
         </div>
-        <button type="button" className="btn mini ghost" onClick={onClose}>Close</button>
+        <button
+          ref={backButtonRef}
+          type="button"
+          className="btn mini ghost"
+          onClick={closeDetails}
+        >
+          <span aria-hidden="true">← </span>Back to Review
+        </button>
       </header>
       <div className="survey-period-sheet__score">
         <span>Period score</span>
@@ -116,6 +188,39 @@ export function SurveyRhythmPeriodSheet({
             </span>
           </div>
         ))}
+      </section>
+      <section className="survey-period-sheet__history" aria-labelledby="survey-period-history-heading">
+        <h3 id="survey-period-history-heading">Occurrence history</h3>
+        {rows.length > 0
+          ? (
+            <ol>
+              {rows.map(({ date, occurrence, key }) => {
+                return (
+                  <li
+                    className={`survey-period-sheet__history-row${occurrence ? ` is-${occurrence.status}` : ' is-unavailable'}`}
+                    key={key}
+                  >
+                    <time dateTime={date}>{fullDate(date)}</time>
+                    {occurrence?.timeLabel && <span>Scheduled · {occurrence.timeLabel}</span>}
+                    <strong>{occurrence?.status === 'tended'
+                      ? 'Tended'
+                      : occurrence?.status === 'missed'
+                        ? 'Missed'
+                        : occurrence?.status === 'open'
+                          ? 'Open'
+                          : 'Unavailable'}</strong>
+                    {occurrence?.completionDate && (
+                      <span>
+                        Tended {fullDate(occurrence.completionDate)}
+                        {occurrence.completionTimeLabel ? ` · ${occurrence.completionTimeLabel}` : ''}
+                      </span>
+                    )}
+                  </li>
+                );
+              })}
+            </ol>
+          )
+          : <p className="survey-period-sheet__unavailable">No scheduled occurrences are available for this period.</p>}
       </section>
       <section className="survey-period-sheet__comparison" aria-labelledby="survey-period-comparison-heading">
         <h3 id="survey-period-comparison-heading">Compared with the prior period</h3>

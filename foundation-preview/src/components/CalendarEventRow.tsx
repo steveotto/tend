@@ -1,3 +1,4 @@
+import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { CalendarEvent } from '../domain/calendar-events.ts';
 import { formatCalendarEventPresentation } from '../domain/calendar-event-presentation.ts';
@@ -17,6 +18,7 @@ type CalendarEventRowProps = {
     eventAction?: ReactNode;
     eventContext?: string;
     eventDetails?: ReactNode;
+    expandable?: boolean;
   }
   | {
     event?: never;
@@ -54,6 +56,8 @@ function formatPersonOccasionPresentation(occasion: PersonOccasion) {
 }
 
 export function CalendarEventRow(props: CalendarEventRowProps) {
+  const [expanded, setExpanded] = useState(false);
+  const detailsId = useId();
   if (props.occasion) {
     const { occasion, person, onPersonSelect } = props;
     const presentation = formatPersonOccasionPresentation(occasion);
@@ -93,6 +97,49 @@ export function CalendarEventRow(props: CalendarEventRowProps) {
   const { event, now, timeZone, eventAction, eventContext, eventDetails } = props;
   if (!event) return null;
   const presentation = formatCalendarEventPresentation(event, now, timeZone);
+  if (props.expandable) {
+    return (
+      <li
+        className={`calendar-event calendar-event--expandable${presentation.isPast ? ' calendar-event--past' : ''}`}
+        data-calendar-event-id={event.id}
+      >
+        <button
+          type="button"
+          className="calendar-event__expand-toggle"
+          aria-expanded={expanded}
+          aria-controls={detailsId}
+          aria-label={`${event.title}, ${presentation.dateTime}. ${expanded ? 'Hide' : 'Show'} event details`}
+          onClick={() => setExpanded(value => !value)}
+        >
+          <span className="calendar-event__expand-title">
+            <strong>{event.title}</strong>
+            <span className={`calendar-event__expand-chevron${expanded ? ' is-expanded' : ''}`} aria-hidden="true">
+              <svg viewBox="0 0 16 16" focusable="false">
+                <path d="m5 6 3 3 3-3" />
+              </svg>
+            </span>
+          </span>
+          <time className="calendar-event__date-tile" dateTime={new Date(event.startsAt).toISOString()}>
+            <span className="calendar-event__month">{presentation.month}</span>
+            <span className="calendar-event__day">{presentation.day}</span>
+          </time>
+        </button>
+        {expanded && (
+          <div className="calendar-event__expanded-details" id={detailsId}>
+            <p className="calendar-event__date-time">{presentation.dateTime}</p>
+            <p className="calendar-event__calendar-name">Calendar · {event.sourceName}</p>
+            {eventContext && eventContext !== event.sourceName && (
+              <p className="calendar-event__context">{eventContext}</p>
+            )}
+            {event.location && <p className="calendar-event__location">Location · {event.location}</p>}
+            {event.description && <p className="calendar-event__description">{event.description}</p>}
+            {eventDetails && <div className="calendar-event__planning-details">{eventDetails}</div>}
+          </div>
+        )}
+        {eventAction && <div className="calendar-event__expand-footer">{eventAction}</div>}
+      </li>
+    );
+  }
   return (
     <li className={`calendar-event${presentation.isPast ? ' calendar-event--past' : ''}${eventAction ? ' calendar-event--with-action' : ''}${eventDetails ? ' calendar-event--ahead' : ''}`}>
       <time className="calendar-event__date-tile" dateTime={new Date(event.startsAt).toISOString()}>

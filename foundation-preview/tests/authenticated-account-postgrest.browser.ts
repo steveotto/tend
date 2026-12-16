@@ -6,7 +6,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Locator } from 'playwright';
 import { launchTestBrowser } from './browser-runtime.ts';
-import { parsePreviewBackup } from '../src/domain/preview-state.ts';
+import { todayRhythms } from '../src/domain/preview-data.ts';
+import {
+  createPreviewEnvelope,
+  parsePreviewBackup
+} from '../src/domain/preview-state.ts';
+import { createRhythmSeason } from '../src/domain/rhythm-seasons.ts';
 
 const userId = process.env.TEND_E2E_USER_ID;
 const token = process.env.TEND_E2E_TOKEN;
@@ -39,9 +44,24 @@ type BrowserSnooze = {
 type BrowserRhythm = {
   id: string;
   title?: string;
+  schedule?: Record<string, unknown>;
   completionHistory?: unknown[];
   priority?: { startDate?: string };
   snoozePeriods?: BrowserSnooze[];
+};
+type BrowserCompletion = {
+  id: string;
+  rhythmId: string;
+  effectiveDate: string;
+  completedAt?: string;
+  recordedAt?: string;
+};
+type BrowserWorkoutLog = {
+  id: string;
+  date: string;
+  rhythmId?: string;
+  rhythmOccurrence?: string;
+  completionId?: string;
 };
 type BrowserSetting = { sourceId: string; leadTime?: { kind?: string } };
 type BrowserPlan = {
@@ -69,6 +89,8 @@ type BrowserEnvelope = {
     planningSettings: BrowserSetting[];
     planningPlans: BrowserPlan[];
     completedRhythmIds: string[];
+    datedRhythmCompletions?: BrowserCompletion[];
+    strength?: { workouts: BrowserWorkoutLog[] };
   };
 };
 type BrowserAccountRow = {
@@ -709,6 +731,304 @@ try {
     plan.linkedSparkId === 'spark-backup-compatibility'
   ));
 
+  const reviewSeedRow = await accountRow();
+  const reviewSeedState = JSON.parse(JSON.stringify(reviewSeedRow.state)) as Record<string, unknown>;
+  const reviewRhythmIds = [
+    'user-rhythm-00000000-0000-4000-8000-000000000031',
+    'user-rhythm-00000000-0000-4000-8000-000000000032'
+  ];
+  const reviewWorkoutRhythmId = 'user-rhythm-00000000-0000-4000-8000-000000000033';
+  const reviewWorkoutId = 'review-workout-synthetic-001';
+  const parsedReviewSeed = parsePreviewBackup(
+    JSON.stringify(reviewSeedState.tend2AuthenticatedEnvelope),
+    '2026-12-19'
+  );
+  assert.ok(parsedReviewSeed.valid, 'The authenticated review seed is a valid current envelope.');
+  const reviewData = parsedReviewSeed.envelope.data;
+  reviewData.savedRhythms = reviewRhythmIds.map(id => ({
+    id,
+    title: 'Synthetic Review completion',
+    description: 'Synthetic daily Rhythm for authenticated Review completion checks.',
+    cadence: 'Daily',
+    timeLabel: 'Morning',
+    timeOfDay: 'morning',
+    schedule: { frequency: 'daily' },
+    scoring: {
+      trackingStartDate: '2026-12-01',
+      timeZone: 'UTC',
+      scheduleHistory: [
+        createRhythmSeason(id, '2026-12-01', { frequency: 'daily' }, 'morning')
+      ]
+    },
+    personIds: [],
+    categoryIds: [],
+    snoozePeriods: []
+  }));
+  reviewData.savedRhythms.push({
+    id: reviewWorkoutRhythmId,
+    title: 'Synthetic Review workout Rhythm',
+    description: 'Synthetic workout Rhythm for authenticated Review completion checks.',
+    cadence: 'Daily',
+    timeLabel: 'Morning',
+    timeOfDay: 'morning',
+    schedule: { frequency: 'daily' },
+    scoring: {
+      trackingStartDate: '2026-12-01',
+      timeZone: 'UTC',
+      scheduleHistory: [
+        createRhythmSeason(reviewWorkoutRhythmId, '2026-12-01', { frequency: 'daily' }, 'morning')
+      ]
+    },
+    createdLocalDate: '2026-12-01',
+    createdTimeZone: 'UTC',
+    personIds: [],
+    categoryIds: ['health'],
+    healthLogCapability: 'workout',
+    primaryFoundationId: 'health-strength',
+    secondaryFoundationIds: [],
+    snoozePeriods: []
+  });
+  const reviewWorkouts = ['Synthetic Review workout', 'Synthetic Recovery workout'].map((name, index) => ({
+    id: `${reviewWorkoutId}-${index + 1}`,
+    name,
+    muscleIds: ['chest' as const],
+    sharedWith: [],
+    exercises: [{
+      id: `${reviewWorkoutId}-exercise-${index + 1}`,
+      name: 'Bench Press',
+      muscleIds: ['chest' as const],
+      equipment: 'Barbell',
+      loadMeaning: 'total' as const,
+      restDurationSeconds: 180,
+      sets: [{
+        id: `${reviewWorkoutId}-set-${index + 1}`,
+        targetReps: 8,
+        targetLoad: { kind: 'external' as const, meaning: 'total' as const, value: 100, unit: 'lb' as const }
+      }]
+    }]
+  }));
+  reviewData.strength.savedWorkouts = reviewWorkouts;
+  reviewData.strength.rhythmModes = [{
+    rhythmId: reviewWorkoutRhythmId,
+    mode: 'specific',
+    workoutId: reviewWorkouts[0]!.id
+  }];
+  reviewData.completedRhythmIds = [];
+  reviewData.datedRhythmCompletions = [];
+  reviewData.activeRhythmCompletions = [];
+  reviewData.rhythmCompletionOverrides = [];
+  reviewData.removedSeedCompletionIds = [];
+  reviewData.rhythmHistoryIds = [...reviewRhythmIds, reviewWorkoutRhythmId];
+  reviewData.archivedRhythmIds = todayRhythms.map(rhythm => rhythm.id);
+  reviewSeedState.tend2AuthenticatedEnvelope = createPreviewEnvelope(reviewData);
+  await saveSyntheticState(reviewSeedRow, reviewSeedState);
+  await page.reload();
+  await page.getByRole('button', { name: 'Survey' }).waitFor();
+  await page.getByRole('button', { name: 'Survey', exact: true }).click();
+  await page.getByRole('tab', { name: 'Review', exact: true }).click();
+
+  const reviewResults = page.getByRole('region', { name: 'Rhythm occurrence list' });
+  await reviewResults.getByText('Synthetic Review completion', { exact: true }).first().waitFor();
+  let openStatusTab = reviewResults.getByRole('tab', { name: /^Open/ });
+  await openStatusTab.waitFor();
+  await openStatusTab.click();
+  assert.equal(await reviewResults.locator('[data-weekly-review-rhythm-id]')
+    .filter({ hasText: 'Synthetic Review completion' }).count(), 2,
+  'Rhythms with the same title remain separate groups by stable ID.');
+
+  const firstReviewCard = () => reviewResults.locator(
+    `[data-weekly-review-rhythm-id="${reviewRhythmIds[0]}"]`
+  );
+  const secondReviewCard = () => reviewResults.locator(
+    `[data-weekly-review-rhythm-id="${reviewRhythmIds[1]}"]`
+  );
+  await firstReviewCard().getByRole('button', { name: /Show details/ }).click();
+  await secondReviewCard().getByRole('button', { name: /Show details/ }).click();
+  assert.equal(await reviewResults.locator('.weekly-review__occurrence').count(), 3,
+    'The Open list retains each individual occurrence despite grouping by Rhythm.');
+  const openTendButton = firstReviewCard().locator('.weekly-review__tend-occurrence');
+  assert.equal(await openTendButton.count(), 1, await firstReviewCard().innerText());
+  assert.match(await openTendButton.getAttribute('aria-label') ?? '', /Dec 19, 2026/);
+  await openTendButton.click();
+  const openDateInput = page.getByLabel('Date') as Locator;
+  assert.equal(await openDateInput.inputValue(), '2026-12-19');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.locator('dialog[open]').waitFor({ state: 'detached' });
+  await page.getByRole('button', {
+    name: 'Dismiss scoring feedback for Synthetic Review completion'
+  }).click();
+  saved = await waitForAccount(row => accountEnvelope(row).data.datedRhythmCompletions?.some(item =>
+    item.rhythmId === reviewRhythmIds[0] && item.effectiveDate === '2026-12-19'
+  ) ?? false, 'the Open Review occurrence to sync through authenticated PostgREST');
+  let reviewCompletions = accountEnvelope(saved).data.datedRhythmCompletions ?? [];
+  const openCompletion = reviewCompletions.find(item =>
+    item.rhythmId === reviewRhythmIds[0] && item.effectiveDate === '2026-12-19'
+  );
+  assert.ok(openCompletion?.completedAt && openCompletion.recordedAt);
+  assert.ok(await secondReviewCard().isVisible(),
+    'Tending one occurrence does not complete the other Rhythm with the same title.');
+  openStatusTab = reviewResults.getByRole('tab', { name: /^Open/ });
+  assert.equal(await reviewResults.locator('[data-weekly-review-rhythm-id]')
+    .filter({ hasText: 'Synthetic Review completion' }).count(), 1);
+
+  const missedStatusTab = reviewResults.getByRole('tab', { name: /^Missed/ });
+  await missedStatusTab.click();
+  const missedReviewCard = firstReviewCard();
+  const missedExpandButton = missedReviewCard.getByRole('button', { name: /Show details/ });
+  if (await missedExpandButton.isVisible()) await missedExpandButton.click();
+  const secondMissedExpand = secondReviewCard().getByRole('button', { name: /Show details/ });
+  if (await secondMissedExpand.isVisible()) await secondMissedExpand.click();
+  assert.equal(await reviewResults.locator('.weekly-review__occurrence').count(), 15,
+    'Missed rows count individual occurrences across the selected week.');
+  const missedOccurrenceRow = missedReviewCard.locator(
+    '.weekly-review__occurrence[data-weekly-review-key$=":2026-12-18"]'
+  );
+  const missedTendButton = missedOccurrenceRow.locator('.weekly-review__tend-occurrence');
+  assert.equal(await missedTendButton.count(), 1, await missedReviewCard.innerText());
+  assert.match(await missedTendButton.getAttribute('aria-label') ?? '', /Dec 18, 2026/);
+  await missedTendButton.click();
+  assert.equal(await (page.getByLabel('Date') as Locator).inputValue(), '2026-12-18');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.locator('dialog[open]').waitFor({ state: 'detached' });
+  await page.getByRole('button', {
+    name: 'Dismiss scoring feedback for Synthetic Review completion'
+  }).click();
+  saved = await waitForAccount(row => accountEnvelope(row).data.datedRhythmCompletions?.some(item =>
+    item.rhythmId === reviewRhythmIds[0]
+      && item.effectiveDate === '2026-12-18'
+      && item.recordedAt?.startsWith('2026-12-19')
+  ) ?? false, 'the historical Missed occurrence and its separate save timestamp to sync');
+  reviewCompletions = accountEnvelope(saved).data.datedRhythmCompletions ?? [];
+  const historicalCompletion = reviewCompletions.find(item =>
+    item.rhythmId === reviewRhythmIds[0] && item.effectiveDate === '2026-12-18'
+  );
+  assert.ok(historicalCompletion?.completedAt && historicalCompletion.recordedAt);
+  assert.equal(historicalCompletion.effectiveDate, '2026-12-18');
+  assert.match(historicalCompletion.recordedAt, /^2026-12-19/,
+    'A historical occurrence keeps its scheduled date distinct from when it was recorded.');
+
+  const workoutReviewCard = reviewResults.locator(
+    `[data-weekly-review-rhythm-id="${reviewWorkoutRhythmId}"]`
+  );
+  const workoutExpandButton = workoutReviewCard.getByRole('button', { name: /Show details/ });
+  if (await workoutExpandButton.isVisible()) await workoutExpandButton.click();
+  const missedWorkoutTendButton = workoutReviewCard
+    .locator('.weekly-review__occurrence[data-weekly-review-key$=":2026-12-18"]')
+    .locator('.weekly-review__tend-occurrence');
+  assert.equal(await missedWorkoutTendButton.count(), 1);
+  await missedWorkoutTendButton.click();
+  const workoutLogDialog = page.getByRole('dialog', { name: 'Log workout' });
+  await workoutLogDialog.waitFor();
+  assert.equal(await (workoutLogDialog.getByLabel('Workout date') as Locator).inputValue(), '2026-12-18');
+  await workoutLogDialog.getByRole('button', { name: 'Save workout' }).click();
+  await workoutLogDialog.waitFor({ state: 'detached' });
+  await page.getByRole('button', {
+    name: 'Dismiss scoring feedback for Synthetic Review workout Rhythm'
+  }).click();
+  saved = await waitForAccount(row => accountEnvelope(row).data.strength?.workouts.some(log =>
+    log.rhythmId === reviewWorkoutRhythmId
+      && log.rhythmOccurrence === '2026-12-18'
+      && log.completionId !== undefined
+  ) ?? false, 'the Review historical workout and linked completion to sync');
+  const savedWorkoutLog = accountEnvelope(saved).data.strength?.workouts.find(log =>
+    log.rhythmId === reviewWorkoutRhythmId
+  );
+  assert.ok(savedWorkoutLog);
+  assert.equal(savedWorkoutLog.date, '2026-12-18');
+  assert.equal(savedWorkoutLog.rhythmOccurrence, '2026-12-18');
+  const workoutCompletion = accountEnvelope(saved).data.datedRhythmCompletions?.find(item =>
+    item.id === savedWorkoutLog.completionId
+  );
+  assert.equal(workoutCompletion?.effectiveDate, '2026-12-18');
+  assert.match(workoutCompletion?.recordedAt ?? '', /^2026-12-19/,
+    'The workout occurrence date remains distinct from its actual save date.');
+
+  await reviewResults.getByRole('tab', { name: /^Tended/ }).click();
+  const historicalUndo = firstReviewCard().getByRole('button', {
+    name: /Undo Tend for Synthetic Review completion on .*Dec 18, 2026/
+  });
+  await historicalUndo.click();
+  saved = await waitForAccount(row => !(accountEnvelope(row).data.datedRhythmCompletions ?? []).some(item =>
+    item.rhythmId === reviewRhythmIds[0] && item.effectiveDate === '2026-12-18'
+  ), 'Review Undo to remove only the historical completion');
+  assert.ok((accountEnvelope(saved).data.datedRhythmCompletions ?? []).some(item =>
+    item.rhythmId === reviewRhythmIds[0] && item.effectiveDate === '2026-12-19'
+  ), 'Undoing a historical completion preserves the separate Open completion.');
+
+  await page.reload();
+  await page.getByRole('button', { name: 'Survey' }).waitFor();
+  const secondClient = await context.newPage();
+  await secondClient.clock.install({ time: new Date('2026-12-19T12:00:00.000Z') });
+  await secondClient.goto(`${appUrl}/app-preview`);
+  await secondClient.getByRole('button', { name: 'Survey' }).waitFor();
+  await secondClient.getByRole('button', { name: 'Survey', exact: true }).click();
+  await secondClient.getByRole('tab', { name: 'Review', exact: true }).click();
+  const secondClientReview = secondClient.getByRole('region', { name: 'Rhythm occurrence list' });
+  await secondClientReview.getByRole('tab', { name: /^Tended/ }).waitFor();
+
+  const staleClientRow = await accountRow();
+  const staleClientState = JSON.parse(JSON.stringify(staleClientRow.state)) as Record<string, unknown>;
+  const secondClientMissed = secondClientReview.getByRole('tab', { name: /^Missed/ });
+  await secondClientMissed.click();
+  const secondClientCard = secondClient.locator(
+    `[data-weekly-review-rhythm-id="${reviewRhythmIds[0]}"]`
+  );
+  const secondClientExpand = secondClientCard.getByRole('button', { name: /Show details/ });
+  if (await secondClientExpand.isVisible()) await secondClientExpand.click();
+  await secondClientCard.getByRole('button', {
+    name: /Tend Synthetic Review completion occurrence on .*Dec 17, 2026/
+  }).click();
+  await secondClient.getByRole('button', { name: 'Save', exact: true }).click();
+  saved = await waitForAccount(row => accountEnvelope(row).data.datedRhythmCompletions?.some(item =>
+    item.rhythmId === reviewRhythmIds[0] && item.effectiveDate === '2026-12-17'
+  ) ?? false, 'a second authenticated client completion to sync');
+
+  const staleSave = await fetch(`${postgrestUrl}/rpc/tend_save_user_state`, {
+    method: 'POST',
+    headers: {
+      authorization: `Bearer ${token}`,
+      'content-type': 'application/json'
+    },
+    body: JSON.stringify({
+      p_state: staleClientState,
+      p_expected_revision: staleClientRow.revision,
+      p_schema_version: 1
+    })
+  });
+  assert.ok(staleSave.status >= 400 && staleSave.status < 500,
+    'A stale authenticated client cannot overwrite a concurrent completion.');
+  assert.match(await staleSave.text(), /Stale revision/);
+  const afterStaleReviewSave = await accountRow();
+  assert.equal(afterStaleReviewSave.revision, saved.revision);
+  reviewCompletions = accountEnvelope(afterStaleReviewSave).data.datedRhythmCompletions ?? [];
+  assert.ok(reviewCompletions.some(item =>
+    item.rhythmId === reviewRhythmIds[0] && item.effectiveDate === '2026-12-17'
+  ));
+  assert.ok(reviewCompletions.some(item =>
+    item.rhythmId === reviewRhythmIds[0] && item.effectiveDate === '2026-12-19'
+  ));
+  assert.equal(reviewCompletions.some(item =>
+    item.rhythmId === reviewRhythmIds[0] && item.effectiveDate === '2026-12-18'
+  ), false);
+  await secondClient.close();
+  await page.reload();
+  await page.getByRole('button', { name: 'Survey' }).waitFor();
+  await page.getByRole('button', { name: 'Survey', exact: true }).click();
+  await page.getByRole('tab', { name: 'Review', exact: true }).click();
+  const reloadedReview = page.getByRole('region', { name: 'Rhythm occurrence list' });
+  await reloadedReview.getByRole('tab', { name: /^Tended/ }).click();
+  const reloadedFirstCard = reloadedReview.locator(
+    `[data-weekly-review-rhythm-id="${reviewRhythmIds[0]}"]`
+  );
+  const reloadedExpand = reloadedFirstCard.getByRole('button', { name: /Show details/ });
+  if (await reloadedExpand.isVisible()) await reloadedExpand.click();
+  await page.locator(
+    `.weekly-review__occurrence[data-weekly-review-key^="${reviewRhythmIds[0]}:2026-12-17"]`
+  ).waitFor();
+  assert.equal(await page.locator(
+    `.weekly-review__occurrence[data-weekly-review-key^="${reviewRhythmIds[0]}:2026-12-18"]`
+  ).count(), 0);
+
   await page.getByRole('button', { name: 'Open settings menu' }).click();
   const settings = page.getByRole('dialog', { name: 'Settings' });
   await settings.getByRole('button', { name: 'Save & sync' }).click();
@@ -721,8 +1041,6 @@ try {
   await page.getByRole('button', { name: 'View backup' }).first().waitFor({ timeout: 15_000 });
   const viewButtons = page.getByRole('button', { name: 'View backup' });
   const availableBackupDetails: string[] = [];
-  console.error(`Synthetic backup page text: ${(await page.locator('body').innerText()).slice(-1500).replace(/\s+/g, ' ')}`);
-  console.error(`Synthetic backup view buttons: ${await viewButtons.count()}`);
   for (let index = 0; index < await viewButtons.count(); index += 1) {
     await viewButtons.nth(index).click();
     const detail = page.getByRole('dialog', { name: 'Backup details' });
@@ -830,7 +1148,7 @@ try {
   assert.match(rejectedBody, /TEND_COMPATIBILITY:/);
   assert.equal((await accountRow()).revision, restored.revision, 'Rejected older-client writes do not advance revision.');
 
-  console.log('PASS: synthetic browser sign-in, real PostgREST save/reload, Snooze/priority conflict and snapshot, explicit legacy Spark link and archived-link restore, planning/Spark persistence, completion history, Add next step, synced planning-step deletion without source or unrelated history changes, confirmed v65 upgrade restore, immutable source, safety copy, and old-client rejection.');
+  console.log('PASS: synthetic authenticated Review Open/Missed and specialized workout completion, occurrence counts and stable-ID grouping, scheduled versus recorded dates, Undo, cross-tab reload, stale-client rejection without history overwrite, plus PostgREST Snooze, Priority, planning/Spark lifecycle, linked-step deletion, backup restore, immutable source, safety copy, and old-client compatibility.');
 } finally {
   await context.close();
   await browser.close();
