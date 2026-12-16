@@ -36,6 +36,7 @@ export type SurveyAheadSelection = {
   thisWeek: readonly SurveyAheadItem[];
   timeToPlan: readonly SurveyAheadItem[];
   laterThisYear: readonly SurveyAheadItem[];
+  allRhythmOccurrences?: readonly SurveyAheadItem[];
   yearEndDate: string;
 };
 
@@ -204,6 +205,11 @@ export function selectSurveyAhead(input: {
 
   groups.later = [...laterByRhythmId.values()];
   for (const items of Object.values(groups)) items.sort(itemSort);
+  const allRhythmOccurrences = [
+    ...groups['this-week'],
+    ...groups.plan,
+    ...groups.later
+  ].filter(item => item.kind === 'rhythm');
   const priorityItems = new Map<string, SurveyAheadItem>();
   for (const item of [...groups['this-week'], ...groups.plan, ...groups.later]) {
     const rhythm = item.rhythm;
@@ -226,6 +232,7 @@ export function selectSurveyAhead(input: {
     thisWeek: groups['this-week'],
     timeToPlan: groups.plan,
     laterThisYear: groups.later,
+    allRhythmOccurrences,
     yearEndDate
   };
 }

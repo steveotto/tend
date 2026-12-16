@@ -20,14 +20,11 @@ import type { DatedRhythmCompletion, RhythmCompletionRecord } from '../domain/rh
 import type { RhythmSeasonEditDraft } from '../domain/rhythm-season-edit.ts';
 import type { RhythmSeasonDeletionUndo } from '../domain/rhythm-season-delete.ts';
 import { RhythmMetadataIcon } from './RhythmMetadataIcon.tsx';
-import { formatScore } from '../domain/score-display.ts';
 import { foundationRhythmIds } from '../domain/foundation-rhythm-associations.ts';
 import type { Destination } from './AppNavigation.tsx';
 import { RhythmAssociationRows } from './RhythmAssociationRows.tsx';
 import { rhythmTimeLabel } from '../domain/rhythm-schedule.ts';
 import { useRhythmTimeOptions } from './TimeBlocksContext.tsx';
-import { useScoreTone } from './ScoreColorSettings.tsx';
-import { rhythmHealthScore } from '../domain/rhythm-scoring.ts';
 import { isRhythmPriorityActiveOnDate } from '../domain/rhythm-priority.ts';
 import { activeRhythmSnooze } from '../domain/rhythm-snooze.ts';
 import type { RhythmScoreResult } from '../domain/rhythm-scoring.ts';
@@ -36,6 +33,9 @@ import { RhythmActivityMetadata } from './StrengthRhythmMetadata.tsx';
 import { useScrollLock } from '../hooks/useScrollLock.ts';
 import { RhythmPriorityIndicator } from './RhythmPriorityStar.tsx';
 import { RhythmSnoozeIndicator } from './RhythmSnoozeIndicator.tsx';
+import { formatScore } from '../domain/score-display.ts';
+import { useScoreTone } from './ScoreColorSettings.tsx';
+import { rhythmHealthScore } from '../domain/rhythm-scoring.ts';
 
 type InlineCompletionActionsContext = {
   actionLabel: string | undefined;
@@ -50,6 +50,8 @@ type RhythmDetailsDialogProps = {
   healthWorkoutSetting?: { mode: StrengthMode; workoutName?: string };
   inline?: boolean;
   suppressHeaderTitleStatus?: boolean;
+  suppressInlineTitle?: boolean;
+  suppressInlineHistoryAction?: boolean;
   presentation?: 'default' | 'full-card';
   initialView?: 'details' | 'history';
   statusLabel?: string;
@@ -97,6 +99,44 @@ type RhythmDetailsDialogProps = {
   onClose: () => void;
 };
 
+export function RhythmHistoryControl({
+  rhythm,
+  rhythmScores,
+  inline = false,
+  onActivate
+}: {
+  rhythm: RhythmPreview;
+  rhythmScores?: ReadonlyMap<string, RhythmScoreResult>;
+  inline?: boolean;
+  onActivate: (event: MouseEvent<HTMLButtonElement>) => void;
+}) {
+  const scoreTone = useScoreTone();
+  const healthScore = rhythmHealthScore(rhythmScores?.get(rhythm.id));
+
+  return (
+    <button
+      type="button"
+      className="today-rhythm-details__history-button"
+      data-score-tone={inline ? scoreTone(healthScore) : undefined}
+      aria-label={inline
+        ? `View scores and history for ${rhythm.title}, Health ${healthScore === null
+          ? 'unavailable'
+          : `${formatScore(healthScore)} out of 100`}`
+        : `View scores and history for ${rhythm.title}`}
+      onClick={onActivate}
+    >
+      <span className="rhythm-card__history-content">
+        <RhythmMetadataIcon kind="history" />
+        {inline && (
+          <span className={`today-rhythm-details__history-score${healthScore !== null && Number.isFinite(healthScore) ? ' score-number-badge' : ''}`}>
+            {formatScore(healthScore)}
+          </span>
+        )}
+      </span>
+    </button>
+  );
+}
+
 export function RhythmDetailsDialog({
   rhythm,
   evaluationInstant,
@@ -131,6 +171,8 @@ export function RhythmDetailsDialog({
   embedded = false,
   inline = false,
   suppressHeaderTitleStatus = false,
+  suppressInlineTitle = false,
+  suppressInlineHistoryAction = false,
   presentation = 'default',
   initialView = 'details',
   statusLabel,
@@ -143,7 +185,6 @@ export function RhythmDetailsDialog({
   headingId,
   onClose
 }: RhythmDetailsDialogProps) {
-  const scoreTone = useScoreTone();
   const timeOptions = useRhythmTimeOptions();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -217,7 +258,6 @@ export function RhythmDetailsDialog({
   const asOfDate = localDateInTimeZone(statusInstant, scoringTimeZone);
   const prioritized = isRhythmPriorityActiveOnDate(rhythm.priority, asOfDate);
   const snoozePeriod = activeRhythmSnooze(rhythm.snoozePeriods, statusInstant);
-  const currentHealthScore = rhythmHealthScore(rhythmScores?.get(rhythm.id));
   const usesRegularTend = rhythm.healthLogCapability === 'none';
   const configuredActionLabels = rhythm.healthLogCapability === 'workout'
     ? { action: 'Workout', accessible: 'Start workout', completed: 'Logged' }
@@ -271,28 +311,30 @@ export function RhythmDetailsDialog({
       })
     : completionAction;
   const hasAssociations = hasPeople || hasCategories || hasFoundationLinks;
+  const hasInlineDescription = Boolean(rhythm.description?.trim());
   const historyAction = (
-    <button
-      type="button"
-      className="today-rhythm-details__history-button"
-      data-score-tone={inline ? scoreTone(currentHealthScore) : undefined}
-      aria-label={inline
-        ? `View scores and history for ${rhythm.title}, Health ${currentHealthScore === null
-          ? 'unavailable'
-          : `${formatScore(currentHealthScore)} out of 100`}`
-        : `View scores and history for ${rhythm.title}`}
-      onClick={inline ? event => onHistory?.(event) : () => setShowHistory(true)}
-    >
-      <span className="rhythm-card__history-content">
-        <RhythmMetadataIcon kind="history" />
-        {inline && (
-          <span className={`today-rhythm-details__history-score${currentHealthScore !== null && Number.isFinite(currentHealthScore) ? ' score-number-badge' : ''}`}>
-            {formatScore(currentHealthScore)}
-          </span>
-        )}
-      </span>
-    </button>
+    <RhythmHistoryControl
+      rhythm={rhythm}
+      {...(rhythmScores ? { rhythmScores } : {})}
+      inline={inline}
+        onActivate={event => {
+          if (inline) onHistory?.(event);
+          else setShowHistory(true);
+        }}
+    />
   );
+  const suppressInlineHeading = suppressHeaderTitleStatus || suppressInlineTitle;
+  const showEmptyTitlelessHeader = inline
+    && suppressInlineHeading
+    && suppressInlineHistoryAction
+    && !hasInlineDescription
+    && !prioritized
+    && !snoozePeriod;
+  const showInlineTitleRow = !suppressInlineHeading
+    || prioritized
+    || Boolean(snoozePeriod)
+    || !suppressInlineHistoryAction;
+  const showHistoryAction = !suppressInlineHistoryAction;
   const showActionUndo = inline && undoPlacement === 'actions' && completed && Boolean(onUndo);
   const detailsActions = inline
     ? inlineCompletionActions && (
@@ -322,23 +364,23 @@ export function RhythmDetailsDialog({
       </span>
     </button>
   );
-  const hasInlineDescription = Boolean(rhythm.description?.trim());
-
   const surface = (
     <div className={`today-rhythm-details__surface${showCompletion ? ' today-rhythm-details__surface--completion' : ''}`}>
-        {!showHistory && (
+        {!showHistory && !showEmptyTitlelessHeader && (
         <header className={`today-rhythm-details__header${showCompletion ? ' today-rhythm-details__header--completion' : ''}`}>
           {!showHistory && !showCompletion && (
             <div className="today-rhythm-details__title-group">
               {inline
                 ? (
                   <div className="today-rhythm-details__title-copy">
-                    <div className={`today-rhythm-details__title-score-row${prioritized ? ' is-prioritized' : ''}`}>
-                      {!suppressHeaderTitleStatus && <h3 ref={titleRef} id={titleId}>{rhythm.title}</h3>}
-                      {!suppressHeaderTitleStatus && prioritized && <RhythmPriorityIndicator />}
-                      {!suppressHeaderTitleStatus && snoozePeriod && <RhythmSnoozeIndicator period={snoozePeriod} />}
-                      {historyAction}
-                    </div>
+                    {showInlineTitleRow && (
+                      <div className={`today-rhythm-details__title-score-row${prioritized ? ' is-prioritized' : ''}`}>
+                        {!suppressInlineHeading && <h3 ref={titleRef} id={titleId}>{rhythm.title}</h3>}
+                        {!suppressHeaderTitleStatus && prioritized && <RhythmPriorityIndicator />}
+                        {!suppressHeaderTitleStatus && snoozePeriod && <RhythmSnoozeIndicator period={snoozePeriod} />}
+                        {showHistoryAction && historyAction}
+                      </div>
+                    )}
                     {hasInlineDescription && (
                       <p className="today-rhythm-details__description">{rhythm.description}</p>
                     )}
@@ -514,7 +556,11 @@ export function RhythmDetailsDialog({
           : ''}${prioritized
           ? ' today-rhythm-details-dialog--prioritized'
           : ''}${snoozePeriod ? ' today-rhythm-details-dialog--snoozed' : ''}`}
-        {...(suppressHeaderTitleStatus
+        {...(suppressInlineHeading && suppressInlineHistoryAction
+          ? { 'data-titleless-inline-header': true }
+          : {})}
+        {...(prioritized || snoozePeriod ? { 'data-has-inline-status': true } : {})}
+        {...(suppressInlineHeading
           ? { 'aria-label': rhythm.title }
           : { 'aria-labelledby': titleId })}
       >

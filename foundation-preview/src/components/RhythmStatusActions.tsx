@@ -2,9 +2,9 @@ import { useId, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import type { RhythmPreview } from '../domain/preview-data.ts';
 import type { ResolvedRhythmPeriod } from '../domain/rhythm-period.ts';
+import { isRhythmPriorityActiveOnDate } from '../domain/rhythm-priority.ts';
 import { activeRhythmSnooze, rhythmPeriodsOverlap } from '../domain/rhythm-snooze.ts';
 import type { RhythmSnoozePeriod } from '../domain/rhythm-snooze.ts';
-import type { RhythmPriorityPeriod } from '../domain/rhythm-priority.ts';
 import { AnchoredPopover } from './AnchoredPopover.tsx';
 import { RhythmPeriodPicker } from './RhythmPeriodPicker.tsx';
 import { RhythmPriorityStar } from './RhythmPriorityStar.tsx';
@@ -23,11 +23,8 @@ type Props = {
     existingPeriodId?: string
   ) => string | null;
   onEndSnooze: (rhythmId: string, periodId: string) => string | null;
+  onActionMessage?: (message: string) => void;
 };
-
-function resolvedPeriod(period: RhythmPriorityPeriod | RhythmSnoozePeriod): ResolvedRhythmPeriod {
-  return { startDate: period.startDate, endDateExclusive: period.endDateExclusive };
-}
 
 function editableSnooze(rhythm: RhythmPreview, currentDate: string, instant: Date): RhythmSnoozePeriod | undefined {
   const active = activeRhythmSnooze(rhythm.snoozePeriods, instant);
@@ -45,119 +42,114 @@ export function RhythmStatusActions({
   onSetPriority,
   onEndPriority,
   onSetSnooze,
-  onEndSnooze
+  onEndSnooze,
+  onActionMessage
 }: Props) {
-  const priorityAnchor = useRef<HTMLButtonElement>(null);
   const snoozeAnchor = useRef<HTMLButtonElement>(null);
   const pickerId = useId();
-  const [editing, setEditing] = useState<'priority' | 'snooze' | null>(null);
+  const [editing, setEditing] = useState(false);
   const [actionError, setActionError] = useState('');
   const currentSnooze = activeRhythmSnooze(rhythm.snoozePeriods, evaluationInstant);
-  const priority = rhythm.priority;
+  const priorityActive = isRhythmPriorityActiveOnDate(rhythm.priority, currentDate);
   const snoozeToEdit = editableSnooze(rhythm, currentDate, evaluationInstant);
-  const anchorRef = editing === 'priority' ? priorityAnchor : snoozeAnchor;
+  const anchorRef = snoozeAnchor;
 
   function conflictFor(period: ResolvedRhythmPeriod): string | null {
-    if (editing === 'priority') {
-      const overlap = rhythm.snoozePeriods?.some(candidate =>
-        candidate.endedAt === undefined
-        && rhythmPeriodsOverlap(period, candidate)
-      );
-      return overlap
-        ? 'This period overlaps an existing Snooze. Confirm to end the overlapping Snooze period; it will not be restored automatically.'
-        : null;
-    }
-    if (editing === 'snooze' && priority && rhythmPeriodsOverlap(period, priority)) {
+    if (rhythm.priority && rhythmPeriodsOverlap(period, rhythm.priority)) {
       return 'This period overlaps Priority. Confirm to end the Priority period; it will not be restored automatically.';
     }
     return null;
   }
 
   function save(period: ResolvedRhythmPeriod, replaceConflict: boolean): string | null {
-    if (editing === 'priority') return onSetPriority(rhythm.id, period, replaceConflict);
-    if (editing === 'snooze') {
-      return onSetSnooze(rhythm.id, period, replaceConflict, snoozeToEdit?.id);
-    }
-    return null;
+    const error = onSetSnooze(rhythm.id, period, replaceConflict, snoozeToEdit?.id);
+    setActionError(error ?? '');
+    if (!error) onActionMessage?.(`Snoozed · ${rhythm.title}`);
+    return error;
   }
 
-  function endPriority() {
-    const error = onEndPriority(rhythm.id);
+  function togglePriority() {
+    const error = priorityActive
+      ? onEndPriority(rhythm.id)
+      : onSetPriority(rhythm.id, { startDate: currentDate, endDateExclusive: null }, true);
     setActionError(error ?? '');
-    if (!error) setEditing(null);
+    if (!error) {
+      onActionMessage?.(`${priorityActive ? 'Priority ended' : 'Prioritized'} · ${rhythm.title}`);
+    }
   }
 
   function endSnooze() {
-    const period = currentSnooze ?? snoozeToEdit;
-    if (period) {
-      const error = onEndSnooze(rhythm.id, period.id);
-      setActionError(error ?? '');
-      if (!error) setEditing(null);
-    }
+    if (!currentSnooze) return;
+    const error = onEndSnooze(rhythm.id, currentSnooze.id);
+    setActionError(error ?? '');
+    if (!error) onActionMessage?.(`Snooze ended · ${rhythm.title}`);
   }
 
   return (
     <div className="rhythm-status-actions">
       <button
-        ref={priorityAnchor}
         type="button"
-        className={`rhythm-status-actions__button rhythm-status-actions__button--priority${priority ? ' is-active' : ''}`}
-        aria-label={`${priority ? 'Edit priority period for' : 'Set priority for'} ${rhythm.title}`}
-        aria-pressed={Boolean(priority)}
-        title={`${priority ? 'Edit priority for' : 'Set priority for'} ${rhythm.title}`}
-        data-tooltip={`${priority ? 'Edit priority' : 'Set priority'}`}
-        aria-haspopup="dialog"
-        aria-expanded={editing === 'priority'}
-        aria-controls={editing === 'priority' ? pickerId : undefined}
-        onClick={() => setEditing('priority')}
+        className={`rhythm-status-actions__button rhythm-status-actions__button--priority${priorityActive ? ' is-active' : ''}`}
+        aria-label={`${priorityActive ? 'Turn off Priority for' : 'Prioritize'} ${rhythm.title}`}
+        aria-pressed={priorityActive}
+        title={`${priorityActive ? 'Prioritized' : 'Prioritize'} ${rhythm.title}`}
+        data-tooltip={priorityActive ? 'Turn off Priority' : 'Prioritize'}
+        onClick={togglePriority}
       >
-        <RhythmPriorityStar filled={Boolean(priority)} />
+        <RhythmPriorityStar filled={priorityActive} />
+        <span>{priorityActive ? 'Prioritized' : 'Prioritize'}</span>
       </button>
       <button
         ref={snoozeAnchor}
         type="button"
         className={`rhythm-status-actions__button rhythm-status-actions__button--snooze${currentSnooze ? ' is-active' : ''}`}
-        aria-label={`${currentSnooze ? 'Edit active Snooze for' : snoozeToEdit ? 'Edit Snooze period for' : 'Snooze'} ${rhythm.title}`}
+        aria-label={`${currentSnooze ? 'Resume' : snoozeToEdit ? 'Edit Snooze period for' : 'Snooze'} ${rhythm.title}`}
         aria-pressed={Boolean(currentSnooze)}
-        title={`${currentSnooze ? 'Edit active Snooze for' : snoozeToEdit ? 'Edit Snooze for' : 'Snooze'} ${rhythm.title}`}
-        data-tooltip={currentSnooze ? 'Edit Snooze' : snoozeToEdit ? 'Edit Snooze' : 'Snooze'}
-        aria-haspopup="dialog"
-        aria-expanded={editing === 'snooze'}
-        aria-controls={editing === 'snooze' ? pickerId : undefined}
-        onClick={() => setEditing('snooze')}
+        title={`${currentSnooze ? 'Resume' : snoozeToEdit ? 'Edit Snooze' : 'Snooze'} ${rhythm.title}`}
+        data-tooltip={currentSnooze ? 'Resume' : snoozeToEdit ? 'Edit Snooze' : 'Snooze'}
+        {...(!currentSnooze ? {
+          'aria-haspopup': 'dialog' as const,
+          'aria-expanded': editing,
+          'aria-controls': editing ? pickerId : undefined
+        } : {})}
+        onClick={() => currentSnooze ? endSnooze() : setEditing(true)}
       >
         <RhythmSnoozeMoon filled={Boolean(currentSnooze)} />
+        <span>{currentSnooze ? 'Snoozed' : 'Snooze'}</span>
       </button>
       {actionError && <p className="rhythm-status-actions__error" role="alert">{actionError}</p>}
       {editing && (
         <AnchoredPopover
           anchorRef={anchorRef as RefObject<HTMLElement | null>}
           id={pickerId}
-          label={`${editing === 'priority' ? 'Set priority' : 'Snooze'} for ${rhythm.title}`}
+          label={`Snooze ${rhythm.title}`}
           role="dialog"
           className="rhythm-period-popover"
           initialFocusSelector="input[type='radio']:checked"
-          onClose={() => setEditing(null)}
+          onClose={() => setEditing(false)}
         >
           <div className="rhythm-period-popover__content">
-            <h2>{editing === 'priority' ? 'Set priority period' : 'Snooze this Rhythm'}</h2>
+            <h2>Snooze this Rhythm</h2>
             <p className="rhythm-period-popover__rhythm">{rhythm.title}</p>
             <RhythmPeriodPicker
-              status={editing}
+              status="snooze"
               currentDate={currentDate}
-              {...(editing === 'priority' && priority
-                ? { initialPeriod: resolvedPeriod(priority) }
-                : editing === 'snooze' && snoozeToEdit
-                  ? { initialPeriod: resolvedPeriod(snoozeToEdit) }
-                  : {})}
+              {...(snoozeToEdit
+                ? { initialPeriod: { startDate: snoozeToEdit.startDate, endDateExclusive: snoozeToEdit.endDateExclusive } }
+                : {})}
               conflictForPeriod={conflictFor}
-              onCancel={() => setEditing(null)}
+              onCancel={() => setEditing(false)}
               onSave={save}
-              {...(editing === 'priority' && priority
-                ? { onEnd: endPriority }
-                : editing === 'snooze' && (currentSnooze || snoozeToEdit)
-                  ? { onEnd: endSnooze }
-                  : {})}
+              {...(snoozeToEdit && !currentSnooze ? {
+                onEnd: () => {
+                  const error = onEndSnooze(rhythm.id, snoozeToEdit.id);
+                  setActionError(error ?? '');
+                  if (!error) {
+                    onActionMessage?.(`Snooze ended · ${rhythm.title}`);
+                    setEditing(false);
+                  }
+                }
+              } : {})}
             />
           </div>
         </AnchoredPopover>

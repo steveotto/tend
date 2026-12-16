@@ -95,6 +95,12 @@ const getaway = rhythm(
   { frequency: 'yearly', month: 3, pattern: { kind: 'dayOfMonth', day: 12 } },
   amy
 );
+const completedWalk = rhythm(
+  'completed-walk',
+  'Take a quiet walk after dinner',
+  { frequency: 'weekly', weekdays: [5] },
+  amy
+);
 const event = (source: RhythmPreview, date: string, readyToPrepare = false) =>
   rhythmItem(source, date, readyToPrepare);
 const calendarEvent: CalendarEvent = {
@@ -140,7 +146,8 @@ const selection: SurveyAheadSelection = {
   ],
   timeToPlan: [
     event(outing, '2026-12-19', true),
-    event(getaway, '2027-03-12', true)
+    event(getaway, '2027-03-12', true),
+    event(completedWalk, '2026-12-18')
   ],
   laterThisYear: [],
   yearEndDate: '2026-12-31'
@@ -166,6 +173,25 @@ const spark: PersonSpark = {
   completed: false,
   completionHistory: []
 };
+const completedWalkPlan: PlanningPlan = {
+  id: 'plan-completed-walk',
+  sourceKind: 'rhythm',
+  sourceId: completedWalk.id,
+  occurrenceDate: '2026-12-18',
+  firstStep: 'Take a quiet walk after dinner',
+  revisitDate: '2026-12-17',
+  linkedSparkId: 'spark-completed-walk'
+};
+const completedWalkSpark: PersonSpark = {
+  id: 'spark-completed-walk',
+  ownerId: amy.id,
+  title: 'Take a quiet walk after dinner',
+  dueDate: '2026-12-17',
+  sharedWith: [],
+  archived: false,
+  completed: true,
+  completionHistory: [{ id: 'walk-completion', source: 'legacy' }]
+};
 const planningSettings: PlanningSetting[] = [{
   id: planningSettingId('rhythm', getaway.id),
   sourceKind: 'rhythm',
@@ -189,9 +215,9 @@ createRoot(document.getElementById('root')!).render(
         onEndSnooze: noOp
       }}
       planningSettings={planningSettings}
-      planningPlans={[plan]}
-      rhythmSources={[dateNight, reading, outing, snoozedRhythm, getaway]}
-      personSparks={[spark]}
+      planningPlans={[plan, completedWalkPlan]}
+      rhythmSources={[dateNight, reading, outing, snoozedRhythm, getaway, completedWalk]}
+      personSparks={[spark, completedWalkSpark]}
       onSavePlan={noOp}
       onAddPlanningSpark={noOp}
       onRestorePlanningSpark={noOp}

@@ -6181,11 +6181,20 @@ function PreviewWorkspace({
                           })}
                         occurrenceTab={weeklyReviewOccurrenceTab}
                         onOccurrenceTabChange={setWeeklyReviewOccurrenceTab}
+                        planning={{
+                          selection: aheadSelection,
+                          settings: previewData.planningSettings,
+                          plans: previewData.planningPlans,
+                          personSparks: previewData.personSparks,
+                          onSavePlan: savePlanningPlan,
+                          onDeletePlanningStep: deletePlanningStep
+                        }}
                       />
                     )
                     : (
                       <AheadView
                         selection={aheadSelection}
+                        rhythmScores={rhythmScoreResults}
                         evaluationInstant={scoringInstant}
                         localTimeZone={localTimeZone || 'UTC'}
                         onOpenDetails={(rhythmId, event) => openRhythmHistory(rhythmId, event)}

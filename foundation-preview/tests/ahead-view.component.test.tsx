@@ -1,11 +1,13 @@
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AheadView } from '../src/components/AheadView.tsx';
 import type { CalendarEvent } from '../src/domain/calendar-events.ts';
 import type { RhythmPreview, PersonPreview } from '../src/domain/preview-data.ts';
 import type { SurveyAheadItem, SurveyAheadSelection } from '../src/domain/survey-ahead.ts';
-import type { PlanningPlan } from '../src/domain/planning.ts';
+import type { PlanningLeadTime, PlanningPlan } from '../src/domain/planning.ts';
+import type { PersonSpark } from '../src/domain/person-sparks.ts';
+import type { PlanningDialogMode } from '../src/components/PlanningPlanDialog.tsx';
 
 afterEach(cleanup);
 
@@ -41,6 +43,20 @@ function rhythmItem(source: RhythmPreview, date: string): SurveyAheadItem {
   };
 }
 
+function spark(overrides: Partial<PersonSpark> = {}): PersonSpark {
+  return {
+    id: 'spark-date-night',
+    ownerId: person.id,
+    title: 'Choose a place',
+    dueDate: '2026-12-17',
+    sharedWith: [],
+    archived: false,
+    completed: false,
+    completionHistory: [],
+    ...overrides
+  };
+}
+
 function selection(
   items: Partial<SurveyAheadSelection> = {}
 ): SurveyAheadSelection {
@@ -59,19 +75,31 @@ function renderAhead({
   selected,
   rhythms = [],
   plans = [],
+  personSparks = [],
   localTimeZone = 'UTC',
-  onPersonSelect = () => undefined
+  onPersonSelect = () => undefined,
+  onOpenDetails = () => undefined,
+  onSavePlan = () => null,
+  onViewSpark = () => undefined
 }: {
   selected: SurveyAheadSelection;
   rhythms?: readonly RhythmPreview[];
   plans?: readonly PlanningPlan[];
+  personSparks?: readonly PersonSpark[];
   localTimeZone?: string;
   onPersonSelect?: (personId: PersonPreview['id']) => void;
+  onOpenDetails?: (rhythmId: string) => void;
+  onSavePlan?: (
+    plan: PlanningPlan,
+    leadTime: PlanningLeadTime,
+    mode: PlanningDialogMode
+  ) => string | null;
+  onViewSpark?: (sparkId: string) => void;
 }) {
   return render(
     <AheadView
       selection={selected}
-      onOpenDetails={() => undefined}
+      onOpenDetails={rhythmId => onOpenDetails(rhythmId)}
       onPersonSelect={onPersonSelect}
       evaluationInstant={new Date('2026-12-13T12:00:00.000Z')}
       localTimeZone={localTimeZone}
@@ -84,18 +112,19 @@ function renderAhead({
       planningSettings={[]}
       planningPlans={plans}
       rhythmSources={rhythms}
-      personSparks={[]}
-      onSavePlan={() => null}
+      personSparks={personSparks}
+      onSavePlan={onSavePlan}
       onAddPlanningSpark={() => null}
       onRestorePlanningSpark={() => null}
-      onViewSpark={() => undefined}
+      onViewSpark={onViewSpark}
     />
   );
 }
 
 describe('Survey Ahead combined list', () => {
-  it('combines priority and planning dates into one Rhythm card and asks which occurrence to plan', async () => {
+  it('combines priority and planning dates and lets the planning sheet select an occurrence', async () => {
     const user = userEvent.setup();
+    const onSavePlan = vi.fn(() => null);
     const dateNight = rhythm({
       priority: { startDate: '2026-12-13', endDateExclusive: '2026-12-15' }
     });
@@ -106,7 +135,8 @@ describe('Survey Ahead combined list', () => {
         priorities: [first],
         thisWeek: [second]
       }),
-      rhythms: [dateNight]
+      rhythms: [dateNight],
+      onSavePlan
     });
 
     expect(screen.getAllByRole('heading', { name: 'Date Night' })).toHaveLength(1);
@@ -114,16 +144,129 @@ describe('Survey Ahead combined list', () => {
     expect(screen.getByText(/Give it attention/)).toBeTruthy();
     const card = document.querySelector('.rhythm-card--planning') as HTMLElement;
     expect(within(card).queryByRole('button', { name: 'Show 1 more date for Date Night' })).toBeNull();
+    expect(within(card).queryByText('Today · Evening')).toBeNull();
+    expect(within(card).getByRole('button', { name: 'Turn off Priority for Date Night' })).toBeTruthy();
+    expect(within(card).getByRole('button', { name: 'Snooze Date Night' })).toBeTruthy();
     expect(within(card).queryByText(/Prioritized · through/)).toBeNull();
     expect(within(card).queryByText('Fri, Dec 18')).toBeNull();
 
     await user.click(within(card).getByRole('button', { name: 'Plan Date Night' }));
     expect(within(card).getByRole('button', { name: 'Expand Date Night' }).getAttribute('aria-expanded'))
       .toBe('false');
-    expect(screen.getByText('Which date would you like to plan?')).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: /Plan · Fri, Dec 18/ }));
-    expect(screen.getByRole('dialog')).toBeTruthy();
-    expect(screen.getByRole('heading', { name: /Make a plan/ })).toBeTruthy();
+    const dialog = screen.getByRole('dialog', { name: 'Date Night' });
+    expect(within(dialog).getByText('Which date?')).toBeTruthy();
+    expect(within(dialog).getByRole('button', { name: 'Today · Evening' })).toBeTruthy();
+    expect(within(dialog).getByRole('button', { name: 'Fri, Dec 18 · Evening' })).toBeTruthy();
+    expect(within(dialog).queryByLabelText('First step')).toBeNull();
+    expect(onSavePlan).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole('button', { name: 'Fri, Dec 18 · Evening' }));
+    expect((within(dialog).getByLabelText('Work on this step') as HTMLInputElement).value)
+      .toBe('2026-12-18');
+    expect(onSavePlan).not.toHaveBeenCalled();
+  });
+
+  it('keeps future occurrence choices available from a prioritized Rhythm card', async () => {
+    const user = userEvent.setup();
+    const dateNight = rhythm({
+      cadence: 'Daily',
+      schedule: { frequency: 'daily' },
+      priority: { startDate: '2026-12-13', endDateExclusive: null }
+    });
+    const today = rhythmItem(dateNight, '2026-12-13');
+    const tomorrow = rhythmItem(dateNight, '2026-12-14');
+    const plan: PlanningPlan = {
+      id: 'plan-date-night',
+      sourceKind: 'rhythm',
+      sourceId: dateNight.id,
+      occurrenceDate: today.date,
+      firstStep: 'Choose a place',
+      revisitDate: today.date,
+      linkedSparkId: 'spark-date-night'
+    };
+    const completedSpark = spark({ completed: true });
+    renderAhead({
+      selected: selection({
+        priorities: [today],
+        allRhythmOccurrences: [today, tomorrow]
+      }),
+      rhythms: [dateNight],
+      plans: [plan],
+      personSparks: [completedSpark]
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Plan another date for Date Night' }));
+    const dialog = screen.getByRole('dialog', { name: 'Date Night' });
+    expect(within(dialog).getByRole('button', { name: 'Tomorrow · Evening' })).toBeTruthy();
+  });
+
+  it('opens the exact saved plan directly and lets the user plan another occurrence', async () => {
+    const user = userEvent.setup();
+    const onSavePlan = vi.fn(() => null);
+    const dateNight = rhythm();
+    const first = rhythmItem(dateNight, '2026-12-15');
+    const second = rhythmItem(dateNight, '2026-12-18');
+    const plan: PlanningPlan = {
+      id: 'plan-date-night',
+      sourceKind: 'rhythm',
+      sourceId: dateNight.id,
+      occurrenceDate: first.date,
+      firstStep: 'Choose a place',
+      revisitDate: '2026-12-17'
+    };
+    renderAhead({
+      selected: selection({ thisWeek: [first, second] }),
+      rhythms: [dateNight],
+      plans: [plan],
+      onSavePlan
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Edit plan for Date Night' }));
+    const dialog = screen.getByRole('dialog', { name: 'Date Night' });
+    expect((within(dialog).getByLabelText('First step') as HTMLInputElement).value).toBe('Choose a place');
+    expect(within(dialog).getByRole('button', { name: /Tue, Dec 15 · Evening/ }).getAttribute('aria-pressed'))
+      .toBe('true');
+    expect(within(dialog).getByText('Planned')).toBeTruthy();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Fri, Dec 18 · Evening' }));
+    const firstStep = within(dialog).getByLabelText('First step');
+    expect((firstStep as HTMLInputElement).value).toBe('');
+    await user.type(firstStep, 'Book a table');
+    await user.click(within(dialog).getByRole('button', { name: 'Save plan' }));
+    expect(onSavePlan).toHaveBeenCalledWith(
+      {
+        id: 'planning-plan:rhythm:rhythm-date-night:2026-12-18',
+        sourceKind: 'rhythm',
+        sourceId: dateNight.id,
+        occurrenceDate: '2026-12-18',
+        firstStep: 'Book a table',
+        revisitDate: '2026-12-18'
+      },
+      { kind: 'same-day' },
+      'new'
+    );
+  });
+
+  it('dismisses the planning sheet with Escape and restores focus to its opener', async () => {
+    const user = userEvent.setup();
+    const dateNight = rhythm();
+    renderAhead({
+      selected: selection({
+        thisWeek: [
+          rhythmItem(dateNight, '2026-12-15'),
+          rhythmItem(dateNight, '2026-12-18')
+        ]
+      }),
+      rhythms: [dateNight]
+    });
+    const trigger = screen.getByRole('button', { name: 'Plan Date Night' });
+
+    await user.click(trigger);
+    expect(screen.getByRole('dialog', { name: 'Date Night' })).toBeTruthy();
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Date Night' })).toBeNull();
+      expect(document.activeElement).toBe(trigger);
+    });
   });
 
   it('shows the complete expanded schedule with full weekdays and year-aware dates', async () => {
@@ -147,10 +290,12 @@ describe('Survey Ahead combined list', () => {
       rhythms: [dateNight]
     });
 
-    expect(screen.queryByText('Today · Wed, Dec 30')).toBeNull();
+    const card = document.querySelector('.rhythm-card--planning') as HTMLElement;
+    expect(within(card).queryByText('Today · 7:30 PM')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Expand Date Night' }));
+    expect(screen.getByText('Today · 7:30 PM')).toBeTruthy();
     const disclosure = screen.getByRole('button', { name: 'Show 4 more dates for Date Night' });
-    expect(screen.getByText('Today · Wed, Dec 30')).toBeTruthy();
+    expect(screen.getByText('Today · 7:30 PM')).toBeTruthy();
     await user.click(disclosure);
 
     const table = screen.getByRole('table', { name: 'Dates for Date Night' });
@@ -170,10 +315,13 @@ describe('Survey Ahead combined list', () => {
     expect(disclosure.getAttribute('aria-expanded')).toBe('false');
     expect(screen.getByRole('button', { name: 'Plan Date Night' })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Plan Date Night' }));
-    expect(screen.getByText('Which date would you like to plan?')).toBeTruthy();
+    const planningDialog = screen.getByRole('dialog', { name: 'Date Night' });
+    expect(within(planningDialog).getByText('Which date?')).toBeTruthy();
+    expect(within(planningDialog).getAllByRole('button', { name: /Today|Tomorrow|Friday|Saturday/ }).length)
+      .toBeGreaterThan(0);
   });
 
-  it('keeps actively snoozed Rhythms in the collapsed Snoozed group', async () => {
+  it('shows active Snoozes in the final, visible Snoozed section', async () => {
     const user = userEvent.setup();
     const snoozed = rhythm({
       id: 'rhythm-snoozed',
@@ -195,17 +343,16 @@ describe('Survey Ahead combined list', () => {
     });
 
     const group = container.querySelector('.ahead-view__snoozed');
-    expect(group?.getAttribute('open')).toBeNull();
-    const snoozedGroup = screen.getByText('Snoozed · 1');
-    await user.click(snoozedGroup);
+    expect(group).toBeTruthy();
+    expect(group?.querySelector('h2')?.textContent).toContain('Snoozed');
     expect(screen.getByRole('heading', { name: 'Bedtime Prayer + Chat' })).toBeTruthy();
-    expect(screen.queryByRole('status', { name: /Snoozed/ })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Expand Bedtime Prayer + Chat' }));
-    expect(screen.getByRole('status', { name: /Snoozed/ })).toBeTruthy();
+    expect(screen.getByText('Paused · wakes Dec 15')).toBeTruthy();
   });
 
   it('starts Rhythm cards collapsed and keeps the single action footer independent from expansion', async () => {
     const user = userEvent.setup();
+    const openedDetails: string[] = [];
     const dateNight = rhythm({
       description: 'Protect time to reconnect.',
       priority: { startDate: '2026-12-13', endDateExclusive: '2026-12-15' }
@@ -217,34 +364,50 @@ describe('Survey Ahead combined list', () => {
       sourceId: dateNight.id,
       occurrenceDate: item.date,
       firstStep: 'Choose a place',
-      revisitDate: '2026-12-17'
+      revisitDate: '2026-12-17',
+      linkedSparkId: 'spark-date-night'
     };
     const { container } = renderAhead({
       selected: selection({ thisWeek: [item] }),
       rhythms: [dateNight],
-      plans: [plan]
+      plans: [plan],
+      personSparks: [spark()],
+      onOpenDetails: rhythmId => openedDetails.push(rhythmId)
     });
 
     const card = container.querySelector('.rhythm-card--planning') as HTMLElement;
     const disclosure = within(card).getByRole('button', { name: 'Expand Date Night' });
     expect(disclosure.getAttribute('aria-expanded')).toBe('false');
     expect(within(card).queryByText('Protect time to reconnect.')).toBeNull();
-    expect(within(card).queryByText('Fri, Dec 18')).toBeNull();
+    expect(within(card).queryByText('Dec 18 · Evening')).toBeNull();
+    expect(within(card).queryByRole('region', { name: 'Tend Nudge for Date Night' })).toBeNull();
     expect(within(card).getByRole('button', { name: 'Edit plan for Date Night' })).toBeTruthy();
     expect(card.querySelectorAll('.rhythm-card__planning-actions')).toHaveLength(1);
-    expect(within(card).getByRole('button', { name: 'Details for Date Night' })).toBeTruthy();
+    expect(within(card).queryByRole('button', { name: 'Details for Date Night' })).toBeNull();
+    expect(within(card).queryByRole('button', { name: /View scores and history for Date Night/ })).toBeNull();
 
     await user.click(disclosure);
     expect(within(card).getByRole('button', { name: 'Collapse Date Night' }).getAttribute('aria-expanded'))
       .toBe('true');
     expect(within(card).getByText('Protect time to reconnect.')).toBeTruthy();
-    expect(within(card).getByText('Fri, Dec 18')).toBeTruthy();
+    expect(within(card).getByText('Dec 18 · Evening')).toBeTruthy();
     expect(within(card).getByText('Choose a place')).toBeTruthy();
-    expect(within(card).getByRole('button', { name: 'Edit plan for Date Night' })).toBeTruthy();
+    expect(within(card).getByText(/Work date · Dec 17 · For the Dec 18 occurrence/)).toBeTruthy();
+    expect(within(card).getByText('Planned: Dec 18')).toBeTruthy();
+    expect(within(card).getAllByText('Choose a place')).toHaveLength(1);
+    expect(within(card).getByRole('button', { name: 'Open Spark →' })).toBeTruthy();
+    const historyButton = within(card).getByRole('button', {
+      name: 'View scores and history for Date Night, Health unavailable'
+    });
     expect(card.querySelectorAll('.rhythm-card__planning-actions')).toHaveLength(1);
 
+    await user.click(historyButton);
+    expect(openedDetails).toEqual([dateNight.id]);
+    expect(within(card).getByRole('button', { name: 'Collapse Date Night' }).getAttribute('aria-expanded'))
+      .toBe('true');
+
     await user.click(within(card).getByRole('button', { name: 'Edit plan for Date Night' }));
-    expect(screen.getByRole('dialog', { name: 'Edit plan' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'Date Night' })).toBeTruthy();
     expect(within(card).getByRole('button', { name: 'Collapse Date Night' }).getAttribute('aria-expanded'))
       .toBe('true');
   });
@@ -281,14 +444,20 @@ describe('Survey Ahead combined list', () => {
     expect(within(card).queryByText('Details stay available after expansion.')).toBeNull();
     expect(within(card).queryByRole('button', { name: 'Show 1 more date for ' + title })).toBeNull();
     expect(within(card).queryByRole('button', { name: /Open synthetic profile for/ })).toBeNull();
-
-    await user.click(within(card).getByRole('button', { name: `Details for ${title}` }));
-    expect(within(card).getByRole('button', { name: `Expand ${title}` }).getAttribute('aria-expanded'))
-      .toBe('false');
+    expect(within(card).queryByRole('button', { name: `Details for ${title}` })).toBeNull();
+    expect(within(card).queryByRole('button', { name: /View scores and history for/ })).toBeNull();
     await user.click(within(card).getByRole('button', { name: `Expand ${title}` }));
 
     expect(within(card).getByText('Details stay available after expansion.')).toBeTruthy();
     expect(within(card).getByRole('button', { name: `Show 1 more date for ${title}` })).toBeTruthy();
+    expect(card.querySelector('.today-rhythm-details__title-group h3')).toBeNull();
+    expect(within(card).getAllByRole('heading', { name: title })).toHaveLength(1);
+    const historyButton = within(card).getByRole('button', {
+      name: `View scores and history for ${title}, Health unavailable`
+    });
+    await user.click(historyButton);
+    expect(within(card).getByRole('button', { name: `Collapse ${title}` }).getAttribute('aria-expanded'))
+      .toBe('true');
     const amyBadge = within(card).getByRole('button', { name: 'Open synthetic profile for Amy' });
     const jordanBadge = within(card).getByRole('button', { name: 'Open synthetic profile for Jordan Lee' });
     expect(amyBadge.textContent).toBe('A');
@@ -370,7 +539,7 @@ describe('Survey Ahead combined list', () => {
     expect(within(card as HTMLElement).queryByRole('button', { name: /priority/i })).toBeNull();
   });
 
-  it('shows a linked-step repair action without repeating the source card', async () => {
+  it('keeps linked-Spark repair actions without rendering the old next-step panel', async () => {
     const user = userEvent.setup();
     const outing = rhythm({ id: 'rhythm-outing', title: 'Special Outing' });
     const item = rhythmItem(outing, '2026-12-19');
@@ -389,8 +558,176 @@ describe('Survey Ahead combined list', () => {
     });
     expect(screen.getAllByRole('heading', { name: 'Special Outing' })).toHaveLength(1);
     await user.click(screen.getByRole('button', { name: 'Expand Special Outing' }));
-    expect(screen.getByText('Choose somewhere fun together')).toBeTruthy();
+    expect(screen.queryByText('Choose somewhere fun together')).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Tend Nudge for Special Outing' })).toBeNull();
+    expect(screen.getByText('This plan has no linked Spark yet. Add one to show the step in Today.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Add Spark' })).toBeTruthy();
+  });
+
+  it('derives planned and done Nudge states from the linked Spark without storing progress', async () => {
+    const user = userEvent.setup();
+    const onSavePlan = vi.fn(() => null);
+    const onViewSpark = vi.fn();
+    const dateNight = rhythm();
+    const first = rhythmItem(dateNight, '2026-12-15');
+    const second = rhythmItem(dateNight, '2026-12-18');
+    const plan: PlanningPlan = {
+      id: 'plan-date-night',
+      sourceKind: 'rhythm',
+      sourceId: dateNight.id,
+      occurrenceDate: first.date,
+      firstStep: 'Choose a place',
+      revisitDate: '2026-12-17',
+      linkedSparkId: 'spark-date-night'
+    };
+    const completedSpark = spark({
+      completed: true,
+      completionHistory: [{ id: 'completion-1', source: 'legacy' }]
+    });
+    const plannedView = renderAhead({
+      selected: selection({ thisWeek: [first, second] }),
+      rhythms: [dateNight],
+      plans: [plan],
+      personSparks: [spark()],
+      onViewSpark,
+      onSavePlan
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Expand Date Night' }));
+    const plannedNudge = within(plannedView.container).getByRole('region', { name: 'Tend Nudge for Date Night' });
+    expect(plannedNudge.getAttribute('data-state')).toBe('planned');
+    expect(within(plannedNudge).getByText('Planned · Dec 17')).toBeTruthy();
+    expect(within(plannedNudge).getByText('Choose a place')).toBeTruthy();
+    expect(within(plannedNudge).getByText(/Work date · Dec 17 · For the Dec 15 occurrence/)).toBeTruthy();
+    expect(within(plannedNudge).getByRole('button', { name: 'Open Spark →' })).toBeTruthy();
+    expect(plannedNudge.querySelector('[role="progressbar"]')).toBeNull();
+    await user.click(within(plannedNudge).getByRole('button', { name: 'Open Spark →' }));
+    expect(onViewSpark).toHaveBeenCalledWith('spark-date-night');
+    plannedView.unmount();
+
+    const completedView = renderAhead({
+      selected: selection({ thisWeek: [first, second] }),
+      rhythms: [dateNight],
+      plans: [plan],
+      personSparks: [completedSpark],
+      onViewSpark,
+      onSavePlan
+    });
+    await user.click(screen.getByRole('button', { name: 'Expand Date Night' }));
+    const doneNudge = within(completedView.container).getByRole('region', {
+      name: 'Tend Nudge for Date Night'
+    });
+    expect(doneNudge.getAttribute('data-state')).toBe('done');
+    expect(within(doneNudge).getByText('Spark · Done')).toBeTruthy();
+    expect(within(doneNudge).getByText(/This step is complete\. The Dec 15 occurrence remains scheduled\./)).toBeTruthy();
+    expect(within(doneNudge).getByRole('button', { name: 'Review Spark →' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Plan another date for Date Night' })).toBeTruthy();
+    expect(onSavePlan).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Plan another date for Date Night' }));
+    const dialog = screen.getByRole('dialog', { name: 'Date Night' });
+    expect(within(dialog).getByRole('button', { name: 'Fri, Dec 18 · Evening' }).getAttribute('aria-pressed'))
+      .toBe('true');
+    expect(onSavePlan).not.toHaveBeenCalled();
+    await user.type(within(dialog).getByLabelText('First step'), 'Book the table');
+    await user.click(within(dialog).getByRole('button', { name: 'Save plan' }));
+    expect(onSavePlan).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'planning-plan:rhythm:rhythm-date-night:2026-12-18',
+        occurrenceDate: '2026-12-18',
+        firstStep: 'Book the table'
+      }),
+      { kind: 'same-day' },
+      'new'
+    );
+    expect(plan).toEqual({
+      id: 'plan-date-night',
+      sourceKind: 'rhythm',
+      sourceId: dateNight.id,
+      occurrenceDate: '2026-12-15',
+      firstStep: 'Choose a place',
+      revisitDate: '2026-12-17',
+      linkedSparkId: 'spark-date-night'
+    });
+    expect(completedView.container.querySelector('.ahead-view__toast')?.textContent).toBe('Plan saved');
+    expect(dateNight.completionHistory).toEqual([]);
+    completedView.unmount();
+  });
+
+  it('shows no Nudge for unresolved or archived Spark links and preserves recovery actions', async () => {
+    const user = userEvent.setup();
+    const outing = rhythm({ id: 'rhythm-outing', title: 'Special Outing' });
+    const item = rhythmItem(outing, '2026-12-19');
+    const plan: PlanningPlan = {
+      id: 'plan-outing',
+      sourceKind: 'rhythm',
+      sourceId: outing.id,
+      occurrenceDate: item.date,
+      firstStep: 'Choose somewhere fun together',
+      revisitDate: '2026-12-13',
+      linkedSparkId: 'missing-spark'
+    };
+    const view = renderAhead({
+      selected: selection({ thisWeek: [item] }),
+      rhythms: [outing],
+      plans: [plan]
+    });
+    await user.click(screen.getByRole('button', { name: 'Expand Special Outing' }));
+    expect(screen.queryByRole('region', { name: 'Tend Nudge for Special Outing' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Create replacement Spark' })).toBeTruthy();
+    view.unmount();
+
+    renderAhead({
+      selected: selection({ thisWeek: [item] }),
+      rhythms: [outing],
+      plans: [plan],
+      personSparks: [spark({ id: 'missing-spark', archived: true })]
+    });
+    await user.click(screen.getByRole('button', { name: 'Expand Special Outing' }));
+    expect(screen.queryByRole('region', { name: 'Tend Nudge for Special Outing' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Restore Spark' })).toBeTruthy();
+  });
+
+  it('requires an explicit date when multiple saved plans make the target ambiguous', async () => {
+    const user = userEvent.setup();
+    const dateNight = rhythm();
+    const first = rhythmItem(dateNight, '2026-12-15');
+    const second = rhythmItem(dateNight, '2026-12-18');
+    const firstPlan: PlanningPlan = {
+      id: 'plan-first',
+      sourceKind: 'rhythm',
+      sourceId: dateNight.id,
+      occurrenceDate: first.date,
+      firstStep: 'Choose a place',
+      revisitDate: '2026-12-14'
+    };
+    const secondPlan: PlanningPlan = {
+      ...firstPlan,
+      id: 'plan-second',
+      occurrenceDate: second.date,
+      firstStep: 'Confirm the time',
+      revisitDate: '2026-12-17'
+    };
+    const onSavePlan = vi.fn(() => null);
+    renderAhead({
+      selected: selection({ thisWeek: [first, second] }),
+      rhythms: [dateNight],
+      plans: [firstPlan, secondPlan],
+      onSavePlan
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Choose date for Date Night' }));
+    const dialog = screen.getByRole('dialog', { name: 'Date Night' });
+    const options = within(dialog).getAllByRole('button', { name: /Planned/ });
+    expect(options).toHaveLength(2);
+    expect(within(dialog).queryByLabelText('First step')).toBeNull();
+    expect(onSavePlan).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole('button', { name: /Fri, Dec 18 · Evening/ }));
+    expect((within(dialog).getByLabelText('First step') as HTMLInputElement).value)
+      .toBe('Confirm the time');
+    expect((within(dialog).getByLabelText('Work on this step') as HTMLInputElement).value)
+      .toBe('2026-12-17');
+    expect(onSavePlan).not.toHaveBeenCalled();
   });
 
   it('keeps prayer-related Rhythms in Ahead with Rhythm actions', () => {

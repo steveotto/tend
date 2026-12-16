@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import type { Locator } from 'playwright';
 import { launchTestBrowser } from './browser-runtime.ts';
 import { todayRhythms } from '../src/domain/preview-data.ts';
+import { formatPlanningDateRange } from '../src/domain/planning.ts';
 import {
   createPreviewEnvelope,
   parsePreviewBackup
@@ -46,6 +47,7 @@ type BrowserRhythm = {
   title?: string;
   schedule?: Record<string, unknown>;
   completionHistory?: unknown[];
+  planningLeadTime?: string;
   priority?: { startDate?: string };
   snoozePeriods?: BrowserSnooze[];
 };
@@ -395,7 +397,8 @@ try {
   ), 'the explicit restoration of an archived linked Spark');
 
   await page.getByRole('button', { name: 'Snooze Daily connection' }).first().click();
-  const snoozeDialog = page.getByRole('dialog', { name: 'Snooze for Daily connection' });
+  const snoozeDialog = page.getByRole('dialog', { name: 'Snooze Daily connection' });
+  await snoozeDialog.getByRole('heading', { name: 'Snooze this Rhythm' }).waitFor();
   await snoozeDialog.getByRole('radio', { name: 'Today' }).check();
   await snoozeDialog.getByRole('button', { name: 'Snooze', exact: true }).click();
   await page.clock.runFor(1_000);
@@ -444,13 +447,9 @@ try {
 
   const snoozedGroup = page.locator('.ahead-view__snoozed');
   await snoozedGroup.waitFor();
-  assert.equal(await snoozedGroup.evaluate(element => (element as HTMLDetailsElement).open), false);
-  await snoozedGroup.locator('summary').click();
-  await page.getByRole('button', { name: 'Set priority for Daily connection' }).first().click();
-  const priorityDialog = page.getByRole('dialog', { name: 'Set priority for Daily connection' });
-  await priorityDialog.getByText('This period overlaps an existing Snooze').waitFor();
-  await priorityDialog.getByRole('checkbox', { name: 'Replace the overlapping Snooze period' }).check();
-  await priorityDialog.getByRole('button', { name: 'Set priority' }).click();
+  await page.getByRole('button', { name: 'Prioritize Daily connection' }).first().click();
+  assert.equal(await page.getByRole('dialog', { name: /priority/i }).count(), 0,
+    'Replacing an overlapping Snooze with Priority is an immediate transition.');
   await page.clock.runFor(1_000);
   saved = await waitForAccount(row => {
     const current = accountEnvelope(row).data.savedRhythms.find(item => item.title === 'Daily connection');
@@ -464,19 +463,41 @@ try {
   envelope = accountEnvelope(saved);
   rhythm = envelope.data.savedRhythms.find(item => item.title === 'Daily connection')!;
 
-  const selectedOccurrenceDate = '2026-12-18';
-  await page.getByRole('button', { name: /^(?:Edit plan for|Plan) Daily connection$/ }).first().click();
-  const occurrenceChoice = page.getByRole('group', { name: 'Choose an occurrence for Daily connection' });
-  await occurrenceChoice.waitFor();
-  await occurrenceChoice.getByRole('button', { name: /^Plan · Today/ }).click();
-  const planDialog = page.getByRole('dialog', { name: 'Make a plan' });
-  const selectedSourceName = (await planDialog.locator('.planning-plan-dialog__source h3').innerText()).trim();
-  const selectedRhythm = envelope.data.savedRhythms.find(item => item.title === selectedSourceName)
-    ?? envelope.data.savedRhythms.find(item => item.title);
+  const stateWithPlanningWindow = JSON.parse(JSON.stringify(saved.state)) as Record<string, unknown>;
+  const planningWindowEnvelope = accountEnvelope({ ...saved, state: stateWithPlanningWindow });
+  const planningWindowRhythm = planningWindowEnvelope.data.savedRhythms
+    .find(item => item.title === 'Daily connection');
+  assert.ok(planningWindowRhythm, 'The synthetic planning-window Rhythm should exist.');
+  planningWindowRhythm.planningLeadTime = '1-week';
+  await saveSyntheticState(saved, stateWithPlanningWindow);
+  saved = await waitForAccount(row =>
+    accountEnvelope(row).data.savedRhythms.some(item =>
+      item.title === 'Daily connection' && item.planningLeadTime === '1-week'
+    ),
+  'the synthetic Rhythm planning window to sync');
+  await page.reload();
+  await page.getByRole('button', { name: 'Survey' }).waitFor();
+  await page.getByRole('button', { name: 'Survey' }).click();
+  await page.getByRole('tab', { name: 'Ahead' }).click();
+  envelope = accountEnvelope(saved);
+  rhythm = envelope.data.savedRhythms.find(item => item.title === 'Daily connection')!;
+
+  const selectedOccurrenceDate = '2026-12-19';
+  await page.getByRole('button', {
+    name: /^(?:Edit plan for|Plan|Choose date for) Daily connection$/
+  }).first().click();
+  const selectedRhythm = envelope.data.savedRhythms.find(item => item.title === 'Daily connection');
   assert.ok(selectedRhythm, 'The selected synthetic plan source should resolve to a saved Rhythm.');
   rhythm = selectedRhythm;
+  const selectedSourceName = selectedRhythm.title ?? 'Daily connection';
+  const planDialog = page.getByRole('dialog', { name: selectedSourceName });
+  await planDialog.waitFor();
+  const selectedOccurrenceOption = planDialog.locator('.planning-plan-dialog__date-option')
+    .filter({ hasText: /Tomorrow/ });
+  await selectedOccurrenceOption.click();
+  assert.equal(await selectedOccurrenceOption.getAttribute('aria-pressed'), 'true');
   await planDialog.getByLabel('First step').fill('Synthetic browser-to-PostgREST plan');
-  await planDialog.getByLabel('Work on this step').fill(selectedOccurrenceDate);
+  await planDialog.getByLabel('Work on this step').fill('2026-12-18');
   await planDialog.getByRole('button', { name: /Start planning/ }).click();
   await captureScreenshot('planning-period-selector-open.png');
   await planDialog.getByRole('radio', { name: '2 weeks before' }).check();
@@ -496,7 +517,7 @@ try {
       && data.personSparks.some(spark =>
         spark.id === savedPlan?.linkedSparkId
         && spark.title === 'Synthetic browser-to-PostgREST plan'
-        && spark.dueDate === selectedOccurrenceDate
+        && spark.dueDate === '2026-12-18'
       );
   }, 'the planning setting and occurrence plan to sync');
   await captureScreenshot('planning-ahead-plan.png');
@@ -514,6 +535,29 @@ try {
     plan.sourceId === rhythm.id && plan.occurrenceDate === selectedOccurrenceDate
   ).length, 1, 'Planning the selected occurrence creates exactly one plan.');
   const linkedSparkId = linkedPlan.linkedSparkId;
+  const plannedRhythmCard = page.locator('.rhythm-card--planning')
+    .filter({ has: page.locator(`#rhythm-${rhythm.id}`) });
+  await plannedRhythmCard.getByRole('button', { name: `Expand ${selectedSourceName}` }).click();
+  const plannedNudge = plannedRhythmCard.getByRole('region', {
+    name: `Tend Nudge for ${selectedSourceName}`
+  });
+  assert.equal(await plannedNudge.getAttribute('data-state'), 'planned');
+  assert.match(await plannedNudge.innerText(), /Planned · Today/);
+  assert.match(await plannedNudge.innerText(), /Work date · .* · For the Tomorrow occurrence\./);
+  await plannedNudge.getByRole('button', { name: 'Open Spark →' }).click();
+  await page.locator('.person-spark-card--planning')
+    .filter({ hasText: 'Synthetic browser-to-PostgREST plan' })
+    .waitFor();
+  const openedSpark = page.getByRole('dialog', { name: 'Edit Spark' });
+  await openedSpark.waitFor();
+  assert.equal(await openedSpark.getByLabel('Title').inputValue(),
+    'Synthetic browser-to-PostgREST plan');
+  await openedSpark.getByRole('button', { name: 'Cancel' }).click();
+  await openedSpark.waitFor({ state: 'detached' });
+  const sparkLibrary = page.getByRole('dialog', { name: 'Sparks' });
+  if (await sparkLibrary.count()) {
+    await sparkLibrary.getByRole('button', { name: 'Close Sparks' }).click();
+  }
   const completedRhythmIdsBeforeStep = [...accountEnvelope(saved).data.completedRhythmIds];
   const sourceCompletionHistoryBefore = [
     ...(envelope.data.savedRhythms.find(item => item.id === rhythm.id)?.completionHistory ?? [])
@@ -583,15 +627,94 @@ try {
   );
   await page.getByRole('button', { name: 'Survey', exact: true }).click();
   await page.getByRole('tab', { name: 'Ahead' }).click();
-  await page.locator('.ahead-view__older-plans summary').click();
+  const completedRhythmCard = page.locator('.rhythm-card--planning')
+    .filter({ has: page.locator(`#rhythm-${rhythm.id}`) });
+  const completedRhythmToggle = completedRhythmCard.getByRole('button', {
+    name: new RegExp(`^(?:Expand|Collapse) ${selectedSourceName}$`)
+  });
+  if (await completedRhythmToggle.getAttribute('aria-expanded') !== 'true') {
+    await completedRhythmToggle.click();
+  }
+  const doneNudge = completedRhythmCard.getByRole('region', {
+    name: `Tend Nudge for ${selectedSourceName}`
+  });
+  assert.equal(await doneNudge.getAttribute('data-state'), 'done');
+  await doneNudge.getByText('Spark · Done').waitFor();
+  await doneNudge.getByText('This step is complete. The Today occurrence remains scheduled.').waitFor();
+  await doneNudge.getByRole('button', { name: 'Review Spark →' }).waitFor();
+  const planAnotherDate = completedRhythmCard.getByRole('button', {
+    name: `Plan another date for ${selectedSourceName}`
+  });
+  const choosePlanDate = completedRhythmCard.getByRole('button', {
+    name: `Choose date for ${selectedSourceName}`
+  });
+  const planningAction = await planAnotherDate.count() > 0 ? planAnotherDate : choosePlanDate;
+  await planningAction.waitFor();
+  const revisionBeforePlanAnotherDate = (await accountRow()).revision;
+  await planningAction.click();
+  const anotherDateDialog = page.getByRole('dialog', { name: selectedSourceName });
+  await anotherDateDialog.waitFor();
+  assert.equal((await accountRow()).revision, revisionBeforePlanAnotherDate,
+    'Opening Plan another date does not write account state.');
+  await anotherDateDialog.getByRole('button', { name: 'Cancel' }).click();
+  await anotherDateDialog.waitFor({ state: 'detached' });
+  assert.equal((await accountRow()).revision, revisionBeforePlanAnotherDate,
+    'Opening and dismissing Plan another date does not write account state.');
+  await planningAction.click();
+  const secondOccurrenceDialog = page.getByRole('dialog', { name: selectedSourceName });
+  await secondOccurrenceDialog.waitFor();
+  const anotherDateOption = secondOccurrenceDialog.locator('.planning-plan-dialog__date-option')
+    .filter({ hasText: /Dec 21/ });
+  await anotherDateOption.click();
+  assert.equal(await anotherDateOption.getAttribute('aria-pressed'), 'true');
+  assert.equal(await anotherDateOption.locator('.planning-plan-dialog__planned').count(), 0);
+  await secondOccurrenceDialog.getByLabel('First step').fill('Synthetic second occurrence plan');
+  await secondOccurrenceDialog.getByLabel('Work on this step').fill('2026-12-21');
+  await secondOccurrenceDialog.getByRole('button', { name: 'Save plan' }).click();
+  await page.clock.runFor(1_000);
+  saved = await waitForAccount(row => {
+    const data = accountEnvelope(row).data;
+    return data.planningPlans.some(plan =>
+      plan.sourceId === rhythm.id
+        && plan.occurrenceDate === '2026-12-21'
+        && plan.firstStep === 'Synthetic second occurrence plan'
+        && Boolean(plan.linkedSparkId)
+    );
+  }, 'Plan another date to save a separate occurrence plan');
+  const plansAfterAnotherDate = accountEnvelope(saved).data.planningPlans;
+  const preservedCompletedPlan = plansAfterAnotherDate.find(plan => plan.id === linkedPlan.id);
+  const secondOccurrencePlan = plansAfterAnotherDate.find(plan =>
+    plan.sourceId === rhythm.id && plan.occurrenceDate === '2026-12-21'
+  );
+  assert.equal(preservedCompletedPlan?.firstStep, 'Synthetic browser-to-PostgREST plan');
+  assert.equal(preservedCompletedPlan?.occurrenceDate, selectedOccurrenceDate);
+  assert.equal(preservedCompletedPlan?.linkedSparkId, linkedSparkId);
+  assert.ok(secondOccurrencePlan && secondOccurrencePlan.id !== linkedPlan.id);
+  assert.equal(plansAfterAnotherDate.filter(plan =>
+    plan.sourceId === rhythm.id && plan.occurrenceDate === '2026-12-21'
+  ).length, 1, 'Planning another date creates only one plan for that occurrence.');
+  assert.ok(accountEnvelope(saved).data.personSparks.some(spark =>
+    spark.id === linkedSparkId
+      && spark.completed === true
+      && spark.completionHistory?.some(completion => completion.source === 'spark')
+  ), 'Planning another date preserves the original completed Spark history.');
+  await page.clock.setFixedTime(new Date('2026-12-20T12:00:00.000Z'));
+  await page.reload();
+  await page.getByRole('button', { name: 'Survey' }).waitFor();
+  await page.clock.setFixedTime(new Date('2026-12-20T12:00:00.000Z'));
+  await page.getByRole('button', { name: 'Survey', exact: true }).click();
+  await page.getByRole('tab', { name: 'Ahead' }).click();
   const completedPlanCard = page.locator('.ahead-view__planning-card--started')
     .filter({ hasText: 'Synthetic browser-to-PostgREST plan' });
+  if (!(await completedPlanCard.isVisible())) {
+    await page.locator('.ahead-view__older-plans summary').click();
+  }
   await completedPlanCard.waitFor();
   await captureScreenshot('planning-completed-step.png');
   await completedPlanCard.getByRole('button', { name: 'Add next step', exact: true }).click();
   const nextStepDialog = page.getByRole('dialog', { name: 'Add next step' });
   await nextStepDialog.getByLabel('First step').fill('Synthetic next preparation step');
-  await nextStepDialog.getByLabel('Work on this step').fill('2026-12-19');
+  await nextStepDialog.getByLabel('Work on this step').fill('2026-12-20');
   await nextStepDialog.getByRole('button', { name: 'Save plan', exact: true }).click();
   saved = await waitForAccount(row => {
     const data = accountEnvelope(row).data;
@@ -609,7 +732,7 @@ try {
       && data.personSparks.some(spark =>
         spark.id === plan.linkedSparkId
         && spark.title === 'Synthetic next preparation step'
-        && spark.dueDate === '2026-12-19'
+        && spark.dueDate === '2026-12-20'
         && spark.completed !== true
       );
   }, 'the next step to create a new linked Spark while retaining completed history');
@@ -731,6 +854,7 @@ try {
     plan.linkedSparkId === 'spark-backup-compatibility'
   ));
 
+  await page.clock.setFixedTime(new Date('2026-12-19T12:00:00.000Z'));
   const reviewSeedRow = await accountRow();
   const reviewSeedState = JSON.parse(JSON.stringify(reviewSeedRow.state)) as Record<string, unknown>;
   const reviewRhythmIds = [
@@ -827,6 +951,29 @@ try {
   await page.getByRole('button', { name: 'Survey', exact: true }).click();
   await page.getByRole('tab', { name: 'Review', exact: true }).click();
 
+  const followThroughHelp = page.getByRole('button', { name: 'About Follow-through' });
+  await followThroughHelp.click();
+  await page.getByText('How often you followed through').waitFor();
+  await page.keyboard.press('Escape');
+
+  const trendSection = page.locator('.weekly-review__trend');
+  const trendToggle = trendSection.getByRole('button', { name: /^(?:Collapse|Expand) Trends$/ });
+  if (await trendToggle.getAttribute('aria-expanded') !== 'true') await trendToggle.click();
+  assert.equal(await trendToggle.getAttribute('aria-expanded'), 'true');
+  await trendToggle.click();
+  assert.equal(await trendToggle.getAttribute('aria-expanded'), 'false');
+  assert.equal(await page.locator('#weekly-review-trend-content').isVisible(), false);
+
+  const categorySection = page.locator('.weekly-review__category-overview');
+  const categoryToggle = categorySection.getByRole('button', {
+    name: /^(?:Collapse|Expand) Category balance$/
+  });
+  if (await categoryToggle.getAttribute('aria-expanded') !== 'true') await categoryToggle.click();
+  assert.equal(await categoryToggle.getAttribute('aria-expanded'), 'true');
+  await categoryToggle.click();
+  assert.equal(await categoryToggle.getAttribute('aria-expanded'), 'false');
+  assert.equal(await page.locator('#weekly-review-category-content').isVisible(), false);
+
   const reviewResults = page.getByRole('region', { name: 'Rhythm occurrence list' });
   await reviewResults.getByText('Synthetic Review completion', { exact: true }).first().waitFor();
   let openStatusTab = reviewResults.getByRole('tab', { name: /^Open/ });
@@ -846,6 +993,26 @@ try {
   await secondReviewCard().getByRole('button', { name: /Show details/ }).click();
   assert.equal(await reviewResults.locator('[data-review-open-occurrence-date]').count(), 3,
     'The Open list retains each individual occurrence despite grouping by Rhythm.');
+  const reviewNextTimeButton = firstReviewCard().getByRole('button', {
+    name: 'Plan next time for Synthetic Review completion'
+  });
+  await reviewNextTimeButton.waitFor();
+  const revisionBeforeReviewPlan = (await accountRow()).revision;
+  await reviewNextTimeButton.click();
+  const reviewPlanDialog = page.getByRole('dialog', { name: 'Make a plan' });
+  await reviewPlanDialog.waitFor();
+  assert.equal(
+    (await reviewPlanDialog.locator('.planning-plan-dialog__source h3').innerText()).trim(),
+    'Synthetic Review completion'
+  );
+  assert.equal(
+    (await reviewPlanDialog.locator('.planning-plan-dialog__source p').innerText()).trim(),
+    formatPlanningDateRange('2026-12-19')
+  );
+  await reviewPlanDialog.getByRole('button', { name: 'Cancel' }).click();
+  await reviewPlanDialog.waitFor({ state: 'detached' });
+  assert.equal((await accountRow()).revision, revisionBeforeReviewPlan,
+    'Review Plan next time targets the next eligible occurrence and does not write when dismissed.');
   const openTendButton = firstReviewCard().locator(
     '[data-review-open-occurrence-date="2026-12-19"] + button[data-rhythm-tend-button]'
   );

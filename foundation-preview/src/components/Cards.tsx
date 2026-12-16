@@ -38,9 +38,11 @@ import { useScoreTone } from './ScoreColorSettings.tsx';
 import type { ScorePresentation } from './HealthScoreBreakdown.tsx';
 import { RhythmPriorityIndicator } from './RhythmPriorityStar.tsx';
 import { RhythmSnoozeIndicator } from './RhythmSnoozeIndicator.tsx';
+import { RhythmDetailsDialog } from './RhythmDetailsDialog.tsx';
 import { formatScore } from '../domain/score-display.ts';
 import type { Destination } from './AppNavigation.tsx';
 import type { RhythmSchedule } from '../domain/rhythm-schedule.ts';
+import type { RhythmScoreResult } from '../domain/rhythm-scoring.ts';
 
 type FoundationCardProps = {
   foundation: FoundationPreview;
@@ -596,8 +598,10 @@ type RhythmCardProps = RhythmCardBaseProps & (
   | {
       variant: 'planning';
       onDetails: (event: MouseEvent<HTMLButtonElement>) => void;
+      rhythmScores?: ReadonlyMap<string, RhythmScoreResult>;
       planningHeaderAction?: ReactNode;
-      planningMeta?: ReactNode;
+      planningExpandedHeaderAction?: ReactNode;
+      planningHeaderMeta?: ReactNode;
       planningStatus?: ReactNode;
       planningSummary?: ReactNode;
       planningActions?: ReactNode;
@@ -659,20 +663,23 @@ export function RhythmCard(props: RhythmCardProps) {
       <PlanningRhythmCard
         rhythm={rhythm}
         headingId={headingId ?? `rhythm-${rhythm.id}`}
+        {...(props.statusInstant ? { evaluationInstant: props.statusInstant } : {})}
+        {...(props.rhythmScores ? { rhythmScores: props.rhythmScores } : {})}
         {...(people ? { people } : {})}
         {...(onPersonSelect ? { onPersonSelect } : {})}
         {...(onOpenCategory ? { onOpenCategory } : {})}
         onDetails={props.onDetails}
         {...(props.planningHeaderAction ? { headerAction: props.planningHeaderAction } : {})}
-        {...(props.planningMeta ? { meta: props.planningMeta } : {})}
+        {...(props.planningExpandedHeaderAction
+          ? { expandedHeaderAction: props.planningExpandedHeaderAction }
+          : {})}
+        {...(props.planningHeaderMeta ? { headerMeta: props.planningHeaderMeta } : {})}
         {...(props.planningStatus ? { status: props.planningStatus } : {})}
         {...(props.planningSummary ? { summary: props.planningSummary } : {})}
         {...(props.planningActions ? { actions: props.planningActions } : {})}
         {...(props.planningFooter ? { footer: props.planningFooter } : {})}
         prioritized={prioritized}
-        {...(snoozePeriod ? { snoozePeriod } : {})}
         snoozed={Boolean(snoozePeriod)}
-        {...(snoozePeriod ? { snoozePeriod } : {})}
       />
     );
   }
@@ -777,85 +784,95 @@ export function RhythmCard(props: RhythmCardProps) {
 function PlanningRhythmCard({
   rhythm,
   headingId,
+  evaluationInstant,
+  rhythmScores,
   people,
   onPersonSelect,
   onOpenCategory,
   onDetails,
   headerAction,
-  meta,
+  expandedHeaderAction,
+  headerMeta,
   status,
   summary,
   actions,
   footer,
   prioritized,
-  snoozed,
-  snoozePeriod
+  snoozed
 }: {
   rhythm: RhythmPreview;
   headingId: string;
+  evaluationInstant?: Date;
+  rhythmScores?: ReadonlyMap<string, RhythmScoreResult>;
   people?: readonly PersonPreview[];
   onPersonSelect?: (personId: PersonId) => void;
   onOpenCategory?: (categoryId: Destination, openerId: string) => void;
   onDetails: (event: MouseEvent<HTMLButtonElement>) => void;
   headerAction?: ReactNode;
-  meta?: ReactNode;
+  expandedHeaderAction?: ReactNode;
+  headerMeta?: ReactNode;
   status?: ReactNode;
   summary?: ReactNode;
   actions?: ReactNode;
   footer?: ReactNode;
   prioritized: boolean;
   snoozed: boolean;
-  snoozePeriod?: RhythmSnoozePeriod;
 }) {
   const [expanded, setExpanded] = useState(false);
   const detailsId = `${headingId}-planning-details`;
 
   return (
     <RecordCardFrame
-      className="rhythm-card--simple rhythm-card--planning"
+      className={`rhythm-card--simple rhythm-card--planning${expanded ? ' is-expanded' : ''}`}
       prioritized={prioritized}
       snoozed={snoozed}
       headingId={headingId}
     >
       <div className="rhythm-card__planning-header">
-        <button
-          type="button"
-          className="rhythm-card__planning-details"
-          aria-label={`${expanded ? 'Collapse' : 'Expand'} ${rhythm.title}`}
-          aria-expanded={expanded}
-          {...(expanded ? { 'aria-controls': detailsId } : {})}
-          onClick={() => setExpanded(value => !value)}
-        >
-          <span id={headingId} role="heading" aria-level={3}>{rhythm.title}</span>
-          <svg className="rhythm-card__planning-chevron" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-            <path d="m7.5 4.5 5 5.5-5 5.5" />
-          </svg>
-        </button>
-        <div className="rhythm-card__planning-controls">
-          <RhythmDetailsButton rhythm={rhythm} onDetails={onDetails} />
-          {headerAction && <span className="rhythm-card__planning-star">{headerAction}</span>}
+        <div className="rhythm-card__planning-header-main">
+          <button
+            type="button"
+            className="rhythm-card__planning-details"
+            aria-label={`${expanded ? 'Collapse' : 'Expand'} ${rhythm.title}`}
+            aria-expanded={expanded}
+            {...(expanded ? { 'aria-controls': detailsId } : {})}
+            onClick={() => setExpanded(value => !value)}
+          >
+            <span id={headingId} role="heading" aria-level={3}>{rhythm.title}</span>
+            <svg className="rhythm-card__planning-chevron" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="m7.5 4.5 5 5.5-5 5.5" />
+            </svg>
+          </button>
         </div>
+        <div className="rhythm-card__planning-controls">
+          {headerAction && <span className="rhythm-card__planning-star">{headerAction}</span>}
+          {expanded && expandedHeaderAction && (
+            <span className="rhythm-card__planning-history">{expandedHeaderAction}</span>
+          )}
+        </div>
+        {expanded && headerMeta && (
+          <div className="rhythm-card__planning-meta">{headerMeta}</div>
+        )}
       </div>
       {expanded && (
         <div className="rhythm-card__planning-expanded" id={detailsId}>
-          {meta && <div className="rhythm-card__planning-meta">{meta}</div>}
-          {snoozePeriod && (
-            <RhythmSnoozeIndicator
-              period={snoozePeriod}
-              className="rhythm-card__planning-snooze"
-            />
-          )}
-          {status}
-          {summary}
-          {rhythm.description?.trim() && (
-            <p className="rhythm-card__planning-description">{rhythm.description}</p>
-          )}
-          <RhythmCardAssociations
+          <RhythmDetailsDialog
             rhythm={rhythm}
-            people={people}
-            onPersonSelect={onPersonSelect}
-            onOpenCategory={onOpenCategory}
+            {...(evaluationInstant ? { evaluationInstant } : {})}
+            inline
+            presentation="full-card"
+            headingId={`${headingId}-details-title`}
+            suppressInlineTitle
+            suppressInlineHistoryAction
+            {...(rhythmScores ? { rhythmScores } : {})}
+            {...(people ? { people } : {})}
+            {...(onPersonSelect ? { onPersonSelect } : {})}
+            {...(onOpenCategory ? { onOpenCategory } : {})}
+            onHistory={onDetails}
+            onClose={() => undefined}
           />
+          {summary}
+          {status}
         </div>
       )}
       {footer && <div className="rhythm-card__planning-footer">{footer}</div>}

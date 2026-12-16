@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { MouseEvent } from 'react';
 import type { PersonPreview, RhythmPreview } from '../domain/preview-data.ts';
 import type { SurveyAheadItem, SurveyAheadSelection } from '../domain/survey-ahead.ts';
@@ -14,8 +14,12 @@ import { RhythmStatusActions } from './RhythmStatusActions.tsx';
 import { RhythmPriorityStar } from './RhythmPriorityStar.tsx';
 import { RhythmSnoozeMoon } from './RhythmSnoozeMoon.tsx';
 import { RhythmCard } from './Cards.tsx';
+import { RhythmHistoryControl } from './RhythmDetailsDialog.tsx';
 import { CalendarEventRow } from './CalendarEventRow.tsx';
 import { PlanningPlanDialog } from './PlanningPlanDialog.tsx';
+import { PlanningOccurrenceChoice } from './PlanningOccurrenceChoice.tsx';
+import { PlanningPlanAction, PlanningTaskListIcon } from './PlanningPlanAction.tsx';
+import { TendNudge } from './TendNudge.tsx';
 import type { PlanningLeadTime, PlanningPlan, PlanningSetting, PlanningSourceKind } from '../domain/planning.ts';
 import {
   formatPlanningDate,
@@ -26,7 +30,9 @@ import {
   planningStartDate
 } from '../domain/planning.ts';
 import type { PersonSpark } from '../domain/person-sparks.ts';
-import type { PlanningDialogMode } from './PlanningPlanDialog.tsx';
+import type { PlanningDateOption, PlanningDialogMode } from './PlanningPlanDialog.tsx';
+import { rhythmTimeLabel } from '../domain/rhythm-schedule.ts';
+import type { RhythmScoreResult } from '../domain/rhythm-scoring.ts';
 
 function dateParts(value: string) {
   const [year, month, day] = value.split('-').map(Number);
@@ -45,6 +51,15 @@ function formatDate(value: string, options: Intl.DateTimeFormatOptions = {}): st
 
 function aheadDateLabel(value: string, currentDate: string): string {
   const tomorrow = addCalendarDays(currentDate, 1);
+  if (value === currentDate) return 'Today';
+  if (value === tomorrow) return 'Tomorrow';
+  return formatDate(value, {
+    ...(value.slice(0, 4) !== currentDate.slice(0, 4) ? { year: 'numeric' } : {})
+  });
+}
+
+function aheadCalendarDateLabel(value: string, currentDate: string): string {
+  const tomorrow = addCalendarDays(currentDate, 1);
   const date = formatDate(value, {
     weekday: 'short',
     ...(value.slice(0, 4) !== currentDate.slice(0, 4) ? { year: 'numeric' } : {})
@@ -52,6 +67,24 @@ function aheadDateLabel(value: string, currentDate: string): string {
   if (value === currentDate) return `Today · ${date}`;
   if (value === tomorrow) return `Tomorrow · ${date}`;
   return date;
+}
+
+function aheadItemTimeLabel(item: SurveyAheadItem): string | undefined {
+  return item.rhythm?.timeLabel
+    ?? (item.rhythm?.timeOfDay ? rhythmTimeLabel(item.rhythm.timeOfDay) : undefined);
+}
+
+function aheadChoiceDateLabel(item: SurveyAheadItem, currentDate: string): string {
+  const date = item.date === currentDate
+    ? 'Today'
+    : item.date === addCalendarDays(currentDate, 1)
+      ? 'Tomorrow'
+      : formatDate(item.date, {
+        weekday: 'short',
+        ...(item.date.slice(0, 4) !== currentDate.slice(0, 4) ? { year: 'numeric' } : {})
+      });
+  const time = aheadItemTimeLabel(item);
+  return time ? `${date} · ${time}` : date;
 }
 
 function expandedDateDayLabel(value: string, currentDate: string): string {
@@ -70,7 +103,7 @@ function expandedDateValue(item: SurveyAheadItem, currentDate: string): string {
     : formatDate(item.date, {
       ...(item.date.slice(0, 4) !== currentDate.slice(0, 4) ? { year: 'numeric' } : {})
     });
-  const time = item.rhythm?.timeLabel;
+  const time = aheadItemTimeLabel(item);
   return time ? `${date} · ${time}` : date;
 }
 
@@ -78,20 +111,6 @@ function weekEndForDate(value: string): string {
   const weekday = new Date(`${value}T00:00:00.000Z`).getUTCDay();
   const monday = addCalendarDays(value, -((weekday + 6) % 7));
   return addCalendarDays(monday, 6);
-}
-
-function TaskListIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <path
-        d="M8.5 6h12M8.5 12h12M8.5 18h12M3.5 6h.01M3.5 12h.01M3.5 18h.01"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
 }
 
 function AheadActionGuide() {
@@ -106,7 +125,7 @@ function AheadActionGuide() {
         <span><strong>Snooze</strong> — Pause it for now.</span>
       </p>
       <p>
-        <TaskListIcon />
+        <PlanningTaskListIcon />
         <span><strong>Plan</strong> — Choose a next step.</span>
       </p>
     </div>
@@ -116,6 +135,9 @@ function AheadActionGuide() {
 function PlanningPlanDetails({
   plan,
   spark,
+  compact = false,
+  showNextStep = true,
+  currentDate,
   onEditPlan,
   onViewSpark,
   onAddSpark,
@@ -124,7 +146,10 @@ function PlanningPlanDetails({
 }: {
   plan: PlanningPlan;
   spark?: PersonSpark;
-  onEditPlan?: () => void;
+  compact?: boolean;
+  showNextStep?: boolean;
+  currentDate?: string;
+  onEditPlan?: (event: MouseEvent<HTMLButtonElement>) => void;
   onViewSpark?: (sparkId: string) => void;
   onAddSpark?: (plan: PlanningPlan) => string | null;
   onRestoreSpark?: (sparkId: string) => string | null;
@@ -141,14 +166,22 @@ function PlanningPlanDetails({
   }
 
   return (
-    <div className="ahead-view__plan-details">
-      <div className="ahead-view__next-step">
-        <span className="ahead-view__next-step-label">NEXT STEP</span>
-        <p>{plan.firstStep}</p>
-        <span className="ahead-view__next-step-date">
-          Work on it {formatPlanningDate(plan.revisitDate)}
-        </span>
-      </div>
+    <div className={`ahead-view__plan-details${compact ? ' ahead-view__plan-details--compact' : ''}`}>
+      {showNextStep && (
+        <div className="ahead-view__next-step">
+          <span className="ahead-view__next-step-label">NEXT STEP</span>
+          <p>{plan.firstStep}</p>
+          <span className="ahead-view__next-step-date">
+            {compact && currentDate
+              ? `Work date · ${formatDate(plan.revisitDate, {
+                ...(plan.revisitDate.slice(0, 4) !== currentDate.slice(0, 4)
+                  ? { year: 'numeric' }
+                  : {})
+              })}`
+              : `Work on it ${formatPlanningDate(plan.revisitDate)}`}
+          </span>
+        </div>
+      )}
       {!plan.linkedSparkId && (
         <p className="ahead-view__plan-warning" role="status">
           This plan has no linked Spark yet. Add one to show the step in Today.
@@ -179,7 +212,7 @@ function PlanningPlanDetails({
             className="ahead-view__text-action"
             onClick={() => onViewSpark?.(spark.id)}
           >
-            View Spark
+            {compact ? 'View Spark →' : 'View Spark'}
           </button>
         )}
         {completed && (
@@ -274,11 +307,15 @@ function PlanningCard({
 function PlanningDateFooter({
   occurrences,
   currentDate,
-  title
+  title,
+  plannedDates = [],
+  compact = false
 }: {
   occurrences: readonly SurveyAheadItem[];
   currentDate: string;
   title: string;
+  plannedDates?: readonly string[];
+  compact?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
   const orderedOccurrences = [...occurrences].sort((left, right) =>
@@ -287,13 +324,22 @@ function PlanningDateFooter({
   const first = orderedOccurrences[0];
   if (!first) return null;
   const additional = orderedOccurrences.slice(1);
+  const time = aheadItemTimeLabel(first);
   return (
     <div className="ahead-view__date-list">
       <span className="ahead-view__card-date">
         {first.endDate && first.endDate > first.date
           ? formatPlanningDateRange(first.date, first.endDate)
-          : aheadDateLabel(first.date, currentDate)}
+          : compact
+            ? aheadDateLabel(first.date, currentDate)
+            : aheadCalendarDateLabel(first.date, currentDate)}
+        {time ? ` · ${time}` : ''}
       </span>
+      {plannedDates.length > 0 && (
+        <span className="ahead-view__planned-dates">
+          Planned: {plannedDates.map(date => aheadDateLabel(date, currentDate)).join(', ')}
+        </span>
+      )}
       {additional.length > 0 && (
         <>
           <button
@@ -356,13 +402,41 @@ type PlanRequest = {
   eventDateLabel: string;
   mode: PlanningDialogMode;
   plan?: PlanningPlan;
+  occurrenceOptions?: readonly PlanningDateOption[];
 };
+
+function planningDateOptions(
+  items: readonly SurveyAheadItem[],
+  plans: readonly PlanningPlan[],
+  personSparks: readonly PersonSpark[],
+  currentDate: string,
+  excludePlanned = false
+): PlanningDateOption[] {
+  const eligible = items
+    .filter(item => planningSourceForAheadItem(item))
+    .filter((item, index, values) => values.findIndex(candidate => candidate.date === item.date) === index)
+    .sort((left, right) => left.date.localeCompare(right.date));
+  return eligible.flatMap(item => {
+    const plan = planningPlanForOccurrence(item, plans);
+    if (excludePlanned && plan) return [];
+    const spark = plan?.linkedSparkId
+      ? personSparks.find(candidate => candidate.id === plan.linkedSparkId)
+      : undefined;
+    return [{
+      date: item.date,
+      label: aheadChoiceDateLabel(item, currentDate),
+      ...(plan ? { plan } : {}),
+      ...(plan ? { completedStep: Boolean(spark?.completed) } : {})
+    }];
+  });
+}
 
 function rhythmStatusActions(
   rhythm: RhythmPreview,
   evaluationInstant: Date,
   localTimeZone: string,
-  statusHandlers: RhythmStatusHandlers
+  statusHandlers: RhythmStatusHandlers,
+  onActionMessage?: (message: string) => void
 ) {
   const timeZone = rhythm.scoring?.timeZone
     ?? rhythm.createdTimeZone
@@ -373,6 +447,7 @@ function rhythmStatusActions(
       currentDate={localDateInTimeZone(evaluationInstant, timeZone)}
       evaluationInstant={evaluationInstant}
       {...statusHandlers}
+      {...(onActionMessage ? { onActionMessage } : {})}
     />
   );
 }
@@ -390,70 +465,11 @@ function priorityStatusLabel(
   return `Prioritized · through ${endLabel}`;
 }
 
-function PlanActionButton({
-  title,
-  existing,
-  compact = false,
-  onClick
-}: {
-  title: string;
-  existing: boolean;
-  compact?: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      className={`ahead-view__plan-action${compact ? ' ahead-view__plan-action--compact' : ''}`}
-      aria-label={`${existing ? 'Edit plan for' : 'Plan'} ${title}`}
-      onClick={onClick}
-    >
-      <TaskListIcon />
-      {existing ? 'Edit plan' : 'Plan'}
-    </button>
-  );
-}
-
-function OccurrenceChoice({
-  title,
-  items,
-  currentDate,
-  plans,
-  onChoose,
-  onCancel
-}: {
-  title: string;
-  items: readonly SurveyAheadItem[];
-  currentDate: string;
-  plans: readonly PlanningPlan[];
-  onChoose: (item: SurveyAheadItem) => void;
-  onCancel: () => void;
-}) {
-  if (items.length < 2) return null;
-  return (
-    <div className="ahead-view__occurrence-choice" role="group" aria-label={`Choose an occurrence for ${title}`}>
-      <p>Which date would you like to plan?</p>
-      <div>
-        {items.map(item => {
-          const existing = planningPlanForOccurrence(item, plans);
-          const date = aheadDateLabel(item.date, currentDate);
-          return (
-            <button type="button" key={item.id} onClick={() => onChoose(item)}>
-              {existing ? 'Edit plan' : 'Plan'} · {date}
-            </button>
-          );
-        })}
-        <button type="button" className="ahead-view__occurrence-cancel" onClick={onCancel}>
-          Cancel
-        </button>
-      </div>
-    </div>
-  );
-}
-
 function EntryPlanDetails({
   entry,
   personSparks,
+  compact = false,
+  currentDate,
   onOpenSavedPlan,
   onAddPlanningSpark,
   onRestorePlanningSpark,
@@ -462,7 +478,13 @@ function EntryPlanDetails({
 }: {
   entry: AheadCardEntry;
   personSparks: readonly PersonSpark[];
-  onOpenSavedPlan: (plan: PlanningPlan, mode: PlanningDialogMode) => void;
+  compact?: boolean;
+  currentDate?: string;
+  onOpenSavedPlan: (
+    plan: PlanningPlan,
+    mode: PlanningDialogMode,
+    event?: MouseEvent<HTMLButtonElement>
+  ) => void;
   onAddPlanningSpark: (plan: PlanningPlan) => string | null;
   onRestorePlanningSpark: (sparkId: string) => string | null;
   onViewSpark: (sparkId: string) => void;
@@ -479,6 +501,11 @@ function EntryPlanDetails({
         <PlanningPlanDetails
           plan={first}
           {...(firstSpark ? { spark: firstSpark } : {})}
+          compact={compact}
+          {...(currentDate ? { currentDate } : {})}
+          {...(!compact
+            ? { onEditPlan: (event: MouseEvent<HTMLButtonElement>) => onOpenSavedPlan(first, 'edit', event) }
+            : {})}
           onViewSpark={onViewSpark}
           onAddSpark={onAddPlanningSpark}
           onRestoreSpark={onRestorePlanningSpark}
@@ -498,7 +525,9 @@ function EntryPlanDetails({
                 <PlanningPlanDetails
                   plan={plan}
                   {...(spark ? { spark } : {})}
-                  onEditPlan={() => onOpenSavedPlan(plan, 'edit')}
+                  compact={compact}
+                  {...(currentDate ? { currentDate } : {})}
+                  onEditPlan={event => onOpenSavedPlan(plan, 'edit', event)}
                   onViewSpark={onViewSpark}
                   onAddSpark={onAddPlanningSpark}
                   onRestoreSpark={onRestorePlanningSpark}
@@ -518,37 +547,43 @@ function RhythmAheadCard({
   selection,
   evaluationInstant,
   localTimeZone,
+  rhythmScores,
   statusHandlers,
-  occurrenceChoice,
   onOpenDetails,
   onPersonSelect,
   onPlan,
-  onChooseOccurrence,
-  onCancelOccurrenceChoice,
   personSparks,
   onOpenSavedPlan,
   onAddPlanningSpark,
   onRestorePlanningSpark,
   onViewSpark,
-  onAddNextStep
+  onAddNextStep,
+  onActionMessage
 }: {
   entry: AheadCardEntry;
   selection: SurveyAheadSelection;
+  rhythmScores?: ReadonlyMap<string, RhythmScoreResult>;
   evaluationInstant: Date;
   localTimeZone: string;
   statusHandlers: RhythmStatusHandlers;
-  occurrenceChoice: { entryKey: string; items: readonly SurveyAheadItem[] } | null;
   onOpenDetails: (rhythmId: string, event: MouseEvent<HTMLButtonElement>) => void;
   onPersonSelect: (personId: PersonPreview['id']) => void;
-  onPlan: (entry: AheadCardEntry) => void;
-  onChooseOccurrence: (item: SurveyAheadItem) => void;
-  onCancelOccurrenceChoice: () => void;
+  onPlan: (
+    entry: AheadCardEntry,
+    event: MouseEvent<HTMLButtonElement>,
+    planAnotherDate?: boolean
+  ) => void;
   personSparks: readonly PersonSpark[];
-  onOpenSavedPlan: (plan: PlanningPlan, mode: PlanningDialogMode) => void;
+  onOpenSavedPlan: (
+    plan: PlanningPlan,
+    mode: PlanningDialogMode,
+    event?: MouseEvent<HTMLButtonElement>
+  ) => void;
   onAddPlanningSpark: (plan: PlanningPlan) => string | null;
   onRestorePlanningSpark: (sparkId: string) => string | null;
   onViewSpark: (sparkId: string) => void;
   onAddNextStep: (plan: PlanningPlan) => void;
+  onActionMessage?: (message: string) => void;
 }) {
   const rhythm = entry.rhythm ?? entry.item?.rhythm;
   if (!rhythm) return null;
@@ -561,24 +596,61 @@ function RhythmAheadCard({
   const people = firstItem?.people;
   const selectableOccurrences = entry.occurrences.filter(item => planningSourceForAheadItem(item));
   const hasPlan = entry.plans.length > 0;
-  const planAction = selectableOccurrences.length > 0
+  const primaryPlan = entry.plans[0];
+  const primarySpark = primaryPlan?.linkedSparkId
+    ? personSparks.find(item => item.id === primaryPlan.linkedSparkId)
+    : undefined;
+  const completedPrimary = Boolean(primarySpark?.completed && !primarySpark.archived);
+  const snooze = activeRhythmSnooze(rhythm.snoozePeriods, evaluationInstant);
+  const plannedDates = entry.plans.map(plan => plan.occurrenceDate);
+  const planAction = selectableOccurrences.length === 0
+    ? null
+    : !primaryPlan
+      ? (
+        <PlanningPlanAction
+          title={rhythm.title}
+          existing={false}
+          actionLabel="Plan"
+          onClick={event => onPlan(entry, event)}
+        />
+      )
+      : entry.plans.length > 1
+        ? (
+          <PlanningPlanAction
+            title={rhythm.title}
+            existing={false}
+            actionLabel="Choose date"
+            onClick={event => onPlan(entry, event)}
+          />
+        )
+        : completedPrimary
+          ? (
+            <PlanningPlanAction
+              title={rhythm.title}
+              existing={false}
+              actionLabel="Plan another date"
+              onClick={event => onPlan(entry, event, true)}
+            />
+          )
+          : (
+            <PlanningPlanAction
+              title={rhythm.title}
+              existing
+              onClick={event => onOpenSavedPlan(primaryPlan, 'edit', event)}
+            />
+          );
+  const recoverySummary = primaryPlan && (!primarySpark || primarySpark.archived)
     ? (
-      <PlanActionButton
-        title={rhythm.title}
-        existing={hasPlan}
-        onClick={() => onPlan(entry)}
-      />
-    )
-    : null;
-  const choice = occurrenceChoice?.entryKey === entry.key
-    ? (
-      <OccurrenceChoice
-        title={rhythm.title}
-        items={occurrenceChoice.items}
+      <PlanningPlanDetails
+        plan={primaryPlan}
+        {...(primarySpark ? { spark: primarySpark } : {})}
+        compact
+        showNextStep={false}
         currentDate={selection.currentDate}
-        plans={entry.plans}
-        onChoose={onChooseOccurrence}
-        onCancel={onCancelOccurrenceChoice}
+        onViewSpark={onViewSpark}
+        onAddSpark={onAddPlanningSpark}
+        onRestoreSpark={onRestorePlanningSpark}
+        onAddNextStep={() => onAddNextStep(primaryPlan)}
       />
     )
     : null;
@@ -591,9 +663,18 @@ function RhythmAheadCard({
         {...(people ? { people } : {})}
         priorityDate={priorityDate}
         statusInstant={evaluationInstant}
+        {...(rhythmScores ? { rhythmScores } : {})}
         onPersonSelect={onPersonSelect}
         onDetails={event => onOpenDetails(rhythm.id, event)}
-        planningMeta={(
+        planningExpandedHeaderAction={(
+          <RhythmHistoryControl
+            rhythm={rhythm}
+            {...(rhythmScores ? { rhythmScores } : {})}
+            inline
+            onActivate={event => onOpenDetails(rhythm.id, event)}
+          />
+        )}
+        planningHeaderMeta={(
           <div className="ahead-view__card-meta">
             {firstItem
               ? (
@@ -601,46 +682,59 @@ function RhythmAheadCard({
                   occurrences={entry.occurrences}
                   currentDate={selection.currentDate}
                   title={rhythm.title}
+                  plannedDates={plannedDates}
+                  compact
                 />
               )
               : <span className="ahead-view__card-date">No upcoming date in this horizon</span>}
+            {priorityPeriod && (
+              <p className="ahead-view__priority-status" role="status">
+                <RhythmPriorityStar filled />
+                {priorityStatusLabel(priorityPeriod, selection.currentDate)}
+              </p>
+            )}
+            {snooze && (
+              <p className="ahead-view__snoozed-status" role="status">
+                <RhythmSnoozeMoon filled />
+                {snooze.endDateExclusive
+                  ? `Paused · wakes ${formatDate(snooze.endDateExclusive, {
+                    ...(snooze.endDateExclusive.slice(0, 4) !== selection.currentDate.slice(0, 4)
+                      ? { year: 'numeric' }
+                      : {})
+                  })}`
+                  : 'Paused · until resumed'}
+              </p>
+            )}
+            {entry.planningWindowOpen && !hasPlan && (
+              <span className="ahead-view__plan-now">Plan now</span>
+            )}
           </div>
         )}
-        {...(priorityPeriod || entry.planningWindowOpen && !hasPlan
-          ? {
-            planningStatus: (
-              <div className="ahead-view__status-line">
-                {priorityPeriod && (
-                  <p className="ahead-view__priority-status" role="status">
-                    <RhythmPriorityStar filled />
-                    {priorityStatusLabel(priorityPeriod, selection.currentDate)}
-                  </p>
-                )}
-                {entry.planningWindowOpen && !hasPlan && (
-                  <p className="ahead-view__plan-now">Plan now</p>
-                )}
-              </div>
-            )
-          }
-          : {})}
-        {...(entry.plans.length > 0 ? {
+        {...(primaryPlan ? {
           planningSummary: (
-            <EntryPlanDetails
-              entry={entry}
-              personSparks={personSparks}
-              onOpenSavedPlan={onOpenSavedPlan}
-              onAddPlanningSpark={onAddPlanningSpark}
-              onRestorePlanningSpark={onRestorePlanningSpark}
-              onViewSpark={onViewSpark}
-              onAddNextStep={onAddNextStep}
-            />
+            primarySpark && !primarySpark.archived
+              ? (
+                <TendNudge
+                  spark={primarySpark}
+                  rhythmTitle={rhythm.title}
+                  workDateLabel={aheadDateLabel(primarySpark.dueDate ?? primaryPlan.revisitDate, selection.currentDate)}
+                  occurrenceDateLabel={aheadDateLabel(primaryPlan.occurrenceDate, selection.currentDate)}
+                  onViewSpark={onViewSpark}
+                />
+              )
+              : recoverySummary
           )
         } : {})}
         planningActions={(
           <>
-            {rhythmStatusActions(rhythm, evaluationInstant, localTimeZone, statusHandlers)}
+            {rhythmStatusActions(
+              rhythm,
+              evaluationInstant,
+              localTimeZone,
+              statusHandlers,
+              onActionMessage
+            )}
             {planAction}
-            {choice}
           </>
         )}
       />
@@ -653,10 +747,7 @@ function OtherAheadCard({
   selection,
   evaluationInstant,
   localTimeZone,
-  occurrenceChoice,
   onPlan,
-  onChooseOccurrence,
-  onCancelOccurrenceChoice,
   personSparks,
   onOpenSavedPlan,
   onAddPlanningSpark,
@@ -668,12 +759,13 @@ function OtherAheadCard({
   selection: SurveyAheadSelection;
   evaluationInstant: Date;
   localTimeZone: string;
-  occurrenceChoice: { entryKey: string; items: readonly SurveyAheadItem[] } | null;
-  onPlan: (entry: AheadCardEntry) => void;
-  onChooseOccurrence: (item: SurveyAheadItem) => void;
-  onCancelOccurrenceChoice: () => void;
+  onPlan: (entry: AheadCardEntry, event: MouseEvent<HTMLButtonElement>) => void;
   personSparks: readonly PersonSpark[];
-  onOpenSavedPlan: (plan: PlanningPlan, mode: PlanningDialogMode) => void;
+  onOpenSavedPlan: (
+    plan: PlanningPlan,
+    mode: PlanningDialogMode,
+    event?: MouseEvent<HTMLButtonElement>
+  ) => void;
   onAddPlanningSpark: (plan: PlanningPlan) => string | null;
   onRestorePlanningSpark: (sparkId: string) => string | null;
   onViewSpark: (sparkId: string) => void;
@@ -683,18 +775,6 @@ function OtherAheadCard({
   if (!item) return null;
   const source = planningSourceForAheadItem(item);
   const hasPlan = entry.plans.length > 0;
-  const choice = occurrenceChoice?.entryKey === entry.key
-    ? (
-      <OccurrenceChoice
-        title={item.title}
-        items={occurrenceChoice.items}
-        currentDate={selection.currentDate}
-        plans={entry.plans}
-        onChoose={onChooseOccurrence}
-        onCancel={onCancelOccurrenceChoice}
-      />
-    )
-    : null;
   if (item.kind === 'information' && item.calendarEvent) {
     return (
       <CalendarEventRow
@@ -705,15 +785,15 @@ function OtherAheadCard({
         eventContext={item.periodLabel}
         {...(source ? {
           eventAction: (
-            <PlanActionButton
+            <PlanningPlanAction
               title={item.title}
               existing={hasPlan}
               compact
-              onClick={() => onPlan(entry)}
+              onClick={event => onPlan(entry, event)}
             />
           )
         } : {})}
-        {...(entry.planningWindowOpen || entry.plans.length > 0 || choice ? {
+        {...(entry.planningWindowOpen || entry.plans.length > 0 ? {
           eventDetails: (
             <>
               {entry.planningWindowOpen && !hasPlan && (
@@ -730,7 +810,6 @@ function OtherAheadCard({
                   onAddNextStep={onAddNextStep}
                 />
               )}
-              {choice}
             </>
           )
         } : {})}
@@ -765,12 +844,11 @@ function OtherAheadCard({
         )}
         {source && (
           <div className="ahead-view__source-actions">
-            <PlanActionButton
+            <PlanningPlanAction
               title={item.title}
               existing={hasPlan}
-              onClick={() => onPlan(entry)}
+              onClick={event => onPlan(entry, event)}
             />
-            {choice}
           </div>
         )}
       </article>
@@ -780,6 +858,7 @@ function OtherAheadCard({
 
 export function AheadView({
   selection,
+  rhythmScores,
   onOpenDetails,
   onPersonSelect,
   evaluationInstant,
@@ -798,6 +877,7 @@ export function AheadView({
   onRequestedPlanHandled
 }: {
   selection: SurveyAheadSelection;
+  rhythmScores?: ReadonlyMap<string, RhythmScoreResult>;
   onOpenDetails: (rhythmId: string, event: MouseEvent<HTMLButtonElement>) => void;
   onPersonSelect: (personId: PersonPreview['id']) => void;
   evaluationInstant: Date;
@@ -821,15 +901,82 @@ export function AheadView({
 }) {
   const [planRequest, setPlanRequest] = useState<PlanRequest | null>(null);
   const [occurrenceChoice, setOccurrenceChoice] = useState<{
-    entryKey: string;
+    title: string;
     items: readonly SurveyAheadItem[];
+    plans: readonly PlanningPlan[];
   } | null>(null);
+  const planDialogReturnFocusRef = useRef<HTMLButtonElement | null>(null);
+  const dialogHistoryRef = useRef(false);
+  const dialogHistorySequenceRef = useRef(0);
+  const dialogHistoryEntryRef = useRef<number | null>(null);
+  const dialogHistoryId = useId();
+  const [toastMessage, setToastMessage] = useState('');
+  const dialogOpen = Boolean(planRequest || occurrenceChoice);
+
+  useEffect(() => {
+    if (!dialogOpen || dialogHistoryRef.current) return;
+    const state = window.history.state && typeof window.history.state === 'object'
+      ? window.history.state as Record<string, unknown>
+      : {};
+    const entryId = ++dialogHistorySequenceRef.current;
+    dialogHistoryEntryRef.current = entryId;
+    window.history.pushState(
+      { ...state, __tendAheadDialog: `${dialogHistoryId}:${entryId}` },
+      '',
+      window.location.href
+    );
+    dialogHistoryRef.current = true;
+  }, [dialogHistoryId, dialogOpen]);
+
+  useEffect(() => {
+    const onPopState = (event: PopStateEvent) => {
+      const state = event.state && typeof event.state === 'object'
+        ? event.state as Record<string, unknown>
+        : {};
+      if (!dialogHistoryRef.current) return;
+      if (state.__tendAheadDialog === `${dialogHistoryId}:${dialogHistoryEntryRef.current}`) return;
+      dialogHistoryRef.current = false;
+      dialogHistoryEntryRef.current = null;
+      setPlanRequest(null);
+      setOccurrenceChoice(null);
+      restorePlanDialogFocus();
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [dialogHistoryId]);
+
+  useEffect(() => {
+    if (!toastMessage) return;
+    const timer = window.setTimeout(() => setToastMessage(''), 3200);
+    return () => window.clearTimeout(timer);
+  }, [toastMessage]);
+
+  function restorePlanDialogFocus() {
+    const target = planDialogReturnFocusRef.current;
+    planDialogReturnFocusRef.current = null;
+    if (!target) return;
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        if (target.isConnected && !target.matches(':disabled')) {
+          target.focus({ preventScroll: true });
+        }
+      });
+    });
+  }
   const allItems = [
     ...selection.priorities,
     ...selection.thisWeek,
     ...selection.timeToPlan,
     ...selection.laterThisYear
   ].filter((item, index, items) => items.findIndex(candidate => candidate.id === item.id) === index);
+  const allRhythmOccurrences = selection.allRhythmOccurrences
+    ?? allItems.filter(item => item.kind === 'rhythm' && item.rhythm);
+  const planningItemsForRhythm = (rhythmId: string) => allRhythmOccurrences
+    .filter(item => item.rhythm?.id === rhythmId)
+    .sort((left, right) => left.date.localeCompare(right.date));
+  const planningItemsForEntry = (entry: AheadCardEntry) => entry.rhythm
+    ? planningItemsForRhythm(entry.rhythm.id)
+    : entry.occurrences;
   const candidates = allItems.flatMap(item => {
     const source = planningSourceForAheadItem(item);
     return source ? [{ item, ...source }] : [];
@@ -867,10 +1014,12 @@ export function AheadView({
     const rhythm = firstItem.rhythm;
     const source = planningSourceForAheadItem(firstItem);
     const setting = source ? planSettings.get(`${source.sourceKind}:${source.sourceId}`) : undefined;
-    const plans = occurrences.flatMap(item => {
+    const planItems = rhythm ? planningItemsForRhythm(rhythm.id) : occurrences;
+    const plans = planItems.flatMap(item => {
       const plan = planningPlanForOccurrence(item, planningPlans);
       return plan ? [plan] : [];
-    }).filter((plan, index, plans) => plans.findIndex(candidate => candidate.id === plan.id) === index);
+    }).filter((plan, index, plans) => plans.findIndex(candidate => candidate.id === plan.id) === index)
+      .sort((left, right) => left.occurrenceDate.localeCompare(right.occurrenceDate));
     const planningWindowOpen = occurrences.some(item => {
       if (item.readyToPrepare === true) return true;
       if (!setting) return false;
@@ -902,10 +1051,11 @@ export function AheadView({
     const key = `rhythm:${rhythm.id}`;
     const matching = allItems.filter(item => item.rhythm?.id === rhythm.id)
       .sort((left, right) => left.date.localeCompare(right.date));
-    const plans = matching.flatMap(item => {
+    const plans = planningItemsForRhythm(rhythm.id).flatMap(item => {
       const plan = planningPlanForOccurrence(item, planningPlans);
       return plan ? [plan] : [];
-    }).filter((plan, index, values) => values.findIndex(candidate => candidate.id === plan.id) === index);
+    }).filter((plan, index, values) => values.findIndex(candidate => candidate.id === plan.id) === index)
+      .sort((left, right) => left.occurrenceDate.localeCompare(right.occurrenceDate));
     return [{
       key,
       ...(matching[0] ? { item: matching[0] } : {}),
@@ -961,6 +1111,11 @@ export function AheadView({
       ...(spark ? { spark } : {})
     };
   });
+  const uniqueRhythmCount = (items: readonly AheadCardEntry[]) =>
+    new Set(items.flatMap(entry => entry.rhythm ? [entry.rhythm.id] : [])).size;
+  const thisWeekRhythmCount = uniqueRhythmCount(thisWeekEntries);
+  const comingUpRhythmCount = uniqueRhythmCount([...comingUpEntries, ...laterEntries]);
+  const snoozedRhythmCount = uniqueRhythmCount(snoozedEntries);
   const currentPlanEntry = planRequest?.plan
     ? planRequest.plan
     : planRequest
@@ -988,6 +1143,17 @@ export function AheadView({
       const sourceRhythm = plan.sourceKind === 'rhythm'
         ? rhythmSources.find(rhythm => rhythm.id === plan.sourceId)
         : undefined;
+      const options = sourceRhythm
+        ? planningDateOptions(
+          planningItemsForRhythm(sourceRhythm.id),
+          planningPlans,
+          personSparks,
+          selection.currentDate
+        )
+        : [];
+      const occurrenceOptions = options.some(option => option.date === plan.occurrenceDate)
+        ? options
+        : undefined;
       setPlanRequest({
         sourceKind: plan.sourceKind,
         sourceId: plan.sourceId,
@@ -995,13 +1161,17 @@ export function AheadView({
         occurrenceDate: plan.occurrenceDate,
         eventDateLabel: formatPlanningDateRange(sourceItem?.date ?? plan.occurrenceDate, sourceItem?.endDate),
         mode: 'edit',
-        plan
+        plan,
+        ...(occurrenceOptions ? { occurrenceOptions } : {})
       });
     }
     onRequestedPlanHandled?.();
-  }, [requestedPlanId, planningPlans, selection, rhythmSources, onRequestedPlanHandled]);
+  }, [requestedPlanId, planningPlans, selection, rhythmSources, personSparks, onRequestedPlanHandled]);
 
-  function openPlanForItem(item: SurveyAheadItem) {
+  function openPlanForItem(
+    item: SurveyAheadItem,
+    occurrenceOptions?: readonly PlanningDateOption[]
+  ) {
     const source = planningSourceForAheadItem(item);
     if (!source) return;
     const plan = planningPlanForOccurrence(item, planningPlans);
@@ -1012,17 +1182,56 @@ export function AheadView({
       occurrenceDate: item.date,
       eventDateLabel: formatPlanningDateRange(item.date, item.endDate),
       mode: plan ? 'edit' : 'new',
-      ...(plan ? { plan } : {})
+      ...(plan ? { plan } : {}),
+      ...(occurrenceOptions ? { occurrenceOptions } : {})
     });
   }
 
-  function openPlanForEntry(entry: AheadCardEntry) {
-    const items = entry.occurrences.filter(item => planningSourceForAheadItem(item));
+  function openPlanForEntry(
+    entry: AheadCardEntry,
+    event: MouseEvent<HTMLButtonElement>,
+    planAnotherDate = false
+  ) {
+    const rhythm = entry.rhythm ?? entry.item?.rhythm;
+    const items = (rhythm ? planningItemsForRhythm(rhythm.id) : entry.occurrences)
+      .filter(item => planningSourceForAheadItem(item));
     if (items.length === 0) return;
-    if (items.length > 1) {
-      setOccurrenceChoice({ entryKey: entry.key, items });
+    if (rhythm) {
+      const plans = planningPlans.filter(plan =>
+        plan.sourceKind === 'rhythm' && plan.sourceId === rhythm.id
+      );
+      const options = planningDateOptions(
+        items,
+        plans,
+        personSparks,
+        selection.currentDate,
+        planAnotherDate
+      );
+      const selected = options.length === 1 ? options[0] : undefined;
+      planDialogReturnFocusRef.current = event.currentTarget;
+      setOccurrenceChoice(null);
+      setPlanRequest({
+        sourceKind: 'rhythm',
+        sourceId: rhythm.id,
+        sourceName: rhythm.title,
+        occurrenceDate: selected?.date ?? '',
+        eventDateLabel: selected?.label ?? 'Choose an upcoming date',
+        mode: selected?.plan ? 'edit' : 'new',
+        ...(selected?.plan ? { plan: selected.plan } : {}),
+        occurrenceOptions: options
+      });
       return;
     }
+    if (items.length > 1) {
+      planDialogReturnFocusRef.current = event.currentTarget;
+      setOccurrenceChoice({
+        title: entry.rhythm?.title ?? entry.item?.title ?? 'Saved moment',
+        items,
+        plans: entry.plans
+      });
+      return;
+    }
+    planDialogReturnFocusRef.current = event.currentTarget;
     openPlanForItem(items[0]!);
   }
 
@@ -1030,8 +1239,11 @@ export function AheadView({
     plan: PlanningPlan,
     sourceName: string,
     eventDateLabel: string,
-    mode: PlanningDialogMode
+    mode: PlanningDialogMode,
+    event?: MouseEvent<HTMLButtonElement>,
+    occurrenceOptions?: readonly PlanningDateOption[]
   ) {
+    if (event) planDialogReturnFocusRef.current = event.currentTarget;
     setOccurrenceChoice(null);
     setPlanRequest({
       sourceKind: plan.sourceKind,
@@ -1040,12 +1252,24 @@ export function AheadView({
       occurrenceDate: plan.occurrenceDate,
       eventDateLabel,
       mode,
-      plan
+      plan,
+      ...(occurrenceOptions ? { occurrenceOptions } : {})
     });
   }
 
   function handleChooseOccurrence(item: SurveyAheadItem) {
     openPlanForItem(item);
+  }
+
+  function closePlanRequest() {
+    setPlanRequest(null);
+    setOccurrenceChoice(null);
+    if (dialogHistoryRef.current) {
+      dialogHistoryRef.current = false;
+      dialogHistoryEntryRef.current = null;
+      window.history.back();
+    }
+    restorePlanDialogFocus();
   }
 
   function renderEntry(entry: AheadCardEntry) {
@@ -1055,21 +1279,27 @@ export function AheadView({
           key={entry.key}
           entry={entry}
           selection={selection}
+          {...(rhythmScores ? { rhythmScores } : {})}
           evaluationInstant={evaluationInstant}
           localTimeZone={localTimeZone}
           statusHandlers={statusHandlers}
-          occurrenceChoice={occurrenceChoice}
           onOpenDetails={onOpenDetails}
           onPersonSelect={onPersonSelect}
           onPlan={openPlanForEntry}
-          onChooseOccurrence={handleChooseOccurrence}
-          onCancelOccurrenceChoice={() => setOccurrenceChoice(null)}
+          onActionMessage={setToastMessage}
           personSparks={personSparks}
-          onOpenSavedPlan={(plan, mode) => openSavedPlan(
+          onOpenSavedPlan={(plan, mode, event) => openSavedPlan(
             plan,
             entry.item?.title ?? entry.rhythm?.title ?? 'Saved moment',
             formatPlanningDateRange(plan.occurrenceDate),
-            mode
+            mode,
+            event,
+            planningDateOptions(
+              planningItemsForEntry(entry),
+              entry.plans,
+              personSparks,
+              selection.currentDate
+            )
           )}
           onAddPlanningSpark={onAddPlanningSpark}
           onRestorePlanningSpark={onRestorePlanningSpark}
@@ -1090,16 +1320,14 @@ export function AheadView({
         selection={selection}
         evaluationInstant={evaluationInstant}
         localTimeZone={localTimeZone}
-        occurrenceChoice={occurrenceChoice}
         onPlan={openPlanForEntry}
-        onChooseOccurrence={handleChooseOccurrence}
-        onCancelOccurrenceChoice={() => setOccurrenceChoice(null)}
         personSparks={personSparks}
-        onOpenSavedPlan={(plan, mode) => openSavedPlan(
+        onOpenSavedPlan={(plan, mode, event) => openSavedPlan(
           plan,
           entry.item?.title ?? 'Saved moment',
           formatPlanningDateRange(plan.occurrenceDate),
-          mode
+          mode,
+          event
         )}
         onAddPlanningSpark={onAddPlanningSpark}
         onRestorePlanningSpark={onRestorePlanningSpark}
@@ -1122,69 +1350,41 @@ export function AheadView({
         <AheadActionGuide />
       </header>
       <div className="weekly-review__sections ahead-view__sections">
-        {thisWeekEntries.length > 0 && (
-          <section className="weekly-review__section ahead-view__section" aria-labelledby="ahead-this-week-heading">
-            <h2 id="ahead-this-week-heading">This week</h2>
+        <section className="weekly-review__section ahead-view__section" aria-labelledby="ahead-this-week-heading">
+          <h2 className="ahead-view__section-heading" id="ahead-this-week-heading">
+            <span>This week</span>
+            <span className="ahead-view__section-count">
+              {thisWeekRhythmCount} {thisWeekRhythmCount === 1 ? 'Rhythm' : 'Rhythms'}
+            </span>
+          </h2>
+          {thisWeekEntries.length > 0 ? (
             <ul className="ahead-view__items">
               {thisWeekEntries.map(renderEntry)}
             </ul>
-          </section>
-        )}
-        {(comingUpEntries.length > 0 || laterEntries.length > 0) && (
-          <section className="weekly-review__section ahead-view__section" aria-labelledby="ahead-coming-up-heading">
-            <h2 id="ahead-coming-up-heading">Coming up</h2>
-            <ul className="ahead-view__items">
-              {comingUpEntries.map(renderEntry)}
-            </ul>
-            {laterEntries.length > 0 && (
-              <details className="ahead-view__later">
-                <summary>Later this year · {laterEntries.length}</summary>
-                <ul className="ahead-view__items">
-                  {laterEntries.map(renderEntry)}
-                </ul>
-              </details>
-            )}
-          </section>
-        )}
-        {snoozedEntries.length > 0 && (
-          <details className="weekly-review__section ahead-view__section ahead-view__snoozed">
-            <summary>Snoozed · {snoozedEntries.length}</summary>
-            <ul className="ahead-view__items">
-              {snoozedEntries.map(entry => (
-                <RhythmAheadCard
-                  key={entry.key}
-                  entry={entry}
-                  selection={selection}
-                  evaluationInstant={evaluationInstant}
-                  localTimeZone={localTimeZone}
-                  statusHandlers={statusHandlers}
-                  occurrenceChoice={occurrenceChoice}
-                  onOpenDetails={onOpenDetails}
-                  onPersonSelect={onPersonSelect}
-                  onPlan={openPlanForEntry}
-                  onChooseOccurrence={handleChooseOccurrence}
-                  onCancelOccurrenceChoice={() => setOccurrenceChoice(null)}
-                  personSparks={personSparks}
-                  onOpenSavedPlan={(plan, mode) => openSavedPlan(
-                    plan,
-                    entry.rhythm?.title ?? 'Saved moment',
-                    formatPlanningDateRange(plan.occurrenceDate),
-                    mode
-                  )}
-                  onAddPlanningSpark={onAddPlanningSpark}
-                  onRestorePlanningSpark={onRestorePlanningSpark}
-                  onViewSpark={onViewSpark}
-                  onAddNextStep={plan => openSavedPlan(
-                    plan,
-                    entry.rhythm?.title ?? 'Saved moment',
-                    formatPlanningDateRange(plan.occurrenceDate),
-                    'next-step'
-                  )}
-                />
-              ))}
-            </ul>
-          </details>
-        )}
+          ) : <p className="ahead-view__empty">Nothing this week.</p>}
+        </section>
+        <section className="weekly-review__section ahead-view__section" aria-labelledby="ahead-coming-up-heading">
+          <h2 className="ahead-view__section-heading" id="ahead-coming-up-heading">
+            <span>Coming up</span>
+            <span className="ahead-view__section-count">
+              {comingUpRhythmCount} {comingUpRhythmCount === 1 ? 'Rhythm' : 'Rhythms'}
+            </span>
+          </h2>
+          <ul className="ahead-view__items">
+            {comingUpEntries.map(renderEntry)}
+          </ul>
+          {laterEntries.length > 0 && (
+            <details className="ahead-view__later">
+              <summary>Later this year · {laterEntries.length}</summary>
+              <ul className="ahead-view__items">
+                {laterEntries.map(renderEntry)}
+              </ul>
+            </details>
+          )}
+          {comingUpEntries.length === 0 && laterEntries.length === 0 && (
+            <p className="ahead-view__empty">Nothing else coming up.</p>
+          )}
+        </section>
         {historicalEntries.length > 0 && (
           <details className="ahead-view__older-plans">
             <summary>Older or completed plans · {historicalEntries.length}</summary>
@@ -1217,12 +1417,67 @@ export function AheadView({
             </ul>
           </details>
         )}
-        {thisWeekEntries.length === 0
-          && comingUpEntries.length === 0
-          && laterEntries.length === 0
-          && snoozedEntries.length === 0
-          && <p className="ahead-view__empty">Nothing upcoming is on your list right now.</p>}
+        {snoozedEntries.length > 0 && (
+          <section className="weekly-review__section ahead-view__section ahead-view__snoozed" aria-labelledby="ahead-snoozed-heading">
+            <h2 className="ahead-view__section-heading" id="ahead-snoozed-heading">
+              <span>Snoozed</span>
+              <span className="ahead-view__section-count">
+                {snoozedRhythmCount} {snoozedRhythmCount === 1 ? 'Rhythm' : 'Rhythms'}
+              </span>
+            </h2>
+            <ul className="ahead-view__items">
+              {snoozedEntries.map(entry => (
+                <RhythmAheadCard
+                  key={entry.key}
+                  entry={entry}
+                  selection={selection}
+                  evaluationInstant={evaluationInstant}
+                  localTimeZone={localTimeZone}
+                  statusHandlers={statusHandlers}
+                  onOpenDetails={onOpenDetails}
+                  onPersonSelect={onPersonSelect}
+                  onPlan={openPlanForEntry}
+                  onActionMessage={setToastMessage}
+                  personSparks={personSparks}
+                  onOpenSavedPlan={(plan, mode, event) => openSavedPlan(
+                    plan,
+                    entry.rhythm?.title ?? 'Saved moment',
+                    formatPlanningDateRange(plan.occurrenceDate),
+                    mode,
+                    event,
+                    planningDateOptions(
+                      planningItemsForEntry(entry),
+                      entry.plans,
+                      personSparks,
+                      selection.currentDate
+                    )
+                  )}
+                  onAddPlanningSpark={onAddPlanningSpark}
+                  onRestorePlanningSpark={onRestorePlanningSpark}
+                  onViewSpark={onViewSpark}
+                  onAddNextStep={plan => openSavedPlan(
+                    plan,
+                    entry.rhythm?.title ?? 'Saved moment',
+                    formatPlanningDateRange(plan.occurrenceDate),
+                    'next-step'
+                  )}
+                />
+              ))}
+            </ul>
+          </section>
+        )}
       </div>
+      {occurrenceChoice && (
+        <PlanningOccurrenceChoice
+          title={occurrenceChoice.title}
+          items={occurrenceChoice.items}
+          plans={occurrenceChoice.plans}
+          formatDate={item => aheadChoiceDateLabel(item, selection.currentDate)}
+          onChoose={handleChooseOccurrence}
+          onCancel={closePlanRequest}
+          presentation="sheet"
+        />
+      )}
       {planRequest && (
         <PlanningPlanDialog
           open
@@ -1231,15 +1486,27 @@ export function AheadView({
           sourceName={planRequest.sourceName}
           occurrenceDate={planRequest.occurrenceDate}
           eventDateLabel={planRequest.eventDateLabel}
+          {...(planRequest.occurrenceOptions
+            ? { occurrenceOptions: planRequest.occurrenceOptions }
+            : {})}
           {...(currentPlanEntry ? { existing: currentPlanEntry } : {})}
           {...(existingRequestSetting ? { existingLeadTime: existingRequestSetting.leadTime } : {})}
           mode={planRequest.mode}
           completedStep={Boolean(currentPlanEntry?.linkedSparkId
             && personSparks.find(item => item.id === currentPlanEntry.linkedSparkId)?.completed)}
-          onCancel={() => setPlanRequest(null)}
-          onSave={onSavePlan}
+          onCancel={closePlanRequest}
+          onSave={(plan, leadTime, mode) => {
+            const error = onSavePlan(plan, leadTime, mode);
+            if (!error) setToastMessage('Plan saved');
+            return error;
+          }}
           {...(onDeletePlanningStep ? { onDeleteStep: onDeletePlanningStep } : {})}
         />
+      )}
+      {toastMessage && (
+        <div className="ahead-view__toast" role="status" aria-live="polite">
+          {toastMessage}
+        </div>
       )}
     </main>
   );

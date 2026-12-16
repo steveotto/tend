@@ -20,26 +20,35 @@ function percentageDescription(result: ReturnType<typeof formatHealthPercentResu
 }
 
 function accessibleTrendValue(point: SurveyReviewTrendPoint): string {
-  const result = point.followThroughPercent === null
+  const result = point.historyWarningCount > 0 || point.followThroughPercent === null
     ? null
     : formatHealthPercentResult(point.followThroughPercent);
-  if (result) {
-    return point.historyWarningCount > 0
-      ? `${percentageDescription(result)}; some history is missing`
-      : percentageDescription(result);
-  }
-  if (point.historyWarningCount > 0) return 'some history is missing; percentage withheld';
+  if (result) return percentageDescription(result);
   if (point.eligibleCount === 0) return 'no results yet';
   return 'result unavailable';
 }
 
 function visibleTrendValue(point: SurveyReviewTrendPoint): string {
-  if (point.followThroughPercent !== null) {
+  if (point.historyWarningCount === 0 && point.followThroughPercent !== null) {
     return `${formatHealthPercentResult(point.followThroughPercent).value}%`;
   }
-  if (point.historyWarningCount > 0) return 'Some history is missing.';
+  if (point.historyWarningCount > 0) return '—';
   if (point.eligibleCount === 0) return 'No results yet';
   return '—';
+}
+
+function trendAvailability(points: readonly SurveyReviewTrendPoint[]): string {
+  const hasUsableValues = points.some(point =>
+    point.historyWarningCount === 0 && point.followThroughPercent !== null
+  );
+  if (hasUsableValues) {
+    return points.some(point => point.historyWarningCount > 0)
+      ? 'Some values unavailable'
+      : 'Values available';
+  }
+  if (points.some(point => point.historyWarningCount > 0)) return 'Values unavailable';
+  if (points.length === 0 || points.every(point => point.eligibleCount === 0)) return 'No results yet';
+  return 'Trend unavailable';
 }
 
 export function SurveyReviewTrend({
@@ -53,13 +62,16 @@ export function SurveyReviewTrend({
   const [inspectedFirstDate, setInspectedFirstDate] = useState<string | null>(null);
   const [canScrollEarlier, setCanScrollEarlier] = useState(false);
   const [canScrollLater, setCanScrollLater] = useState(false);
+  const [expandedChoice, setExpandedChoice] = useState<boolean | null>(null);
   const periodName = scope === 'day' ? 'days' : scope === 'week' ? 'weeks' : 'months';
   const firstPointDate = points[0]?.firstDate ?? null;
   const latestPointDate = points.at(-1)?.firstDate ?? null;
   const selected = points.find(point => point.firstDate === inspectedFirstDate) ?? points.at(-1) ?? null;
   const selectedIndex = selected ? points.indexOf(selected) : -1;
   const previous = selectedIndex > 0 ? points[selectedIndex - 1] : null;
-  const delta = selected?.followThroughPercent !== null
+  const delta = selected?.historyWarningCount === 0
+    && previous?.historyWarningCount === 0
+    && selected?.followThroughPercent !== null
     && selected?.followThroughPercent !== undefined
     && previous?.followThroughPercent !== null
     && previous?.followThroughPercent !== undefined
@@ -68,13 +80,16 @@ export function SurveyReviewTrend({
   const comparisonFrom = selected
     ? comparisonPeriod(scope, selected.partial, selectedIndex === points.length - 1)
     : '';
-  const hasUsableValues = points.some(point => point.followThroughPercent !== null);
+  const hasUsableValues = points.some(point =>
+    point.historyWarningCount === 0 && point.followThroughPercent !== null
+  );
   const noValuesMessage = points.some(point => point.historyWarningCount > 0)
-    ? 'Some history is missing.'
+    ? 'Trend values unavailable'
     : points.every(point => point.eligibleCount === 0)
       ? 'No results yet'
       : 'Trend values unavailable';
   const showNoValuesMessage = selected === null || noValuesMessage !== visibleTrendValue(selected);
+  const expanded = expandedChoice ?? hasUsableValues;
 
   function updateScrollControls() {
     const chart = chartRef.current;
@@ -92,6 +107,10 @@ export function SurveyReviewTrend({
     updateScrollControls();
   }, [scope, firstPointDate, latestPointDate, points.length]);
 
+  useLayoutEffect(() => {
+    if (expanded) updateScrollControls();
+  }, [expanded]);
+
   function scrollChart(direction: -1 | 1) {
     const chart = chartRef.current;
     if (!chart) return;
@@ -108,7 +127,7 @@ export function SurveyReviewTrend({
       className="weekly-review__section weekly-review__trend"
       aria-labelledby="weekly-review-trend-title"
     >
-      <header className="weekly-review__section-heading">
+      <header className="weekly-review__disclosure-header">
         <div className="weekly-review__trend-title">
           <h2 id="weekly-review-trend-title">Trends</h2>
           <HelpPopover
@@ -123,21 +142,36 @@ export function SurveyReviewTrend({
             </div>
           </HelpPopover>
         </div>
-        <p>Recent {periodName}</p>
+        <div className="weekly-review__disclosure-actions">
+          <p className="weekly-review__disclosure-availability">{trendAvailability(points)}</p>
+          <button
+            type="button"
+            className="weekly-review__disclosure-toggle"
+            aria-label={`${expanded ? 'Collapse' : 'Expand'} Trends`}
+            aria-expanded={expanded}
+            aria-controls="weekly-review-trend-content"
+            onClick={() => setExpandedChoice(value => !(value ?? hasUsableValues))}
+          >
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="m5 6 3 3 3-3" />
+            </svg>
+          </button>
+        </div>
       </header>
-      {selected && delta !== null && previous && (
-        <p className="weekly-review__trend-comparison" aria-live="polite">
-          <strong>
-            {delta > 0
-              ? `↑ ${Math.round(delta)} points from ${comparisonFrom}`
-              : delta < 0
-                ? `↓ ${Math.abs(Math.round(delta))} points from ${comparisonFrom}`
-                : `No change from ${comparisonFrom}`}
-          </strong>
-        </p>
-      )}
-      {points.length > 0 ? (
-        hasUsableValues ? (
+      <div id="weekly-review-trend-content" hidden={!expanded}>
+        {selected && delta !== null && previous && (
+          <p className="weekly-review__trend-comparison" aria-live="polite">
+            <strong>
+              {delta > 0
+                ? `↑ ${Math.round(delta)} points from ${comparisonFrom}`
+                : delta < 0
+                  ? `↓ ${Math.abs(Math.round(delta))} points from ${comparisonFrom}`
+                  : `No change from ${comparisonFrom}`}
+            </strong>
+          </p>
+        )}
+        {points.length > 0 ? (
+          hasUsableValues ? (
           <>
             <div
               className="weekly-review__chart-scroll"
@@ -176,8 +210,13 @@ export function SurveyReviewTrend({
                           <span className="weekly-review__chart-plot" aria-hidden="true">
                             <span
                               className="weekly-review__chart-bar"
-                              style={{ height: `${Math.max(0, Math.min(100, point.followThroughPercent ?? 0))}%` }}
-                              data-value-available={point.followThroughPercent !== null}
+                              style={{
+                                height: `${Math.max(0, Math.min(100,
+                                  point.historyWarningCount === 0 ? point.followThroughPercent ?? 0 : 0
+                                ))}%`
+                              }}
+                              data-value-available={point.historyWarningCount === 0
+                                && point.followThroughPercent !== null}
                             />
                           </span>
                           <strong>{result ? `${result.value}%` : '—'}</strong>
@@ -217,35 +256,36 @@ export function SurveyReviewTrend({
               </div>
             </div>
           </>
+          ) : (
+            <>
+              {showNoValuesMessage && (
+                <p className="weekly-review__trend-unavailable" role="status">{noValuesMessage}</p>
+              )}
+              <ol className="visually-hidden" aria-label={`Values for recent ${periodName}`}>
+                {points.map(point => (
+                  <li key={point.firstDate}>
+                    {point.label}: {accessibleTrendValue(point)}
+                    {point.partial ? ', partial period; comparisons use the same elapsed portion' : ''}
+                  </li>
+                ))}
+              </ol>
+            </>
+          )
         ) : (
-          <>
-            {showNoValuesMessage && (
-              <p className="weekly-review__trend-unavailable" role="status">{noValuesMessage}</p>
-            )}
-            <ol className="visually-hidden" aria-label={`Values for recent ${periodName}`}>
-              {points.map(point => (
-                <li key={point.firstDate}>
-                  {point.label}: {accessibleTrendValue(point)}
-                  {point.partial ? ', partial period; comparisons use the same elapsed portion' : ''}
-                </li>
-              ))}
-            </ol>
-          </>
-        )
-      ) : (
-        <p className="weekly-review__trend-unavailable" role="status">No results yet</p>
-      )}
-      {selected && (
-        <p
-          className="weekly-review__trend-inspection"
-          aria-live="polite"
-          aria-label={`${selected.label}: ${accessibleTrendValue(selected)}${selected.partial
-            ? ', partial period; comparisons use the same elapsed portion'
-            : ''}`}
-        >
-          {selected.label.replace(/\s+so far$/i, '')} · {visibleTrendValue(selected)}
-        </p>
-      )}
+          <p className="weekly-review__trend-unavailable" role="status">No results yet</p>
+        )}
+        {selected && (
+          <p
+            className="weekly-review__trend-inspection"
+            aria-live="polite"
+            aria-label={`${selected.label}: ${accessibleTrendValue(selected)}${selected.partial
+              ? ', partial period; comparisons use the same elapsed portion'
+              : ''}`}
+          >
+            {selected.label.replace(/\s+so far$/i, '')} · {visibleTrendValue(selected)}
+          </p>
+        )}
+      </div>
     </section>
   );
 }

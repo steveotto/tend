@@ -1,6 +1,6 @@
-import { render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RhythmStatusActions } from '../src/components/RhythmStatusActions.tsx';
 import type { RhythmPreview } from '../src/domain/preview-data.ts';
 
@@ -13,8 +13,10 @@ const rhythm = {
   categoryIds: []
 } as unknown as RhythmPreview;
 
-describe('shared Rhythm card status icon buttons', () => {
-  it('uses icon-only controls with accessible names and tooltips', () => {
+afterEach(cleanup);
+
+describe('Ahead Rhythm Priority and Snooze actions', () => {
+  it('shows labeled Priority and Snooze controls with accessible names', () => {
     render(
       <RhythmStatusActions
         rhythm={rhythm}
@@ -27,20 +29,20 @@ describe('shared Rhythm card status icon buttons', () => {
       />
     );
 
-    const priority = screen.getByRole('button', { name: 'Set priority for A very long Rhythm title that should wrap naturally beside compact upper-right controls' });
+    const priority = screen.getByRole('button', { name: 'Prioritize A very long Rhythm title that should wrap naturally beside compact upper-right controls' });
     const snooze = screen.getByRole('button', { name: 'Snooze A very long Rhythm title that should wrap naturally beside compact upper-right controls' });
 
-    expect(priority.textContent).toBe('');
-    expect(snooze.textContent).toBe('');
-    expect(priority.getAttribute('title')).toContain('Set priority');
-    expect(priority.getAttribute('data-tooltip')).toBe('Set priority');
+    expect(priority.textContent).toContain('Prioritize');
+    expect(snooze.textContent).toContain('Snooze');
+    expect(priority.getAttribute('title')).toContain('Prioritize');
+    expect(priority.getAttribute('data-tooltip')).toContain('Prioritize');
     expect(priority.getAttribute('aria-pressed')).toBe('false');
     expect(snooze.getAttribute('title')).toContain('Snooze');
     expect(snooze.getAttribute('data-tooltip')).toBe('Snooze');
     expect(snooze.getAttribute('aria-pressed')).toBe('false');
   });
 
-  it('focuses the selected period option and keeps the radio group keyboard-accessible', async () => {
+  it('keeps new Snooze date selection keyboard-accessible and dismissible', async () => {
     const user = userEvent.setup();
     const { container } = render(
       <RhythmStatusActions
@@ -55,20 +57,51 @@ describe('shared Rhythm card status icon buttons', () => {
     );
 
     const scoped = within(container);
-    await user.click(scoped.getByRole('button', { name: /Set priority for/ }));
+    await user.click(scoped.getByRole('button', { name: /Snooze / }));
     const dialog = screen.getByRole('dialog', {
-      name: 'Set priority for A very long Rhythm title that should wrap naturally beside compact upper-right controls'
+      name: 'Snooze A very long Rhythm title that should wrap naturally beside compact upper-right controls'
     });
     const picker = within(dialog);
     const today = picker.getByRole('radio', { name: 'Today' });
     expect(document.activeElement).toBe(today);
     await user.click(picker.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog', { name: /Snooze/ })).toBeNull();
     expect(document.activeElement).toBe(
-      container.querySelector('.rhythm-status-actions__button--priority')
+      container.querySelector('.rhythm-status-actions__button--snooze')
     );
   });
 
-  it('marks active Priority and Snooze icons and exposes explicit end actions in the picker', () => {
+  it('activates Priority immediately and replaces overlapping Snooze through the existing command', async () => {
+    const user = userEvent.setup();
+    const onSetPriority = vi.fn(() => null);
+    const onActionMessage = vi.fn();
+    render(
+      <RhythmStatusActions
+        rhythm={rhythm}
+        currentDate="2026-12-11"
+        evaluationInstant={new Date('2026-12-11T12:00:00Z')}
+        onSetPriority={onSetPriority}
+        onEndPriority={vi.fn(() => null)}
+        onSetSnooze={vi.fn(() => null)}
+        onEndSnooze={vi.fn(() => null)}
+        onActionMessage={onActionMessage}
+      />
+    );
+
+    await user.click(screen.getByRole('button', { name: `Prioritize ${rhythm.title}` }));
+    expect(onSetPriority).toHaveBeenCalledWith(
+      rhythm.id,
+      { startDate: '2026-12-11', endDateExclusive: null },
+      true
+    );
+    expect(onActionMessage).toHaveBeenCalledWith(`Prioritized · ${rhythm.title}`);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('marks active Priority and Snooze, and restores Snooze from its moon control', async () => {
+    const user = userEvent.setup();
+    const onEndPriority = vi.fn(() => null);
+    const onEndSnooze = vi.fn(() => null);
     const activeRhythm = {
       ...rhythm,
       priority: {
@@ -92,13 +125,25 @@ describe('shared Rhythm card status icon buttons', () => {
         currentDate="2026-12-11"
         evaluationInstant={new Date('2026-12-11T12:00:00Z')}
         onSetPriority={vi.fn(() => null)}
-        onEndPriority={vi.fn(() => null)}
+        onEndPriority={onEndPriority}
         onSetSnooze={vi.fn(() => null)}
-        onEndSnooze={vi.fn(() => null)}
+        onEndSnooze={onEndSnooze}
       />
     );
 
-    expect(screen.getByRole('button', { name: 'Edit priority period for A very long Rhythm title that should wrap naturally beside compact upper-right controls' }).getAttribute('aria-pressed')).toBe('true');
-    expect(screen.getByRole('button', { name: 'Edit active Snooze for A very long Rhythm title that should wrap naturally beside compact upper-right controls' }).getAttribute('aria-pressed')).toBe('true');
+    const priority = screen.getByRole('button', {
+      name: `Turn off Priority for ${rhythm.title}`
+    });
+    const snooze = screen.getByRole('button', { name: `Resume ${rhythm.title}` });
+    expect(priority.getAttribute('aria-pressed')).toBe('true');
+    expect(priority.textContent).toContain('Prioritized');
+    expect(snooze.getAttribute('aria-pressed')).toBe('true');
+    expect(snooze.textContent).toContain('Snoozed');
+
+    await user.click(priority);
+    await user.click(snooze);
+    expect(onEndPriority).toHaveBeenCalledWith(rhythm.id);
+    expect(onEndSnooze).toHaveBeenCalledWith(rhythm.id, 'snooze-1');
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
