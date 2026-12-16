@@ -9,7 +9,7 @@ type RhythmCompletionActionsProps = {
   actionAccessibleLabel?: string | undefined;
   completedLabel?: string | undefined;
   onTend: (event: MouseEvent<HTMLButtonElement>) => void;
-  tendButtonRef: RefObject<HTMLButtonElement | null>;
+  tendButtonRef?: RefObject<HTMLButtonElement | null>;
 };
 
 export function RhythmCompletionActions({

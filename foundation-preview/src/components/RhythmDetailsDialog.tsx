@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { MouseEvent } from 'react';
+import type { MouseEvent, ReactNode, RefObject } from 'react';
 import {
   areas,
   peopleForRhythm,
@@ -37,6 +37,13 @@ import { useScrollLock } from '../hooks/useScrollLock.ts';
 import { RhythmPriorityIndicator } from './RhythmPriorityStar.tsx';
 import { RhythmSnoozeIndicator } from './RhythmSnoozeIndicator.tsx';
 
+type InlineCompletionActionsContext = {
+  actionLabel: string | undefined;
+  actionAccessibleLabel: string | undefined;
+  completedLabel: string | undefined;
+  tendButtonRef: RefObject<HTMLButtonElement | null>;
+};
+
 type RhythmDetailsDialogProps = {
   rhythm: RhythmPreview;
   evaluationInstant?: Date;
@@ -50,6 +57,7 @@ type RhythmDetailsDialogProps = {
   completionActionAccessibleLabel?: string;
   completedActionLabel?: string;
   onTend?: (event: MouseEvent<HTMLButtonElement>) => void;
+  renderInlineCompletionActions?: (context: InlineCompletionActionsContext) => ReactNode;
   onHistory?: (event: MouseEvent<HTMLButtonElement>) => void;
   headingId?: string;
   people?: readonly PersonPreview[];
@@ -130,6 +138,7 @@ export function RhythmDetailsDialog({
   completionActionAccessibleLabel,
   completedActionLabel,
   onTend,
+  renderInlineCompletionActions,
   onHistory,
   headingId,
   onClose
@@ -253,6 +262,14 @@ export function RhythmDetailsDialog({
       />
     )
     : null;
+  const inlineCompletionActions = renderInlineCompletionActions
+    ? renderInlineCompletionActions({
+        actionLabel: activityActionLabel,
+        actionAccessibleLabel: activityActionAccessibleLabel,
+        completedLabel: activityCompletedActionLabel,
+        tendButtonRef
+      })
+    : completionAction;
   const hasAssociations = hasPeople || hasCategories || hasFoundationLinks;
   const historyAction = (
     <button
@@ -278,12 +295,12 @@ export function RhythmDetailsDialog({
   );
   const showActionUndo = inline && undoPlacement === 'actions' && completed && Boolean(onUndo);
   const detailsActions = inline
-    ? completionAction && (
+    ? inlineCompletionActions && (
       <div className={`today-rhythm-details__actions today-rhythm-details__actions--inline${hasAssociations
         ? ' today-rhythm-details__actions--inline-with-associations'
         : ''}${showActionUndo ? ' today-rhythm-details__actions--with-undo' : ''}`}
       >
-        {completionAction}
+        {inlineCompletionActions}
         {undoPlacement === 'actions' && <RhythmUndoButton completed={completed} onUndo={onUndo} rhythmTitle={rhythm.title} tendButtonRef={tendButtonRef} />}
       </div>
     )

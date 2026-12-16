@@ -853,7 +853,7 @@ describe('Survey Review period navigation and outcome tabs', () => {
     expect(tended).toEqual(['2026-03-05']);
   });
 
-  it('uses the shared expandable row for Open groups and keeps the footer separate from Tend', async () => {
+  it('keeps unresolved Open groups accessible without implying a resolved Rhythm card', async () => {
     const user = userEvent.setup();
     const occurrence = {
       rhythmId: 'open-rhythm',
@@ -899,7 +899,7 @@ describe('Survey Review period navigation and outcome tabs', () => {
       />
     );
 
-    const row = screen.getByRole('button', { name: /Open Rhythm, Sun, Mar 8 · Evening, open. Show details/ });
+    const row = screen.getByRole('button', { name: 'Open Rhythm. Show details' });
     expect(row.classList.contains('home-today-plan__row')).toBe(true);
     expect(row.querySelector('.home-today-plan__status')).toBeTruthy();
     expect(row.querySelector('.home-today-plan__chevron')).toBeTruthy();
@@ -907,13 +907,116 @@ describe('Survey Review period navigation and outcome tabs', () => {
     expect(screen.getByRole('button', { name: 'View period details for Open Rhythm' })).toBeTruthy();
     await user.click(row);
     expect(row.getAttribute('aria-expanded')).toBe('true');
-    expect(screen.queryByText('With Amy')).toBeNull();
-    const tendButton = screen.getByRole('button', { name: 'Tend Open Rhythm occurrence on Mar 8, 2026' });
+    expect(screen.getByText('Rhythm details are unavailable for this occurrence.')).toBeTruthy();
+    expect(screen.queryByText('Open', { selector: '.weekly-review__occurrence-status' })).toBeNull();
+    const tendButton = screen.getByRole('button', { name: 'Tend Open Rhythm, Sun, Mar 8 · Evening' });
     await user.click(tendButton);
     expect(tended).toBe('open-rhythm:2026-03-08');
     await user.click(screen.getByRole('button', { name: 'View period details for Open Rhythm' }));
     expect(opened).toBe('open-rhythm:2026-03-08');
     expect(container.querySelectorAll('.weekly-review__rhythm-card')).toHaveLength(1);
+  });
+
+  it('uses Today Full Day details for Open cards and keeps each Tend action tied to its occurrence', async () => {
+    const user = userEvent.setup();
+    const people: PersonPreview[] = [
+      { id: 'person-amy', displayName: 'Amy Chen' },
+      { id: 'person-jordan', displayName: 'Jordan Lee' }
+    ];
+    const rhythm: RhythmPreview = {
+      id: 'open-rhythm',
+      title: 'Morning reflection',
+      description: 'Take a few minutes to reflect before the day begins.',
+      automation: 'manual',
+      status: 'Not confirmed',
+      categoryIds: ['faith'],
+      personIds: people.map(person => person.id),
+      secondaryFoundationIds: []
+    };
+    const item: SurveyPeriodRhythm = {
+      rhythm,
+      firstDate: '2026-03-02',
+      lastDate: '2026-03-08',
+      occurrenceDates: ['2026-03-02', '2026-03-08'],
+      scheduledOccurrenceCount: 2,
+      tendedCount: 0,
+      eligibleCount: 2,
+      missedCount: 0,
+      openCount: 2,
+      score: null,
+      previousScore: null,
+      delta: null
+    };
+    const occurrences = item.occurrenceDates.map(date => ({
+      rhythmId: rhythm.id,
+      rhythmTitle: rhythm.title,
+      date,
+      completionDate: null,
+      status: 'open' as const,
+      recordIds: [],
+      timeOfDay: 'morning' as const,
+      timeLabel: 'Morning',
+      personNames: people.map(person => person.displayName),
+      unresolvedPersonCount: 0
+    }));
+    const selection: SurveyReviewOccurrenceSelection = {
+      firstDate: item.firstDate,
+      lastDate: item.lastDate,
+      tended: [],
+      missed: [],
+      open: occurrences,
+      historyWarnings: [],
+      followThroughPercent: null
+    };
+    const tended: string[] = [];
+    const selectedPeople: string[] = [];
+    const { container } = render(
+      <WeeklyReviewView
+        selection={selection}
+        currentWeekStartDate="2026-03-02"
+        currentDate="2026-03-08"
+        categoryScores={[]}
+        categoryIds={[]}
+        trend={[]}
+        periodRhythms={[item]}
+        people={people}
+        comparisonDate="2026-03-01"
+        scope="week"
+        monthAnchorDate="2026-03-01"
+        onScopeChange={() => undefined}
+        onDayChange={() => undefined}
+        onWeekChange={() => undefined}
+        onMonthChange={() => undefined}
+        onOpenDetails={() => undefined}
+        onPersonSelect={personId => selectedPeople.push(personId)}
+        onOpenCategory={() => undefined}
+        onTendOccurrence={occurrence => tended.push(occurrence.date)}
+        occurrenceTab="open"
+      />
+    );
+
+    const card = container.querySelector<HTMLElement>('[data-weekly-review-rhythm-id="open-rhythm"]')!;
+    const toggle = within(card).getByRole('button', { name: 'Morning reflection. Show details' });
+    expect(toggle.querySelector('.home-today-plan__status')).toBeTruthy();
+    expect(toggle.querySelector('.home-today-plan__chevron')).toBeTruthy();
+    expect(toggle.textContent).not.toContain('Mar 2');
+    expect(toggle.textContent).not.toContain('Mar 8');
+
+    await user.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByText(rhythm.description!)).toBeTruthy();
+    expect(container.querySelectorAll('[data-review-open-occurrence-date]')).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: /Tend Morning reflection,/ })).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'Open synthetic profile for Amy Chen' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Open synthetic profile for Jordan Lee' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Faith' })).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: 'Tend Morning reflection, Mon, Mar 2 · Morning' }));
+    expect(tended).toEqual(['2026-03-02']);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    await user.click(screen.getByRole('button', { name: 'Open synthetic profile for Amy Chen' }));
+    expect(selectedPeople).toEqual(['person-amy']);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
   });
 
   it('shows person badges and chronological full-screen period details, then restores Review expansion', async () => {
