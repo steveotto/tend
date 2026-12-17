@@ -14,9 +14,9 @@ const screenshotDirectory = path.resolve(
 const widths = [320, 375, 390, 430] as const;
 const sizes = ['small', 'medium', 'large'] as const;
 const palettes = ['soft', 'bright', 'bright-white'] as const;
-const snoozeIndigo = 'rgb(69, 72, 120)';
-const snoozeSurface = 'rgb(238, 240, 248)';
-const priorityGold = 'rgb(138, 106, 36)';
+const snoozeIndigo = 'rgb(78, 78, 142)';
+const snoozeIndigoRing = 'rgb(179, 179, 220)';
+const priorityGold = 'rgb(220, 201, 143)';
 
 async function availablePort(): Promise<number> {
   const server = createServer();
@@ -81,9 +81,9 @@ try {
         assert.equal(await page.evaluate(() =>
           document.documentElement.scrollWidth > document.documentElement.clientWidth
         ), false, `${prefix}: combined list does not overflow horizontally`);
-        assert.ok(await page.getByRole('heading', { name: 'This week', exact: true }).count() === 1,
+        assert.ok(await page.getByRole('heading', { name: /This week/ }).count() === 1,
           `${prefix}: This week is a single section`);
-        assert.ok(await page.getByRole('heading', { name: 'Coming up', exact: true }).count() === 1,
+        assert.ok(await page.getByRole('heading', { name: /Coming up/ }).count() === 1,
           `${prefix}: Coming up is a single section`);
         assert.equal(await page.getByRole('heading', { name: 'Date Night', exact: true }).count(), 1,
           `${prefix}: the prioritized Rhythm is not duplicated`);
@@ -97,7 +97,7 @@ try {
         assert.equal(await priorityCard.getByRole('button', { name: 'Do it' }).count(), 0,
           `${prefix}: future Rhythm cards do not expose Today completion actions`);
         assert.equal(await priorityCard.getByRole('button', {
-          name: 'Edit priority period for Date Night'
+          name: 'Turn off Priority for Date Night'
         }).count(), 1, `${prefix}: Priority control is present`);
         assert.equal(await priorityCard.getByRole('button', {
           name: 'Snooze Date Night'
@@ -108,8 +108,15 @@ try {
         const calendarCard = page.locator('.ahead-view .calendar-event')
           .filter({ hasText: 'Lexus Oil Change' });
         assert.equal(await calendarCard.count(), 1, `${prefix}: calendar events use the shared event row`);
+        const calendarToggle = calendarCard.getByRole('button', {
+          name: /Lexus Oil Change, Thu, Dec 17 · 5:00 PM–6:00 PM/
+        });
+        assert.equal(await calendarToggle.count(), 1,
+          `${prefix}: calendar event retains its accessible local date and time`);
+        await calendarToggle.click();
         assert.match(await calendarCard.innerText(), /Thu, Dec 17 · 5:00 PM–6:00 PM/,
-          `${prefix}: calendar event keeps its local date and time`);
+          `${prefix}: expanded calendar event keeps its local date and time`);
+        await calendarToggle.click();
         assert.equal(await calendarCard.getByRole('button', { name: 'Plan Lexus Oil Change' }).count(), 1,
           `${prefix}: calendar Plan action remains compact and available`);
         const actionLayout = await priorityCard.evaluate(card => {
@@ -126,7 +133,8 @@ try {
           return {
             titleWidth: titleRect.width,
             cardContentWidth,
-            titleWhiteSpace: getComputedStyle(title).whiteSpace,
+            titleWhiteSpace: getComputedStyle(title.querySelector<HTMLElement>('[role="heading"]')!).whiteSpace,
+            titleTextOverflow: getComputedStyle(title.querySelector<HTMLElement>('[role="heading"]')!).textOverflow,
             actionPaddingTop: Number.parseFloat(getComputedStyle(actions).paddingTop),
             actionBottomGap: rect.bottom - actionRect.bottom,
             textScale,
@@ -138,50 +146,71 @@ try {
             }))
           };
         });
-        assert.equal(actionLayout.titleWhiteSpace, 'normal', `${prefix}: Rhythm title wraps normally`);
+        assert.equal(actionLayout.titleWhiteSpace, 'nowrap', `${prefix}: collapsed Rhythm title stays on one line`);
+        assert.equal(actionLayout.titleTextOverflow, 'ellipsis', `${prefix}: long collapsed titles use an ellipsis`);
         assert.ok(actionLayout.titleWidth >= actionLayout.cardContentWidth * 0.7,
           `${prefix}: title receives a full-width text area (${JSON.stringify(actionLayout)})`);
         assert.ok(actionLayout.actionsBottom <= actionLayout.cardBottom + 1,
           `${prefix}: action row remains inside the card`);
-        assert.ok(actionLayout.actionPaddingTop <= 4 * actionLayout.textScale,
-          `${prefix}: compact action divider spacing is preserved`);
-        assert.ok(actionLayout.actionBottomGap <= 9 * actionLayout.textScale,
-          `${prefix}: reduced bottom spacing is preserved`);
+        assert.ok(Math.abs(actionLayout.actionPaddingTop - 9 * actionLayout.textScale) <= 1,
+          `${prefix}: action footer keeps scalable top padding`);
+        assert.ok(actionLayout.actionBottomGap <= 12 * actionLayout.textScale + 1,
+          `${prefix}: action footer stays within its card padding`);
         assert.ok(actionLayout.actionButtons.every(button =>
           button.height >= 44 && button.right <= width + 1
         ), `${prefix}: actions remain contained and meet touch-target size`);
+        await priorityCard.locator('.rhythm-card__planning-details').click();
         const priorityColors = await priorityCard.evaluate(card => {
           const status = card.querySelector<HTMLElement>('.ahead-view__priority-status')!;
+          const action = card.querySelector<HTMLElement>(
+            '.rhythm-status-actions__button--priority.is-active'
+          )!;
           return {
             border: getComputedStyle(card).borderTopColor,
             text: getComputedStyle(status).color,
+            actionBackground: getComputedStyle(action).backgroundColor,
             surface: getComputedStyle(card).backgroundColor
           };
         });
         assert.equal(priorityColors.border, priorityGold, `${prefix}: Priority remains gold`);
+        assert.equal(priorityColors.actionBackground, 'rgba(0, 0, 0, 0)',
+          `${prefix}: active Priority remains a transparent pill`);
         assert.ok(contrastRatio(priorityColors.text, priorityColors.surface) >= 4.5,
           `${prefix}: Priority status text meets WCAG AA contrast`);
+        await priorityCard.locator('.rhythm-card__planning-details').click();
 
-        const snoozedDisclosure = page.locator('.ahead-view__snoozed > summary');
-        await snoozedDisclosure.click();
         const snoozedCard = page.locator('.rhythm-card--planning.rhythm-card--snoozed')
           .filter({ hasText: 'Bedtime Prayer + Chat' });
+        await snoozedCard.locator('.rhythm-card__planning-details').click();
+        if (width === 390 && size === 'medium' && palette === 'soft') {
+          await page.mouse.move(0, 0);
+          await snoozedCard.screenshot({
+            path: path.join(screenshotDirectory, 'ahead-snoozed-expanded.png')
+          });
+        }
         const snoozeColors = await snoozedCard.evaluate(card => {
           const status = card.querySelector<HTMLElement>('.rhythm-snooze-indicator')!;
+          const action = card.querySelector<HTMLElement>(
+            '.rhythm-status-actions__button--snooze.is-active'
+          )!;
           return {
             surface: getComputedStyle(card).backgroundColor,
             border: getComputedStyle(card).borderTopColor,
             statusColor: getComputedStyle(status).color,
-            divider: getComputedStyle(document.documentElement)
-              .getPropertyValue('--tend-snooze-border').trim()
+            actionBackground: getComputedStyle(action).backgroundColor,
+            divider: getComputedStyle(card.closest('.ahead-view')!)
+              .getPropertyValue('--ahead-indigo-ring').trim()
           };
         });
-        assert.equal(snoozeColors.surface, snoozeSurface, `${prefix}: Snooze uses its indigo surface`);
-        assert.equal(snoozeColors.border, snoozeIndigo, `${prefix}: Snooze uses its indigo border`);
+        assert.match(snoozeColors.surface, /^color\(srgb /, `${prefix}: Snooze uses a mixed neutral-indigo surface`);
+        assert.equal(snoozeColors.border, snoozeIndigoRing, `${prefix}: Snooze uses its indigo ring`);
         assert.equal(snoozeColors.statusColor, snoozeIndigo, `${prefix}: Snooze status uses its indigo accent`);
-        assert.equal(snoozeColors.divider, '#cdd1e7', `${prefix}: Snooze divider token is preserved`);
+        assert.equal(snoozeColors.actionBackground, 'rgba(0, 0, 0, 0)',
+          `${prefix}: active Snooze remains a transparent pill`);
+        assert.equal(snoozeColors.divider, '#b3b3dc', `${prefix}: Snooze divider token is preserved`);
         assert.ok(contrastRatio(snoozeColors.statusColor, snoozeColors.surface) >= 4.5,
           `${prefix}: Snooze status text meets WCAG AA contrast`);
+        await snoozedCard.locator('.rhythm-card__planning-details').click();
 
         assert.equal(await page.locator('.ahead-view .person-prayer-card').count(), 0,
           `${prefix}: standalone Prayer requests are not rendered in Ahead`);
@@ -190,6 +219,7 @@ try {
         }).count(), 1, `${prefix}: Prayer-related Rhythms retain their Rhythm presentation`);
 
         if (width === 390 && size === 'medium' && palette === 'soft') {
+          await page.mouse.move(0, 0);
           await page.screenshot({
             path: path.join(screenshotDirectory, 'combined-list.png'),
             fullPage: true
@@ -206,12 +236,37 @@ try {
           assert.equal(await priorityCard.locator('.rhythm-card__planning-actions').count(), 1,
             'The action footer remains singular when expanded.');
           assert.equal(await priorityCard.getByRole('button', { name: 'Plan Date Night' }).count(), 1);
-          await page.screenshot({
-            path: path.join(screenshotDirectory, 'ahead-rhythm-expanded.png'),
-            fullPage: true
+          await page.mouse.move(0, 0);
+          await priorityCard.screenshot({
+            path: path.join(screenshotDirectory, 'ahead-rhythm-expanded.png')
           });
+          const plannedNudgeCard = page.locator('.rhythm-card--planning')
+            .filter({ hasText: 'Hannah Special Outing' });
+          await plannedNudgeCard.getByRole('button', { name: 'Expand Hannah Special Outing' }).click();
+          await plannedNudgeCard.locator('.ahead-view__tend-nudge[data-state="planned"]').waitFor();
+          await page.mouse.move(0, 0);
+          await plannedNudgeCard.screenshot({
+            path: path.join(screenshotDirectory, 'tend-nudge-planned.png'),
+          });
+          await plannedNudgeCard.getByRole('button', { name: 'Collapse Hannah Special Outing' }).click();
+          const completedNudgeCard = page.locator('.rhythm-card--planning')
+            .filter({ hasText: 'Take a quiet walk after dinner' });
+          await completedNudgeCard.getByRole('button', {
+            name: 'Expand Take a quiet walk after dinner'
+          }).click();
+          await completedNudgeCard.locator('.ahead-view__tend-nudge[data-state="done"]').waitFor();
+          await page.mouse.move(0, 0);
+          await completedNudgeCard.screenshot({
+            path: path.join(screenshotDirectory, 'tend-nudge-done.png'),
+          });
+          await completedNudgeCard.getByRole('button', {
+            name: 'Collapse Take a quiet walk after dinner'
+          }).click();
           await priorityCard.getByRole('button', { name: 'Collapse Date Night' }).click();
-          await page.locator('.ahead-view__date-disclosure').first().click();
+          const dateCard = page.locator('.rhythm-card--planning')
+            .filter({ hasText: 'Bible Reading' });
+          await dateCard.getByRole('button', { name: 'Expand Bible Reading' }).click();
+          await dateCard.locator('.ahead-view__date-disclosure').click();
           await page.screenshot({
             path: path.join(screenshotDirectory, 'expanded-dates.png'),
             fullPage: true
@@ -219,13 +274,29 @@ try {
           const repeatedCard = page.locator('.rhythm-card--planning')
             .filter({ hasText: 'Bible Reading' });
           await repeatedCard.getByRole('button', { name: 'Plan Bible Reading' }).click();
+          const dateChoice = page.getByRole('dialog', { name: 'Bible Reading' });
+          await page.waitForFunction(() => {
+            const dialog = document.querySelector<HTMLElement>('.planning-plan-dialog--ahead');
+            if (!dialog) return false;
+            const rect = dialog.getBoundingClientRect();
+            return Math.abs(rect.bottom - window.innerHeight) <= 1;
+          });
+          const sheetGeometry = await dateChoice.evaluate(dialog => {
+            const rect = dialog.getBoundingClientRect();
+            return {
+              bottom: rect.bottom,
+              height: rect.height,
+              viewportHeight: window.innerHeight
+            };
+          });
+          assert.ok(Math.abs(sheetGeometry.bottom - sheetGeometry.viewportHeight) <= 1,
+            'The planning sheet aligns with the mobile viewport bottom.');
+          assert.ok(Math.abs(sheetGeometry.height - sheetGeometry.viewportHeight) <= 1,
+            'The planning sheet uses the full mobile viewport.');
           await page.screenshot({
             path: path.join(screenshotDirectory, 'occurrence-picker.png'),
-            fullPage: true
           });
-          await repeatedCard.locator('.ahead-view__occurrence-choice')
-            .getByRole('button', { name: 'Cancel' })
-            .click();
+          await dateChoice.getByRole('button', { name: 'Cancel' }).click();
           await page.locator('.rhythm-card--planning')
             .filter({ hasText: 'Date Night' })
             .getByRole('button', { name: 'Snooze Date Night' })
@@ -240,10 +311,16 @@ try {
             .filter({ hasText: 'Hannah Special Outing' })
             .getByRole('button', { name: 'Edit plan for Hannah Special Outing' })
             .click();
-          await page.getByRole('dialog').waitFor();
+            await page.getByRole('dialog').waitFor();
+            await page.waitForFunction(() => {
+              const dialog = document.querySelector<HTMLElement>('.planning-plan-dialog--ahead');
+              if (!dialog) return false;
+              const rect = dialog.getBoundingClientRect();
+              return Math.abs(rect.bottom - window.innerHeight) <= 1;
+            });
+            await page.mouse.move(0, 0);
           await page.screenshot({
             path: path.join(screenshotDirectory, 'planning-flow.png'),
-            fullPage: true
           });
         }
         if (width === 320 && size === 'large' && palette === 'bright-white') {

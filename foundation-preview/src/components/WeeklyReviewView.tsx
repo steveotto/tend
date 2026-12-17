@@ -25,6 +25,8 @@ import { HomePendingRhythmRow } from './HomePendingRhythmRow.tsx';
 import { PersonBadge } from './PersonBadge.tsx';
 import { RhythmCompletionActions } from './RhythmCompletionActions.tsx';
 import { RhythmDetailsDialog } from './RhythmDetailsDialog.tsx';
+import { ReviewPlanNextTime } from './ReviewPlanNextTime.tsx';
+import type { ReviewPlanningContext } from './ReviewPlanNextTime.tsx';
 import type { Destination } from './AppNavigation.tsx';
 import type {
   FoundationPreview,
@@ -163,7 +165,22 @@ function CategoryScoreGrid({
 }) {
   const scoreTone = useScoreTone();
   const [expandedCategories, setExpandedCategories] = useState<ReadonlySet<string>>(() => new Set());
+  const [expandedChoice, setExpandedChoice] = useState<boolean | null>(null);
   const categories = areas.filter(area => categoryIds.includes(area.id));
+  const hasUsableData = scores.some(item =>
+    item.score !== null
+    || item.delta !== null
+    || item.foundations.some(foundation => foundation.score !== null || foundation.delta !== null)
+  );
+  const hasUnavailableData = scores.some(item =>
+    item.score === null
+    || item.delta === null
+    || item.foundations.some(foundation => foundation.score === null || foundation.delta === null)
+  );
+  const availability = hasUsableData
+    ? hasUnavailableData ? 'Some values unavailable' : 'Values available'
+    : scores.length > 0 ? 'Values unavailable' : 'No scores yet';
+  const expanded = expandedChoice ?? hasUsableData;
 
   function toggleCategory(categoryId: string) {
     setExpandedCategories(current => {
@@ -176,21 +193,43 @@ function CategoryScoreGrid({
 
   return (
     <section className="weekly-review__section weekly-review__category-overview" aria-labelledby="weekly-review-category-title">
-      <header className="weekly-review__section-heading weekly-review__category-heading">
+      <header className="weekly-review__disclosure-header weekly-review__category-heading">
         <h2 id="weekly-review-category-title">Category balance</h2>
-        <HelpPopover
-          inline
-          label="About Category balance"
-          contentClassName="weekly-review__help-popover"
-        >
-          <div className="weekly-review__help-copy">
-            <strong>Balance across your life</strong>
-            <p>See each category’s score and how it changed. Expand a category to see its Foundations.</p>
-            <p className="weekly-review__help-dash">— Not enough information to show a score or change.</p>
-          </div>
-        </HelpPopover>
+        <div className="weekly-review__disclosure-actions">
+          <p className="weekly-review__disclosure-availability">{availability}</p>
+          <HelpPopover
+            inline
+            label="About Category balance"
+            contentClassName="weekly-review__help-popover"
+          >
+            <div className="weekly-review__help-copy">
+              <strong>Balance across your life</strong>
+              <p>See each category’s score and how it changed. Expand a category to see its Foundations.</p>
+              <p className="weekly-review__help-dash">— Not enough information to show a score or change.</p>
+            </div>
+          </HelpPopover>
+          <button
+            type="button"
+            className="weekly-review__disclosure-toggle"
+            aria-label={`${expanded ? 'Collapse' : 'Expand'} Category balance`}
+            aria-expanded={expanded}
+            aria-controls="weekly-review-category-content"
+            onClick={() => setExpandedChoice(value => !(value ?? hasUsableData))}
+          >
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="m5 6 3 3 3-3" />
+            </svg>
+          </button>
+        </div>
       </header>
-      <div className="weekly-review__category-grid">
+      <div id="weekly-review-category-content" hidden={!expanded}>
+        <div className="weekly-review__category-column-headings" aria-hidden="true">
+          <span />
+          <span>Score</span>
+          <span>Change</span>
+          <span />
+        </div>
+        <div className="weekly-review__category-grid">
         {categories.map(category => {
           const item = scores.find(score => score.categoryId === category.id);
           if (!item) return null;
@@ -263,6 +302,7 @@ function CategoryScoreGrid({
             </article>
           );
         })}
+        </div>
       </div>
     </section>
   );
@@ -272,6 +312,63 @@ function monthEndDate(value: string): string {
   const { year, month } = dateParts(value);
   const day = new Date(Date.UTC(year, month, 0)).getUTCDate();
   return `${value.slice(0, 7)}-${String(day).padStart(2, '0')}`;
+}
+
+function elapsedDays(point: SurveyReviewTrendPoint): number {
+  return Math.round(
+    (Date.parse(`${point.lastDate}T00:00:00Z`) - Date.parse(`${point.firstDate}T00:00:00Z`))
+      / 86400000
+  );
+}
+
+function periodComparisonText({
+  selection,
+  trend,
+  scope,
+  currentDate,
+  currentWeekStartDate,
+  historyIncomplete
+}: {
+  selection: SurveyReviewOccurrenceSelection;
+  trend: readonly SurveyReviewTrendPoint[];
+  scope: SurveyReviewScope;
+  currentDate: string;
+  currentWeekStartDate: string;
+  historyIncomplete: boolean;
+}): string | null {
+  if (historyIncomplete) return null;
+  const selectedFirstDate = scope === 'day'
+    ? selection.firstDate
+    : scope === 'week'
+      ? selection.firstDate
+      : `${selection.firstDate.slice(0, 7)}-01`;
+  const selectedIndex = trend.findIndex(point => point.firstDate === selectedFirstDate);
+  const current = selectedIndex >= 0 ? trend[selectedIndex] : undefined;
+  const previous = selectedIndex > 0 ? trend[selectedIndex - 1] : undefined;
+  if (!current || !previous) return null;
+  if (current.historyWarningCount > 0 || previous.historyWarningCount > 0) return null;
+  if (current.partial !== previous.partial || elapsedDays(current) !== elapsedDays(previous)) return null;
+
+  const difference = current.tendedCount - previous.tendedCount;
+  if (difference === 0) return null;
+  const isCurrentPeriod = scope === 'day'
+    ? selection.firstDate === currentDate
+    : scope === 'week'
+      ? selection.firstDate === currentWeekStartDate
+      : selection.firstDate.slice(0, 7) === currentDate.slice(0, 7);
+  const comparisonPeriod = scope === 'day'
+    ? isCurrentPeriod ? 'yesterday' : 'the previous day'
+    : scope === 'week'
+      ? isCurrentPeriod
+        ? current.partial ? 'the same days last week' : 'last week'
+        : 'the previous week'
+      : isCurrentPeriod
+        ? current.partial ? 'the same dates last month' : 'last month'
+        : 'the previous month';
+  const magnitude = Math.abs(difference);
+  const direction = difference > 0 ? 'more' : 'fewer';
+  const rhythmNoun = magnitude === 1 ? 'Rhythm' : 'Rhythms';
+  return `You tended ${magnitude} ${direction} ${rhythmNoun} than ${comparisonPeriod}.`;
 }
 
 function fullDateLabel(value: string): string {
@@ -517,7 +614,8 @@ function GroupedRhythmOccurrences({
   onOpenFoundation,
   onOpenCategory,
   undoableCompletionId,
-  onUndoCompletion
+  onUndoCompletion,
+  planning
 }: {
   group: RhythmOccurrenceGroup;
   status: WeeklyReviewOccurrence['status'];
@@ -536,6 +634,7 @@ function GroupedRhythmOccurrences({
   onOpenCategory?: (categoryId: Destination, openerId: string) => void;
   undoableCompletionId?: string;
   onUndoCompletion?: (completionId: string) => void;
+  planning?: ReviewPlanningContext;
 }) {
   const first = group.occurrences[0]!;
   const rhythm = periodRhythms.find(item => item.rhythm.id === group.rhythmId)?.rhythm;
@@ -634,6 +733,13 @@ function GroupedRhythmOccurrences({
             </ul>
           </>
         )}
+        {rhythm && planning && (
+          <ReviewPlanNextTime
+            rhythmId={group.rhythmId}
+            rhythmTitle={group.rhythmTitle}
+            planning={planning}
+          />
+        )}
       </div>
       <footer className="weekly-review__rhythm-footer">
         <button
@@ -669,7 +775,8 @@ function OccurrenceSection({
   onOpenFoundation,
   onOpenCategory,
   undoableCompletionId,
-  onUndoCompletion
+  onUndoCompletion,
+  planning
 }: {
   title: string;
   status: 'tended' | 'missed' | 'open';
@@ -691,6 +798,7 @@ function OccurrenceSection({
   onTend?: (occurrence: WeeklyReviewOccurrence, event: MouseEvent<HTMLButtonElement>) => void;
   undoableCompletionId?: string;
   onUndoCompletion?: (completionId: string) => void;
+  planning?: ReviewPlanningContext;
 }) {
   const [showAll, setShowAll] = useState(false);
   const groups = groupOccurrences(occurrences);
@@ -730,6 +838,7 @@ function OccurrenceSection({
                 {...(onOpenCategory ? { onOpenCategory } : {})}
                 {...(undoableCompletionId ? { undoableCompletionId } : {})}
                 {...(onUndoCompletion ? { onUndoCompletion } : {})}
+                {...(planning ? { planning } : {})}
               />
             ))}
           </ul>
@@ -775,7 +884,8 @@ export function WeeklyReviewView({
   undoableCompletionId,
   onUndoCompletion,
   occurrenceTab = 'missed',
-  onOccurrenceTabChange = () => undefined
+  onOccurrenceTabChange = () => undefined,
+  planning
 }: {
   selection: SurveyReviewOccurrenceSelection;
   currentWeekStartDate: string;
@@ -805,6 +915,7 @@ export function WeeklyReviewView({
   onUndoCompletion?: (completionId: string) => void;
   occurrenceTab?: 'tended' | 'missed' | 'open';
   onOccurrenceTabChange?: (tab: 'tended' | 'missed' | 'open') => void;
+  planning?: ReviewPlanningContext;
 }) {
   const [summaryHelpTarget, setSummaryHelpTarget] = useState<HTMLDivElement | null>(null);
   const [selectedPeriodDetail, setSelectedPeriodDetail] = useState<{
@@ -845,6 +956,19 @@ export function WeeklyReviewView({
         ? `the same weekday last week (${fullDateLabel(comparisonDate)})`
         : `the same date last month, where available (${fullDateLabel(comparisonDate)})`
     : `the previous ${scope} end (${fullDateLabel(comparisonDate)})`;
+  const comparison = periodComparisonText({
+    selection,
+    trend,
+    scope,
+    currentDate,
+    currentWeekStartDate,
+    historyIncomplete
+  });
+  const affectedRhythms = [...new Map(
+    selection.historyWarnings.map(warning => [warning.rhythmId, warning] as const)
+  ).values()].sort((left, right) =>
+    left.rhythmTitle.localeCompare(right.rhythmTitle) || left.rhythmId.localeCompare(right.rhythmId)
+  );
   const openPeriodDetails = (
     occurrence: WeeklyReviewOccurrence,
     event: MouseEvent<HTMLButtonElement>
@@ -959,28 +1083,40 @@ export function WeeklyReviewView({
             ref={setSummaryHelpTarget}
           />
           {historyIncomplete && (
-            <aside className="weekly-review__history-notice" role="status" aria-label="Some history is missing.">
+            <aside
+              className="weekly-review__history-notice"
+              role="status"
+              aria-label="Some history is missing."
+            >
+              <div>
+                <strong>Some history is missing.</strong>
+                <p>Your results may be incomplete.</p>
+              </div>
               <div className="weekly-review__history-help">
                 <HelpPopover
                   label="Explain unavailable Review history and list affected Rhythms"
                   interactive
                   placement="top"
+                  contentClassName="weekly-review__help-popover"
                 >
-                  <div className="weekly-review__history-help-content">
-                    <p>Some history is missing. Counts and trends may be incomplete; unavailable occurrences are not counted as missed.</p>
-                    <p>Affected Rhythms:</p>
-                    <ul>
-                      {selection.historyWarnings.map((warning, index) => (
-                        <li key={`${warning.rhythmId}:${warning.reason}:${index}`}>
-                          {warning.rhythmTitle}: {warning.reason}
-                        </li>
-                      ))}
-                    </ul>
+                  <div className="weekly-review__help-copy">
+                    <strong>Unavailable history</strong>
+                    <p>Counts and trends may be incomplete. Unavailable occurrences are not counted as missed.</p>
                   </div>
                 </HelpPopover>
               </div>
-              <span>Some history is missing.</span>
+              <details className="weekly-review__history-details">
+                <summary>See affected Rhythms</summary>
+                <ul>
+                  {affectedRhythms.map(warning => (
+                    <li key={warning.rhythmId}>{warning.rhythmTitle}</li>
+                  ))}
+                </ul>
+              </details>
             </aside>
+          )}
+          {comparison && (
+            <p className="weekly-review__period-comparison" role="status">{comparison}</p>
           )}
         </section>
         <SurveyReviewTrend points={trend} scope={scope} />
@@ -1033,6 +1169,7 @@ export function WeeklyReviewView({
                 onOpenDetails={openPeriodDetails}
                 {...(undoableCompletionId ? { undoableCompletionId } : {})}
                 {...(onUndoCompletion ? { onUndoCompletion } : {})}
+                {...(planning ? { planning } : {})}
               />
             )}
             {occurrenceTab === 'missed' && (
@@ -1057,6 +1194,7 @@ export function WeeklyReviewView({
                 {...(onTendOccurrence ? { onTend: onTendOccurrence } : {})}
                 {...(undoableCompletionId ? { undoableCompletionId } : {})}
                 {...(onUndoCompletion ? { onUndoCompletion } : {})}
+                {...(planning ? { planning } : {})}
               />
             )}
             {occurrenceTab === 'open' && (
@@ -1081,6 +1219,7 @@ export function WeeklyReviewView({
                 {...(onTendOccurrence ? { onTend: onTendOccurrence } : {})}
                 {...(undoableCompletionId ? { undoableCompletionId } : {})}
                 {...(onUndoCompletion ? { onUndoCompletion } : {})}
+                {...(planning ? { planning } : {})}
               />
             )}
           </div>

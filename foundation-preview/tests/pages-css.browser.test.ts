@@ -402,7 +402,9 @@ async function verifyAheadResponsiveLayout(
     const planningDetailsToggle = planningItem.locator('.rhythm-card__planning-details');
     const collapsedAheadCard = planningItem.locator('.rhythm-card--planning');
     assert.equal(await planningDetailsToggle.getAttribute('aria-expanded'), 'false');
-    assert.equal(await collapsedAheadCard.locator('.ahead-view__card-meta').count(), 0);
+    const collapsedMetadata = collapsedAheadCard.locator('.ahead-view__card-meta');
+    assert.equal(await collapsedMetadata.count(), 0);
+    assert.equal(await collapsedAheadCard.locator('.rhythm-info-button').count(), 0);
     assert.equal(await collapsedAheadCard.locator('.rhythm-card__planning-description').count(), 0);
     assert.equal(await collapsedAheadCard.locator('.today-rhythm-details__association-metadata-row').count(), 0);
     assert.equal(await collapsedAheadCard.locator('.rhythm-card__planning-actions').count(), 1);
@@ -441,6 +443,16 @@ async function verifyAheadResponsiveLayout(
             documentWidth: document.documentElement.scrollWidth,
             cardWidth: rect.width,
             metadataCount: card.querySelectorAll('.ahead-view__card-meta').length,
+            metadataText: card.querySelector<HTMLElement>('.ahead-view__card-meta')?.innerText,
+            detailsButtonCount: card.querySelectorAll(
+              '.rhythm-card__planning-info .rhythm-info-button'
+            ).length,
+            detailsButtonLabels: [...card.querySelectorAll<HTMLButtonElement>(
+              '.rhythm-card__planning-info button'
+            )].map(button => ({
+              label: button.getAttribute('aria-label'),
+              className: button.className
+            })),
             descriptionCount: card.querySelectorAll('.rhythm-card__planning-description').length,
             peopleCount: card.querySelectorAll('.today-rhythm-details__association-metadata-row').length,
             footerCount: card.querySelectorAll('.rhythm-card__planning-actions').length,
@@ -450,6 +462,8 @@ async function verifyAheadResponsiveLayout(
         });
         assert.equal(collapsedLayout.documentWidth, width);
         assert.equal(collapsedLayout.metadataCount, 0);
+        assert.equal(collapsedLayout.metadataText, undefined);
+        assert.equal(collapsedLayout.detailsButtonCount, 0);
         assert.equal(collapsedLayout.descriptionCount, 0);
         assert.equal(collapsedLayout.peopleCount, 0);
         assert.equal(collapsedLayout.footerCount, 1);
@@ -557,8 +571,10 @@ async function verifyAheadResponsiveLayout(
             titleStarOverlap,
             headerFullWidth: bounds.header.width >= innerWidth - 1,
             metadataFullWidth: bounds.metadata.width >= innerWidth - 1,
-            metadataBelowHeader: bounds.metadata.top >= bounds.header.bottom,
+            metadataBelowTitle: bounds.metadata.top >= bounds.title.bottom - 1,
+            metadataInsideHeader: bounds.metadata.bottom <= bounds.header.bottom + 1,
             metadataHasNoHorizontalOverflow: metadata.scrollWidth <= metadata.clientWidth + 1,
+            metadataText: metadata.innerText.replace(/\s+/g, ' ').trim(),
             metadataHasPersonContext: metadata.innerText.includes('Avery'),
             metadataHasUpcomingDate: Boolean(metadata.querySelector(
               '.ahead-view__card-date, .ahead-view__date-disclosure'
@@ -574,6 +590,8 @@ async function verifyAheadResponsiveLayout(
             rowInsideViewport: bounds.row.left >= 0 && bounds.row.right <= document.documentElement.clientWidth,
             starVisible: bounds.star.width >= 44 && bounds.star.height >= 44,
             starActive: star.classList.contains('is-active'),
+            priorityStatusText: card?.querySelector<HTMLElement>('.ahead-view__priority-status')
+              ?.innerText.replace(/\s+/g, ' ').trim(),
             routineInsideViewport: bounds.routine.left >= 0 && bounds.routine.right <= document.documentElement.clientWidth,
             routineDisclosureVisible: Boolean(bounds.routineDisclosure
               && bounds.routineDisclosure.width >= 44
@@ -596,10 +614,12 @@ async function verifyAheadResponsiveLayout(
         assert.equal(layout.titleStarOverlap, false, `The title and priority star must not overlap at ${width}px / ${textSize}.`);
         assert.equal(layout.headerFullWidth, true);
         assert.equal(layout.metadataFullWidth, true);
-        assert.equal(layout.metadataBelowHeader, true);
+        assert.equal(layout.metadataBelowTitle, true);
+        assert.equal(layout.metadataInsideHeader, true);
         assert.equal(layout.metadataHasNoHorizontalOverflow, true);
         assert.equal(layout.metadataHasPersonContext, false);
         assert.equal(layout.metadataHasUpcomingDate, true);
+        assert.ok(layout.metadataText.length > 0);
         assert.equal(layout.peopleAreBadges, true);
         assert.equal(layout.peopleNamesAreNotRendered, true);
         assert.equal(layout.footerFullWidth, true);
@@ -607,7 +627,9 @@ async function verifyAheadResponsiveLayout(
         assert.equal(layout.cardDirectChildrenFullWidth, true);
         assert.equal(layout.rowInsideViewport, true);
         assert.equal(layout.starVisible, true);
-        assert.equal(layout.starActive, true);
+        assert.equal(layout.starActive, false,
+          'A future Priority period is not active on the current date yet.');
+        assert.match(layout.priorityStatusText ?? '', /^Prioritized/);
         assert.equal(layout.routineInsideViewport, true);
         assert.equal(layout.routineStarInactive, true);
         assert.equal(layout.routineTitleDisclosureOverlap, false);
@@ -619,15 +641,13 @@ async function verifyAheadResponsiveLayout(
           'Prayer-named Rhythms keep their shared Rhythm presentation.');
 
         if (width <= 375) {
-          for (const status of ['priority', 'snooze'] as const) {
+          for (const status of ['snooze'] as const) {
             const button = planningItem.locator(
               `.rhythm-status-actions__button--${status}`
             );
             const originalStorage = await page.evaluate(key => window.localStorage.getItem(key), storageKey);
             await button.click();
-            const dialogName = status === 'priority'
-              ? 'Set priority for Double Date with Hannah & Lucas'
-              : 'Snooze for Double Date with Hannah & Lucas';
+            const dialogName = 'Snooze Double Date with Hannah & Lucas';
             const dialog = page.getByRole('dialog', { name: dialogName });
             await dialog.waitFor();
             const picker = dialog.locator('.rhythm-period-picker');
@@ -707,6 +727,21 @@ async function verifyAheadResponsiveLayout(
     await setPreviewTextSize(page, 'medium');
     const expandedPlanningDetails = planningItem.locator('.rhythm-card__planning-expanded');
     await expandedPlanningDetails.waitFor({ state: 'visible' });
+    const sharedAheadDetails = expandedPlanningDetails.locator('.today-rhythm-details-dialog--full-card');
+    assert.equal(await sharedAheadDetails.count(), 1);
+    assert.equal(await sharedAheadDetails.locator('.today-rhythm-details__title-group h3').count(), 0);
+    assert.equal(await planningItem.locator('.rhythm-card__planning-history')
+      .getByRole('button', { name: /View scores and history/ }).count(), 1);
+    assert.equal(await sharedAheadDetails.getByRole('button', { name: /View scores and history/ }).count(), 0);
+    assert.equal(await sharedAheadDetails.locator('.rhythm-card__tend').count(), 0);
+    const aheadDetailsPaint = await sharedAheadDetails.evaluate(details => ({
+      borderWidth: getComputedStyle(details).borderTopWidth,
+      background: getComputedStyle(details).backgroundColor,
+      surfaceBackground: getComputedStyle(details.querySelector('.today-rhythm-details__surface')!).backgroundColor
+    }));
+    assert.equal(aheadDetailsPaint.borderWidth, '0px');
+    assert.equal(aheadDetailsPaint.background, 'rgba(0, 0, 0, 0)');
+    assert.equal(aheadDetailsPaint.surfaceBackground, 'rgba(0, 0, 0, 0)');
     assert.ok(await planningItem.locator('.ahead-view__card-date, .ahead-view__date-disclosure').count() > 0,
       'Expanded Ahead Rhythms reveal their upcoming dates.');
     if (process.env.TEND_SCREENSHOT_DIR) {
@@ -897,10 +932,19 @@ async function verifySurveyReviewResponsiveLayout(
       await page.getByRole('tab', { name: /^Open ·/ }).click();
       const firstOpenOccurrence = page.locator('.weekly-review__rhythm-card.is-open .home-today-plan__row').first();
       await firstOpenOccurrence.waitFor({ state: 'attached' });
-      await firstOpenOccurrence.getByRole('button').click();
+      await firstOpenOccurrence.click();
       await page.locator('.weekly-review__period-rhythms').screenshot({
         path: path.join(screenshotDirectory, 'survey-review-open-compact-row.png')
       });
+      await page.locator('.weekly-review__rhythm-expanded--open .weekly-review__plan-next-time button').first().click();
+      await page.locator('.planning-plan-dialog, .ahead-view__occurrence-choice').first().waitFor({
+        state: 'visible'
+      });
+      await page.screenshot({
+        path: path.join(screenshotDirectory, 'survey-review-plan-next-time.png')
+      });
+      await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+      await firstOpenOccurrence.click();
       await page.getByRole('tab', { name: /^Tended ·/ }).click();
     }
     await trendHelpTrigger.focus();
@@ -1027,12 +1071,32 @@ async function verifySurveyReviewResponsiveLayout(
         document.querySelector('#help-popover-explain-unavailable-review-history-and-list-affected-rhythms') === null
       );
     }
+    const affectedRhythms = page.locator('.weekly-review__history-details');
+    assert.equal(await affectedRhythms.getAttribute('open'), null);
+    await affectedRhythms.locator('summary').click();
+    if (screenshotDirectory) {
+      await page.locator('.weekly-review__history-notice').screenshot({
+        path: path.join(screenshotDirectory, 'survey-review-history-affected-rhythms.png')
+      });
+    }
+    const affectedNames = await affectedRhythms.locator('li').allTextContents();
+    assert.ok(affectedNames.length > 0);
+    assert.ok(affectedNames.every(name => name.trim().length > 0));
+    await affectedRhythms.locator('summary').click();
+    assert.equal(await affectedRhythms.getAttribute('open'), null);
+
     await historyHelpTrigger.focus();
     await page.keyboard.press('Enter');
     await historyHelp.waitFor({ state: 'visible' });
     assert.equal(await historyHelpTrigger.getAttribute('aria-expanded'), 'true');
     assert.equal(await historyHelp.evaluate(dialog => dialog.contains(document.activeElement)),
       true, 'Keyboard opening should move focus into the interactive help.');
+    assert.equal(
+      (await historyHelp.innerText()).replace(/\s+/g, ' ').trim(),
+      'Unavailable history Counts and trends may be incomplete. Unavailable occurrences are not counted as missed.'
+    );
+    assert.equal(await historyHelp.locator('li').count(), 0,
+      'Affected Rhythm names belong in the dedicated disclosure, not repeated in help.');
     await page.keyboard.press('Escape');
     await page.waitForFunction(() =>
       document.querySelector('#help-popover-explain-unavailable-review-history-and-list-affected-rhythms') === null
@@ -1051,16 +1115,8 @@ async function verifySurveyReviewResponsiveLayout(
     );
     await historyHelp.waitFor({ state: 'visible' });
     assert.equal(await historyHelpTrigger.getAttribute('aria-expanded'), 'true');
-    await historyHelp.evaluate(dialog => {
-      dialog.scrollTop = dialog.scrollHeight;
-    });
-    const helpScrollState = await historyHelp.evaluate(dialog => ({
-      top: dialog.scrollTop,
-      maxScroll: dialog.scrollHeight - dialog.clientHeight
-    }));
-    assert.ok(helpScrollState.maxScroll > 0);
-    assert.ok(helpScrollState.maxScroll - helpScrollState.top <= 1,
-      `The full affected-Rhythm list should remain reachable inside the help popover. Scroll state: ${JSON.stringify(helpScrollState)}`);
+    assert.ok(await historyHelp.evaluate(dialog => dialog.scrollHeight <= dialog.clientHeight + 1),
+      'History help must fit without hiding its concise explanation.');
     const historyBounds = await historyHelp.boundingBox();
     assert.ok(historyBounds);
     await page.mouse.move(
@@ -1069,7 +1125,7 @@ async function verifySurveyReviewResponsiveLayout(
     );
     await page.mouse.wheel(0, 800);
     await page.waitForFunction(() => (document.scrollingElement?.scrollTop ?? 0) > 0);
-    const historyNotice = page.locator('.weekly-review__history-notice > span');
+    const historyNotice = page.locator('.weekly-review__history-notice > div > strong');
     await historyNotice.scrollIntoViewIfNeeded();
     const historyNoticeBounds = await historyNotice.boundingBox();
     assert.ok(historyNoticeBounds);
@@ -1082,6 +1138,8 @@ async function verifySurveyReviewResponsiveLayout(
     );
     assert.equal(await historyHelpTrigger.getAttribute('aria-expanded'), 'false',
       'Touch outside the interactive help should dismiss it.');
+    await affectedRhythms.locator('summary').click();
+    assert.equal(await affectedRhythms.getAttribute('open'), '');
     const reviewViewports = [
       { width: 320, height: 844 },
       { width: 375, height: 812 },
@@ -1232,9 +1290,17 @@ async function verifySurveyReviewResponsiveLayout(
                   scrollHeight: help.scrollHeight
                 };
               })(),
-              historyHelpListItems: document.querySelectorAll(
-                '#help-popover-explain-unavailable-review-history-and-list-affected-rhythms li'
+              historyAffectedRhythmCount: view.querySelectorAll(
+                '.weekly-review__history-details li'
               ).length,
+              affectedDisclosureInsideViewport: (() => {
+                const disclosure = view.querySelector<HTMLElement>('.weekly-review__history-details');
+                const list = disclosure?.querySelector<HTMLElement>('ul');
+                if (!disclosure || !list) return false;
+                const rect = disclosure.getBoundingClientRect();
+                return rect.left >= 0 && rect.right <= document.documentElement.clientWidth
+                  && list.clientWidth > 0 && list.scrollWidth <= list.clientWidth + 1;
+              })(),
               metricHeightsMatch: metricCards.length === 3
                 && Math.max(...metricCards.map(card => card.getBoundingClientRect().height))
                   - Math.min(...metricCards.map(card => card.getBoundingClientRect().height)) < 1,
@@ -1286,11 +1352,10 @@ async function verifySurveyReviewResponsiveLayout(
           assert.equal(layout.comparisonUnavailableVisible, false);
           assert.equal(layout.historyHelpInsideViewport, true,
             `History help must fit within ${viewport.width}px at ${textSize} text, ${palette} palette: ${JSON.stringify(layout.historyHelpGeometry)}.`);
-          assert.equal(layout.historyHelpListItems, 10,
-            'The open history help must retain every affected Rhythm.');
-          assert.ok(layout.historyHelpGeometry
-            && layout.historyHelpGeometry.scrollHeight > layout.historyHelpGeometry.clientHeight,
-            'Long affected-Rhythm lists must remain scrollable inside the help popover.');
+          assert.equal(layout.historyAffectedRhythmCount, 10,
+            'The dedicated disclosure must retain every affected Rhythm.');
+          assert.equal(layout.affectedDisclosureInsideViewport, true,
+            'The affected-Rhythm list must remain readable without horizontal overflow.');
           assert.equal(layout.metricHeightsMatch, true, 'All Review metric tiles must have matching heights.');
           assert.equal(layout.metricLabelsAlign, true,
             `All Review metric labels must share a vertical position: ${JSON.stringify(layout.metricLabelGeometry)} at ${viewport.width}px / ${textSize}.`);
@@ -1410,6 +1475,11 @@ async function verifySurveyReviewResponsiveLayout(
       await page.locator('.weekly-review__trend').screenshot({
         path: path.join(screenshotDirectory, 'survey-review-trends-recent-refined.png')
       });
+      await page.locator('.weekly-review__trend .weekly-review__disclosure-toggle').click();
+      await page.locator('.weekly-review__trend').screenshot({
+        path: path.join(screenshotDirectory, 'survey-review-trends-collapsed.png')
+      });
+      await page.locator('.weekly-review__trend .weekly-review__disclosure-toggle').click();
       await trendChart.evaluate(element => {
         element.scrollLeft = 0;
         element.dispatchEvent(new Event('scroll'));
@@ -1427,6 +1497,24 @@ async function verifySurveyReviewResponsiveLayout(
     assert.equal(await categoryToggle.getAttribute('aria-expanded'), 'true');
     assert.equal(await page.locator('.weekly-review__foundation-results:not([hidden])').count(), 1);
     assert.ok(await page.locator('.weekly-review__foundation-name').first().isVisible());
+    if (screenshotDirectory) {
+      await page.setViewportSize({ width: 375, height: 1000 });
+      await setPreviewTextSize(page, 'medium');
+      await page.evaluate(() => {
+        document.documentElement.dataset.scorePalette = 'soft';
+      });
+      const categorySectionToggle = page.locator(
+        '.weekly-review__category-heading .weekly-review__disclosure-toggle'
+      );
+      assert.equal(await categorySectionToggle.getAttribute('aria-expanded'), 'true');
+      await categorySectionToggle.click();
+      assert.equal(await categorySectionToggle.getAttribute('aria-expanded'), 'false');
+      await page.locator('.weekly-review__category-overview').screenshot({
+        path: path.join(screenshotDirectory, 'survey-review-category-collapsed.png')
+      });
+      await categorySectionToggle.click();
+      assert.equal(await categorySectionToggle.getAttribute('aria-expanded'), 'true');
+    }
     const foundationSurface = await page.locator('.weekly-review__foundation-results:not([hidden])').evaluate(element => {
       const style = getComputedStyle(element);
       return {

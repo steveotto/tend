@@ -165,6 +165,24 @@ describe('Survey Ahead selector', () => {
     expect(new Set(allIds).size).toBe(allIds.length);
   });
 
+  it('retains eligible future occurrences for planning when Priority groups the Rhythm', () => {
+    const priority = rhythm('priority-daily', { frequency: 'daily' }, '2026-03-02');
+    priority.priority = { startDate: '2026-03-02', endDateExclusive: null };
+    const selection = selectSurveyAhead({
+      rhythms: [priority],
+      people: [],
+      calendarEvents: [],
+      currentDate: '2026-03-02',
+      localTimeZone: 'UTC'
+    });
+
+    expect(selection.priorities.map(item => item.date)).toEqual(['2026-03-02']);
+    expect(selection.thisWeek.some(item => item.rhythm?.id === priority.id)).toBe(false);
+    expect(selection.allRhythmOccurrences
+      ?.filter(item => item.rhythm?.id === priority.id)
+      .map(item => item.date)).toContain('2026-03-03');
+  });
+
   it('does not invent dates for unresolved schedule history', () => {
     const unresolved = rhythm('unresolved', { frequency: 'daily' }, '2026-12-01');
     unresolved.scoring!.scheduleHistory = [

@@ -5,8 +5,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { SurveyReviewTrend } from '../src/components/SurveyReviewTrend.tsx';
 import { WeeklyReviewView } from '../src/components/WeeklyReviewView.tsx';
 import { foundationCatalogue } from '../src/domain/preview-data.ts';
+import { formatPlanningDateRange } from '../src/domain/planning.ts';
 import type { SurveyPeriodRhythm, SurveyReviewTrendPoint } from '../src/domain/survey-review.ts';
 import type { SurveyReviewOccurrenceSelection } from '../src/domain/weekly-review.ts';
+import type { SurveyAheadItem, SurveyAheadSelection } from '../src/domain/survey-ahead.ts';
+import type { PlanningPlan } from '../src/domain/planning.ts';
 import type { PersonPreview, RhythmPreview } from '../src/domain/preview-data.ts';
 
 afterEach(cleanup);
@@ -178,8 +181,11 @@ describe('Survey Review score-change badges', () => {
     expect(screen.getByRole('status', { name: 'Some history is missing.' }).textContent)
       .toContain('Some history is missing.');
     expect(container.querySelector('.weekly-review__trend-inspection')?.textContent)
-      .toContain('Some history is missing.');
+      .toBe('This week · —');
+    expect(container.querySelector('.weekly-review__history-notice')?.textContent)
+      .toContain('Your results may be incomplete.');
     expect(container.querySelectorAll('.weekly-review__history-notice')).toHaveLength(1);
+    expect(container.textContent?.match(/Some history is missing\./g)).toHaveLength(1);
     expect(container.querySelector('.weekly-review__open-note')).toBeNull();
 
     const followThroughTrigger = screen.getByRole('button', { name: 'About Follow-through' });
@@ -202,19 +208,15 @@ describe('Survey Review score-change badges', () => {
     await user.keyboard('{Escape}');
     expect(document.activeElement).toBe(followThroughTrigger);
 
-    const trigger = screen.getByRole('button', {
-      name: 'Explain unavailable Review history and list affected Rhythms'
-    });
-    await user.click(trigger);
-    const help = await screen.findByRole('dialog', {
-      name: 'Explain unavailable Review history and list affected Rhythms'
-    });
-    expect(within(help).getByText('Some history is missing. Counts and trends may be incomplete; unavailable occurrences are not counted as missed.')).toBeTruthy();
-    expect(within(help).getByText('Missing Rhythm: Schedule history is unavailable.')).toBeTruthy();
-    expect(within(help).getByText('Archived Rhythm: Completion records are unavailable.')).toBeTruthy();
-    expect(within(help).getByText('A deliberately long Rhythm name for the affected-history list: Its schedule could not be reconstructed.')).toBeTruthy();
-    await user.keyboard('{Escape}');
-    expect(document.activeElement).toBe(trigger);
+    const affectedRhythms = container.querySelector('.weekly-review__history-details') as HTMLDetailsElement;
+    expect(affectedRhythms.open).toBe(false);
+    await user.click(screen.getByText('See affected Rhythms'));
+    expect(affectedRhythms.open).toBe(true);
+    expect(within(affectedRhythms).getByText('Missing Rhythm')).toBeTruthy();
+    expect(within(affectedRhythms).getByText('Archived Rhythm')).toBeTruthy();
+    expect(within(affectedRhythms).getByText('A deliberately long Rhythm name for the affected-history list')).toBeTruthy();
+    expect(affectedRhythms.textContent).not.toContain('Schedule history is unavailable');
+    expect(affectedRhythms.textContent).not.toContain('Its schedule could not be reconstructed');
   });
 
   it('offers an occurrence-specific Tend action for an expanded Missed card', async () => {
@@ -324,9 +326,192 @@ describe('Survey Review score-change badges', () => {
     expect(within(help).getByText('See each category’s score and how it changed. Expand a category to see its Foundations.')).toBeTruthy();
     expect(within(help).getByText('— Not enough information to show a score or change.')).toBeTruthy();
     expect(container.querySelector('.weekly-review__category-heading')?.contains(help)).toBe(true);
+    await user.click(screen.getByRole('button', { name: 'Expand Category balance' }));
+    expect(screen.getByRole('button', { name: 'Collapse Category balance' }).getAttribute('aria-expanded'))
+      .toBe('true');
+    expect(screen.getByText('Score')).toBeTruthy();
+    expect(screen.getByText('Change')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: /Faith, Unavailable/ }));
     expect(container.querySelectorAll('.weekly-review__delta-placeholder[title="No comparable change"]'))
       .toHaveLength(2);
+  });
+});
+
+describe('Survey Review period disclosures and comparisons', () => {
+  const selection: SurveyReviewOccurrenceSelection = {
+    firstDate: '2026-03-02',
+    lastDate: '2026-03-04',
+    tended: [],
+    missed: [],
+    open: [],
+    historyWarnings: [],
+    followThroughPercent: null
+  };
+  const categoryScores = [{
+    categoryId: 'faith',
+    score: 72,
+    delta: 4,
+    foundations: []
+  }] as const;
+  const comparableTrend: SurveyReviewTrendPoint[] = [{
+    firstDate: '2026-02-23',
+    lastDate: '2026-02-25',
+    label: 'Week of Feb 23',
+    axisLabel: 'Feb 23',
+    partial: true,
+    tendedCount: 1,
+    missedCount: 1,
+    eligibleCount: 2,
+    followThroughPercent: 50,
+    historyWarningCount: 0
+  }, {
+    firstDate: '2026-03-02',
+    lastDate: '2026-03-04',
+    label: 'This week so far',
+    axisLabel: 'Mar 2',
+    partial: true,
+    tendedCount: 5,
+    missedCount: 3,
+    eligibleCount: 8,
+    followThroughPercent: 62.5,
+    historyWarningCount: 0
+  }];
+
+  it('keeps explicit Trends and Category balance disclosure choices across period and tab changes', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <WeeklyReviewView
+        selection={selection}
+        currentWeekStartDate="2026-03-02"
+        currentDate="2026-03-04"
+        categoryScores={categoryScores}
+        categoryIds={['faith']}
+        trend={comparableTrend}
+        comparisonDate="2026-02-25"
+        scope="week"
+        monthAnchorDate="2026-03-01"
+        onScopeChange={() => undefined}
+        onDayChange={() => undefined}
+        onWeekChange={() => undefined}
+        onMonthChange={() => undefined}
+        onOpenDetails={() => undefined}
+      />
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Collapse Trends' }));
+    await user.click(screen.getByRole('button', { name: 'Collapse Category balance' }));
+    expect(screen.getByRole('button', { name: 'Expand Trends' }).getAttribute('aria-expanded'))
+      .toBe('false');
+    expect(screen.getByRole('button', { name: 'Expand Category balance' }).getAttribute('aria-expanded'))
+      .toBe('false');
+
+    rerender(
+      <WeeklyReviewView
+        selection={{ ...selection, firstDate: '2026-03-04', lastDate: '2026-03-04' }}
+        currentWeekStartDate="2026-03-02"
+        currentDate="2026-03-04"
+        categoryScores={[]}
+        categoryIds={[]}
+        trend={[]}
+        comparisonDate="2026-03-03"
+        scope="day"
+        monthAnchorDate="2026-03-01"
+        onScopeChange={() => undefined}
+        onDayChange={() => undefined}
+        onWeekChange={() => undefined}
+        onMonthChange={() => undefined}
+        onOpenDetails={() => undefined}
+        occurrenceTab="open"
+      />
+    );
+
+    expect(screen.getByRole('tab', { name: 'Open · 0' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Expand Trends' }).getAttribute('aria-expanded'))
+      .toBe('false');
+    expect(screen.getByRole('button', { name: 'Expand Category balance' }).getAttribute('aria-expanded'))
+      .toBe('false');
+  });
+
+  it('shows one occurrence-count comparison only for complete, equivalent elapsed periods', () => {
+    const { container, rerender } = render(
+      <WeeklyReviewView
+        selection={selection}
+        currentWeekStartDate="2026-03-02"
+        currentDate="2026-03-04"
+        categoryScores={[]}
+        categoryIds={[]}
+        trend={comparableTrend}
+        comparisonDate="2026-02-25"
+        scope="week"
+        monthAnchorDate="2026-03-01"
+        onScopeChange={() => undefined}
+        onDayChange={() => undefined}
+        onWeekChange={() => undefined}
+        onMonthChange={() => undefined}
+        onOpenDetails={() => undefined}
+      />
+    );
+
+    expect(container.querySelectorAll('.weekly-review__period-comparison')).toHaveLength(1);
+    expect(container.querySelector('.weekly-review__period-comparison')?.textContent)
+      .toBe('You tended 4 more Rhythms than the same days last week.');
+
+    rerender(
+      <WeeklyReviewView
+        selection={{ ...selection, firstDate: '2026-02-23', lastDate: '2026-02-25' }}
+        currentWeekStartDate="2026-03-02"
+        currentDate="2026-03-08"
+        categoryScores={[]}
+        categoryIds={[]}
+        trend={[
+          { ...comparableTrend[0]!, firstDate: '2026-02-16', lastDate: '2026-02-18', tendedCount: 1 },
+          { ...comparableTrend[0]!, firstDate: '2026-02-23', lastDate: '2026-02-25', tendedCount: 3 },
+          comparableTrend[1]!
+        ]}
+        comparisonDate="2026-02-18"
+        scope="week"
+        monthAnchorDate="2026-03-01"
+        onScopeChange={() => undefined}
+        onDayChange={() => undefined}
+        onWeekChange={() => undefined}
+        onMonthChange={() => undefined}
+        onOpenDetails={() => undefined}
+      />
+    );
+
+    expect(container.querySelector('.weekly-review__period-comparison')?.textContent)
+      .toBe('You tended 2 more Rhythms than the previous week.');
+
+    rerender(
+      <WeeklyReviewView
+        selection={{
+          ...selection,
+          historyWarnings: [{
+            rhythmId: 'missing-rhythm',
+            rhythmTitle: 'Missing Rhythm',
+            reason: 'Schedule history is unavailable.'
+          }]
+        }}
+        currentWeekStartDate="2026-03-02"
+        currentDate="2026-03-04"
+        categoryScores={[]}
+        categoryIds={[]}
+        trend={comparableTrend.map((point, index) => ({
+          ...point,
+          historyWarningCount: index === 1 ? 1 : 0
+        }))}
+        comparisonDate="2026-02-25"
+        scope="week"
+        monthAnchorDate="2026-03-01"
+        onScopeChange={() => undefined}
+        onDayChange={() => undefined}
+        onWeekChange={() => undefined}
+        onMonthChange={() => undefined}
+        onOpenDetails={() => undefined}
+      />
+    );
+
+    expect(container.querySelector('.weekly-review__period-comparison')).toBeNull();
   });
 });
 
@@ -431,16 +616,18 @@ describe('Survey Review trend', () => {
     );
 
     expect(screen.getByRole('button', {
-      name: 'This month so far: some history is missing; percentage withheld, partial period; comparisons use the same elapsed portion'
+      name: 'This month so far: result unavailable, partial period; comparisons use the same elapsed portion'
     })).toBeTruthy();
     expect(screen.getByText('—')).toBeTruthy();
-    expect(screen.getByText('This month · Some history is missing.')).toBeTruthy();
+    expect(screen.getByText('This month · —')).toBeTruthy();
+    expect(screen.getByText('Some values unavailable')).toBeTruthy();
     expect(container.querySelector('.weekly-review__chart-scroll')).not.toBeNull();
     expect(container.querySelector('.weekly-review__chart-controls')).not.toBeNull();
     expect(screen.queryByText(/Comparison unavailable/)).toBeNull();
   });
 
-  it('shows no-results periods as dashes without treating them as zero', () => {
+  it('starts unavailable trend sections collapsed and shows no-results periods without treating them as zero', async () => {
+    const user = userEvent.setup();
     const point: SurveyReviewTrendPoint = {
       firstDate: '2026-03-01',
       lastDate: '2026-03-10',
@@ -455,6 +642,10 @@ describe('Survey Review trend', () => {
     };
     const { container } = render(<SurveyReviewTrend scope="month" points={[point]} />);
 
+    expect(screen.getByText('No results yet')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Expand Trends' }).getAttribute('aria-expanded'))
+      .toBe('false');
+    await user.click(screen.getByRole('button', { name: 'Expand Trends' }));
     expect(screen.getByText('This month · No results yet')).toBeTruthy();
     expect(screen.getByRole('list', { name: 'Values for recent months' }).textContent)
       .toContain('This month so far: no results yet, partial period; comparisons use the same elapsed portion');
@@ -462,7 +653,8 @@ describe('Survey Review trend', () => {
     expect(screen.queryByText('0%')).toBeNull();
   });
 
-  it('keeps incomplete history distinct from a genuine zero-percent result', () => {
+  it('keeps incomplete history values unavailable and distinct from a genuine zero-percent result', async () => {
+    const user = userEvent.setup();
     const point: SurveyReviewTrendPoint = {
       firstDate: '2026-03-01',
       lastDate: '2026-03-10',
@@ -477,9 +669,13 @@ describe('Survey Review trend', () => {
     };
     const { container } = render(<SurveyReviewTrend scope="month" points={[point]} />);
 
-    expect(screen.getByText('This month · Some history is missing.')).toBeTruthy();
+    expect(screen.getByText('Values unavailable')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Expand Trends' }).getAttribute('aria-expanded'))
+      .toBe('false');
+    await user.click(screen.getByRole('button', { name: 'Expand Trends' }));
+    expect(screen.getByText('This month · —')).toBeTruthy();
     expect(screen.getByRole('list', { name: 'Values for recent months' }).textContent)
-      .toContain('This month so far: some history is missing; percentage withheld, partial period; comparisons use the same elapsed portion');
+      .toContain('This month so far: result unavailable, partial period; comparisons use the same elapsed portion');
     expect(container.querySelector('.weekly-review__chart-scroll')).toBeNull();
     expect(screen.queryByText('0%')).toBeNull();
   });
@@ -1127,5 +1323,210 @@ describe('Survey Review period navigation and outcome tabs', () => {
     expect(screen.getByRole('button', { name: /Morning reflection.*Hide details/ })
       .getAttribute('aria-expanded')).toBe('true');
     expect(container.querySelectorAll('.weekly-review__rhythm-card')).toHaveLength(1);
+  });
+
+  it('opens the existing plan for the next eligible occurrence without collapsing the Review card', async () => {
+    const user = userEvent.setup();
+    const rhythm: RhythmPreview = {
+      id: 'planning-rhythm',
+      title: 'Morning reflection',
+      description: 'Take a few minutes to reflect before the day begins.',
+      automation: 'manual',
+      status: 'Not confirmed',
+      categoryIds: ['faith'],
+      personIds: [],
+      secondaryFoundationIds: []
+    };
+    const periodRhythm: SurveyPeriodRhythm = {
+      rhythm,
+      firstDate: '2026-03-02',
+      lastDate: '2026-03-08',
+      occurrenceDates: ['2026-03-08'],
+      scheduledOccurrenceCount: 1,
+      tendedCount: 0,
+      eligibleCount: 1,
+      missedCount: 0,
+      openCount: 1,
+      score: null,
+      previousScore: null,
+      delta: null
+    };
+    const futureItem: SurveyAheadItem = {
+      id: 'rhythm:planning-rhythm:2026-03-20',
+      kind: 'rhythm',
+      group: 'plan',
+      title: rhythm.title,
+      date: '2026-03-20',
+      periodLabel: 'Weekly',
+      rhythm
+    };
+    const aheadSelection: SurveyAheadSelection = {
+      currentDate: '2026-03-08',
+      priorities: [],
+      thisWeek: [],
+      timeToPlan: [futureItem],
+      laterThisYear: [],
+      yearEndDate: '2026-12-31'
+    };
+    const existingPlan: PlanningPlan = {
+      id: 'existing-reflection-plan',
+      sourceKind: 'rhythm',
+      sourceId: rhythm.id,
+      occurrenceDate: futureItem.date,
+      firstStep: 'Prepare a quiet place',
+      revisitDate: '2026-03-19'
+    };
+    const saved: { plan: PlanningPlan; mode: string }[] = [];
+    const selection: SurveyReviewOccurrenceSelection = {
+      firstDate: periodRhythm.firstDate,
+      lastDate: periodRhythm.lastDate,
+      tended: [],
+      missed: [],
+      open: [{
+        rhythmId: rhythm.id,
+        rhythmTitle: rhythm.title,
+        date: '2026-03-08',
+        completionDate: null,
+        status: 'open',
+        recordIds: [],
+        personNames: [],
+        unresolvedPersonCount: 0
+      }],
+      historyWarnings: [],
+      followThroughPercent: null
+    };
+    const { container } = render(
+      <WeeklyReviewView
+        selection={selection}
+        currentWeekStartDate="2026-03-02"
+        currentDate="2026-03-08"
+        categoryScores={[]}
+        categoryIds={[]}
+        trend={[]}
+        periodRhythms={[periodRhythm]}
+        comparisonDate="2026-03-01"
+        scope="week"
+        monthAnchorDate="2026-03-01"
+        onScopeChange={() => undefined}
+        onDayChange={() => undefined}
+        onWeekChange={() => undefined}
+        onMonthChange={() => undefined}
+        onOpenDetails={() => undefined}
+        occurrenceTab="open"
+        planning={{
+          selection: aheadSelection,
+          settings: [],
+          plans: [existingPlan],
+          personSparks: [],
+          onSavePlan: (plan, _leadTime, mode) => {
+            saved.push({ plan, mode });
+            return null;
+          }
+        }}
+      />
+    );
+
+    const card = container.querySelector<HTMLElement>('[data-weekly-review-rhythm-id="planning-rhythm"]')!;
+    const toggle = within(card).getByRole('button', { name: 'Morning reflection. Show details' });
+    await user.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    await user.click(screen.getByRole('button', { name: 'Edit plan for Morning reflection' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Edit plan' });
+    expect(within(dialog).getByText(formatPlanningDateRange(futureItem.date))).toBeTruthy();
+    expect((within(dialog).getByLabelText('First step') as HTMLInputElement).value)
+      .toBe('Prepare a quiet place');
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    await user.click(within(dialog).getByRole('button', { name: 'Save plan' }));
+
+    expect(saved).toHaveLength(1);
+    expect(saved[0]?.plan.id).toBe(existingPlan.id);
+    expect(saved[0]?.plan.occurrenceDate).toBe(futureItem.date);
+    expect(saved[0]?.mode).toBe('edit');
+    expect(screen.getByRole('tab', { name: 'Open · 1' }).getAttribute('aria-selected')).toBe('true');
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('explains when no upcoming eligible occurrence can be planned', async () => {
+    const user = userEvent.setup();
+    const rhythm: RhythmPreview = {
+      id: 'no-future-rhythm',
+      title: 'No future rhythm',
+      automation: 'manual',
+      status: 'Not confirmed',
+      categoryIds: ['faith'],
+      personIds: [],
+      secondaryFoundationIds: []
+    };
+    const periodRhythm: SurveyPeriodRhythm = {
+      rhythm,
+      firstDate: '2026-03-02',
+      lastDate: '2026-03-08',
+      occurrenceDates: ['2026-03-08'],
+      scheduledOccurrenceCount: 1,
+      tendedCount: 0,
+      eligibleCount: 1,
+      missedCount: 0,
+      openCount: 1,
+      score: null,
+      previousScore: null,
+      delta: null
+    };
+    render(
+      <WeeklyReviewView
+        selection={{
+          firstDate: periodRhythm.firstDate,
+          lastDate: periodRhythm.lastDate,
+          tended: [],
+          missed: [],
+          open: [{
+            rhythmId: rhythm.id,
+            rhythmTitle: rhythm.title,
+            date: '2026-03-08',
+            completionDate: null,
+            status: 'open',
+            recordIds: [],
+            personNames: [],
+            unresolvedPersonCount: 0
+          }],
+          historyWarnings: [],
+          followThroughPercent: null
+        }}
+        currentWeekStartDate="2026-03-02"
+        currentDate="2026-03-08"
+        categoryScores={[]}
+        categoryIds={[]}
+        trend={[]}
+        periodRhythms={[periodRhythm]}
+        comparisonDate="2026-03-01"
+        scope="week"
+        monthAnchorDate="2026-03-01"
+        onScopeChange={() => undefined}
+        onDayChange={() => undefined}
+        onWeekChange={() => undefined}
+        onMonthChange={() => undefined}
+        onOpenDetails={() => undefined}
+        occurrenceTab="open"
+        planning={{
+          selection: {
+            currentDate: '2026-03-08',
+            priorities: [],
+            thisWeek: [],
+            timeToPlan: [],
+            laterThisYear: [],
+            yearEndDate: '2026-12-31'
+          },
+          settings: [],
+          plans: [],
+          personSparks: [],
+          onSavePlan: () => null
+        }}
+      />
+    );
+
+    await user.click(screen.getByRole('button', { name: 'No future rhythm. Show details' }));
+    expect(screen.getByRole('status').textContent)
+      .toBe('No upcoming eligible occurrence is available in this planning horizon.');
+    expect(screen.queryByRole('button', { name: 'Plan next time for No future rhythm' })).toBeNull();
   });
 });

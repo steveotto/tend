@@ -91,7 +91,7 @@ function fixture(size: typeof sizes[number]): string {
     title: 'Quiet Reflection for Leah',
     period: snoozePeriod('indefinite-snooze-layout', null)
   });
-  data.rhythmHistoryIds = [...data.rhythmHistoryIds, sourceRhythmId, indefiniteRhythmId];
+  data.rhythmHistoryIds = [...data.rhythmHistoryIds, indefiniteRhythmId];
 
   const savedPlan = savePlanningPlanCommand({
     plan: {
@@ -211,9 +211,14 @@ async function capture(
 ) {
   const identityComparison = width === 430
     && (name === 'identity-comparison' || name === 'ahead-identity-comparison');
+  const aheadRhythmCard = width === 390
+    && size === 'medium'
+    && palette === 'soft'
+    && (name === 'ahead-rhythm-collapsed' || name === 'ahead-rhythm-expanded');
   if (!(width === 320 && size === 'large'
     || width === 430 && size === 'small' && palette === 'soft'
-    || identityComparison)) return;
+    || identityComparison
+    || aheadRhythmCard)) return;
   const filename = `${width}-${size}-${palette}-${name}.png`;
   await page.screenshot({ path: path.join(screenshotDirectory, filename), fullPage: true });
   manifest.push({ width, size, palette, page: name, filename });
@@ -407,16 +412,45 @@ try {
         await page.getByRole('tab', { name: 'Ahead' }).click();
         const aheadSnoozedGroup = page.locator('.ahead-view__snoozed');
         await aheadSnoozedGroup.waitFor();
-        assert.equal(await aheadSnoozedGroup.evaluate(element => (element as HTMLDetailsElement).open), false);
-        await aheadSnoozedGroup.locator('summary').click();
+        await aheadSnoozedGroup.getByRole('heading', { name: /Snoozed/ }).waitFor();
         const aheadSnoozed = page.locator('.ahead-view .rhythm-card--snoozed')
           .filter({ hasText: 'Bedtime Prayer + Chat' });
         await aheadSnoozed.waitFor({ state: 'visible' });
         const aheadDisclosure = aheadSnoozed.locator('.rhythm-card__planning-details');
         assert.equal(await aheadDisclosure.getAttribute('aria-expanded'), 'false');
+        const aheadCardScreenshot = async (state: 'collapsed' | 'expanded') => {
+          if (process.env.TEND_SNOOZE_SCREENSHOTS
+            && width === 390
+            && size === 'medium'
+            && palette === 'soft') {
+            await page.setViewportSize({ width, height: 1400 });
+            await aheadSnoozed.screenshot({
+              path: path.join(
+                screenshotDirectory,
+                `ahead-rhythm-${state}-long-title-unavailable-score.png`
+              )
+            });
+            await page.setViewportSize({ width, height: 844 });
+          }
+        };
         assert.equal(await aheadSnoozed.locator('.rhythm-snooze-indicator').count(), 0);
-        assert.equal(await aheadSnoozed.locator('.ahead-view__card-meta').count(), 0);
+        const collapsedMeta = aheadSnoozed.locator('.ahead-view__card-meta');
+        assert.equal(await collapsedMeta.count(), 0);
+        assert.equal(await aheadSnoozed.getByRole('button', { name: /Details for Bedtime Prayer/ }).count(), 0);
+        await aheadCardScreenshot('collapsed');
+        await capture(page, 'ahead-rhythm-collapsed', width, size, palette);
         await aheadDisclosure.click();
+        assert.equal(await aheadDisclosure.getAttribute('aria-expanded'), 'true');
+        assert.equal(await aheadSnoozed.locator('.ahead-view__card-meta').count(), 1);
+        assert.match(
+          (await aheadSnoozed.locator('.ahead-view__card-meta').innerText()).replace(/\s+/g, ' ').trim(),
+          /Today · Anytime/
+        );
+        const historyButton = aheadSnoozed.getByRole('button', {
+          name: /View scores and history for Bedtime Prayer.*Health unavailable/
+        });
+        assert.equal(await historyButton.count(), 1);
+        await aheadCardScreenshot('expanded');
         const aheadStatus = aheadSnoozed.locator('.rhythm-snooze-indicator');
         await aheadStatus.getByText('Resumes Mon, Dec 14', { exact: true }).waitFor();
         assert.ok(await aheadStatus.getAttribute('aria-label'));
@@ -431,13 +465,16 @@ try {
           }
           const headingRect = heading.getBoundingClientRect();
           const statusRect = card.querySelector('.rhythm-snooze-indicator')!.getBoundingClientRect();
+          const detailsHeaderRect = card.querySelector('.today-rhythm-details__header')!.getBoundingClientRect();
           const actionsRect = card.querySelector('.rhythm-card__planning-actions')!.getBoundingClientRect();
           const cardRect = card.getBoundingClientRect();
           return {
             headingWidth: headingRect.width,
             wordLines: range.getClientRects().length,
             statusTop: statusRect.top,
-            headingBottom: headingRect.bottom,
+            detailsHeaderTop: detailsHeaderRect.top,
+            detailsHeaderBottom: detailsHeaderRect.bottom,
+            expandedTitleCopies: card.querySelectorAll('.today-rhythm-details__title-group h3').length,
             actionsRight: actionsRect.right,
             cardRight: cardRect.right,
             whiteSpace: getComputedStyle(heading).whiteSpace,
@@ -446,10 +483,14 @@ try {
         });
         assert.ok(aheadLayout.headingWidth >= 120, `Ahead title should have a full-width text area: ${JSON.stringify(aheadLayout)}`);
         assert.equal(aheadLayout.wordLines, 1, `Ahead titles must wrap at word boundaries: ${JSON.stringify(aheadLayout)}`);
-        assert.ok(aheadLayout.statusTop >= aheadLayout.headingBottom - 1, 'Ahead Snooze summary stays below the title.');
+        assert.equal(aheadLayout.expandedTitleCopies, 0, 'Expanded Ahead details must not repeat the title.');
+        assert.ok(aheadLayout.statusTop >= aheadLayout.detailsHeaderTop - 1
+          && aheadLayout.statusTop <= aheadLayout.detailsHeaderBottom,
+        'Ahead Snooze status remains inside the shared details header.');
         assert.ok(aheadLayout.actionsRight <= aheadLayout.cardRight + 1, 'Ahead action controls stay inside the card.');
         assert.equal(aheadLayout.whiteSpace, 'normal');
         assert.equal(aheadLayout.wordBreak, 'normal');
+        await capture(page, 'ahead-rhythm-expanded', width, size, palette);
         const planCard = page.locator('.ahead-view__planning-card--started')
           .filter({ hasText: 'Prepare for family visit' });
         if (!(await planCard.isVisible())) {
